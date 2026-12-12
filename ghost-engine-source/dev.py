@@ -49,7 +49,6 @@ the compiler environment is captured by running VsDevCmd.bat through cmd.exe.
 """
 
 import argparse
-import glob
 import json
 import os
 import platform
@@ -1328,20 +1327,9 @@ def debug_runtime_dependents(environment, folder):
     return found
 
 
-# The redistributable C++ runtime a release carries, as the engine's
-# CMakeLists names it for the Windows player (GHOST_WINDOWS_REDIST_FILES).
+# The redistributable C++ runtime the build lays beside the editor and its
+# player (the engine's CMakeLists, GHOST_WINDOWS_REDIST_FILES).
 RELEASE_REDIST_FILES = ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll"]
-
-
-def release_redist_directory(environment):
-    """The newest x64\\Microsoft.VC*.CRT under the redistributable folder
-    VsDevCmd names, holding every DLL a release carries, or None."""
-    redistRoot = environment_value(environment, "VCToolsRedistDir") or ""
-    candidates = sorted(glob.glob(os.path.join(redistRoot, "x64", "Microsoft.VC*.CRT")), reverse=True)
-    for candidate in candidates:
-        if all(os.path.isfile(os.path.join(candidate, library)) for library in RELEASE_REDIST_FILES):
-            return candidate
-    return None
 
 
 def command_release(arguments):
@@ -1398,6 +1386,17 @@ def command_release(arguments):
     if not os.path.isfile(os.path.join(stagedFolder, RELEASE_APP_NAME + ".exe")):
         print("dev.py release: the build left no " + os.path.join(stagedFolder, RELEASE_APP_NAME + ".exe"))
         return 1
+    # The build laid the C++ runtime beside the editor and its player (the
+    # engine's CMakeLists, auto-update.md D9): without it a game the release
+    # exports would not start where the Build Tools are not.
+    missingRuntime = [os.path.join(folder, library)
+                      for folder in (stagedFolder, os.path.join(stagedFolder, "Resources", "GhostPlayer"))
+                      for library in RELEASE_REDIST_FILES if not os.path.isfile(os.path.join(folder, library))]
+    if missingRuntime:
+        print("dev.py release: the build laid no C++ runtime here (its configure step warned why):")
+        for path in missingRuntime:
+            print("  " + path)
+        return 1
     debugDependents = debug_runtime_dependents(environment, stagedFolder)
     if debugDependents:
         print("dev.py release: these need the Debug C runtime, which no other PC has:")
@@ -1417,20 +1416,6 @@ def command_release(arguments):
     if os.path.isfile(zipPath):
         os.remove(zipPath)
     shutil.copytree(stagedFolder, releaseFolder)
-
-    # The C++ runtime the editor and its player were linked against, beside
-    # each (app-local, as Microsoft allows the redistributable DLLs): the
-    # editor then starts where the Build Tools are not yet installed, to say
-    # so, and a game it exports copies the player's folder and runs on any
-    # 64-bit Windows 10 or later, the UCRT being Windows' own.
-    redistDirectory = release_redist_directory(environment)
-    if redistDirectory is None:
-        print("dev.py release: found no redistributable C++ runtime (VCToolsRedistDir\\x64\\Microsoft.VC*.CRT)")
-        return 1
-    for library in RELEASE_REDIST_FILES:
-        for destinationFolder in (releaseFolder, os.path.join(releaseFolder, "Resources", "GhostPlayer")):
-            shutil.copy2(os.path.join(redistDirectory, library), destinationFolder)
-    print("C++ runtime from " + redistDirectory)
     symbolCount = 0
     for directory, _, fileNames in os.walk(releaseFolder):
         for fileName in fileNames:

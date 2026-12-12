@@ -664,6 +664,35 @@ endif()
 # itself, its second exception table, and the library with its two later
 # additions.
 set(GHOST_WINDOWS_REDIST_FILES vcruntime140.dll vcruntime140_1.dll msvcp140.dll msvcp140_1.dll msvcp140_2.dll)
+# Built on Windows, the toolset's own redistributable C++ runtime: VsDevCmd's
+# VCToolsRedistDir, else the newest beside cl.exe, or GHOST_WINDOWS_REDIST_DIR's.
+# The Windows player carries it (below), and so does every editor that is not
+# Debug (the C++ runtime beside the editor, below).
+if(WIN32 AND NOT CMAKE_CROSSCOMPILING)
+    if(NOT DEFINED GHOST_WINDOWS_REDIST_DIR)
+        # VsDevCmd's spelling, backslashes and a trailing one, in CMake's.
+        file(TO_CMAKE_PATH "$ENV{VCToolsRedistDir}" GHOST_REDIST_ROOT)
+        string(REGEX REPLACE "/+$" "" GHOST_REDIST_ROOT "${GHOST_REDIST_ROOT}")
+        if(GHOST_REDIST_ROOT STREQUAL "")
+            # cl.exe is VC/Tools/MSVC/<version>/bin/Hostx64/x64/cl.exe, and
+            # the runtime it ships VC/Redist/MSVC/<version>/.
+            get_filename_component(GHOST_VC_DIR "${CMAKE_CXX_COMPILER}/../../../../../.." ABSOLUTE)
+            file(GLOB GHOST_REDIST_ROOTS LIST_DIRECTORIES true "${GHOST_VC_DIR}/Redist/MSVC/14.*")
+            list(SORT GHOST_REDIST_ROOTS COMPARE NATURAL ORDER DESCENDING)
+            list(LENGTH GHOST_REDIST_ROOTS GHOST_REDIST_ROOT_COUNT)
+            if(GHOST_REDIST_ROOT_COUNT GREATER 0)
+                list(GET GHOST_REDIST_ROOTS 0 GHOST_REDIST_ROOT)
+            endif()
+        endif()
+        file(GLOB GHOST_REDIST_CRT_DIRS LIST_DIRECTORIES true "${GHOST_REDIST_ROOT}/x64/Microsoft.VC*.CRT")
+        list(SORT GHOST_REDIST_CRT_DIRS COMPARE NATURAL ORDER DESCENDING)
+        list(LENGTH GHOST_REDIST_CRT_DIRS GHOST_REDIST_CRT_COUNT)
+        set(GHOST_WINDOWS_REDIST_DIR "")
+        if(GHOST_REDIST_CRT_COUNT GREATER 0)
+            list(GET GHOST_REDIST_CRT_DIRS 0 GHOST_WINDOWS_REDIST_DIR)
+        endif()
+    endif()
+endif()
 set(GHOST_WINDOWS_KIT_WANTED FALSE)
 if(APPLE)
     set(GHOST_WINDOWS_KIT_WANTED TRUE)
@@ -699,29 +728,6 @@ if(APPLE)
     )
 elseif(WIN32 AND NOT CMAKE_CROSSCOMPILING AND GHOST_DEVELOPMENT_EDITOR)
     set(GHOST_WINDOWS_KIT_WANTED TRUE)
-    if(NOT DEFINED GHOST_WINDOWS_REDIST_DIR)
-        # VsDevCmd's spelling, backslashes and a trailing one, in CMake's.
-        file(TO_CMAKE_PATH "$ENV{VCToolsRedistDir}" GHOST_REDIST_ROOT)
-        string(REGEX REPLACE "/+$" "" GHOST_REDIST_ROOT "${GHOST_REDIST_ROOT}")
-        if(GHOST_REDIST_ROOT STREQUAL "")
-            # cl.exe is VC/Tools/MSVC/<version>/bin/Hostx64/x64/cl.exe, and
-            # the runtime it ships VC/Redist/MSVC/<version>/.
-            get_filename_component(GHOST_VC_DIR "${CMAKE_CXX_COMPILER}/../../../../../.." ABSOLUTE)
-            file(GLOB GHOST_REDIST_ROOTS LIST_DIRECTORIES true "${GHOST_VC_DIR}/Redist/MSVC/14.*")
-            list(SORT GHOST_REDIST_ROOTS COMPARE NATURAL ORDER DESCENDING)
-            list(LENGTH GHOST_REDIST_ROOTS GHOST_REDIST_ROOT_COUNT)
-            if(GHOST_REDIST_ROOT_COUNT GREATER 0)
-                list(GET GHOST_REDIST_ROOTS 0 GHOST_REDIST_ROOT)
-            endif()
-        endif()
-        file(GLOB GHOST_REDIST_CRT_DIRS LIST_DIRECTORIES true "${GHOST_REDIST_ROOT}/x64/Microsoft.VC*.CRT")
-        list(SORT GHOST_REDIST_CRT_DIRS COMPARE NATURAL ORDER DESCENDING)
-        list(LENGTH GHOST_REDIST_CRT_DIRS GHOST_REDIST_CRT_COUNT)
-        set(GHOST_WINDOWS_REDIST_DIR "")
-        if(GHOST_REDIST_CRT_COUNT GREATER 0)
-            list(GET GHOST_REDIST_CRT_DIRS 0 GHOST_WINDOWS_REDIST_DIR)
-        endif()
-    endif()
     set(GHOST_WINDOWS_TOOLS_FOUND TRUE)
     set(GHOST_WINDOWS_TOOLS_MISSING
         "the Build Tools' redistributable C++ runtime (VC/Redist/MSVC/<version>/x64/Microsoft.VC143.CRT) is missing")
@@ -812,6 +818,37 @@ if(GHOST_WINDOWS_KIT_WANTED AND GHOST_WINDOWS_TOOLS_FOUND AND NOT GHOST_WINDOWS_
                 "${GHOST_WINDOWS_KIT_IN_BUNDLE}/development-runtime/"
         VERBATIM
     )
+endif()
+
+# The C++ runtime beside every Windows editor that is not Debug, and beside its
+# own player: the optimised development one and the shipping one load the
+# DLLs they were linked against, not whatever System32 holds, so what is
+# tried in the one is what the other runs (auto-update.md D9), and a game the
+# shipping editor exports copies its player's folder and runs where the
+# Build Tools are not. A Debug editor imports the Debug runtime, which may
+# not be handed out and comes only with the Build Tools. Before the version
+# step, which renames the folder.
+if(WIN32 AND NOT CMAKE_CROSSCOMPILING AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(GHOST_EDITOR_REDIST_PATHS "")
+    foreach(library ${GHOST_WINDOWS_REDIST_FILES})
+        if(EXISTS "${GHOST_WINDOWS_REDIST_DIR}/${library}")
+            list(APPEND GHOST_EDITOR_REDIST_PATHS "${GHOST_WINDOWS_REDIST_DIR}/${library}")
+        endif()
+    endforeach()
+    list(LENGTH GHOST_WINDOWS_REDIST_FILES GHOST_REDIST_WANTED_COUNT)
+    list(LENGTH GHOST_EDITOR_REDIST_PATHS GHOST_REDIST_FOUND_COUNT)
+    if(GHOST_REDIST_FOUND_COUNT EQUAL GHOST_REDIST_WANTED_COUNT)
+        message(STATUS "Carrying the C++ runtime beside the editor, from ${GHOST_WINDOWS_REDIST_DIR}")
+        add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy ${GHOST_EDITOR_REDIST_PATHS} "$<TARGET_FILE_DIR:${PROJECT_NAME}>/"
+            COMMAND ${CMAKE_COMMAND} -E copy ${GHOST_EDITOR_REDIST_PATHS}
+                    "$<TARGET_FILE_DIR:${PROJECT_NAME}>/${GHOST_RESOURCES_SUBDIR}/${GHOST_PLAYER_DIR_NAME}/"
+            VERBATIM
+        )
+    else()
+        message(WARNING "The editor goes without the C++ runtime beside it: the redistributable DLLs "
+                        "(${GHOST_WINDOWS_REDIST_FILES}) are not all in \"${GHOST_WINDOWS_REDIST_DIR}\".")
+    endif()
 endif()
 
 # The player has to exist before the copy above runs.

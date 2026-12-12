@@ -344,6 +344,19 @@ holds on macOS, with `GhostPlayer/` in place of `GhostPlayer.app` and the
 runtime's import library in `sdk/lib/`) and `PlugIns/`. Every executable is a
 GUI one, so no console window opens.
 
+Every Windows editor that is not Debug, the optimised development one and
+the shipping one (`release`) alike, has the toolset's redistributable C++
+runtime (`vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll`,
+`msvcp140_1.dll`, `msvcp140_2.dll`) beside its executable and beside its own
+`Resources/GhostPlayer/` (auto-update.md D9): each loads the DLLs it was
+linked against, not whatever `System32` holds, so what is tried in the
+development editor is what a release runs. The configure step finds them as
+it finds the Windows player's (VsDevCmd's `VCToolsRedistDir`, else the newest
+beside cl.exe, else `-DGHOST_WINDOWS_REDIST_DIR=`), says "Carrying the C++
+runtime beside the editor", and warns when they are not there. The Debug
+editor has none: it imports the Debug runtime, which comes only with the
+Build Tools.
+
 Windows traps:
 
 - **Stop the editor before building.** A running program's files cannot be
@@ -567,8 +580,11 @@ editor, Release with neither the agent server nor the test hooks
 `--reconfigure` in `ghost-engine-source/cache/release` and staged in its
 `stage/`, so no development folder is touched. Its folder is `Ghost Engine
 <n>`, with no ` - Dev`, so it keeps its data in `%LOCALAPPDATA%\Ghost
-Engine` (or `GHOST_DATA_DIR`). The command refuses a build in which any
-image names the Debug C runtime (`dumpbin /dependents`), copies the folder to
+Engine` (or `GHOST_DATA_DIR`). The command refuses a build without the C++
+runtime beside the editor and its player (laid there by the build, above;
+a game the release exports copies its player's folder, and so runs where
+the Build Tools are not) or in which any image names the Debug C runtime
+(`dumpbin /dependents`), copies the folder to
 `archive/releases/Ghost Engine <n>` with its `.pdb` files moved beside it
 into `Ghost Engine <n>-symbols` (kept with every version handed out, for
 `crash-address.py`), and zips it as `archive/releases/GhostEngine-<n>-Windows.zip`,

@@ -59,6 +59,13 @@ the developer holds. macOS first; Windows is not in this plan.
   published by hand as release `b<n>` of the engine's repository. Unsigned
   and with no updater: SmartScreen asks once, and a newer one is downloaded
   by hand. The feeds stay the Mac's alone.
+- **D9 (user, 2026-12-13).** The C++ runtime's redistributable DLLs sit
+  beside every Windows editor that is not Debug and beside its own player,
+  the development one as the shipping one, laid there by the build
+  (CMakeLists), not by `dev.py release`: both then load the runtime they
+  were linked against, not `System32`'s, so the development editor tries
+  what a release runs. The Debug editor stays without: its runtime is the
+  Debug one, which is never handed out.
 
 ## Milestones
 
