@@ -545,9 +545,9 @@ and ignored by this repository (a clone made by the script when it is missing).
 `THIRD_PARTY_NOTICES.txt` (beside this file) holds the license of every library,
 font and icon that ships: EnTT, nlohmann/json, GLM, GLFW, miniaudio, Jolt Physics, cpp-httplib,
 stb, glad with khrplatform.h, the Gabarito, Google Sans Flex and Roboto fonts,
-and the Phosphor icons (MIT), with the full texts of the SIL Open Font
-License and the Apache License. Under Credits at the foot of Home's settings
-popup (`open_credit`), Icons opens phosphoricons.com and Licenses this file. The
+with the full texts of the SIL Open Font License and the Apache License. The
+editor's icons are its own and carry no license of anyone else's. Credits at
+the foot of Home's settings popup (`open_credit`) opens this file. The
 post-build copies it into `Contents/Resources` of the editor and of
 `GhostPlayer.app`, so a game the editor exports carries it too. It is written by
 hand, from each dependency's own license file or header and from each font's

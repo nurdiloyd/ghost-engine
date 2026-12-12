@@ -1,8 +1,8 @@
-A technical reference sheet for 3D modelling, showing ONE object from six directions: {subject} in this picture, this exact design, made as a real, working piece of equipment. {description} Make every joint believable: {joints} Its real size is about {size}; keep those proportions exactly.
+A technical reference sheet for 3D modelling, showing ONE object from six directions: {subject} in this picture, this exact design, {made} {description} Make every joint believable: {joints} Its real size is about {size}; keep those proportions exactly.
 
 Layout: six separate views of the same single object on a plain seamless light-grey background, arranged in a tidy grid of three columns and two rows with clear space between them. Top row: front elevation ({front}), left side elevation, back elevation. Bottom row: right side elevation, top plan view, three-quarter view from the front and slightly above, as in this picture. The five elevation and plan views are true orthographic projections with no perspective at all, drawn at the same scale and standing on a common ground line; only the three-quarter view has perspective. Every view shows the identical object: same parts, same colours, same wear.
 
-Photographic, not a drawing: a real object photographed for 3D scanning, soft even diffuse studio light, no cast shadows on the background, sharp focus edge to edge, true-to-life materials. The whole object is inside each view with a margin. Nothing else in frame: no people, no floor, no sand, no other objects.
+Photographic, not a drawing: a real object photographed for 3D scanning, soft even diffuse studio light, no cast shadows on the background, sharp focus edge to edge, true-to-life materials. The whole object is inside each view with a margin. Nothing else in frame: {alone}
 
 Keep this picture's look: the same stylised modelling with soft, generous rounded edges and simplified detail, matte-satin paint in only these colours: {colours}. {wear}
 

@@ -93,10 +93,17 @@ def ViewingGlow():
 
 def MeasuredDirections(measured):
     """The five views from the directions the modelling pipeline's measure judged them from (its report's
-    seen_from), and the three-quarter view from the front on the side the left view sees."""
-    directions = {view: DIRECTIONS[numbers.get("seen_from", view)] for view, numbers in measured["views"].items()}
+    seen_from), and the three-quarter view from the front on the side the left view sees.  A view the measure
+    left out (one the object's set hides, its "hidden": the Sand Officer's eyes from behind) keeps its own
+    direction, rendered and laid nowhere; with the left view left out, the right one says which side is which."""
+    directions = dict(DIRECTIONS)
+    directions.update({view: DIRECTIONS[numbers.get("seen_from", view)]
+                       for view, numbers in measured["views"].items()})
     (x, y, z), up = DIRECTIONS["threequarter"]
-    side = 1.0 if directions["left"][0][0] > 0 else -1.0
+    if "left" in measured["views"] or "right" not in measured["views"]:
+        side = 1.0 if directions["left"][0][0] > 0 else -1.0
+    else:
+        side = 1.0 if directions["right"][0][0] < 0 else -1.0
     directions["threequarter"] = ((side * abs(x), y, z), up)
     return directions
 
@@ -356,8 +363,10 @@ def ObjectRows(counts, gap=24, thin=2, tallest_thin=20):
     return numpy.arange(first, last)
 
 
-def SheetViews(sheet):
-    """The six views' boxes on the sheet, in its order, and its background."""
+def SheetViews(sheet, hidden=()):
+    """The six views' boxes on the sheet, in its order, and its background.  A view the object's set hides (Sands'
+    Sand Officer's eyes from behind, under its head: object.json's "hidden_views") has no box, None in its place:
+    its cell is read by the layout alone, empty or not, and every other cell as it would be."""
     import numpy
 
     pixels = numpy.asarray(sheet.convert("RGB")).astype(int)
@@ -375,8 +384,17 @@ def SheetViews(sheet):
                 start = None
         return runs
 
-    boxes = []
+    # A figure whose head floats over its body (Sands' Sand Officer, D251) is drawn with a band of background
+    # across its views between the two, the heads of a row of views level: a gap of rows that narrow is no gap
+    # between two rows of views, which lie far further apart, and is bridged.
+    bands = []
     for top, bottom in Runs(drawn.any(axis=1), 20):
+        if bands and top - bands[-1][1] < max(24, int(0.02 * drawn.shape[0])):
+            bands[-1] = (bands[-1][0], bottom)
+        else:
+            bands.append((top, bottom))
+    boxes = []
+    for top, bottom in (bands if not hidden else []):
         columns = []
         # A column is a view's where more than a few of the row's pixels are drawn: a view's contact shadow on the
         # ground, a thin band a few pixels high, reaches out to its neighbour's (the office campus's outpost, its
@@ -393,18 +411,23 @@ def SheetViews(sheet):
     if len(boxes) != 6:
         # A shaded background (a studio's falloff) reads as drawn all over:
         # then each cell of the three-by-two layout is read against the
-        # colour round its own edge.
+        # colour round its own edge.  So is a sheet with a view its set hides,
+        # whose views the bands of rows cannot tell apart.
         boxes = []
         height, width = drawn.shape
         for row in range(2):
             for column in range(3):
+                if VIEWS[row * 3 + column] in hidden:
+                    boxes.append(None)
+                    continue
                 top, bottom = row * height // 2, (row + 1) * height // 2
                 left, right = column * width // 3, (column + 1) * width // 3
                 cell = pixels[top:bottom, left:right]
                 edge = numpy.concatenate([cell[:12].reshape(-1, 3), cell[-12:].reshape(-1, 3),
                                           cell[:, :12].reshape(-1, 3), cell[:, -12:].reshape(-1, 3)])
                 inside = numpy.abs(cell - numpy.median(edge, axis=0)).sum(axis=2) > 60
-                rows = ObjectRows(inside.sum(axis=1))
+                # A floating head's gap, a few per cent of the cell, is bridged; a label further under is not.
+                rows = ObjectRows(inside.sum(axis=1), gap=max(24, int(0.05 * (bottom - top))))
                 if len(rows):
                     columns = numpy.where(inside[rows[0]:rows[-1] + 1].sum(axis=0) > 6)[0]
                 else:
@@ -416,11 +439,11 @@ def SheetViews(sheet):
     return boxes, tuple(int(value) for value in background)
 
 
-def Compose(sheet_path, folder, out, given_boxes=None, fit_top=False, measured_path=None):
+def Compose(sheet_path, folder, out, given_boxes=None, fit_top=False, measured_path=None, hidden=()):
     from PIL import Image
 
     sheet = Image.open(sheet_path).convert("RGB")
-    boxes, background = SheetViews(sheet) if given_boxes is None else (given_boxes, None)
+    boxes, background = SheetViews(sheet, hidden) if given_boxes is None else (given_boxes, None)
     if background is None:
         background = tuple(int(value) for value in sheet.getpixel((10, 10)))
     with open(os.path.join(folder, "views.json")) as file:
@@ -429,10 +452,15 @@ def Compose(sheet_path, folder, out, given_boxes=None, fit_top=False, measured_p
     if measured_path:
         with open(measured_path, encoding="utf-8") as file:
             measured = json.load(file)
-    front_box = boxes[VIEWS.index("front")]
+    # The front's height is the object's, or, where its set hides the front, the first elevation's that is drawn.
+    front_box = next(boxes[VIEWS.index(view)] for view in ("front", "back", "left", "right")
+                     if boxes[VIEWS.index(view)] is not None)
     sheet_pixels_per_metre = (front_box[3] - front_box[1]) / measures["height"]
     laid = Image.new("RGB", sheet.size, background)
     for view, box in zip(VIEWS, boxes):
+        if box is None:
+            # A view its set hides is drawn on neither side.
+            continue
         render = Image.open(os.path.join(folder, view + ".png")).convert("RGBA")
         render = render.crop(render.getchannel("A").getbbox())
         placed = (measured or {}).get("views", {}).get(view, {}).get("laid")
@@ -493,6 +521,8 @@ def Main():
     parser.add_argument("--measured", help="the modelling pipeline's measure report (measure.json): the five views "
                                            "rendered from the directions it judged them from and laid where it "
                                            "laid the model, at its scale, a plan drawn turned turned the same")
+    parser.add_argument("--hidden", nargs="*", default=[], choices=VIEWS[:5],
+                        help="views the object's set hides (object.json's \"hidden_views\"): no box, nothing laid")
     parser.add_argument("--blender", default=DefaultBlender())
     options = parser.parse_args()
     boxes = None
@@ -524,7 +554,7 @@ def Main():
         else:
             # A vehicle's sheet draws its plan smaller than its elevations:
             # fitted.
-            Compose(options.sheet, folder, options.out, boxes, options.vehicle, options.measured)
+            Compose(options.sheet, folder, options.out, boxes, options.vehicle, options.measured, options.hidden)
 
 
 Main()

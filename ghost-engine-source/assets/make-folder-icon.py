@@ -1,6 +1,6 @@
 """Draws icon-folder-1.png, Home's Open Project icon: a filled folder, 48 x 48,
-white with its shape in the alpha, in the spirit of the filled icons beside
-it (bold, rounded). Drawn for Ghost Engine, so it carries no licence of theirs.
+white with its shape in the alpha, in the spirit of the icons beside it (bold,
+rounded, soft). Drawn for Ghost Engine, like every icon of the editor's.
 Pure Python and zlib; run it from this folder (assets/): python3 make-folder-icon.py
 """
 import struct

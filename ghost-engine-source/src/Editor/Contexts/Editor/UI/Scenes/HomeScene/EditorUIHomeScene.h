@@ -40,13 +40,11 @@ public:
     const std::string& PickedColorName() const { return colorField.OpenId(); }
 
     // What the Credits' buttons at the foot of the settings popup and the
-    // open_credit command do. Icons opens phosphoricons.com in the browser,
-    // the set the editor's icons are drawn from (MIT);
-    // Notices opens THIRD_PARTY_NOTICES.txt in the system's text viewer.
+    // open_credit command do. Notices opens THIRD_PARTY_NOTICES.txt in the
+    // system's text viewer; the editor's icons are its own and ask no credit.
     // False, with the reason, when the system would not open it.
     enum class Credit
     {
-        Icons,
         Notices
     };
     bool OpenCredit(Credit credit, std::string& outReason);

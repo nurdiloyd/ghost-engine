@@ -3536,21 +3536,19 @@ void EditorUIProjectScene::RegisterCommands()
     CommandSpec openCredit;
     openCredit.name = "open_credit";
     openCredit.description = "Open one of the Credits at the foot of Home's settings popup, as its buttons do: "
-                             "\"icons\" opens phosphoricons.com in the browser, the MIT-licensed set the "
-                             "editor's icons are drawn from; \"notices\" opens THIRD_PARTY_NOTICES.txt, the "
-                             "licenses of every library, font and icon Ghost Engine ships, in the system's text "
-                             "viewer. Answers what it opened, or why the system would not.";
+                             "\"notices\" opens THIRD_PARTY_NOTICES.txt, the licenses of every library and "
+                             "font Ghost Engine ships, in the system's text viewer (the editor's icons are its "
+                             "own). Answers what it opened, or why the system would not.";
     openCredit.category = "editor";
     nlohmann::json creditProperty = Property("string", "Which credit to open.");
-    creditProperty["enum"] = {"icons", "notices"};
+    creditProperty["enum"] = {"notices"};
     openCredit.inputSchema = Schema({{"credit", creditProperty}}, {"credit"});
     add(
         openCredit,
         [this](const nlohmann::json& args, CommandReply reply)
         {
             std::string creditName = args["credit"].get<std::string>();
-            EditorUIHomeScene::Credit credit =
-                creditName == "icons" ? EditorUIHomeScene::Credit::Icons : EditorUIHomeScene::Credit::Notices;
+            EditorUIHomeScene::Credit credit = EditorUIHomeScene::Credit::Notices;
             std::string reason;
             if (!ui.GetHomeScene().OpenCredit(credit, reason))
             {

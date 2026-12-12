@@ -432,6 +432,14 @@ class Object:
     def IsSet(self):
         return not self.data.get("parent") and bool(self.Parts())
 
+    def NoCloseups(self):
+        """A part whose close-ups the user passed with none (approve closeups --choice none; Sands' Sand Officer's
+        eyes, 2026-12-10: a part too small and plain to need one): its parts breakdown and its review read its
+        sheet alone, as a set's do."""
+        state = self.StateOf("closeups")
+        return bool(self.data.get("parent")) and state.get("status") == "passed" and \
+            (state.get("passed") or {}).get("choice") == "none"
+
     def InputsOf(self, step):
         """A step's input files.  A part's look reads the set's look (and is watched for its cut), not ideas.  A
         set (G82 k c) is built of its parts: its build reads the assembly and each part's checked model, its bake
@@ -461,6 +469,13 @@ class Object:
                 return ["bake_model", "sheet", "measure_overlay"]
             if step.name == "place":
                 return ["review", "assembly"] + ["part:{0}:asset".format(name) for name in self.Parts()]
+        if self.NoCloseups():
+            if step.name == "closeups":
+                return ["sheet_full"]
+            if step.name == "parts":
+                return ["sheet"]
+            if step.name == "review":
+                return ["bake_model", "sheet", "measure_overlay"]
         if step.name in ("build", "bake") and self.HasRecipe():
             # An object with a recipe (combined-modelling.md D1, D13) is built by its graph, not by build.py: its
             # build reads the recipe, each file a node is set and the project's own types ("path:<as the recipe
@@ -488,6 +503,8 @@ class Object:
             return []
         if self.IsSet() and step.name == "review":
             return ["review"]
+        if self.NoCloseups() and step.name in ("closeups", "review"):
+            return [] if step.name == "closeups" else ["review"]
         return step.outputs
 
     def Assembly(self):
@@ -823,9 +840,12 @@ class Object:
         elif numbers["tris"] > self.data["budget"]:
             problems.append("{0} triangles over its budget of {1}".format(numbers["tris"], self.data["budget"]))
         if self.IsSet():
-            # Each part's box was judged in its own build; the set's outlines are judged by its measure.
+            # Each part's box was judged in its own build; the set's outlines are judged by its measure, and its
+            # parts against one another by the pairs its "fit" names (fit.py, runners.Fit).
             for missing in numbers.get("missing", []):
                 problems.append("no " + missing)
+            for misfit in numbers.get("fit", {}).get("problems", []):
+                problems.append(misfit)
             return problems
         if numbers.get("bbox_err_mm") is None:
             problems.append("no box error")
@@ -853,10 +873,8 @@ class Object:
         state = self.StateOf(name)
         state["status"] = "passed"
         state["why"] = ""
-        state["fingerprint"] = self.Fingerprint(step)
-        if choice and name == "ideas":
-            # The picked idea is watched too: drawn again, it is another picture.
-            state["fingerprint"]["choice:" + choice] = self.HashOf(self.PathOfKey("choice:" + choice))
+        # What it passed on first, so its fingerprint watches what the pass reads (a part's close-ups passed with
+        # none watch its sheet alone).
         state["passed"] = {"by": by, "date": date or Today()}
         if words:
             state["passed"]["words"] = words
@@ -864,6 +882,10 @@ class Object:
             state["passed"]["via"] = via
         if choice:
             state["passed"]["choice"] = choice
+        state["fingerprint"] = self.Fingerprint(step)
+        if choice and name == "ideas":
+            # The picked idea is watched too: drawn again, it is another picture.
+            state["fingerprint"]["choice:" + choice] = self.HashOf(self.PathOfKey("choice:" + choice))
         for note in state["notes"]:
             if note.get("open"):
                 note["open"] = False
@@ -898,12 +920,19 @@ class Object:
                                     "--cut ..., or a box dragged over the look in the editor)".format(self.name))
             if choice == "one" and parts:
                 raise PipelineError("{0} has parts ({1}): one model has none".format(self.name, ", ".join(parts)))
+        elif name == "closeups" and choice:
+            # A part's close-ups may pass with none, on the user's word: the part is drawn whole on its sheet.
+            if choice != "none":
+                raise PipelineError("the close-ups pass on their pictures, or with --choice none: none drawn")
+            if not self.data.get("parent"):
+                raise PipelineError("only a part's close-ups pass with none: {0} is not a part".format(self.name))
         elif choice:
-            raise PipelineError("only the ideas and the split are chosen from")
+            raise PipelineError("only the ideas, the split and a part's close-ups (none) are chosen from")
         blocker = self.Blocker(name)
         if blocker:
             raise PipelineError("{0} cannot be approved: {1}".format(name, blocker))
-        missing = self.Missing(step, self.OutputsOf(step))
+        outputs = [] if name == "closeups" and choice == "none" else self.OutputsOf(step)
+        missing = self.Missing(step, outputs)
         if missing:
             raise PipelineError("{0} cannot be approved: missing {1}".format(name, ", ".join(missing)))
         self.Pass(name, by="user", words=words, date=date, via=via, choice=choice)

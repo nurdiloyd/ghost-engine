@@ -154,6 +154,11 @@ GRIDS = {}
 GRIDS_LOCK = threading.Lock()
 
 
+def ReadAsKey(data):
+    """What of an object.json changes how its sheet is read (measure.ReadAs), as a cache key."""
+    return {key: data.get(key) for key in ("drawn", "hole_differs", "solid", "hidden_views")}
+
+
 def Grid(thing):
     """Each of the overall sheet's five measured views, read as the measure step reads them (measure.Calibrate):
     its box in the full-size sheet's pixels, its pixels a metre and where its metres start (an elevation's
@@ -162,7 +167,8 @@ def Grid(thing):
     path = thing.PathOf("sheet_full")
     if not os.path.isfile(path):
         raise PipelineError("no overall sheet yet: " + thing.FileOf("sheet_full"))
-    key = (path, os.path.getmtime(path), tuple(thing.data["size"]))
+    key = (path, os.path.getmtime(path), tuple(thing.data["size"]), thing.data["ground_mm"],
+           json.dumps(ReadAsKey(thing.data), sort_keys=True))
     with GRIDS_LOCK:
         if key in GRIDS:
             return GRIDS[key]
@@ -170,11 +176,12 @@ def Grid(thing):
     from PIL import Image
     sheet = Image.open(path).convert("RGB")
     try:
-        views = measure.Calibrate(sheet, thing.data["size"], thing.data["ground_mm"])
+        views = measure.Calibrate(sheet, thing.data["size"], thing.data["ground_mm"], **measure.ReadAs(thing.data))
     except SystemExit as failure:
         raise PipelineError("the sheet's views could not be read: {0}".format(failure))
-    front = views["front"]
-    length = (front["box"][2] - front["box"][0]) / front["pixelsPerMetre"]
+    # The plan's length is the front's, or the back's where its set hides the front, else the length asked.
+    front = views.get("front") or views.get("back")
+    length = (front["box"][2] - front["box"][0]) / front["pixelsPerMetre"] if front else thing.data["size"][0]
     found = {}
     for view, numbers in views.items():
         x0, y0, x1, y1 = (int(value) for value in numbers["box"])

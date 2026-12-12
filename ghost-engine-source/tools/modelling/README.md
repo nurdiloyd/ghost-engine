@@ -718,6 +718,92 @@ steered parts (by default `wheel_f*`) and `lock_degrees` (by default
 45): the inner wheel's at the game's tightest turn, atan(wheelbase /
 (radius - track / 2)) from the game's tightest turn (Sands' Core's `tightTurnRadiusMillimetres`).
 
+## A set's parts against one another
+
+The measure compares outlines, and a part sunk into another lies inside
+the set's outline too: Sands' Sand Officer's vest, put on a body modelled
+to the vest's own outline, went 52 mm into its chest, and every step
+passed. A set's build also runs `fit.py` on the assembled model: each
+part (the meshes under the empty of its name) against each other, how
+much of each lies inside the other and how deep, and how near the two
+come. A point is inside a part when most rays from it, along the axes
+and to the cube's corners, first meet the part from behind; a point
+outside the part's box is outside it (the nearest face's side alone read
+a body's points far below an eye's open shell as 716 mm inside it).
+Every pair is told in `fit.json` beside the check model, and the status
+line gives the deepest; the pairs object.json's `"fit"` names are judged:
+
+```json
+"fit": {"pairs": [{"parts": ["sand_officer_vest", "sand_officer_body"], "inside_mm": 2},
+                  {"parts": ["sand_officer_eyes", "sand_officer_head"], "gap_mm": [-30, 2]},
+                  {"parts": ["sand_officer_head", "sand_officer_body"], "gap_mm": [18, 42]}]}
+```
+
+`inside_mm` is the deepest the first part may go into the second;
+`gap_mm` the nearest the two may come, at least and at most, less than
+nothing where one goes into the other (eyes set into a head). A pair
+named nowhere is not judged (a campus's forecourt runs under its wings).
+
+## A part's sheet against its set's
+
+A part whose sheet is drawn on its own can be drawn to proportions its
+set's sheet does not have: the Sand Officer's body drew its arms 6 cm
+short across the hands, found only when the set was measured, after its
+build, bake and review. object.json's `"sheet_reference"` names the set's
+drawing of the part: the set's sheet with only this part kept, as a
+parts map cuts it (Sands' `parts-map-sheets.py`), and for a part another
+covers, a drawing of the set without the covering part, cut so (the
+body under its vest). The sheet step then holds its new sheet against
+it (`measure.Against`): both read at the part's size, each view laid on
+the other's foot and middle and nudged as a render is, compared as a
+model is, band by band, and each view's width against the set's (an
+arm drawn shorter along itself moves its outline little but the hands'
+reach by its length). What parts is told on the sheet's status line,
+for the user who passes it, and drawn in `against.jpg` beside its
+build's drafts; the views the set hides are left out.
+`pipeline.py against <name> [--reference <picture>]` holds the sheet it
+has against it, at any time.
+
+## A model's volume and relief against its drawing
+
+The measure compares outlines, view by view; what lies between them (how
+deep a chest is where its front and its side both pass) and what lies
+inside them (a face's relief, a vest's swell) none sees. Two commands
+tell them, judging nothing (Sands' Sand Officer, 2026-12-10):
+
+- `pipeline.py volume <name> [--reference <glb>]` (`volume.py`): the
+  sheet's views carved into a grid of 5 mm voxels, each kept only where
+  every view draws it (the visual hull, the most the drawing allows, its
+  sides read as the measure read them); the checked model filled into
+  the same grid by rays in Blender, and a reference model when one is
+  given (a mesh another tool made of the same sheet, Tripo's: scaled to
+  the object's height, turned to whichever quarter fits the hull best).
+  Band by band of height: each one's cross-section (area, width, depth),
+  the model's as it is and as its envelope (each section closed over
+  gaps under 5 cm and its holes filled, so a vest over a body is one
+  section, as a mesh made in one piece is), the share of the envelope
+  the reference shares and the share of the model outside the hull.
+  `volume.jpg` draws the sections at six heights from above.
+- `pipeline.py relief <name> [--depth <map>] [--normal <map>]`
+  (`relief.py`): each elevation the measure judged, seen again where it
+  laid the model, a ray a third of a pixel: the model's depth set
+  against a depth map of the sheet (white nearest; a drawing's, or a
+  depth model's 16-bit PNG, such as Sands' `depth-anything.py`), fitted
+  with one scale a view and an offset a piece (the model's picture cut
+  where its depth jumps 3 cm; what stands 20 cm or more from its middle
+  left out, an A-pose's arm toward a side camera), the rest told in
+  millimetres band by band; and its faces' normals against a normal
+  map's (red right, green up, blue toward), told in degrees. A drawn
+  map is laid on the model's figure first, a drawing tool asked to
+  repaint a sheet moving a view a little. `relief.jpg` draws each
+  view's depth left (blue where the drawing stands nearer) and its
+  angle right (red to 45 degrees).
+
+A depth map is not linear in depth (a model's is an inverse depth; a
+drawing's greys are what looks right), so its numbers are a fit's, and
+the side views of an A-pose read little: the hull and a reference model
+are the firmer of the two.
+
 ## A vehicle placed
 
 The place step of a vehicle (`place_vehicle.py`) writes the parts the

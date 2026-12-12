@@ -85,6 +85,12 @@ def ShowStatus(thing, as_json):
                 line += " approved in the " + passed["via"]
             elif row["numbers"].get("tris") is not None:
                 line += " {0} triangles, box {1} mm off".format(row["numbers"]["tris"], row["numbers"].get("bbox_err_mm"))
+                if row["numbers"].get("fit", {}).get("pairs"):
+                    # A set's parts against one another: the deepest any goes into another, and the nearest pair.
+                    pairs = row["numbers"]["fit"]["pairs"]
+                    deepest = max(pairs, key=lambda pair: max(pair["deepest_mm"]))
+                    line += "; parts in one another {0} mm at most ({1})".format(
+                        max(deepest["deepest_mm"]), " and ".join(deepest["parts"]))
             elif row["numbers"].get("views"):
                 worst = max(row["numbers"]["views"].items(), key=lambda item: item[1]["worst_band_mm"])
                 line += " outlines {0}; worst band not accepted {1} mm ({2}); {3} disagreement(s) accepted".format(
@@ -92,6 +98,11 @@ def ShowStatus(thing, as_json):
                     worst[1]["worst_band_mm"], worst[0], len(thing.data["accepted"]))
         elif row["why"]:
             line += " " + row["why"]
+        against = row["numbers"].get("against_set")
+        if against:
+            # A part's sheet against its set's drawing of it (runners.AgainstSet), told for the user who passes it.
+            line += "; against its set's drawing: {0}".format(
+                "; ".join(against["problems"]) if against["problems"] else "within its outline's tolerance")
         print(line)
         for note in row["open_notes"]:
             print("        to mend: " + note)
@@ -136,6 +147,19 @@ DEFAULT_IDEAS_TAKE = ("This is one of several takes on the same brief: make it a
                       "real thing in daily use.")
 
 
+# What the sheet asks an object to be made as and what else may stand in its frame, by its kind (a part's are its
+# set's): a prop is a working piece of equipment with no people near it; a character is a figure, standing as it
+# will be rigged, and its parts are pieces of it (Sands' D251, the Sand Officer's sheet).
+SHEET_SAYS = {
+    "prop": {"made": "made as a real, working piece of equipment.",
+             "alone": "no people, no floor, no sand, no other objects."},
+    "character": {"made": "made as a finished figure of a game character, to be rigged and animated; where the "
+                          "whole figure is shown it stands in an A-pose, its arms held well out from its sides, its "
+                          "hands open with the fingers apart.",
+                  "alone": "no other figures, no floor, no sand, no other objects."},
+}
+
+
 def Prompt(thing, which, force):
     look = dict(thing.data.get("look", {}))
     if which == "ideas":
@@ -155,6 +179,12 @@ def Prompt(thing, which, force):
     if which == "sheet":
         look.setdefault("size", "{0} metres long, {1} metres deep and {2} metres high".format(
             *(Metres(value) for value in thing.data["size"])))
+        # What it is made as and what else may be in frame are its kind's, a part's its set's (a character's
+        # head is a piece of a figure, never a working piece of equipment), unless its "look" says its own.
+        whole = thing.Whole()
+        kind = (whole.data if whole else thing.data).get("kind", "prop")
+        for key, value in SHEET_SAYS.get(kind, SHEET_SAYS["prop"]).items():
+            look.setdefault(key, value)
         WritePrompt(thing.PathOf("sheet_prompt"), Fill("sheet.txt", look, "the sheet's prompt"), force)
         return
     spec = runners.ReadSpec(thing)
@@ -284,7 +314,8 @@ def Main(argv):
                                                      "editor's panel (--via panel) passes without them")
     approve.add_argument("--date", help="when they said them, YYYY-MM-DD; today when left out")
     approve.add_argument("--choice", help="ideas: the one the user picked, idea-NN; split: one (one model) or parts "
-                                          "(a set of the parts cut from its look)")
+                                          "(a set of the parts cut from its look); a part's closeups: none, passed "
+                                          "with none drawn")
     approve.add_argument("--via", choices=["editor", "panel"], help="where the words were given, kept beside them")
     approve.add_argument("--json", action="store_true", help="answer with the step's row and the object's next step")
     Retired(approve)
@@ -308,6 +339,29 @@ def Main(argv):
     accept.add_argument("start", type=float, help="metres: from the ground on an elevation, from the left end on the plan")
     accept.add_argument("end", type=float)
     accept.add_argument("--why", required=True)
+    hide = commands.add_parser("hide", help="the views of the overall sheet left out of the views, the measure and "
+                                            "the review: those a part's set hides, or one drawn untrue (a plan "
+                                            "drawn in perspective)")
+    hide.add_argument("name")
+    hide.add_argument("views", nargs="*", choices=["front", "left", "back", "right", "top"],
+                      help="none to hide no view")
+    hide.add_argument("--why", required=True)
+    against = commands.add_parser("against", help="a part's sheet against its set's drawing of it, before it is "
+                                                  "modelled: the bands where the two outlines part")
+    against.add_argument("name")
+    against.add_argument("--reference", help="the set's sheet with only this part kept (a parts map's cut), from "
+                                             "the project's folder; kept in object.json as its sheet_reference")
+    volumed = commands.add_parser("volume", help="its checked model's cross-sections against its sheet's visual "
+                                                 "hull and a reference model's, band by band of height")
+    volumed.add_argument("name")
+    volumed.add_argument("--reference", help="a model of the same sheet made otherwise (Tripo's), from the "
+                                             "project's folder: scaled to its height and turned to fit the hull")
+    relieved = commands.add_parser("relief", help="its checked model's depth and normals against a depth map's "
+                                                  "and a normal map's of its sheet, view by view")
+    relieved.add_argument("name")
+    relieved.add_argument("--depth", help="a depth map of its sheet, white nearest (a drawing's, or a depth "
+                                          "model's 16-bit PNG), from the project's folder")
+    relieved.add_argument("--normal", help="a normal map of its sheet (red right, green up, blue toward)")
     outline = commands.add_parser("outline", help="half widths of a round part off one elevation, for a lathe")
     outline.add_argument("name")
     outline.add_argument("--view", nargs="+", default=["front"], choices=["front", "left", "back", "right"],
@@ -503,11 +557,14 @@ def Main(argv):
         import measure
         from PIL import Image
         sheet = Image.open(thing.PathOf("sheet_full")).convert("RGB")
-        boxes, _ = measure.SheetViews(sheet)
-        found = measure.Calibrate(sheet, thing.data["size"], thing.data["ground_mm"])
+        hidden = thing.data.get("hidden_views", [])
+        boxes, _ = measure.SheetViews(sheet, hidden)
+        found = measure.Calibrate(sheet, thing.data["size"], thing.data["ground_mm"], **measure.ReadAs(thing.data))
         print("{0}: {1} x {2} pixels".format(thing.FileOf("sheet_full"), sheet.width, sheet.height))
         for view, box in zip(["front", "left", "back", "right", "top", "threequarter"], boxes):
-            if view in found:
+            if box is None:
+                print("  {0:<12} hidden by its set".format(view))
+            elif view in found:
                 box = found[view]["box"]
                 print("  {0:<12} {1}  {2:.0f} px a metre".format(view, list(box), found[view]["pixelsPerMetre"]))
             else:
@@ -525,13 +582,66 @@ def Main(argv):
         thing.Log("measure", "accepted", **entry)
         thing.Save()
         ShowStatus(thing, False)
+    elif options.command == "hide":
+        # A part its set hides from a view (Sands' Sand Officer's eyes, under its head from behind) is drawn there
+        # by nothing: its sheet cut from the set's has that view empty, and nothing reads it.  So is a view the
+        # sheet draws untrue (the Sand Officer's plan, drawn in perspective from in front).
+        thing.data["hidden_views"] = sorted(set(options.views), key=["front", "left", "back", "right", "top"].index)
+        state = thing.StateOf("measure")
+        if state["status"] == "passed" or state["status"] == "failed":
+            state["status"] = "pending"
+            state["why"] = "the views its set hides changed since it ran: run it again"
+            state.pop("fingerprint", None)
+        thing.Log("measure", "hidden", views=thing.data["hidden_views"], why=options.why.strip())
+        thing.Save()
+        ShowStatus(thing, False)
+    elif options.command == "against":
+        if options.reference:
+            thing.data["sheet_reference"] = options.reference.replace(os.sep, "/")
+            thing.Log("sheet", "held against", reference=thing.data["sheet_reference"])
+            thing.Save()
+        if not thing.data.get("sheet_reference"):
+            raise PipelineError(thing.name + " has no sheet_reference: give --reference")
+        found = runners.AgainstSet(thing)
+        for view, numbers in found["views"].items():
+            print("  {0:6s} mean {1} mm, worst band {2} mm, {3} m across to its set's {4}".format(
+                view, numbers["mean_mm"], numbers["worst_band_mm"], *numbers["across_m"]))
+        for problem in found["problems"]:
+            print("  apart: " + problem)
+        print("  ends {0}; overlay {1}".format(found["ends"], found["overlay"]))
+    elif options.command == "volume":
+        found = runners.Volume(thing, options.reference)
+        print("  m3: hull {0}, model {1}{2}".format(found["hull_m3"], found["model_m3"],
+              ", reference {0} (turned {1})".format(found["reference_m3"], found["reference"]["turn_degrees"])
+              if options.reference else ""))
+        for band in found["bands"]:
+            line = "  {0:.2f}-{1:.2f} m  area m2: model {2} (envelope {3}), hull {4}".format(
+                band["from"], band["to"], band["model"]["area_m2"], band["model_envelope"]["area_m2"],
+                band["hull"]["area_m2"])
+            if options.reference:
+                line += ", reference {0}; shared {1:.0%}".format(band["reference"]["area_m2"],
+                                                               band["model_reference_shared"])
+            print(line + "; outside the hull {0:.1%}".format(band["model_outside_hull"]))
+        print("  picture " + found["overlay"])
+    elif options.command == "relief":
+        found = runners.Relief(thing, options.depth, options.normal)
+        for view, answer in found["views"].items():
+            told = []
+            if answer.get("depth", {}).get("fits"):
+                told.append("depth {0} mm off on the mean".format(answer["depth"]["mean_abs_mm"]))
+            elif "depth" in answer:
+                told.append("depth not fitted")
+            if "normal" in answer:
+                told.append("faces {0} degrees off on the mean".format(answer["normal"]["mean_degrees"]))
+            print("  {0}: {1}".format(view, "; ".join(told)))
+        print("  picture " + found["overlay"])
     elif options.command == "outline":
         import measure
         from PIL import Image
         count = int((options.end - options.start) / options.step + 1e-9)
         heights = [round(options.start + options.step * index, 4) for index in range(count + 1)]
         views = measure.Calibrate(Image.open(thing.PathOf("sheet_full")).convert("RGB"), thing.data["size"],
-                                  thing.data["ground_mm"])
+                                  thing.data["ground_mm"], **measure.ReadAs(thing.data))
         readings = {}
         for view in options.view:
             for axis in options.axis:

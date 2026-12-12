@@ -243,10 +243,9 @@ bool EditorUIHomeScene::OpenCredit(Credit credit, std::string& outReason)
 {
     // The notices sit in Resources, which PlatformService made the working
     // directory; the system is handed the whole path.
-    std::string target = credit == Credit::Icons
-                             ? std::string("https://phosphoricons.com")
-                             : std::filesystem::absolute(Constants::ThirdPartyNoticesFile).string();
-    if (credit == Credit::Notices && !std::filesystem::exists(target))
+    (void)credit;
+    std::string target = std::filesystem::absolute(Constants::ThirdPartyNoticesFile).string();
+    if (!std::filesystem::exists(target))
     {
         outReason = "the notices are not in this build's Resources";
         LogService::Log("[Home] Could not open " + target + ": " + outReason);
@@ -781,8 +780,7 @@ void EditorUIHomeScene::DrawSettingsPopup(int windowWidth, int windowHeight)
     }
 
     // The credits, each a button against the list's right edge that opens
-    // what it names: the home of the Phosphor icons the editor's are drawn
-    // from, and the licenses of everything that ships.
+    // what it names: the licenses of everything that ships.
     BendGUI::DrawText("Credits", listX,
                       BendGUI::GetCenteredTextBaseline(rowY + groupHeight - rowHeight * 0.5f, groupScale), groupScale,
                       Theme::TextGray);
@@ -793,8 +791,7 @@ void EditorUIHomeScene::DrawSettingsPopup(int windowWidth, int windowHeight)
         const char* label;
         Credit credit;
     };
-    const CreditRow creditRows[] = {{"Icons", "Icons by Phosphor", Credit::Icons},
-                                    {"Licenses", "Third-party notices", Credit::Notices}};
+    const CreditRow creditRows[] = {{"Licenses", "Third-party notices", Credit::Notices}};
     for (const CreditRow& creditRow : creditRows)
     {
         float baseline = BendGUI::GetCenteredTextBaseline(rowY + rowHeight * 0.5f, bodyScale);

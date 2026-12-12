@@ -180,8 +180,7 @@ public:
     // D8).
     inline static const std::string WorldFont = "ghost-engine-source/assets/fonts/GoogleSansFlex_9pt-Regular.ttf";
     inline static const std::string IconNewProject = "ghost-engine-source/assets/icons/icon-new-35.png";
-    // Drawn for the editor (assets/make-folder-icon.py); the others are
-    // Phosphor's (THIRD_PARTY_NOTICES.txt), but for those marked the engine's own.
+    // Drawn for the editor by assets/make-folder-icon.py.
     inline static const std::string IconOpenProject = "ghost-engine-source/assets/icons/icon-folder-1.png";
     inline static const std::string IconDeleteProject = "ghost-engine-source/assets/icons/icon-delete-12.png";
     inline static const std::string IconHome = "ghost-engine-source/assets/icons/icon-home-2.png";
@@ -195,7 +194,6 @@ public:
     inline static const std::string IconScale = "ghost-engine-source/assets/icons/icon-scale-1.png";
     inline static const std::string IconStop = "ghost-engine-source/assets/icons/icon-stop-1.png";
     inline static const std::string IconPause = "ghost-engine-source/assets/icons/icon-pause-1.png";
-    // The engine's own, as the chevrons are.
     inline static const std::string IconSoundOn = "ghost-engine-source/assets/icons/icon-sound-on.png";
     inline static const std::string IconSoundOff = "ghost-engine-source/assets/icons/icon-sound-off.png";
     inline static const std::string IconChat = "ghost-engine-source/assets/icons/icon-send-2.png";

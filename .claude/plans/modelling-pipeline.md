@@ -674,3 +674,33 @@ Nothing of the drawing outlives its frame, and nothing is written into the proje
   140 to 250 ms, and 1.2 to 1.8 s for a model with 2048 textures (the kart, the campus), which are
   block-compressed before the frame goes on: once a version, but a fresh data folder draws all of
   them in its first seconds on the map.
+- 2026-12-10, a set's parts against one another and a part's sheet against its set's, at Sands' Sand
+  Officer (its two ways of making a part compared, the user's "Oturma kontrolü pipeline'a" and
+  "Parça levhası kontrolü"): a set's build runs `fit.py` on its assembled model, each pair of parts
+  told (inside share, deepest, nearest) and the pairs object.json's `"fit"` names judged
+  (`inside_mm`, `gap_mm`); inside is a majority of fourteen rays meeting the part from behind, within
+  its box. A part's object.json may name a `"sheet_reference"` (the set's drawing of it, cut by a
+  parts map): its sheet step holds the new sheet against it (`measure.Against`: bands and each view's
+  width at the part's size), and `pipeline.py against` does at any time; the measure's overlay is
+  shared (`Strip`, `LayStrips`). Verified: 76 tests (four new); on the Sand Officer's assembled set
+  the vest 0.3 mm into the body and the head 39.6 mm over it, as the comparison found; on the map
+  way's body the vest 51.7 mm into it, failed; the map way's three sheets against their own cuts
+  0.0 mm; the first way's body 1.247 m across its hands to its set's 1.307 and its vest 0.29 m deep
+  to its set's 0.315 (bands to 52 mm), both before they were modelled.
+
+### 2026-12-10: a model's volume and relief against its drawing
+
+For Sands' Sand Officer, the user's word ("Görsel Kabuk, Derinlik
+modeli, Normal haritası, Tripo'dan referans mesh"): `volume.py` (the
+sheet's visual hull, the model and a reference mesh in one 5 mm grid,
+band by band) and `relief.py` (the model's depth and normals against a
+depth map's and a normal map's of its sheet, where the measure laid it),
+`pipeline.py volume` and `pipeline.py relief`, judging nothing. Run on
+the Sand Officer's set: the head's sections share 94 and 97 % with
+Tripo's mesh of the same sheet, the torso 81 to 86 %, the legs 74 %
+(the model's 23 % smaller in section than Tripo's, 31 % than the hull's:
+legs thinner than drawn); the depth maps read 23 to 30 mm off on the mean
+from the front and the back, the side views little (the arm); the
+normals 13 to 20 degrees. Verified by `test_pipeline.py` (79 pass: the
+hull of a drawn column, an envelope over an open vest, a depth fit piece
+by piece).

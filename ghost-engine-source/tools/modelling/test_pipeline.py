@@ -516,6 +516,34 @@ class SetTests(unittest.TestCase):
             if thing.StateOf(step)["status"] != "passed":
                 thing.Approve(step, "onay")
 
+    def test_a_part_passes_its_closeups_with_none_on_the_users_word(self):
+        # Sands' Sand Officer's eyes (2026-12-10): a part small and plain enough that the user passes its close-ups
+        # with none drawn; its breakdown and its review read its sheet alone, as a set's do.
+        tools = FakeTools()
+        self.Part()
+        Object.Load("yard_shed", self.root).Run("look", self.runners)
+        self.Through("yard_shed", "sheet", tools)
+        part = Object.Load("yard_shed", self.root)
+        with self.assertRaises(PipelineError) as refused:
+            part.Approve("closeups", "resimsiz geç")                 # no picture, and none chosen
+        self.assertIn("missing", str(refused.exception))
+        with self.assertRaises(PipelineError):
+            part.Approve("closeups", "resimsiz geç", choice="some")
+        part.Approve("closeups", "resimsiz geç", choice="none")
+        part = Object.Load("yard_shed", self.root)
+        self.assertEqual(part.Condition("closeups")[0], "passed")
+        self.assertTrue(part.NoCloseups())
+        self.assertEqual(part.StateOf("closeups")["passed"]["choice"], "none")
+        steps = dict((step.name, step) for step in __import__("core").STEPS)
+        self.assertEqual(part.InputsOf(steps["parts"]), ["sheet"])
+        self.assertEqual(part.OutputsOf(steps["review"]), ["review"])
+        Write(self.root, part.FileOf("parts"), "the parts")
+        part.Approve("parts", "onay")
+        self.assertEqual(Object.Load("yard_shed", self.root).Condition("parts")[0], "passed")
+        # The set itself is no part: its close-ups pass as a set's, never with a choice.
+        with self.assertRaises(PipelineError):
+            Object.Load("yard", self.root).Approve("closeups", "onay", choice="none")
+
     def test_a_set_is_built_of_its_parts_where_its_assembly_puts_them(self):
         tools = FakeTools()
         self.Part()
@@ -555,6 +583,42 @@ class SetTests(unittest.TestCase):
         condition, why = Object.Load("yard", self.root).Condition("build")
         self.assertEqual(condition, "stale")
         self.assertIn("yard_lamp", why)
+
+    def test_a_set_whose_parts_go_into_one_another_fails_its_build(self):
+        # fit.py's answer for a set (runners.Fit), judged with the build's numbers: Sands' Sand Officer's vest went
+        # 52 mm into a body modelled to its outline, and every outline passed (2026-12-10).
+        tools = FakeTools()
+        self.Part()
+        Object.Load("yard_shed", self.root).Run("look", self.runners)
+        self.Through("yard", "parts", tools)
+        self.Through("yard_shed", "build", tools)
+        Object.Load("yard", self.root).PlacePart("yard_shed", (0.0, 0.0, 0.0))
+        tools.numbers = dict(tools.numbers, fit={"pairs": [], "problems": [
+            "yard_shed goes 52.0 mm into yard_gate, over 2 mm (31.0% of it)"]})
+        Object.Load("yard", self.root).Run("build", tools.Runners())
+        condition, why = Object.Load("yard", self.root).Condition("build")
+        self.assertEqual(condition, "failed")
+        self.assertIn("goes 52.0 mm into yard_gate", why)
+
+    def test_a_sets_pairs_are_judged_by_the_rules_its_fit_names(self):
+        import fit
+        pairs = [{"parts": ["body", "vest"], "inside_share": [0.3, 0.001], "deepest_mm": [0.0, 0.2],
+                  "nearest_mm": -0.2},
+                 {"parts": ["body", "head"], "inside_share": [0.0, 0.0], "deepest_mm": [0.0, 0.0], "nearest_mm": 39.6},
+                 {"parts": ["post", "post#2"], "inside_share": [0.0, 0.0], "deepest_mm": [0.0, 0.0], "nearest_mm": 0.5}]
+        # A pair no rule names is not judged; the rule's first part is the one that may not go in, whichever way
+        # round the pair is listed; a gap is held both ways.
+        self.assertEqual(fit.Judge(pairs, {}), [])
+        self.assertEqual(fit.Judge(pairs, {"pairs": [{"parts": ["vest", "body"], "inside_mm": 2}]}), [])
+        found = fit.Judge(pairs, {"pairs": [{"parts": ["vest", "body"], "inside_mm": 0.1},
+                                            {"parts": ["head", "body"], "gap_mm": [20, 35]},
+                                            {"parts": ["post", "post"], "gap_mm": [1, 10]},
+                                            {"parts": ["eyes", "head"], "inside_mm": 1}]})
+        self.assertEqual(len(found), 4)
+        self.assertIn("vest goes 0.2 mm into body, over 0.1 mm", found[0])
+        self.assertIn("body and head come 39.6 mm apart at the nearest, not 20 to 35 mm", found[1])
+        self.assertIn("post and post#2 come 0.5 mm apart", found[2])
+        self.assertIn("no parts eyes and head in the set", found[3])
 
     # ---- the set's build as a graph (combined-modelling.md D37 to D39)
     def Stood(self, graph, node, asked):
@@ -961,6 +1025,115 @@ class MeasureViewTests(unittest.TestCase):
         self.assertLessEqual(abs(laid["x"] - 550) + abs(laid["y"] - 330), 3)
 
 
+class SheetAgainstSetTests(unittest.TestCase):
+    """measure.Against: a part's sheet held against its set's drawing of it before it is modelled (Sands' Sand
+    Officer's body, its arms drawn short of the set's, 2026-12-10)."""
+
+    BACKGROUND = (205, 201, 198)
+
+    def Sheet(self, folder, name, arms):
+        """Six cells, three by two: in each elevation and the three-quarter view a dark figure 300 pixels high
+        standing on row 400 (850), and across the front and back a bar for its arms, arms pixels to each side of its
+        middle; in the plan a disc."""
+        import numpy
+        from PIL import Image
+        pixels = numpy.zeros((900, 1500, 3), dtype=numpy.uint8)
+        pixels[:, :] = self.BACKGROUND
+        for row, column in ((0, 0), (0, 1), (0, 2), (1, 0), (1, 2)):
+            x, y = 500 * column + 250, 450 * row
+            pixels[y + 100:y + 400, x - 30:x + 30] = (40, 90, 160)
+            if column != 1 and row == 0:
+                pixels[y + 180:y + 200, x - arms:x + arms] = (40, 90, 160)
+        yy, xx = numpy.mgrid[0:900, 0:1500]
+        pixels[(yy - 675) ** 2 + (xx - 750) ** 2 < 60 ** 2] = (40, 90, 160)
+        path = os.path.join(folder, name)
+        Image.fromarray(pixels).save(path)
+        return path
+
+    def test_a_sheet_drawn_as_its_set_draws_it_is_within_tolerance(self):
+        import measure
+        with tempfile.TemporaryDirectory() as folder:
+            found = measure.Against(self.Sheet(folder, "part.png", 90), self.Sheet(folder, "set.png", 90),
+                                    (1.8, 0.6, 3.0), 12, 0.0)
+        self.assertEqual(found["problems"], [])
+        self.assertEqual(found["views"]["front"]["across_m"], [1.8, 1.8])
+
+    def test_arms_drawn_short_of_the_sets_are_told_by_how_far_across(self):
+        import measure
+        with tempfile.TemporaryDirectory() as folder:
+            out = os.path.join(folder, "against.jpg")
+            found = measure.Against(self.Sheet(folder, "part.png", 70), self.Sheet(folder, "set.png", 90),
+                                    (1.8, 0.6, 3.0), 12, 0.0, out=out)
+            self.assertTrue(os.path.exists(out))
+        self.assertIn("front 1.400 m across, its set 1.800 m", found["problems"])
+        self.assertIn("back 1.400 m across, its set 1.800 m", found["problems"])
+        self.assertFalse(any(problem.startswith("left") for problem in found["problems"]))
+
+
+class VolumeTests(unittest.TestCase):
+    """volume.py: the visual hull a sheet's views carve, and the envelope a section closes into (Sands' Sand
+    Officer, 2026-12-10)."""
+
+    def test_the_hull_is_what_every_view_draws(self):
+        # Each elevation a column 60 pixels wide and 300 high (0.6 by 3 m), the plan a disc 120 across (0.6 m):
+        # the hull is the disc stood 3 m high, its section 0.283 m2.
+        import math
+        import numpy
+        import volume
+        with tempfile.TemporaryDirectory() as folder:
+            path = SheetAgainstSetTests().Sheet(folder, "sheet.png", 30)
+            hull, grid = volume.Hull(path, (0.6, 0.6, 3.0), step=0.01)
+        sections = hull.sum(axis=(0, 1)) * 0.01 * 0.01
+        middle = sections[int(1.5 / 0.01)]
+        self.assertAlmostEqual(middle, math.pi * 0.3 * 0.3, delta=0.02)
+        self.assertAlmostEqual(int(numpy.where(sections > 0)[0].max()) + 1, 300, delta=1)
+        self.assertEqual(grid["views"], ["front", "left", "back", "right", "top"])
+
+    def test_an_envelope_closes_over_a_vest_open_in_front(self):
+        # A body's section, a disc, and round it a ring 3 cm off it, open 10 cm at the front (+y): the ring and the
+        # body one section, the air between them filled behind and at the sides; the opening itself stays open.
+        import numpy
+        import volume
+        step = 0.005
+        ys, xs = numpy.mgrid[-40:40, -40:40] * step
+        radius = numpy.hypot(xs, ys)
+        body = radius < 0.1
+        ring = (radius > 0.13) & (radius < 0.145) & ~((ys > 0.08) & (numpy.abs(xs) < 0.05))
+        filled = (body | ring).T[:, :, None]
+        envelope = volume.Envelope(filled, step)
+        self.assertTrue(envelope[40, 40 - int(0.115 / step), 0])          # the air behind the vest
+        self.assertTrue(envelope[40 + int(0.115 / step), 40, 0])          # and at its side
+        self.assertFalse(envelope[40, 40 + int(0.115 / step), 0])         # its opening open
+        self.assertFalse(envelope[40 + int(0.17 / step), 40, 0])          # and nothing beyond it
+
+
+class ReliefTests(unittest.TestCase):
+    """relief.py: a depth map fitted to a model's depth piece by piece (Sands' Sand Officer, 2026-12-10)."""
+
+    def test_a_depth_map_off_in_step_is_fitted_piece_by_piece(self):
+        # A body, round across (10 cm from its middle to its sides), and an arm 12 cm before it: the map's greys
+        # follow each one's depth at one scale but are not in step between the two, and the body is drawn 2 cm
+        # fuller where the model is round.  Fitted piece by piece, the arm leaves nothing, and the 2 cm is told.
+        import numpy
+        import relief
+        columns = numpy.arange(60)
+        depth = numpy.full((60, 60), numpy.nan)
+        depth[5:55, 5:35] = 1.0 + 0.1 * ((columns[5:35] - 19.5) / 15.0) ** 2
+        depth[20:30, 40:55] = 0.88 + 0.0005 * (columns[40:55] - 47)
+        inside = ~numpy.isnan(depth)
+        nearness = -numpy.nan_to_num(depth)
+        drawn = numpy.zeros_like(nearness)
+        drawn[5:55, 5:35] = 0.8 * nearness[5:55, 5:35] + 1.2
+        drawn[20:30, 40:55] = 0.8 * nearness[20:30, 40:55] + 1.5
+        drawn[25:35, 15:25] += 0.8 * 0.02
+        self.assertEqual(len(numpy.unique(relief.Pieces(depth, inside))) - 1, 2)
+        a, offset, used = relief.FitDepth(drawn, nearness, inside)
+        self.assertAlmostEqual(a, 0.8, delta=0.05)
+        left = ((drawn - offset) / a - nearness) * 1000.0
+        self.assertLess(abs(left[22:28, 42:53]).max(), 2.0)
+        self.assertGreater(left[28:32, 18:22].mean() - left[8:12, 8:12].mean(), 15.0)
+
+
 class ViewFindingTests(unittest.TestCase):
     """The sheet's views found by review-sheet.py and calibrated by measure.py, on a drawn stand-in: a mast with a
     thin antenna over it and a label under it, as the crew post's sheet has (Sands' plan G82, 206a2f30)."""
@@ -1002,6 +1175,83 @@ class ViewFindingTests(unittest.TestCase):
         left, top = front["origin"]
         self.assertEqual(front["box"][1], 40)
         self.assertTrue(front["mask"][90 - top, 297 - left])
+
+    def test_a_floating_head_is_part_of_its_view(self):
+        # Sands' Sand Officer (D251): a round head drawn over its body with a band of background between them, the
+        # heads of a row of views level, on a plain background and on a shaded one. Each view is the whole figure,
+        # and its scale its whole height.
+        import measure
+        from PIL import Image, ImageDraw
+        for shaded in (False, True):
+            sheet = Image.new("RGB", (3000, 1700), (214, 213, 212))
+            draw = ImageDraw.Draw(sheet)
+            if shaded:
+                for x in range(0, 3000, 2):
+                    draw.line([(x, 0), (x, 1699)], fill=(214 - x // 300, 213 - x // 300, 212 - x // 300))
+            for row in range(2):
+                for column in range(3):
+                    middle, top = column * 1000 + 500, row * 850
+                    draw.ellipse([middle - 90, top + 60, middle + 90, top + 240], fill=(40, 90, 200))     # the head
+                    draw.rectangle([middle - 60, top + 270, middle + 60, top + 760], fill=(40, 90, 200))  # the body, 30 rows under
+            boxes, _ = measure.SheetViews(sheet)
+            self.assertEqual(len(boxes), 6)
+            for box in boxes:
+                self.assertLessEqual(box[1] % 850, 61, msg=str((shaded, box)))
+                self.assertGreaterEqual(box[3] % 850, 760, msg=str((shaded, box)))
+            views = measure.Calibrate(sheet, [0.3, 0.3, 1.75], 0.0)
+            self.assertAlmostEqual(views["front"]["pixelsPerMetre"], 701 / 1.75, delta=2.0)
+            self.assertAlmostEqual(views["right"]["pixelsPerMetre"], 701 / 1.75, delta=2.0)
+
+    def test_a_view_its_set_hides_is_left_out(self):
+        # Sands' Sand Officer's eyes, cut from their set's sheet: the head hides them from behind, so the back's cell
+        # is empty. Read as it is, the sheet is refused; with the back hidden, every other view is read as before.
+        import measure
+        from PIL import Image, ImageDraw
+        sheet = Image.new("RGB", (3000, 1700), (214, 213, 212))
+        draw = ImageDraw.Draw(sheet)
+        for row in range(2):
+            for column in range(3):
+                if (row, column) == (0, 2):
+                    continue
+                middle, top = column * 1000 + 500, row * 850
+                if (row, column) in ((0, 1), (1, 0)):
+                    # From the side an eye is a pale sliver with a thin rim: nothing in it differs strongly.
+                    draw.ellipse([middle - 30, top + 300, middle + 30, top + 420], fill=(250, 250, 250),
+                                 outline=(150, 150, 160), width=2)
+                    continue
+                for left in (middle - 90, middle + 10):
+                    # A white eye ringed dark, its pupil black, as drawn.
+                    draw.ellipse([left, top + 300, left + 80, top + 420], fill=(250, 250, 250), outline=(30, 40, 90),
+                                 width=8)
+                    draw.ellipse([left + 25, top + 340, left + 55, top + 380], fill=(10, 10, 10))
+        with self.assertRaises(SystemExit):
+            measure.Calibrate(sheet, [0.34, 0.09, 0.17], 0.0)
+        boxes, _ = measure.SheetViews(sheet, ["back"])
+        self.assertEqual(len(boxes), 6)
+        self.assertIsNone(boxes[2])
+        self.assertTrue(all(box is not None for index, box in enumerate(boxes) if index != 2))
+        views = measure.Calibrate(sheet, [0.34, 0.09, 0.17], 0.0, hidden=["back"])
+        self.assertEqual(sorted(views), ["front", "left", "right", "top"])
+        self.assertAlmostEqual(views["front"]["pixelsPerMetre"], 121 / 0.17, delta=2.0)
+        self.assertAlmostEqual(views["left"]["pixelsPerMetre"], 121 / 0.17, delta=4.0)
+
+    def test_the_review_renders_the_views_a_measure_left_out(self):
+        # The Sand Officer's eyes: measured on the front and the sides alone, their back and plan hidden. The
+        # review renders every view, the hidden ones from their own directions, and turns its three-quarter view
+        # to the side the left view (or, with it left out, the right one) is seen from.
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "review-sheet.py")
+        with open(path, encoding="utf-8") as file:
+            source = file.read()
+        namespace = {"__name__": "review_sheet_test"}
+        exec(compile(source.replace("\nMain()\n", "\n"), path, "exec"), namespace)
+        directions, measured = namespace["DIRECTIONS"], namespace["MeasuredDirections"]
+        found = measured({"views": {"front": {"seen_from": "front"}, "left": {"seen_from": "left"},
+                                    "right": {"seen_from": "right"}}})
+        self.assertEqual(sorted(found), sorted(directions))
+        self.assertEqual(found["back"], directions["back"])
+        swapped = measured({"views": {"front": {"seen_from": "front"}, "right": {"seen_from": "left"}}})
+        self.assertEqual(swapped["right"], directions["left"])
+        self.assertEqual(swapped["threequarter"][0][0], -found["threequarter"][0][0])
 
     def test_a_flat_object_takes_its_scale_from_its_width(self):
         # The forecourt's water slab (Sands' G86): 9 m long, 0.3 m high, drawn a little thick on its long views.
@@ -1355,6 +1605,39 @@ class KindTests(unittest.TestCase):
         with self.assertRaises(PipelineError):
             Object.Create("boat", "the boat", "boat", None, (2.0, 4.0, 2.0), 9000, root=self.root, kind="boat")
         self.assertEqual(Object.All(self.root), ["crate", "kart"])
+
+    def test_the_sheet_asks_a_character_for_a_figure_and_a_prop_for_equipment(self):
+        # Sands' D251: the sheet's prompt said "a real, working piece of equipment" and "no people" of a
+        # character too. Its kind says it now, a part's its set's, and an object's own "look" still wins.
+        import pipeline
+        look = dict(self.LOOK, joints="how its parts meet.")
+
+        def Sheet(thing):
+            thing.data["look"] = dict(look)
+            pipeline.Prompt(thing, "sheet", force=True)
+            with open(thing.PathOf("sheet_prompt"), encoding="utf-8") as file:
+                return file.read()
+
+        crate = Object.Create("crate", "the crate", "crate", None, (1.0, 0.5, 0.6), 1000, root=self.root)
+        said = Sheet(crate)
+        self.assertIn("made as a real, working piece of equipment.", said)
+        self.assertIn("Nothing else in frame: no people,", said)
+        clerk = Object.Create("clerk", "the clerk", "clerk", None, (1.0, 0.3, 1.6), 20000, root=self.root,
+                              kind="character")
+        said = Sheet(clerk)
+        self.assertIn("a finished figure of a game character, to be rigged and animated", said)
+        self.assertIn("A-pose", said)
+        self.assertIn("Nothing else in frame: no other figures,", said)
+        self.assertNotIn("piece of equipment", said)
+        self.assertNotIn("no people", said)
+        head = Object.Create("clerk_head", "the clerk's head", "clerk-head", None, (0.4, 0.4, 0.4), 4000,
+                             root=self.root)
+        head.data["parent"] = "clerk"
+        said = Sheet(head)
+        self.assertIn("a finished figure of a game character", said)
+        self.assertNotIn("piece of equipment", said)
+        look["made"] = "made as a cast bronze statue."
+        self.assertIn("this exact design, made as a cast bronze statue.", Sheet(clerk))
 
     def test_a_tool_is_placed_by_how_it_is_held(self):
         # Sands' G88 d: a hand tool's place step turns its model into the frame the game holds it by

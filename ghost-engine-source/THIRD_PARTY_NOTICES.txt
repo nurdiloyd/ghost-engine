@@ -1,9 +1,11 @@
 Ghost Engine - third-party notices
 
-Ghost Engine, and every game exported with it, includes the software, fonts
-and icons listed below. Each is used under the license that follows its entry;
+Ghost Engine, and every game exported with it, includes the software and
+fonts listed below. Each is used under the license that follows its entry;
 the full texts of the SIL Open Font License and the Apache License are at the
-end.
+end. The editor's interface icons (assets/icons) are Ghost Engine's own, made
+for it (with Google's Gemini image model, then traced to 48 pixels), and are
+under Ghost Engine's own license like the rest of its source.
 
    1. EnTT 3.13.0 - MIT License
    2. JSON for Modern C++ 3.11.3 - MIT License
@@ -15,12 +17,11 @@ end.
    8. glad 0.1.36 OpenGL loader and khrplatform.h - Public domain
    9. Gabarito (font) - SIL Open Font License 1.1
   10. Google Sans Flex (font) - SIL Open Font License 1.1
-  11. Phosphor Icons - MIT License
-  12. Roboto 2.001047 (font) - Apache License 2.0
-  13. cgltf 1.15 - MIT License
-  14. Sparkle 2.10.0 - MIT License, with the licenses of the code it includes
-  15. Microsoft Visual C++ runtime 14.44 - Visual Studio distributable code
-  16. Jolt Physics 5.7.0 - MIT License
+  11. Roboto 2.001047 (font) - Apache License 2.0
+  12. cgltf 1.15 - MIT License
+  13. Sparkle 2.10.0 - MIT License, with the licenses of the code it includes
+  14. Microsoft Visual C++ runtime 14.44 - Visual Studio distributable code
+  15. Jolt Physics 5.7.0 - MIT License
 
 ================================================================================
 1. EnTT 3.13.0
@@ -317,43 +318,7 @@ Licensed under the SIL Open Font License, Version 1.1, whose full text is at
 the end of this file.
 
 ================================================================================
-11. Phosphor Icons
-https://github.com/phosphor-icons/core
-License: MIT License
-================================================================================
-
-The editor's interface icons (assets/icons) are drawn from Phosphor's fill
-and bold weights, rasterised to 48 x 48 pixels, the bold ones with a thicker
-stroke (the two Hierarchy chevrons, icon-chevron-right.png and
-icon-chevron-down.png, the top bar's speakers, icon-sound-on.png and
-icon-sound-off.png, Home's Open Project folder, icon-folder-1.png, and the
-agent's pointer, icon-cursor-2.png and its shadow, are the engine's own,
-drawn for it).
-
-MIT License
-
-Copyright (c) 2023 Phosphor Icons
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-================================================================================
-12. Roboto 2.001047 (font)
+11. Roboto 2.001047 (font)
 https://github.com/googlefonts/roboto
 License: Apache License 2.0
 ================================================================================
@@ -364,7 +329,7 @@ Licensed under the Apache License, Version 2.0, whose full text is at the end
 of this file.
 
 ================================================================================
-13. cgltf 1.15
+12. cgltf 1.15
 https://github.com/jkuhlmann/cgltf
 License: MIT License
 ================================================================================
@@ -391,7 +356,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-14. Sparkle 2.10.0
+13. Sparkle 2.10.0
 https://sparkle-project.org
 License: MIT License, followed by the licenses of the code it includes
 ================================================================================
@@ -534,7 +499,7 @@ IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-15. Microsoft Visual C++ runtime 14.44
+14. Microsoft Visual C++ runtime 14.44
 https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files
 License: Visual Studio distributable code (Microsoft Software License Terms)
 ================================================================================
@@ -552,7 +517,7 @@ Build Tools they come from on Windows.
 Copyright (c) Microsoft Corporation. All rights reserved.
 
 ================================================================================
-16. Jolt Physics 5.7.0
+15. Jolt Physics 5.7.0
 https://github.com/jrouwe/JoltPhysics
 License: MIT License
 ================================================================================

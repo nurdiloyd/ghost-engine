@@ -112,18 +112,26 @@ def Blender():
     return project.Blender()
 
 
-def SheetViews(sheet):
-    """review-sheet.py's view finding (beside this file), the six boxes in the sheet's order."""
+def SheetViews(sheet, hidden=()):
+    """review-sheet.py's view finding (beside this file), the six boxes in the sheet's order, None for a view the
+    object's set hides."""
     spec = importlib.util.spec_from_file_location("review_sheet_views", os.path.join(HERE, "review-sheet.py"))
     with open(spec.origin, encoding="utf-8") as file:
         source = file.read()
     # Only its functions: the file runs Main() when it is loaded.
     namespace = {"__name__": "review_sheet_views"}
     exec(compile(source.replace("\nMain()\n", "\n"), spec.origin, "exec"), namespace)
-    return namespace["SheetViews"](sheet)
+    return namespace["SheetViews"](sheet, hidden)
 
 
-def Calibrate(sheet, size, ground_mm, drawn_threshold=DRAWN, hole_differs=None, whole=False):
+def ReadAs(data):
+    """How an object's sheet is read, from its object.json: its own "drawn" threshold, "hole_differs", "solid" and
+    "hidden_views", as Calibrate takes them; the views, the grid and the outline read it as the measure does."""
+    return {"drawn_threshold": data.get("drawn", DRAWN), "hole_differs": data.get("hole_differs"),
+            "whole": data.get("solid", False), "hidden": data.get("hidden_views", [])}
+
+
+def Calibrate(sheet, size, ground_mm, drawn_threshold=DRAWN, hole_differs=None, whole=False, hidden=()):
     """Each orthographic view's box, its pixels a metre and its mask of what is drawn.  drawn_threshold is DRAWN unless
     an object says otherwise (object.json's "drawn"): a sheet whose white parts are drawn a shade off its light grey
     background (the Sand Kart's nozzle, stripes and hose, 20 to 30 off) is read at a lower one.  hole_differs
@@ -132,14 +140,15 @@ def Calibrate(sheet, size, ground_mm, drawn_threshold=DRAWN, hole_differs=None, 
     white paint is 7 to 25 off the background, the background through a real gap 0 to 3.  A solid object (whole,
     object.json's "solid": no gap through it, as a building) is compared by its outer outline on every view, as the
     plan always is: what is drawn pale on it (a screen's sky, a white spoon) reads as background and would open
-    holes in its drawing."""
+    holes in its drawing.  A view the object's set hides (hidden, object.json's "hidden_views": the Sand Officer's
+    eyes from behind, under its head) has no box and is left out of what it answers."""
     import numpy
-    boxes, _ = SheetViews(sheet)
+    boxes, _ = SheetViews(sheet, hidden)
     pixels = numpy.asarray(sheet.convert("RGB")).astype(int)
     length, depth, height = size
     views = {}
     for view, box in zip(["front", "left", "back", "right", "top", "threequarter"], boxes):
-        if view == "threequarter":
+        if view == "threequarter" or box is None:
             continue
         x0, y0, x1, y1 = box
         margin = MARGIN_PLAN if view == "top" else MARGIN
@@ -162,6 +171,10 @@ def Calibrate(sheet, size, ground_mm, drawn_threshold=DRAWN, hole_differs=None, 
         # The view's own box, read again where it differs strongly, opened wide, so a contact shadow or a streak
         # of dust on the ground does not widen it; an elevation's sides read above its ground band.
         solid = Open(difference > EXTENT, 6)
+        if not solid.any():
+            # A view drawn only pale (the Sand Officer's white eyes seen from the side, a thin dark rim round them)
+            # has nothing that differs strongly: its box is read where it is drawn at all.
+            solid = Open(drawn, 6)
         # Only the object's own rows: a label written under the view is dropped, and a thin part over or under
         # its body, gone in the wide opening (the crew post's antenna, 6 pixels wide), is kept from a light one
         # (review-sheet.py's ObjectRows, plan G82).
@@ -170,7 +183,9 @@ def Calibrate(sheet, size, ground_mm, drawn_threshold=DRAWN, hole_differs=None, 
         # "drawn"), its pale ones too: the Sand Kart's white nozzle would otherwise part its body from its wheels.
         body_rows = solid if drawn_threshold >= DRAWN else solid | Open(difference > drawn_threshold, 6)
         # From above, the plan's soft shadow lies round it as a thin part would: no plan is grown.
-        kept = ObjectRows(body_rows.sum(axis=1), thin.sum(axis=1) if view != "top" else numpy.zeros(len(thin), int))
+        # The gap under a floating head (Sands' Sand Officer, D251) is a few per cent of the view and is bridged.
+        kept = ObjectRows(body_rows.sum(axis=1), thin.sum(axis=1) if view != "top" else numpy.zeros(len(thin), int),
+                          gap=max(24, int(0.05 * region.shape[0])))
         outside = numpy.ones(solid.shape[0], dtype=bool)
         outside[kept] = False
         solid[outside] = False
@@ -594,11 +609,11 @@ def Judge(summary, tolerance_mm, accepted=None):
 
 
 def Measure(model, sheet_path, size, tolerance_mm, ground_mm=50.0, out=None, report=None, blender=None,
-            accepted=None, drawn_threshold=DRAWN, hole_differs=None, solid=False):
+            accepted=None, drawn_threshold=DRAWN, hole_differs=None, solid=False, hidden=()):
     import numpy
     from PIL import Image
     sheet = Image.open(sheet_path).convert("RGB")
-    views = Calibrate(sheet, size, ground_mm, drawn_threshold, hole_differs, solid)
+    views = Calibrate(sheet, size, ground_mm, drawn_threshold, hole_differs, solid, hidden)
     with tempfile.TemporaryDirectory() as folder:
         # Each view rendered from its direction and, for the two ends, from the other end's too: a drawn sheet
         # may call either end its left.  Room round each, so a model larger than its drawing is not cut off.
@@ -631,60 +646,174 @@ def Measure(model, sheet_path, size, tolerance_mm, ground_mm=50.0, out=None, rep
         numbers["pixelsPerMetre"] = round(views[view]["pixelsPerMetre"] * scale, 1)
         numbers["seen_from"] = direction
         compared[name] = (numbers, sheet_points, from_sheet, model_points, from_model)
-    as_named = compared["left:left"][0]["mean_mm"] + compared["right:right"][0]["mean_mm"]
-    swapped = compared["left:right"][0]["mean_mm"] + compared["right:left"][0]["mean_mm"]
+    # Which end the sheet calls its left, judged on the ends it draws (one, where its set hides the other).
+    as_named = sum(compared[name][0]["mean_mm"] for name in ("left:left", "right:right") if name in compared)
+    swapped = sum(compared[name][0]["mean_mm"] for name in ("left:right", "right:left") if name in compared)
     ends = "swapped" if swapped < as_named else "as named"
     chosen = {"front": "front:front", "back": "back:back", "top": "top:top",
               "left": "left:right" if ends == "swapped" else "left:left",
               "right": "right:left" if ends == "swapped" else "right:right"}
     results, strips = {}, []
     for view in ELEVATIONS:
+        if view not in views:
+            # Hidden by its set: not judged, not drawn.
+            continue
         found = views[view]
         numbers, sheet_points, from_sheet, model_points, from_model = compared[chosen[view]]
         results[view] = numbers
         if out:
-            x0, y0 = found["origin"]
-            height, width = found["mask"].shape
-            picture = numpy.asarray(sheet)[y0:y0 + height, x0:x0 + width].copy()
-            picture = (picture * 0.75 + 255 * 0.25).astype(numpy.uint8)
-            # Each band beyond the tolerance tinted: red when it fails, yellow when its disagreement was accepted.
-            for band in numbers["bands"]:
-                if band["mean_mm"] <= tolerance_mm:
-                    continue
-                tint = (255, 236, 140) if Accepted(view, band, accepted) else (255, 170, 170)
-                pixels_per_metre = numbers["pixelsPerMetre"]
-                if found["ground"] is not None:
-                    rows = slice(max(0, int(found["ground"] - band["to"] * pixels_per_metre)),
-                                 max(0, int(found["ground"] - band["from"] * pixels_per_metre)))
-                    picture[rows] = (picture[rows] * 0.6 + numpy.array(tint) * 0.4).astype(numpy.uint8)
-                else:
-                    left = found["box"][0] - x0
-                    columns = slice(max(0, int(left + band["from"] * pixels_per_metre)),
-                                    max(0, int(left + band["to"] * pixels_per_metre)))
-                    picture[:, columns] = (picture[:, columns] * 0.6 + numpy.array(tint) * 0.4).astype(numpy.uint8)
-            for points, distances in ((model_points, from_model),):
-                near = points[distances <= tolerance_mm]
-                far = points[distances > tolerance_mm]
-                for (y, x) in near:
-                    picture[max(0, y - 1):y + 2, max(0, x - 1):x + 2] = (230, 0, 180)
-                for (y, x) in far:
-                    picture[max(0, y - 2):y + 3, max(0, x - 2):x + 3] = (230, 20, 20)
-            for (y, x) in sheet_points[from_sheet > tolerance_mm]:
-                picture[max(0, y - 2):y + 3, max(0, x - 2):x + 3] = (240, 140, 0)
-            strips.append(Image.fromarray(picture))
+            strips.append(Strip(sheet, view, found, numbers, sheet_points, from_sheet, model_points, from_model,
+                                tolerance_mm, accepted))
     summary = {"views": results, "ends": ends, "tolerance_mm": tolerance_mm, "ground_mm": ground_mm,
-               "sheet_size": list(sheet.size)}
+               "sheet_size": list(sheet.size), "hidden": list(hidden)}
     summary["problems"] = Judge(summary, tolerance_mm, accepted)
     summary["accepted"] = accepted or []
     if out:
-        scale = 900.0 / max(strip.height for strip in strips)
-        strips = [strip.resize((round(strip.width * scale), round(strip.height * scale)), Image.LANCZOS) for strip in strips]
-        laid = Image.new("RGB", (sum(strip.width for strip in strips) + 16 * (len(strips) + 1), 900 + 32), (255, 255, 255))
-        x = 16
-        for strip in strips:
-            laid.paste(strip, (x, 16))
-            x += strip.width + 16
-        laid.save(out, quality=90)
+        LayStrips(strips, out)
+    if report:
+        with open(report, "w", encoding="utf-8", newline="\n") as file:
+            json.dump(summary, file, indent=1)
+    return summary
+
+
+def Strip(sheet, view, found, numbers, sheet_points, from_sheet, model_points, from_model, tolerance_mm, accepted):
+    """One view of the sheet, paled, its bands beyond the tolerance tinted (red when they fail, yellow when their
+    disagreement was accepted), the other outline over it (magenta near, red far) and the sheet's own edge where
+    it is far (orange)."""
+    import numpy
+    from PIL import Image
+    x0, y0 = found["origin"]
+    height, width = found["mask"].shape
+    picture = numpy.asarray(sheet)[y0:y0 + height, x0:x0 + width].copy()
+    picture = (picture * 0.75 + 255 * 0.25).astype(numpy.uint8)
+    for band in numbers["bands"]:
+        if band["mean_mm"] <= tolerance_mm:
+            continue
+        tint = (255, 236, 140) if Accepted(view, band, accepted) else (255, 170, 170)
+        pixels_per_metre = numbers["pixelsPerMetre"]
+        if found["ground"] is not None:
+            rows = slice(max(0, int(found["ground"] - band["to"] * pixels_per_metre)),
+                         max(0, int(found["ground"] - band["from"] * pixels_per_metre)))
+            picture[rows] = (picture[rows] * 0.6 + numpy.array(tint) * 0.4).astype(numpy.uint8)
+        else:
+            left = found["box"][0] - x0
+            columns = slice(max(0, int(left + band["from"] * pixels_per_metre)),
+                            max(0, int(left + band["to"] * pixels_per_metre)))
+            picture[:, columns] = (picture[:, columns] * 0.6 + numpy.array(tint) * 0.4).astype(numpy.uint8)
+    for (y, x) in model_points[from_model <= tolerance_mm]:
+        picture[max(0, y - 1):y + 2, max(0, x - 1):x + 2] = (230, 0, 180)
+    for (y, x) in model_points[from_model > tolerance_mm]:
+        picture[max(0, y - 2):y + 3, max(0, x - 2):x + 3] = (230, 20, 20)
+    for (y, x) in sheet_points[from_sheet > tolerance_mm]:
+        picture[max(0, y - 2):y + 3, max(0, x - 2):x + 3] = (240, 140, 0)
+    return Image.fromarray(picture)
+
+
+def LayStrips(strips, out):
+    """The views side by side, 900 pixels high."""
+    from PIL import Image
+    scale = 900.0 / max(strip.height for strip in strips)
+    strips = [strip.resize((round(strip.width * scale), round(strip.height * scale)), Image.LANCZOS) for strip in strips]
+    laid = Image.new("RGB", (sum(strip.width for strip in strips) + 16 * (len(strips) + 1), 900 + 32), (255, 255, 255))
+    x = 16
+    for strip in strips:
+        laid.paste(strip, (x, 16))
+        x += strip.width + 16
+    laid.save(out, quality=90)
+
+
+def LaidOver(view, other):
+    """Another drawing's view of the same thing (other, from Calibrate) laid on this one at this one's scale: its
+    foot on this one's and centred (the plan centred both ways), then nudged to where it fits best, as a model's render is
+    (PlaceWhole).  Both are read at the part's size, so neither is fitted in scale, the plan neither."""
+    import numpy
+    from PIL import Image
+    rows, columns = numpy.where(other["mask"])
+    cut = other["mask"][rows.min():rows.max() + 1, columns.min():columns.max() + 1]
+    factor = view["pixelsPerMetre"] / other["pixelsPerMetre"]
+    size = (max(1, round(cut.shape[1] * factor)), max(1, round(cut.shape[0] * factor)))
+    cut = numpy.asarray(Image.fromarray(cut.astype(numpy.uint8) * 255).resize(size, Image.NEAREST)) > 127
+    mask = view["mask"]
+    rows, columns = numpy.where(mask)
+    plan = view["ground"] is None
+    x0 = int(round((columns.min() + columns.max() + 1) / 2.0 - cut.shape[1] / 2.0))
+    # On an elevation its foot on this one's foot: each mask's own, read by the same rules (a box's foot is read
+    # where the drawing differs more, a pixel or two above a soft chin's).
+    y0 = (int(round((rows.min() + rows.max() + 1) / 2.0 - cut.shape[0] / 2.0)) if plan
+          else int(rows.max() + 1 - cut.shape[0]))
+
+    def Put(dy, dx):
+        laid = numpy.zeros_like(mask)
+        top, left = y0 + dy, x0 + dx
+        ys, xs = max(0, top), max(0, left)
+        ye, xe = min(mask.shape[0], top + cut.shape[0]), min(mask.shape[1], left + cut.shape[1])
+        if ye > ys and xe > xs:
+            laid[ys:ye, xs:xe] = cut[ys - top:ye - top, xs - left:xe - left]
+        return laid
+
+    reach = max(2, int(NUDGE * max(cut.shape)))
+    best = None
+    for dy in (range(-reach, reach + 1, 3) if plan else [0]):
+        for dx in range(-reach, reach + 1, 3):
+            wrong = int((Put(dy, dx) ^ mask).sum())
+            if best is None or wrong < best[0]:
+                best = (wrong, dy, dx)
+    _, coarse_dy, coarse_dx = best
+    for dy in (range(coarse_dy - 2, coarse_dy + 3) if plan else [0]):
+        for dx in range(coarse_dx - 2, coarse_dx + 3):
+            wrong = int((Put(dy, dx) ^ mask).sum())
+            if wrong < best[0]:
+                best = (wrong, dy, dx)
+    return Put(best[1], best[2]), 1.0
+
+
+def Against(sheet_path, reference_path, size, tolerance_mm, ground_mm=0.0, out=None, report=None, accepted=None,
+            drawn_threshold=DRAWN, hole_differs=None, whole=False, hidden=()):
+    """A part's own sheet against its set's drawing of it, before anything is modelled (Sands' Sand Officer,
+    2026-12-10): its body's sheet drew the arms 4 cm short of the set's, found only when the set was measured.
+    reference is the set's sheet with only this part kept (a cut by its parts map), the same six views.  Both are
+    read at the part's size, each view laid on the other by its foot and middle, and compared as a model is: the
+    bands where the two outlines part by more than the tolerance are told, and each view drawn wider or narrower
+    than the set draws it by more than the tolerance (both are read at the part's height, so a width is the part's
+    proportion: an arm drawn shorter along itself moves its outline little but the hands' reach by its length).
+    Either end may be called left, as the measure allows."""
+    from PIL import Image
+    sheet = Image.open(sheet_path).convert("RGB")
+    ours = Calibrate(sheet, size, ground_mm, drawn_threshold, hole_differs, whole, hidden)
+    theirs = Calibrate(Image.open(reference_path).convert("RGB"), size, ground_mm, drawn_threshold, hole_differs,
+                       whole, hidden)
+    compared = {}
+    for view, found in ours.items():
+        for other in {"left": ["left", "right"], "right": ["right", "left"]}.get(view, [view]):
+            if other in theirs:
+                placed, scale = LaidOver(found, theirs[other])
+                compared[view + ":" + other] = Compare(found, placed, tolerance_mm, scale, size)
+    as_named = sum(compared[name][0]["mean_mm"] for name in ("left:left", "right:right") if name in compared)
+    swapped = sum(compared[name][0]["mean_mm"] for name in ("left:right", "right:left") if name in compared)
+    ends = "swapped" if swapped < as_named else "as named"
+    chosen = {"left": "left:right", "right": "right:left"} if ends == "swapped" else {}
+    results, strips = {}, []
+    for view in ELEVATIONS:
+        name = chosen.get(view, view + ":" + view)
+        if name not in compared:
+            continue
+        numbers, sheet_points, from_sheet, model_points, from_model = compared[name]
+        numbers["pixelsPerMetre"] = round(ours[view]["pixelsPerMetre"], 1)
+        other = theirs[name.split(":")[1]]
+        numbers["across_m"] = [round((ours[view]["box"][2] - ours[view]["box"][0]) / ours[view]["pixelsPerMetre"], 3),
+                               round((other["box"][2] - other["box"][0]) / other["pixelsPerMetre"], 3)]
+        results[view] = numbers
+        if out:
+            strips.append(Strip(sheet, view, ours[view], numbers, sheet_points, from_sheet, model_points, from_model,
+                                tolerance_mm, accepted))
+    summary = {"views": results, "ends": ends, "tolerance_mm": tolerance_mm, "reference": reference_path}
+    summary["problems"] = Judge(summary, tolerance_mm, accepted)
+    for view, numbers in results.items():
+        drawn, set_drawn = numbers["across_m"]
+        if abs(drawn - set_drawn) * 1000.0 > tolerance_mm:
+            summary["problems"].append("{0} {1:.3f} m across, its set {2:.3f} m".format(view, drawn, set_drawn))
+    if out and strips:
+        LayStrips(strips, out)
     if report:
         with open(report, "w", encoding="utf-8", newline="\n") as file:
             json.dump(summary, file, indent=1)
