@@ -122,15 +122,16 @@ namespace
     // there or a refusal red, never run or waiting grey.
     glm::vec4 StateColor(const std::string& state)
     {
-        if (state == "fresh" || state == "kept" || state == "set")
+        // A node's states, and the breakdown step's words (D41).
+        if (state == "fresh" || state == "kept" || state == "set" || state == "passed" || state == "passed elsewhere")
         {
             return Theme::StatusConnected;
         }
-        if (state == "stale")
+        if (state == "stale" || state == "waits for you")
         {
             return Theme::StatusWaiting;
         }
-        if (state == "missing" || state == "refused")
+        if (state == "missing" || state == "refused" || state == "failed" || state == "to mend")
         {
             return Theme::StatusDown;
         }
@@ -146,7 +147,7 @@ namespace
             BendGUI::DrawPanel(x, y, size, size, glm::vec4(0.0f), size * 0.5f, 1.5f, color);
             return;
         }
-        if (state == "new" || state == "waits")
+        if (state == "new" || state == "waits" || state == "pending" || state == "next, to make")
         {
             color.a *= 0.45f;
         }
@@ -228,6 +229,13 @@ namespace
         bool canOpen = false;
         bool isOpenPart = false;
         float dotsHeight = 0.0f;
+        // The object's breakdown STEP, the first box of the build's inside
+        // (combined-modelling.md D41): its state is the step's condition,
+        // whether the object waits on it now and whether its file is
+        // written, and its click opens the step's own card.
+        bool isStep = false;
+        bool isTurn = false;
+        bool isMade = false;
         // A node of an open part's own recipe: the part's node it is inside,
         // whose map it stands in, and where it stands on that map.
         std::string canvas;
@@ -341,6 +349,31 @@ namespace
 
     std::string BoxWord(const GraphBox& box)
     {
+        if (box.isStep)
+        {
+            // A step's words, as the step map says them (D41).
+            if (box.state == "failed")
+            {
+                return "failed";
+            }
+            if (box.state == "rejected")
+            {
+                return "to mend";
+            }
+            if (box.state == "stale" || box.state == "passed")
+            {
+                return box.state;
+            }
+            if (box.state == "absent")
+            {
+                return "passed elsewhere";
+            }
+            if (box.isTurn)
+            {
+                return box.isMade ? "waits for you" : "next, to make";
+            }
+            return "pending";
+        }
         return box.isRefused ? std::string("refused") : box.state;
     }
 
@@ -635,6 +668,12 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         box.group = box.kind == "group" ? id : "";
         box.state = TextAt(node, "condition");
         box.why = TextAt(node, "condition_why");
+        if (node.contains("step") && node["step"].is_object())
+        {
+            box.isStep = true;
+            box.isTurn = node["step"].value("turn", false);
+            box.isMade = node["step"].value("made", false);
+        }
         std::vector<std::string> wired;
         const nlohmann::json in = node.value("in", nlohmann::json::object());
         for (auto entry = in.begin(); entry != in.end(); ++entry)
@@ -966,7 +1005,9 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         std::vector<std::vector<int>> columns((size_t)lastRank + 1);
         for (int index = 0; index < (int)boxes.size(); ++index)
         {
-            if (boxes[index].canvas == canvas)
+            // The breakdown's box is in no column: it stands over the first
+            // (D41), so a map laid by hand keeps its places.
+            if (boxes[index].canvas == canvas && !boxes[index].isStep)
             {
                 columns[(size_t)boxes[index].rank].push_back(index);
             }
@@ -1113,10 +1154,15 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     // became a drag is the box's click.
     float areaLeft = x + inset;
     glm::vec2 pointerNow((float)BendGUI::PointerX(), (float)BendGUI::PointerY());
-    bool isPointerOverCard = modelling.graphCardRect.z > 0.0f &&
-                             IsInside(RectJson(modelling.graphCardRect.x, modelling.graphCardRect.y,
-                                               modelling.graphCardRect.z, modelling.graphCardRect.w),
-                                      pointerNow.x, pointerNow.y);
+    // A node's card, or the breakdown's step card over the graph (D41).
+    bool isPointerOverCard = (modelling.graphCardRect.z > 0.0f &&
+                              IsInside(RectJson(modelling.graphCardRect.x, modelling.graphCardRect.y,
+                                                modelling.graphCardRect.z, modelling.graphCardRect.w),
+                                       pointerNow.x, pointerNow.y)) ||
+                             (modelling.stepCardRect.z > 0.0f &&
+                              IsInside(RectJson(modelling.stepCardRect.x, modelling.stepCardRect.y,
+                                                modelling.stepCardRect.z, modelling.stepCardRect.w),
+                                       pointerNow.x, pointerNow.y));
     // The map is the whole card (G9), under its heading and its legend: the
     // pointer is the map's wherever neither stands, nor a node's card.
     auto isPointerOn = [&](const glm::vec4& rect)
@@ -1309,6 +1355,26 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         for (const auto& entry : innerColumns)
         {
             layColumns(entry.second);
+        }
+        // The breakdown's box over the first column, on the grid, a cell
+        // above its first box (D41): where the build begins, nothing else
+        // moved by it.
+        float firstTop = 0.0f;
+        if (!columns.empty() && !columns[0].empty())
+        {
+            firstTop = boxes[columns[0][0]].at.y;
+            for (int index : columns[0])
+            {
+                firstTop = std::min(firstTop, boxes[index].at.y);
+            }
+        }
+        for (GraphBox& box : boxes)
+        {
+            if (box.isStep && box.canvas.empty())
+            {
+                float above = firstTop - box.height / scale - grid;
+                box.at = glm::vec2(0.0f, std::floor(above / grid) * grid);
+            }
         }
         // A node the user put somewhere stands there, whatever its column;
         // the map is as large as all of them need, its least corner the
@@ -1543,6 +1609,10 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
                             !(modelling.graphCardRect.z > 0.0f &&
                               IsInside(RectJson(modelling.graphCardRect.x, modelling.graphCardRect.y,
                                                 modelling.graphCardRect.z, modelling.graphCardRect.w),
+                                       pointerX, pointerY)) &&
+                            !(modelling.stepCardRect.z > 0.0f &&
+                              IsInside(RectJson(modelling.stepCardRect.x, modelling.stepCardRect.y,
+                                                modelling.stepCardRect.z, modelling.stepCardRect.w),
                                        pointerX, pointerY));
 
     // The boxes are cut by the card alone (G9), its own rounded clip: they
@@ -1694,16 +1764,18 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     bool isToggledOpen = true;
     for (GraphBox& box : boxes)
     {
-        bool isChosen = box.id == modelling.graphCard;
+        // The breakdown's box is chosen while its step's card is open (D41).
+        bool isChosen = box.isStep ? modelling.chosenStep == box.id && modelling.isStepCardOpen
+                                   : box.id == modelling.graphCard;
         glm::vec4 stroke = Theme::Border;
         float strokeWidth = Theme::StrokeRegular;
         std::string word = BoxWord(box);
-        if (word == "stale")
+        if (word == "stale" || word == "waits for you")
         {
             stroke = Theme::StatusWaiting;
             strokeWidth = 1.5f;
         }
-        else if (word == "missing" || word == "refused")
+        else if (word == "missing" || word == "refused" || word == "failed" || word == "to mend")
         {
             stroke = Theme::StatusDown;
             strokeWidth = 1.5f;
@@ -1848,6 +1920,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
                                 {"rect", RectJson(box.x, box.y, box.width, box.height)},
                                 {"model", box.isModel},
                                 {"refused", box.isRefused},
+                                {"step", box.isStep},
                                 {"chosen", isChosen},
                                 {"selected", isBoxSelected},
                                 {"cells", {box.cellsWide, box.cellsHigh}},
@@ -2169,6 +2242,13 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
             chosen.push_back(clickedBox);
         }
         commands->Execute("show_modelling_panel", {{"graphSelected", chosen}}, "click");
+    }
+    else if (clickedBox == "breakdown" && !isDragLetGo)
+    {
+        // The breakdown's box opens the step's own card, Approve and Fix on
+        // it (D41); its click again shuts it.
+        bool isOpen = modelling.chosenStep == "breakdown" && modelling.isStepCardOpen;
+        commands->Execute("show_modelling_panel", {{"step", isOpen ? "" : "breakdown"}}, "click");
     }
     else if (!clickedBox.empty() && !isDragLetGo)
     {

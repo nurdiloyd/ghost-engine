@@ -362,6 +362,28 @@ node, and the last session's refusal
 with the node it was building (`refused`); `detail` says whether an
 object has a recipe (`recipe`).
 
+The breakdown is drawn inside the build (the engine's
+`.claude/plans/combined-modelling.md` D41): it stays a step of its own,
+passed on the user's yes before any geometry, and the build still waits
+on it, but it has no node on the step map. Eleven nodes stand there, the
+first row ending at the close-ups, and the build's node says the
+breakdown's state in its words and ring while it waits on the user,
+fails or is stale ("breakdown waits for you"). `show_modelling_panel
+{"step": "breakdown"}` opens its card beside the build's node (that
+node's `holds` in `layout.cards`). In the build's graph the breakdown is
+a box over the first column, a cell above its first box and in no column
+of its own, so a map laid by hand keeps its places; unwired, its type
+`step` and its state the step's words
+(`recipe --json` tells it last of the nodes, `runs` and `of` `step`, its
+`step` the name, gate, whether it is the object's turn and whether its
+file is written; a part's graph inside its set's has none, the part's
+breakdown being one of its box's dots). A click on it opens the step's
+own card over the graph, with Approve and Fix, and a click again, Esc or
+Escape shuts it (`graphCard` refuses it); it is moved and kept on the
+map as a node is. A build's card on the step map holds the breakdown
+too: at its top while it waits, under the build's own once it has
+passed. No node of a recipe is named `breakdown`.
+
 The agent server's `/frame?view=scene&width=&quality=` answers the Scene
 view as a small JPEG fit to stream (M3 a): about 17 a second at 640 wide.
 

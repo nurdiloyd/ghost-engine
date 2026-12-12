@@ -577,6 +577,8 @@ def MapNodes(thing):
     graph = Graph(thing)
     names = [node["id"] for node in said["nodes"]]
     names += [plain["id"] for plain in graph.plain if plain["id"] not in names]
+    # The breakdown's box stands on the map as a node does (combined-modelling.md D41).
+    names.append(recipe.BREAKDOWN)
     return names, {node: place for node, place in ReadMap(thing).items() if node in names}
 
 
@@ -1158,7 +1160,7 @@ def Refusal(thing, graph):
     return {"said": first.get("said", ""), "node": name if of else None, "of": of}
 
 
-def Told(thing, inside=()):
+def Told(thing, inside=(), breakdown=True):
     """The recipe as pipeline.py recipe --json answers it: each of its own nodes with its type, what it is wired
     to and set, its outputs' kinds, its condition and why, the plain nodes it is (a group's are those inside it)
     with what each is wired to and set and last told, and its last log; a group's outputs as the plain outputs
@@ -1166,7 +1168,9 @@ def Told(thing, inside=()):
     and the records.  The editor draws its graph from this alone (combined-modelling.md G3).  Of a set (D37,
     D38): whether its recipe is written or reckoned, the game mesh as the model is told, how many of its parts
     are built, and on each part's node the part itself (PartTold); inside: the part nodes whose own recipe is
-    told too, as this answer is of it, under the part's "graph": the ones the editor shows open."""
+    told too, as this answer is of it, under the part's "graph": the ones the editor shows open.  Last of the
+    nodes, the object's breakdown step as the first of the build's inside (D41, BreakdownTold), but in a part's
+    graph told inside its set's: the part's own breakdown is one of its steps, its box's dots."""
     said = recipe.Read(thing)
     if said is None:
         return {"object": thing.name, "recipe": None, "script": thing.FileOf("script")}
@@ -1190,7 +1194,7 @@ def Told(thing, inside=()):
             row["part"] = PartTold(thing, node["set"]["object"])
             if node["id"] in inside and row["part"]["recipe"]:
                 from core import Object
-                row["part"]["graph"] = Told(Object.Load(node["set"]["object"], thing.root))
+                row["part"]["graph"] = Told(Object.Load(node["set"]["object"], thing.root), breakdown=False)
         if found["runs"] == "group":
             row["exposes"] = {port: {"node": wire["node"], "output": wire["output"]}
                               for port, wire in graph.tops[node["id"]].items()}
@@ -1232,6 +1236,8 @@ def Told(thing, inside=()):
                               "port": parts[1] if len(parts) > 1 else first,
                               "key": parts[2:], "to": node["id"], "input": port})
         nodes.append(row)
+    if breakdown:
+        nodes.append(BreakdownTold(thing, places))
     plain_wires = [{"from": wire["node"], "output": wire["output"], "key": wire["key"], "to": plain["id"],
                     "input": port}
                    for plain in graph.plain for port, laid in plain["in"].items() for wire in laid]
@@ -1253,6 +1259,24 @@ def Told(thing, inside=()):
         told["game"] = {"wire": said["game"], "node": graph.game["node"], "output": graph.game["output"],
                         "condition": condition, "why": why, "file": thing.FileOf("bake_model")}
     return told
+
+
+def BreakdownTold(thing, places):
+    """The object's breakdown step as the graph's box shows it (combined-modelling.md D41): the first of the build's
+    inside, though a step and no node of the recipe, nothing wired into it or out of it.  Its condition is the
+    step's (passed, pending, stale, failed, rejected, absent), "turn" says it is the step the object waits on and
+    "made" that its file is written, so its box asks for the user's yes; its card is the step's own, with Approve
+    and Fix."""
+    from core import STEPS
+    step = next(step for step in STEPS if step.name == recipe.BREAKDOWN)
+    condition, why = thing.Condition(step.name)
+    turn = condition not in ("passed", "absent") and thing.FirstBlocking(step.name) is None
+    made = not thing.Missing(step, thing.OutputsOf(step))
+    return {"id": recipe.BREAKDOWN, "type": "step", "does": step.says, "runs": "step", "of": "step", "in": {},
+            "set": {"file": thing.FileOf(step.name)}, "note": {}, "inputs": {}, "outputs": {},
+            "ports": {"in": [], "out": []}, "at": places.get(recipe.BREAKDOWN), "condition": condition,
+            "condition_why": why, "step": {"name": step.name, "gate": step.gate, "turn": turn, "made": made},
+            "plain": [], "picture": None}
 
 
 def PartTold(thing, name):

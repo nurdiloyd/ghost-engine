@@ -2355,6 +2355,7 @@ class RecipeTests(unittest.TestCase):
             (lambda said, nodes: said.update(model="tube.told"), ["\"model\" is 'tube.told', which is values"]),
             (lambda said, nodes: nodes[3].update(id="Tube"), ["node 4", "\"id\" is 'Tube'"]),
             (lambda said, nodes: nodes[3].update(id="in"), ["node 4", "and not \"in\""]),
+            (lambda said, nodes: nodes[-1].update(id="breakdown"), ["a node is named 'breakdown'", "breakdown step"]),
             (lambda said, nodes: nodes[3].update(id="ball"), ["node 4", "'ball', which a node before it has"]),
             (lambda said, nodes: nodes[3].update(colour="red"), ["node 'tube'", "does not know: colour"]),
             (lambda said, nodes: nodes[3].update(type="nurbs"),
@@ -2567,7 +2568,7 @@ class RecipeTests(unittest.TestCase):
         self.assertEqual({name: found and (found["path"], found["of"]) for name, found in told.items()},
                          {"body": (folder + "body/picture.png", "mesh"), "tube": (folder + "tube/picture.png", "mesh"),
                           "cut": (folder + "cut/picture.png", "mesh"), "smile": None, "tube_at": None,
-                          "sheet": ("modelling/drafts/crate/kept/sheet.jpg", "image")})
+                          "sheet": ("modelling/drafts/crate/kept/sheet.jpg", "image"), "breakdown": None})
         # Fresh, with its pictures there, nothing is asked of Blender; a picture gone is rendered alone, a file's
         # by a session of its own and a Blender node's the next time it is built.
         self.Chain()
@@ -2577,7 +2578,8 @@ class RecipeTests(unittest.TestCase):
         self.Chain()
         self.assertEqual(len(self.sessions), 1)
         self.assertEqual([[job["node"] for job in asked["pictures"]] for asked in self.pictured], [["body"]])
-        self.assertIsNone(combine.Told(Object.Load("crate", self.root))["nodes"][-2]["picture"])
+        self.assertIsNone(next(row for row in combine.Told(Object.Load("crate", self.root))["nodes"]
+                               if row["id"] == "cut")["picture"])
         self.Chain(force=True)
         self.assertEqual([node["id"] for node in self.sessions[-1]["nodes"] if node["picture"]], ["cut"])
         # A mesh made again has its picture made again: the one there is older than it.
@@ -2610,20 +2612,25 @@ class RecipeTests(unittest.TestCase):
         fresh = self.Chain()
         thing = Object.Load("crate", self.root)
         where = self.thing.PathOf("recipe_map")
-        self.assertEqual((Places(), os.path.exists(where)), ({"body": None, "soft": None}, False))
+        self.assertEqual((Places(), os.path.exists(where)), ({"body": None, "soft": None, "breakdown": None}, False))
         self.assertEqual(combine.Move(thing, "body", [120.04, -35.0]),
                          {"object": "crate", "map": "modelling/objects/crate/recipe-map.json", "moved": ["body"],
                           "at": {"body": [120.0, -35.0]}})
         # An inner node of a group has a place of its own, told on its plain row.
         self.assertEqual(json.loads(Answer("--id", "soft/cut", "--at", "300", "40.5", "--json"))["at"],
                          {"body": [120.0, -35.0], "soft/cut": [300.0, 40.5]})
-        self.assertEqual(Places(), {"body": [120.0, -35.0], "soft": None})
+        self.assertEqual(Places(), {"body": [120.0, -35.0], "soft": None, "breakdown": None})
         told = combine.Told(thing)
         self.assertEqual({plain["id"]: plain["at"] for plain in told["nodes"][1]["plain"]}["soft/cut"], [300.0, 40.5])
         with open(where, encoding="utf-8") as file:
             self.assertEqual(json.load(file), {"format": 1, "at": {"body": [120.0, -35.0], "soft/cut": [300.0, 40.5]}})
         # Nothing is made again for it.
         self.assertEqual(self.Chain(), fresh)
+        # The breakdown's box (combined-modelling.md D41) stands where it is put too, and nothing is made for it.
+        combine.Move(thing, "breakdown", [-160, 0])
+        self.assertEqual(Places()["breakdown"], [-160.0, 0.0])
+        self.assertEqual(self.Chain(), fresh)
+        combine.Move(thing, "breakdown", None)
         # Several at once, as nodes dragged together are: all of them, or none when one cannot be.
         self.assertEqual(json.loads(Answer("--places", '{"soft": [16, 32], "body": [0, -48]}', "--json")),
                          {"object": "crate", "map": "modelling/objects/crate/recipe-map.json",
@@ -2663,7 +2670,7 @@ class RecipeTests(unittest.TestCase):
         self.assertIn("body stands where the layout puts it", Answer("--auto"))
         self.assertIn("nothing was moved", Answer("--auto"))
         Write(self.root, "modelling/objects/crate/recipe-map.json", "{\"at\": {\"body\": [1, \"two\"]}, ")
-        self.assertEqual(Places(), {"body": None})
+        self.assertEqual(Places(), {"body": None, "breakdown": None})
 
     def test_a_kept_file_changed_is_seen(self):
         import combine
@@ -3182,7 +3189,11 @@ class RecipeTests(unittest.TestCase):
                          [("body", "piece", "field", "project", "new"), ("smile", "file", "builtin", "engine", "kept"),
                           ("tube_at", "where", "builtin", "engine", "set"),
                           ("tube", "piece", "field", "project", "new"),
-                          ("cut", "shape", "blender", "project", "new")])
+                          ("cut", "shape", "blender", "project", "new"), ("breakdown", "step", "step", "step", "pending")])
+        # The breakdown's box (D41): the step's own condition and file, nothing wired, not the object's turn yet.
+        self.assertEqual((told["nodes"][-1]["set"], told["nodes"][-1]["step"], told["nodes"][-1]["ports"]),
+                         ({"file": "modelling/concepts/crate-parts.md"}, {"name": "breakdown", "gate": "user", "turn": False, "made": False},
+                          {"in": [], "out": []}))
         self.assertEqual((told["nodes"][3]["inputs"]["base"], told["nodes"][3]["outputs"], told["nodes"][1]["outputs"]),
                          ("mesh", {"out": "mesh", "told": "values"}, {"out": "values"}))
         self.assertIn({"from": "body", "output": None, "port": "out", "key": [], "to": "tube", "input": "base"},
@@ -3200,7 +3211,7 @@ class RecipeTests(unittest.TestCase):
                          [("body", "ran"), ("smile", "kept"), ("tube_at", "set"), ("tube", "ran")])
         told = json.loads(Answer("recipe", "crate", "--json"))
         self.assertEqual([(node["id"], node["condition"], node["plain"][0]["ran"].get("runs", 0))
-                          for node in told["nodes"]],
+                          for node in told["nodes"] if node["type"] != "step"],
                          [("body", "fresh", 1), ("smile", "kept", 0), ("tube_at", "set", 0), ("tube", "fresh", 1),
                           ("cut", "new", 0)])
         self.assertEqual(told["nodes"][3]["plain"][0]["wrote"]["out"], "modelling/drafts/crate/combine/tube/out.glb")
