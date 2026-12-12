@@ -295,6 +295,7 @@ python ghost-engine-source/dev.py close <name>           # close that window
 python ghost-engine-source/dev.py build --debug          # the Debug tree, for the debugger (below)
 python ghost-engine-source/dev.py release                # the shipping editor, zipped ("Windows release")
 python ghost-engine-source/dev.py run --debug            # open it; `open <name> --debug` a window of it
+python ghost-engine-source/dev.py run --release          # open the shipping editor (below); `--release` on open, stop, command, screenshot
 ```
 
 `open` runs the same build as a second process with
@@ -583,7 +584,20 @@ leaves it out by itself.
 ```bash
 python ghost-engine-source/next-version.py    # a release carries a number of its own
 python ghost-engine-source/dev.py release     # build, check and zip it
+python ghost-engine-source/dev.py run --release   # open it as a downloaded one runs
 ```
+
+`run --release` opens the newest `Ghost Engine <n>` of this checkout's
+`archive/releases` as a downloaded one runs, on the shipping data folder,
+`%LOCALAPPDATA%\Ghost Engine` (the user's choice, 2026-12-13), taking 9090
+when it is free; it gives that folder this checkout's API key (else the main
+checkout's) when it has none, stops this checkout's shipping editor first, and
+refuses while any other editor is open on that folder, an installed one of the
+user's, since a second launch there would become a tab of its window. `open
+<name> --release` opens a window from a copy of it with its own data folder,
+as a development window is; `stop --release`, `command --release` and
+`screenshot --release` reach it, and `stop` closes it with the development
+editors. `release` stops it before replacing its folder.
 
 `release` is `export.sh`'s Windows half (auto-update.md D8): the shipping
 editor, Release (`GHOST_OPTIMIZED_EDITOR` off) with the agent server and
