@@ -54,8 +54,11 @@ from nodetypes import Said
 FILE_FORMAT = 2
 RECIPE_KEYS = ("format", "nodes", "model", "game")
 NODE_KEYS = ("id", "type", "in", "set", "note")
-# The reckoned recipe's own nodes, which a part's node is not named as.
-RECKONED = ("places", "whole", "sheet", "bands", "game")
+# The box the editor's graph shows the object's breakdown step as, first of the build's inside (combined-modelling.md
+# D41): no node of a recipe is named so.
+BREAKDOWN = "breakdown"
+# The reckoned recipe's own nodes, and the breakdown's box, which a part's node is not named as.
+RECKONED = ("places", "whole", "sheet", "bands", "game", BREAKDOWN)
 NOTE_KEYS = ("feature", "needs", "why")
 GIVEN = "in"                 # what a group's nodes call the group's own inputs: "in.<name>"
 
@@ -189,6 +192,9 @@ def Check(said, where="recipe.json", resolve=None, library=None, parts=None, who
         if library[name]["runs"] == "group":
             CheckGroup(name, library, ())
     scope = CheckNodes(nodes, library, Refuse, resolve)
+    if BREAKDOWN in scope:
+        Refuse("a node is named '{0}', which the graph calls the object's breakdown step by (combined-modelling.md "
+               "D41): name it otherwise".format(BREAKDOWN))
     model = said.get("model")
     if not Said(model):
         Refuse("\"model\" names the mesh that is the object's build: a node, or \"node.output\"")

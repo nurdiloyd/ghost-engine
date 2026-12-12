@@ -417,8 +417,9 @@ namespace
     // card, "" shuts it (M6 c).
     nlohmann::json ShownStepProperty()
     {
-        nlohmann::json property = StepProperty("A step of the chosen object to open in its card beside its node; "
-                                               "\"\" shuts the card.");
+        nlohmann::json property = StepProperty("A step of the chosen object to open in its card beside its node "
+                                               "(breakdown's beside the build's node, or its box while the graph is "
+                                               "shown); \"\" shuts the card.");
         property["enum"].push_back("");
         return property;
     }
@@ -2081,7 +2082,9 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         "given; object chooses an object, as a click on its node does (\"\" goes back to the objects' map, as the "
         "bar's Modelling and Escape do), its step map shown with no card open; step opens a step's card over the "
         "map beside its node, as a click on the node does (\"\" shuts it, as Escape, its Esc, a click on the node "
-        "again or on the map outside it do); both put away a new object's or part's form being filled, which opens "
+        "again or on the map outside it do); the breakdown has no node of its own (combined-modelling.md D41): "
+        "the build's node says its state while it waits, fails or is stale, and its card opens beside the build's "
+        "node, or over the graph beside its box, the graph's first, as a click on that box does; both put away a new object's or part's form being filled, which opens "
         "in a card beside + New or the split's node. It is drawn in the Scene view only. A step with a model (build, "
         "bake, review, place) shows it on the model stage, the Scene view at the card's top, turned and zoomed there "
         "as in the viewport; stage lays it over the map with the card at the window's right (\"map\") or puts it "
@@ -2097,7 +2100,8 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         "graph too (D37, D38): each part a box with its steps as dots, and group opens a part whose build is a "
         "recipe of its own into that recipe's nodes, left of its box on a ground of their own, each standing as "
         "the part's own map has it (its box's own); its card's buttons lead to the part's steps and graph. "
-        "graphCard opens a node's "
+        "The graph's first box, breakdown, is the object's breakdown step (D41), unwired, its card the step's "
+        "(step breakdown). graphCard opens a node's "
         "card beside its box, what is set and wired, its note, what it last told and its log, as a click on the box "
         "does (\"\" shuts it, as Escape, its Esc or a click outside do); graphSelected chooses nodes together, as a "
         "rectangle drawn on the map does, for move_graph_node's places. Nothing in it edits the recipe or runs a node. "
@@ -2145,6 +2149,15 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                                                     "Shows the graph.")}});
     plainAdd(showModellingPanel, [this](const nlohmann::json& args, CommandReply reply)
     {
+        if (args.contains("graphCard") && args["graphCard"].is_string() &&
+            args["graphCard"].get<std::string>() == "breakdown")
+        {
+            // Refused before anything is shown or shut.
+            reply.Fail("The breakdown's box is the object's breakdown step (combined-modelling.md D41): its card "
+                       "is the step's, with Approve and Fix (step breakdown).",
+                       ModellingPanelState());
+            return;
+        }
         bool shown = args.contains("show") ? args["show"].get<bool>() : !modelling.isOpen;
         // Anything chosen in it keeps it open, or opens it.
         if (args.contains("object") || args.contains("step") || args.contains("picture") || args.contains("grid") ||
@@ -2220,8 +2233,18 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         }
         // The build's graph (combined-modelling.md G3). A step's card opened
         // goes back to the step map; the graph, a node's card or a group asked
-        // for shows the graph, which shuts the step's card.
-        if (args.contains("step") && !args.contains("graph"))
+        // for shows the graph, which shuts the step's card. But the
+        // breakdown's: it is the first box of the build's inside (D41), its
+        // card opened and shut over the graph, which a node's card shuts.
+        bool isGraphUp = modelling.isGraphShown || modelling.isGraphAsked;
+        bool isBreakdownOverGraph = args.contains("step") && isGraphUp &&
+                                    (args["step"].get<std::string>() == "breakdown" ||
+                                     (args["step"].get<std::string>().empty() && modelling.chosenStep == "breakdown"));
+        if (isBreakdownOverGraph)
+        {
+            modelling.graphCard.clear();
+        }
+        if (args.contains("step") && !args.contains("graph") && !isBreakdownOverGraph)
         {
             modelling.isGraphShown = false;
             modelling.isGraphAsked = false;
@@ -2282,6 +2305,14 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                            "build step's card is its (step build).", ModellingPanelState());
                 return;
             }
+            // The breakdown's card stays over the graph while the graph is
+            // moved, zoomed or chosen in, and goes with a node's card or a
+            // graph opened anew (D41).
+            bool opensNodeCard = args.contains("graphCard") && !args["graphCard"].get<std::string>().empty();
+            bool opensBreakdown = args.contains("step") && args["step"].get<std::string>() == "breakdown";
+            bool keepsStepCard =
+                opensBreakdown || (isGraphUp && modelling.chosenStep == "breakdown" && !opensNodeCard &&
+                                   !args.contains("graph"));
             if (!modelling.isGraphShown)
             {
                 ResetModellingGraphView();
@@ -2289,7 +2320,10 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
             modelling.isGraphShown = isDetailOfIt;
             modelling.isGraphAsked = !isDetailOfIt;
             isGraphWaiting = !isDetailOfIt;
-            modelling.isStepCardOpen = false;
+            if (!keepsStepCard)
+            {
+                modelling.isStepCardOpen = false;
+            }
             modelling.hasOpenPicture = false;
             modelling.isStageLaidOver = false;
         }
@@ -3101,9 +3135,11 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
     bool isObjectsMap = modelling.chosenObject.empty();
     bool hasForm = modelling.form != ModellingPanel::Form::None;
     // The build's graph in the step map's place (combined-modelling.md G3),
-    // its node's card its own; no step's card stands over it.
+    // its node's card its own; no step's card stands over it but the
+    // breakdown's, beside its box (D41).
     bool isGraph = !isObjectsMap && modelling.isGraphShown && !hasForm;
-    bool hasCard = hasForm || (!isObjectsMap && !isGraph && modelling.isStepCardOpen);
+    bool hasCard = hasForm || (!isObjectsMap && (!isGraph || modelling.chosenStep == "breakdown") &&
+                               modelling.isStepCardOpen);
 
     // Escape shuts what is open, the last opened first: a picture, the stage
     // laid over the map, a form, the step's card; else it goes up a level (M6
@@ -3194,16 +3230,54 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
             anchorName = "new";
         }
     }
+    else if (isGraph)
+    {
+        // The breakdown's card beside its box (D41).
+        for (const nlohmann::json& box : modelling.graphBoxes)
+        {
+            if (StringOf(box, "id") == modelling.chosenStep && box["rect"].is_array())
+            {
+                const nlohmann::json& rect = box["rect"];
+                anchor = glm::vec4(rect[0].get<float>(), rect[1].get<float>(), rect[2].get<float>(), rect[3].get<float>());
+                anchorName = modelling.chosenStep;
+                condition = StringOf(box, "condition");
+            }
+        }
+    }
     else
     {
         for (const nlohmann::json& node : modelling.mapCards)
         {
-            if (StringOf(node, "step") == modelling.chosenStep && node["rect"].is_array())
+            // A step's own node, or the node that holds it: the build's
+            // holds the breakdown (D41).
+            bool isHeld = false;
+            for (const nlohmann::json& held : node.value("holds", nlohmann::json::array()))
+            {
+                isHeld = isHeld || (held.is_string() && held.get<std::string>() == modelling.chosenStep);
+            }
+            if ((StringOf(node, "step") == modelling.chosenStep || isHeld) && node["rect"].is_array())
             {
                 const nlohmann::json& rect = node["rect"];
                 anchor = glm::vec4(rect[0].get<float>(), rect[1].get<float>(), rect[2].get<float>(), rect[3].get<float>());
-                anchorName = modelling.chosenStep;
+                anchorName = StringOf(node, "step");
                 condition = StringOf(node, "condition");
+            }
+        }
+        // A step held by another's node: its own condition, from the
+        // object's reading.
+        bool hasOwnNode = false;
+        for (const nlohmann::json& node : modelling.mapCards)
+        {
+            hasOwnNode = hasOwnNode || StringOf(node, "step") == modelling.chosenStep;
+        }
+        if (!hasOwnNode && modelling.hasDetail && StringOf(modelling.detail, "name") == modelling.chosenObject)
+        {
+            for (const nlohmann::json& step : modelling.detail.value("steps", nlohmann::json::array()))
+            {
+                if (StringOf(step, "step") == modelling.chosenStep)
+                {
+                    condition = StringOf(step, "condition");
+                }
             }
         }
     }
@@ -3303,6 +3377,11 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
         for (const nlohmann::json& node : modelling.mapCards)
         {
             isOnSomething = isOnSomething || isOn(node["rect"]);
+        }
+        // Over the graph, its boxes (D41): a box's click is its own.
+        for (const nlohmann::json& box : modelling.graphBoxes)
+        {
+            isOnSomething = isOnSomething || isOn(box["rect"]);
         }
         isOnSomething = isOnSomething || isOn(modelling.mapPartOf.value("rect", nlohmann::json()));
         if (!isOnSomething)
@@ -3973,6 +4052,19 @@ float EditorUIProjectScene::DrawModellingStepMap(float x, float width, float top
     bool hasDetail = modelling.hasDetail && StringOf(modelling.detail, "name") == modelling.chosenObject;
     const nlohmann::json& source = hasDetail ? modelling.detail : (row != nullptr ? *row : nlohmann::json::object());
     nlohmann::json steps = source.value("steps", nlohmann::json::array());
+    // The breakdown is the first of the build's inside (combined-modelling.md
+    // D41): no card of its own, its state said on the build's, its card
+    // opened beside the build's node.
+    nlohmann::json breakdownStep;
+    for (size_t index = 0; index < steps.size(); ++index)
+    {
+        if (StringOf(steps[index], "step") == "breakdown")
+        {
+            breakdownStep = steps[index];
+            steps.erase(index);
+            break;
+        }
+    }
 
     if (modelling.chosenObject.empty() || steps.empty())
     {
@@ -3999,11 +4091,11 @@ float EditorUIProjectScene::DrawModellingStepMap(float x, float width, float top
     // five to three.
     size_t count = steps.size();
     size_t firstCount = (count + 1) / 2;
-    // The first row ends at the parts breakdown, the second begins at the
-    // build (G88 a's split made it twelve).
+    // The first row ends at the close-ups, the second begins at the build
+    // (G88 a's split made it twelve, the breakdown inside the build eleven).
     for (size_t index = 0; index < count; ++index)
     {
-        if (StringOf(steps[index], "step") == "breakdown" && index + 1 < count)
+        if (StringOf(steps[index], "step") == "closeups" && index + 1 < count)
         {
             firstCount = index + 1;
         }
@@ -4131,7 +4223,7 @@ float EditorUIProjectScene::DrawModellingStepMap(float x, float width, float top
         std::string says;
     };
     std::vector<Card> cards;
-    for (const nlohmann::json& step : steps)
+    auto cardOf = [&](const nlohmann::json& step)
     {
         Card card;
         card.step = StringOf(step, "step");
@@ -4184,6 +4276,27 @@ float EditorUIProjectScene::DrawModellingStepMap(float x, float width, float top
         {
             card.state = "later";
             card.word = "";
+        }
+        return card;
+    };
+    for (const nlohmann::json& step : steps)
+    {
+        Card card = cardOf(step);
+        if (card.step == "build" && breakdownStep.is_object())
+        {
+            // The breakdown inside it (D41): while it waits, fails or is
+            // stale, the build's card says so in the breakdown's words and
+            // ring, since the build waits on it.
+            Card breakdown = cardOf(breakdownStep);
+            bool isBreakdownSaid = breakdown.state == "waiting" || breakdown.state == "failed" ||
+                                   breakdown.state == "stale" || breakdown.state == "working" ||
+                                   breakdown.state == "next";
+            if (isBreakdownSaid)
+            {
+                card.state = breakdown.state;
+                card.word = "breakdown " + breakdown.word;
+                card.wordColor = breakdown.wordColor;
+            }
         }
         if (card.step == "build" && partsCount > 0)
         {
@@ -4255,7 +4368,10 @@ float EditorUIProjectScene::DrawModellingStepMap(float x, float width, float top
     {
         const Card& card = cards[index];
         glm::vec2 at = place(index);
-        bool isChosen = card.step == modelling.chosenStep && modelling.isStepCardOpen;
+        // The build's node is the breakdown's too (D41).
+        bool isChosen = (card.step == modelling.chosenStep ||
+                         (card.step == "build" && modelling.chosenStep == "breakdown")) &&
+                        modelling.isStepCardOpen;
         glm::vec4 stroke = Theme::Border;
         float strokeWidth = Theme::StrokeRegular;
         if (card.state == "waiting")
@@ -4356,7 +4472,10 @@ float EditorUIProjectScene::DrawModellingStepMap(float x, float width, float top
                                       {"picture", picture.is_object() ? picture["relative"] : nlohmann::json("")},
                                       {"pictureShown", isPictureShown},
                                       {"pictureRect", {textX, at.y + cardPadding, room, pictureHeight}},
-                                      {"opensGraph", opensGraph}});
+                                      {"opensGraph", opensGraph},
+                                      {"holds", card.step == "build" && breakdownStep.is_object()
+                                                    ? nlohmann::json::array({"breakdown"})
+                                                    : nlohmann::json::array()}});
     }
 
     EndSidePanelCard();
@@ -4367,8 +4486,11 @@ float EditorUIProjectScene::DrawModellingStepMap(float x, float width, float top
     }
     else if (!clickedStep.empty())
     {
-        // A click on the step open shuts its card (M6 b, c).
-        bool isShut = clickedStep == modelling.chosenStep && modelling.isStepCardOpen;
+        // A click on the step open shuts its card (M6 b, c), the build's
+        // the breakdown's too (D41).
+        bool isShut = (clickedStep == modelling.chosenStep ||
+                       (clickedStep == "build" && modelling.chosenStep == "breakdown")) &&
+                      modelling.isStepCardOpen;
         Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"step", isShut ? "" : clickedStep}},
                                                   "click");
     }
@@ -4469,14 +4591,17 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
 
     // The step shown: what it is, its condition and why, how it passed, its
     // runs and who passes it, its numbers and its notes.
-    for (const nlohmann::json& step : steps)
+    bool isProblemShown = false;
+    auto layOutStep = [&](const nlohmann::json& step, const std::string& stepName, bool isInside)
     {
-        if (StringOf(step, "step") != modelling.chosenStep)
-        {
-            continue;
-        }
         std::string condition = StringOf(step, "condition");
-        // Its name is the card's head (M6 c).
+        // Its name is the card's head (M6 c); a step inside another's card
+        // has its own name over it.
+        if (isInside)
+        {
+            y += 10.0f;
+            line(stepName + ", inside it", textX, labelScale, Theme::TextLightGray);
+        }
         wrapped(StringOf(step, "says"), textX, textWidth, smallScale, dim);
         y += 4.0f;
         dot(textX, y + (lineHeight - 8.0f) * 0.5f, 8.0f, condition);
@@ -4486,7 +4611,7 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
         {
             wrapped(why, textX, textWidth, smallScale, Theme::TextGray);
         }
-        bool isPutTogether = modelling.chosenStep == "build" || modelling.chosenStep == "bake";
+        bool isPutTogether = stepName == "build" || stepName == "bake";
         if (isPutTogether && detail.contains("part_rows") && detail["part_rows"].is_array() &&
             !detail["part_rows"].empty())
         {
@@ -4499,7 +4624,7 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
             {
                 for (const nlohmann::json& partStep : part.value("steps", nlohmann::json::array()))
                 {
-                    if (StringOf(partStep, "step") == modelling.chosenStep && StringOf(partStep, "condition") == "passed")
+                    if (StringOf(partStep, "step") == stepName && StringOf(partStep, "condition") == "passed")
                     {
                         through++;
                     }
@@ -4507,7 +4632,7 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
             }
             y += 6.0f;
             line(std::to_string(through) + " of " + std::to_string(parts.size()) +
-                     (parts.size() == 1 ? " part " : " parts ") + (modelling.chosenStep == "build" ? "built" : "baked"),
+                     (parts.size() == 1 ? " part " : " parts ") + (stepName == "build" ? "built" : "baked"),
                  textX, smallScale, Theme::TextLightGray);
             for (const nlohmann::json& part : parts)
             {
@@ -4529,7 +4654,7 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
             const nlohmann::json& passed = step["passed"];
             std::string by = StringOf(passed, "by");
             std::string said;
-            if (by == "history" && modelling.chosenStep == "split")
+            if (by == "history" && stepName == "split")
             {
                 said = std::string(StringOf(passed, "choice") == "parts" ? "a set of parts" : "one model") +
                        ", from before the pipeline asked";
@@ -4538,7 +4663,7 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
             {
                 said = "designed before the pipeline's design steps";
             }
-            else if (by == "set" && modelling.chosenStep == "split")
+            else if (by == "set" && stepName == "split")
             {
                 said = "one model: a part of " + parent;
             }
@@ -4550,7 +4675,7 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
             {
                 said = "passed " + StringOf(passed, "date");
                 std::string choice = StringOf(passed, "choice");
-                if (!choice.empty() && modelling.chosenStep == "split")
+                if (!choice.empty() && stepName == "split")
                 {
                     said += choice == "parts" ? ", a set of parts" : ", one model";
                 }
@@ -4601,17 +4726,17 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
             lines.push_back(laid);
         };
         bool isSetsOwn = (!parent.empty() && !detail.value("own_design", false) &&
-                          (modelling.chosenStep == "brief" || modelling.chosenStep == "ideas")) ||
-                         (!parent.empty() && modelling.chosenStep == "split");
-        bool isDrawing = modelling.chosenStep == "ideas" || modelling.chosenStep == "sheet" ||
-                         modelling.chosenStep == "closeups";
+                          (stepName == "brief" || stepName == "ideas")) ||
+                         (!parent.empty() && stepName == "split");
+        bool isDrawing = stepName == "ideas" || stepName == "sheet" ||
+                         stepName == "closeups";
         y += 6.0f;
         if (step.value("free", false))
         {
             // Its label says while it runs (DrawModellingButtonLine).
-            nlohmann::json run = {{"kind", "run"}, {"step", modelling.chosenStep}};
-            float width = BendGUI::GetTextWidth("Run " + modelling.chosenStep, smallScale) + Theme::TextInset * 2.0f;
-            button("Run " + modelling.chosenStep, run, textX + width);
+            nlohmann::json run = {{"kind", "run"}, {"step", stepName}};
+            float width = BendGUI::GetTextWidth("Run " + stepName, smallScale) + Theme::TextInset * 2.0f;
+            button("Run " + stepName, run, textX + width);
             y += fieldHeight + 4.0f;
         }
         else if (isDrawing && !isSetsOwn && condition != "passed")
@@ -4623,7 +4748,7 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
         {
             y += 4.0f;
             line("your word", textX, smallScale, Theme::TextLightGray);
-            if (modelling.chosenStep == "ideas")
+            if (stepName == "ideas")
             {
                 wrapped(condition != "passed" ? "Pick one of the ideas below, with a word if you like. Or say what you "
                                                 "would rather see: Claude draws more."
@@ -4633,7 +4758,7 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
                 field("words", "a word with your pick (optional)", textWidth, nullptr);
                 y += fieldHeight + 4.0f;
             }
-            else if (modelling.chosenStep == "split")
+            else if (stepName == "split")
             {
                 // The user's choice (G88 a): one model, or the parts cut
                 // from the look, each a model of its own.
@@ -4657,7 +4782,7 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
                 wrapped("Approve, with a word if you like; it is kept with the date. Or say what to mend: Claude reads "
                         "it.",
                         textX, textWidth, smallScale, Theme::TextGray);
-                nlohmann::json approve = {{"kind", "approve"}, {"step", modelling.chosenStep}, {"primary", true}};
+                nlohmann::json approve = {{"kind", "approve"}, {"step", stepName}, {"primary", true}};
                 float width = button("Approve", approve, textX + textWidth);
                 field("words", "a word with it (optional)", textWidth - width - 6.0f, approve);
                 y += fieldHeight + 4.0f;
@@ -4667,14 +4792,15 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
                 wrapped("It passed on your yes. If something should change, say what to mend: Claude reads it.", textX,
                         textWidth, smallScale, Theme::TextGray);
             }
-            nlohmann::json note = {{"kind", "note"}, {"step", modelling.chosenStep}};
+            nlohmann::json note = {{"kind", "note"}, {"step", stepName}};
             float width = button("Fix with a note", note, textX + textWidth);
             field("note", "what to mend", textWidth - width - 6.0f, note);
             y += fieldHeight + 4.0f;
         }
-        if (!modelling.pressProblem.empty())
+        if (!modelling.pressProblem.empty() && !isProblemShown)
         {
             wrapped(modelling.pressProblem, textX, textWidth, smallScale, Theme::StatusDown);
+            isProblemShown = true;
         }
 
         // Its numbers, the ones the app showed, in its words, each value at
@@ -4723,6 +4849,39 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
 
         // What it made, to see: its pictures and text (M4 b).
         LayOutModellingStepView(step, textX, textWidth, y);
+    };
+    const nlohmann::json* chosen = nullptr;
+    const nlohmann::json* breakdown = nullptr;
+    for (const nlohmann::json& step : steps)
+    {
+        if (StringOf(step, "step") == modelling.chosenStep)
+        {
+            chosen = &step;
+        }
+        if (StringOf(step, "step") == "breakdown")
+        {
+            breakdown = &step;
+        }
+    }
+    // The build's card holds the breakdown (combined-modelling.md D41): at
+    // its top while the build waits on it, under the build's own once it has
+    // passed.
+    bool holdsBreakdown = chosen != nullptr && breakdown != nullptr && modelling.chosenStep == "build";
+    std::string breakdownCondition = breakdown != nullptr ? StringOf(*breakdown, "condition") : std::string();
+    bool isBreakdownFirst = holdsBreakdown && breakdownCondition != "passed" && breakdownCondition != "absent";
+    if (isBreakdownFirst)
+    {
+        layOutStep(*breakdown, "breakdown", true);
+        y += 10.0f;
+        line("build", textX, labelScale, Theme::TextLightGray);
+    }
+    if (chosen != nullptr)
+    {
+        layOutStep(*chosen, modelling.chosenStep, false);
+    }
+    if (holdsBreakdown && !isBreakdownFirst)
+    {
+        layOutStep(*breakdown, "breakdown", true);
     }
 
     // The object's log, newest first, as the app's was: folded under its

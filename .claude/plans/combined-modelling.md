@@ -293,6 +293,19 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   The file keeps its path (`{concepts}/<slug>-parts.md`). An object.json written before is read under the
   new name (`core.Renamed`: its step, its files, its fingerprints, its log), so nothing passed turns
   stale, and `pipeline.py` takes `parts` for it still (`core.StepName`).
+- **D41 The breakdown is drawn inside the build.** (The user, 2026-12-12: "breakdown'ı build node'unun içine
+  yedirsek"; offered it as a change of the drawing alone, the step and its gate kept, they said "Evet, al".)
+  `core.STEPS` keeps `breakdown` where it is, with its gate, its file and its fingerprints, and the build
+  waits on it as before; only the editor draws it otherwise. The step map has no node of its own for it
+  (eleven, the first row ending at the close-ups): the build's node says its state in its words and ring
+  while it waits, fails or is stale, and its card opens beside the build's node, which `holds` it. In the
+  build's graph it is a box over the first column, a cell above its first box and in no column, so a map
+  laid by hand keeps its places. It is `recipe --json`'s last row (`combine.BreakdownTold`: type, `runs` and
+  `of` `step`, the step's condition, whether it is the object's turn and whether its file is written),
+  unwired and on the map as a node is; its click opens the step's own card, with Approve and Fix, over the
+  graph, and `graphCard` refuses it. A part's graph inside its set's has none. A build's card on the step
+  map lays the breakdown out too, at its top while it waits and under the build's own once passed. No node
+  of a recipe may be named `breakdown` (`recipe.BREAKDOWN`). The `recipe` step of M3 is left for later.
 
 ## The design
 
@@ -1467,3 +1480,14 @@ Of the plan as first written:
   rename it (D40). `core.STEPS`, the file's key, `core.Renamed` for older object.json files and `StepName` for
   the command line; the editor's step list, its row break and the step card's text; tests (113, one new for an
   older object.json) pass; checked on Sands' objects and in an editor of this session's own.
+- 2026-12-13, on `claude/node-parts-build-structure-6fed71` again (the rename merged, bd774ed): the user asked
+  for the breakdown inside the build's node; offered as a drawing alone, they said "Evet, al" (D41). The
+  step map's eleven nodes, the build's node and card holding the breakdown, the graph's first box and its
+  card over the graph, `recipe --json`'s row for it and `recipe.BREAKDOWN` refused as a node's id; tests
+  (113, three of them told of the new row and one more refusal) pass. Checked in this worktree's own editor
+  (1273) on a copy of the Sand Officer: eleven nodes, the build's saying "breakdown stale - 0 of 4 parts
+  built", the breakdown's card beside it and inside the build's card; in the set's graph its box over the
+  first column, none overlapping (a box put first in the column had moved the hand-placed ones, so it
+  stands outside the columns), a click on it opening its card over the graph, Escape shutting the card
+  and keeping the graph, a click on a part's box swapping the cards, and its Approve reaching the pipeline
+  as the breakdown's press (refused there for the set's sheet drafts, left out of the copy).
