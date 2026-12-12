@@ -1,2 +1,2 @@
-1272
-branch: windows-release
+1273
+branch: master
