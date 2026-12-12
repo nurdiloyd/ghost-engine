@@ -1,10 +1,10 @@
 #!/bin/bash
 set -e
 
-# Publishes a notarized export as the newest Ghost Engine (auto-update.md M2):
-# the zip becomes a release of the public releases repository, and an item for
-# it goes at the top of that repository's appcast.xml, which GitHub Pages serves
-# as the feed every exported editor reads.
+# Publishes a notarized export as the newest Ghost Engine (auto-update.md M2, D7):
+# the zip becomes a release of the engine's own public repository, and an item
+# for it goes at the top of the appcast.xml on that repository's gh-pages
+# branch, which GitHub Pages serves as the feed every exported editor reads.
 #
 #   ./ghost-engine-source/publish-release.sh ["archive/releases/Ghost Engine <n>.zip"]
 #
@@ -13,22 +13,34 @@ set -e
 # writes, and carries the public half of the key the zip is signed with — a
 # build that could not update itself would strand whoever installs it.
 #
+# Until the former releases repository is archived, its feed gets the same item
+# too (D7): 843 and 844 read that feed and no other, so the first build they
+# update to is one that reads the new feed, and they move over with it.
+#
 # Overridable from the environment:
-#   PUBLISH_REPOSITORY   the public repository (default nurdiloyd/ghost-engine-releases)
-#   PUBLISH_KEY_ACCOUNT  the keychain account generate_keys saved the key under
-#   PUBLISH_NOTES        release notes, shown on the release and in Sparkle's window
+#   PUBLISH_REPOSITORY          the public repository (default nurdiloyd/ghost-engine)
+#   PUBLISH_FORMER_REPOSITORY   the releases repository of before, whose feed gets
+#                               the item too (default nurdiloyd/ghost-engine-releases;
+#                               empty, or archived, leaves it alone)
+#   PUBLISH_KEY_ACCOUNT         the keychain account generate_keys saved the key under
+#   PUBLISH_NOTES               release notes, shown on the release and in Sparkle's window
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 cd "$SCRIPT_DIR/.."
 
-REPOSITORY="${PUBLISH_REPOSITORY:-nurdiloyd/ghost-engine-releases}"
+REPOSITORY="${PUBLISH_REPOSITORY:-nurdiloyd/ghost-engine}"
+FORMER_REPOSITORY="${PUBLISH_FORMER_REPOSITORY-nurdiloyd/ghost-engine-releases}"
 KEY_ACCOUNT="${PUBLISH_KEY_ACCOUNT:-ghost-engine}"
 NOTES="${PUBLISH_NOTES:-}"
 OWNER="${REPOSITORY%%/*}"
 NAME="${REPOSITORY##*/}"
 FEED_URL="https://$OWNER.github.io/$NAME/appcast.xml"
+FEED_BRANCH="gh-pages"
 SPARKLE_BIN="ghost-engine-source/cache/ghost-engine/_deps/sparkle-src/bin"
-RELEASES_CHECKOUT="ghost-engine-releases"
+# Checkouts of the feeds, beside ghost-engine-source and ignored by this
+# repository: the gh-pages branch alone of this one, and the former repository.
+FEED_CHECKOUT="ghost-engine-feed"
+FORMER_CHECKOUT="ghost-engine-releases"
 PLIST_BUDDY="/usr/libexec/PlistBuddy"
 
 ZIP="$1"
@@ -42,6 +54,23 @@ fi
 if [ ! -x "$SPARKLE_BIN/sign_update" ]; then
     echo "ERROR: Sparkle's tools are not in $SPARKLE_BIN; build once (export-debug.sh) to fetch them."
     exit 1
+fi
+
+# The release is tagged at the commit this checkout is on, which GitHub has to
+# have: a tag on a commit only this Mac knows could not be pushed with it.
+COMMIT="$(git rev-parse HEAD)"
+if ! gh api "repos/$REPOSITORY/commits/$COMMIT" --silent >/dev/null 2>&1; then
+    echo "ERROR: $REPOSITORY has no commit $COMMIT; push the branch this was exported from first."
+    exit 1
+fi
+
+# The former feed is written to only while its repository takes pushes.
+if [ -n "$FORMER_REPOSITORY" ]; then
+    FORMER_ARCHIVED="$(gh repo view "$FORMER_REPOSITORY" --json isArchived --jq .isArchived 2>/dev/null || echo missing)"
+    if [ "$FORMER_ARCHIVED" != "false" ]; then
+        echo "The former feed of $FORMER_REPOSITORY is left alone ($FORMER_ARCHIVED)."
+        FORMER_REPOSITORY=""
+    fi
 fi
 
 # What the zip holds, read from a copy of it rather than from the export folder.
@@ -61,7 +90,7 @@ SHORT_VERSION="$("$PLIST_BUDDY" -c "Print :CFBundleShortVersionString" "$PLIST")
 MINIMUM_SYSTEM="$("$PLIST_BUDDY" -c "Print :LSMinimumSystemVersion" "$PLIST")"
 APP_FEED="$("$PLIST_BUDDY" -c "Print :SUFeedURL" "$PLIST" 2>/dev/null || true)"
 APP_KEY="$("$PLIST_BUDDY" -c "Print :SUPublicEDKey" "$PLIST" 2>/dev/null || true)"
-echo "Publishing Ghost Engine $VERSION (macOS $MINIMUM_SYSTEM+) from $ZIP"
+echo "Publishing Ghost Engine $VERSION (macOS $MINIMUM_SYSTEM+) from $ZIP, tagged at $COMMIT"
 
 if ! xcrun stapler validate "$APP" >/dev/null 2>&1 || ! spctl --assess --type execute "$APP" 2>/dev/null; then
     echo "ERROR: the app in the zip is not notarized and stapled."
@@ -86,34 +115,45 @@ if gh release view "$TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
     exit 1
 fi
 
-# The feed's checkout, up to date, before anything is uploaded.
-if [ ! -d "$RELEASES_CHECKOUT/.git" ]; then
-    gh repo clone "$REPOSITORY" "$RELEASES_CHECKOUT"
+# Each feed's checkout, up to date, before anything is uploaded.
+if [ ! -d "$FEED_CHECKOUT/.git" ]; then
+    gh repo clone "$REPOSITORY" "$FEED_CHECKOUT" -- --branch "$FEED_BRANCH" --single-branch
 fi
-git -C "$RELEASES_CHECKOUT" pull --quiet --ff-only
-if grep -q "<sparkle:version>$VERSION</sparkle:version>" "$RELEASES_CHECKOUT/appcast.xml"; then
-    echo "ERROR: the appcast already lists $VERSION."
-    exit 1
+git -C "$FEED_CHECKOUT" pull --quiet --ff-only
+FEEDS=("$FEED_CHECKOUT")
+if [ -n "$FORMER_REPOSITORY" ]; then
+    if [ ! -d "$FORMER_CHECKOUT/.git" ]; then
+        gh repo clone "$FORMER_REPOSITORY" "$FORMER_CHECKOUT"
+    fi
+    git -C "$FORMER_CHECKOUT" pull --quiet --ff-only
+    FEEDS+=("$FORMER_CHECKOUT")
 fi
+for FEED in "${FEEDS[@]}"; do
+    if grep -q "<sparkle:version>$VERSION</sparkle:version>" "$FEED/appcast.xml"; then
+        echo "ERROR: the appcast in $FEED already lists $VERSION."
+        exit 1
+    fi
+done
 
-# A name without spaces: GitHub turns them into dots in an asset's URL. Zipped
-# as export.sh zips, from the renamed copy.
-ASSET="$WORK_DIR/GhostEngine-$VERSION.zip"
+# A name without spaces: GitHub turns them into dots in an asset's URL. It
+# says macOS, since the repository's releases are the engine's, whatever it
+# runs on. Zipped as export.sh zips, from the renamed copy.
+ASSET_NAME="GhostEngine-$VERSION-macOS.zip"
+ASSET="$WORK_DIR/$ASSET_NAME"
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$ASSET"
 SIGNATURE_ATTRIBUTES="$("$SPARKLE_BIN/sign_update" --account "$KEY_ACCOUNT" "$ASSET")"
 "$SPARKLE_BIN/sign_update" --account "$KEY_ACCOUNT" --verify "$ASSET" \
     "$(echo "$SIGNATURE_ATTRIBUTES" | sed -E 's/.*sparkle:edSignature="([^"]+)".*/\1/')"
-DOWNLOAD_URL="https://github.com/$REPOSITORY/releases/download/$TAG/GhostEngine-$VERSION.zip"
+DOWNLOAD_URL="https://github.com/$REPOSITORY/releases/download/$TAG/$ASSET_NAME"
+RELEASE_PAGE="https://github.com/$REPOSITORY/releases/tag/$TAG"
 
-# The release first, the feed after: the feed never names a file that is not
+# The release first, the feeds after: a feed never names a file that is not
 # there yet.
 echo "Creating release $TAG..."
-gh release create "$TAG" "$ASSET" --repo "$REPOSITORY" --title "Ghost Engine $VERSION" \
+gh release create "$TAG" "$ASSET" --repo "$REPOSITORY" --target "$COMMIT" --title "Ghost Engine $VERSION" \
     --notes "${NOTES:-Ghost Engine $VERSION, for macOS $MINIMUM_SYSTEM and later.}"
 
-echo "Adding $VERSION to the appcast..."
-python3 -I - "$RELEASES_CHECKOUT/appcast.xml" "$VERSION" "$SHORT_VERSION" "$MINIMUM_SYSTEM" \
-    "$DOWNLOAD_URL" "$SIGNATURE_ATTRIBUTES" "https://github.com/$REPOSITORY/releases/tag/$TAG" "$NOTES" <<'EOF'
+cat > "$WORK_DIR/add-item.py" <<'EOF'
 import sys
 from email.utils import formatdate
 from xml.sax.saxutils import escape
@@ -141,12 +181,20 @@ if text.count(anchor) != 1:
 open(path, "w", encoding="utf-8").write(text.replace(anchor, anchor + item))
 EOF
 
-git -C "$RELEASES_CHECKOUT" add appcast.xml
-git -C "$RELEASES_CHECKOUT" commit --quiet -m "Publish Ghost Engine $VERSION"
-git -C "$RELEASES_CHECKOUT" push --quiet
+for FEED in "${FEEDS[@]}"; do
+    echo "Adding $VERSION to the appcast in $FEED..."
+    python3 -I "$WORK_DIR/add-item.py" "$FEED/appcast.xml" "$VERSION" "$SHORT_VERSION" "$MINIMUM_SYSTEM" \
+        "$DOWNLOAD_URL" "$SIGNATURE_ATTRIBUTES" "$RELEASE_PAGE" "$NOTES"
+    git -C "$FEED" add appcast.xml
+    git -C "$FEED" commit --quiet -m "Publish Ghost Engine $VERSION"
+    git -C "$FEED" push --quiet
+done
 
 echo
 echo "Published."
-echo "  Release: https://github.com/$REPOSITORY/releases/tag/$TAG"
+echo "  Release: $RELEASE_PAGE"
 echo "  Zip:     $DOWNLOAD_URL"
 echo "  Feed:    $FEED_URL (GitHub Pages serves the new item within a minute or two)"
+if [ -n "$FORMER_REPOSITORY" ]; then
+    echo "  Former:  https://${FORMER_REPOSITORY%%/*}.github.io/${FORMER_REPOSITORY##*/}/appcast.xml, for 843 and 844"
+fi

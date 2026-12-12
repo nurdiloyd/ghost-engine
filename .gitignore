@@ -5,6 +5,7 @@
 build/
 ghost-engine-source/cache/
 ghost-engine-workspace/
+ghost-engine-feed/
 ghost-engine-releases/
 archive/releases/
 *.app

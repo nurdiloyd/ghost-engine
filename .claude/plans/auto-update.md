@@ -1,6 +1,6 @@
 # Automatic updates
 
-**Status:** done (2026-10-25).
+**Status:** active (2026-12-12): the releases move into `nurdiloyd/ghost-engine` (D7, M4); next is the first release there, published from the Mac, then `ghost-engine-releases` archived.
 
 ## Goal
 
@@ -14,7 +14,7 @@ the developer holds. macOS first; Windows is not in this plan.
   zips `export.sh` makes, attached to releases of a separate public repository,
   `nurdiloyd/ghost-engine-releases` (this one stays private); the feed is
   `https://nurdiloyd.github.io/ghost-engine-releases/appcast.xml`, served by
-  that repository's GitHub Pages.
+  that repository's GitHub Pages. Superseded by D7 for every build after 844.
 - **D2.** Only an exported build updates. The updater starts only when the
   bundle's Info.plist carries `SUFeedURL` and `SUPublicEDKey`, which
   `export.sh` writes; a Debug bundle has neither, so it never replaces itself
@@ -35,6 +35,18 @@ the developer holds. macOS first; Windows is not in this plan.
 - **D6.** The EdDSA private key lives in the developer's login keychain, made
   once by Sparkle's `generate_keys` in the developer's own terminal; only the
   public half is ever written anywhere.
+- **D7 (user, 2026-12-12).** The releases live in the engine's own repository
+  now that it is public (`nurdiloyd/ghost-engine`, MIT): each one is release
+  `v<n>` there, tagged at the commit it was exported from, asset
+  `GhostEngine-<n>-macOS.zip`, and the feed is
+  `https://nurdiloyd.github.io/ghost-engine/appcast.xml`, served by Pages
+  from a `gh-pages` branch that holds the feed alone, so publishing never
+  touches master. 843 and 844 read the D1 feed, written into them, so
+  `ghost-engine-releases` stays until a build that reads the new feed is in
+  its feed too: `publish-release.sh` writes every item to both until that
+  repository is archived, and then to the new one alone. 843 and 844 stay
+  releases of the old repository, which is archived, not deleted, so their
+  links keep working.
 
 ## Milestones
 
@@ -100,6 +112,23 @@ the developer holds. macOS first; Windows is not in this plan.
   (Sparkle keeps the installed app's name, so a numbered name would outlive
   its number); 843 went out numbered, 844 is the first with the plain name.
 
+### M4 — The releases in the engine's repository (D7)
+
+- `publish-release.sh`: `nurdiloyd/ghost-engine` by default, tagged at the
+  checkout's commit (refused until GitHub has it), the asset named for macOS,
+  the item written to the `gh-pages` feed (checkout `ghost-engine-feed`) and,
+  until it is archived, to the former one (`PUBLISH_FORMER_REPOSITORY`).
+- `export.sh`: `EXPORT_FEED_URL` defaults to the new feed; BUILD.md "Export"
+  and "Updates" say both.
+- `gh-pages` made on `nurdiloyd/ghost-engine` with an empty appcast, a README
+  and `.nojekyll`, and Pages turned on from it.
+- Acceptance: the new feed URL serves the empty appcast as XML; the first
+  release published there is in both feeds, an installed 844 updates to it,
+  and that build then reads the new feed; `ghost-engine-releases` archived.
+- Landed (2026-12-12, on Windows): the scripts, the docs and the `gh-pages`
+  feed. Not yet run: `publish-release.sh` needs the Mac (notarization,
+  `sign_update`), so the first release and 844's update to it are left.
+
 ## Not in this plan
 
 Windows (WinSparkle), delta updates, release notes beyond a link, a beta
@@ -115,3 +144,11 @@ channel.
 > GitHub Pages'te. Sparkle'ı bu plana göre ekle."). D1 decided by the user;
 > D2–D6 are this plan's defaults. File references are snapshots — grep the
 > symbol.
+
+### 2026-12-12 — the releases move into the engine's repository
+
+The engine went public as `nurdiloyd/ghost-engine` (MIT) the same day, and the
+user asked for the releases to move there too ("ghost release leri de bu
+repoya taşıyalım") and approved the plan that became D7 and M4: the feed on a
+`gh-pages` branch, the former feed kept and fed until a build reading the new
+one is out, 843 and 844 left where they are. Status went from done to active.
