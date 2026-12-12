@@ -107,9 +107,11 @@ longer does.
   the main checkout's `Ghost Engine Dev`; on a Mac the workspace),
   so its own projects, log and behaviour cache, and no projects to start with: open
   Cities by path — a clone of it, beside this repository as `../project-cities`
-  like Sands, cloned when it is wanted. The first `run-debug.sh` there gives it an agent port of its own
-  (its data folder's `work/agent-port`, the lowest free from 9091; the main checkout keeps 9090)
-  and a copy of the main checkout's API key. `run-debug.sh` only ever stops its own
+  like Sands, cloned when it is wanted. On Windows its editor, like every editor, takes agent port
+  9090 when it is free and whatever port the system gives when it is not (the user's word,
+  2026-12-13), and says which in its endpoint file, where `dev.py` and the MCP tools find it;
+  on a Mac the first `run-debug.sh` there gives it one of its own (`work/agent-port`, from
+  9091). `dev.py run` copies it the main checkout's API key. `run-debug.sh` only ever stops its own
   checkout's editor. The first build of a worktree is a full one.
 - ALWAYS AN EDITOR OF YOUR OWN (the user's rule, 2026-11-15): an editor already
   open is never driven, whoever's it is — the user's, another session's, the
@@ -187,9 +189,9 @@ longer does.
 **In [.claude/guide/verify-without-hands.md](.claude/guide/verify-without-hands.md).**
 How to look at the editor or a game without a person: the agent server
 (every Windows editor, the Mac's Debug one, and development exports,
-loopback, the checkout's port: 9090
-in the main checkout, its data folder's `work/agent-port` in a
-worktree), the MCP tools `.mcp.json` gives this session, the routes
+loopback, the checkout's editor's port: 9090 when it was free,
+another when not, as its endpoint file says; on a Mac `work/agent-port`
+in a worktree), the MCP tools `.mcp.json` gives this session, the routes
 (`/input`, `/exec`, `/objects`, `/screenshot`), screenshots, pixels and
 videos, the lock, Play and Export. Read it before driving an editor. Its
 rules, kept here: EVERY request names its agent (`X-Ghost-Agent`); COMMANDS

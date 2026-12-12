@@ -52,8 +52,9 @@ ghost-engine MCP tools are connected. Every raw request names its agent
      http://127.0.0.1:<port>/command
    ```
 
-   The port is 9090 in the main checkout, its data folder's `work/agent-port`
-   in a worktree (`%LOCALAPPDATA%\Ghost Engine Dev (<name>)` on Windows), the window's own for a `new-editor-window` window. A 202 answers an
+   The port is the one `dev.py run` printed (9090 when it was free; on
+   Windows any editor's endpoint file says it, and `dev.py command` finds this
+   checkout's alone), the window's own for a `new-editor-window` window. A 202 answers an
    id: `curl -s --max-time 660 -H "X-Ghost-Agent: export"
    "http://127.0.0.1:<port>/command?id=<id>&timeoutSeconds=600"`.
 3. `ok: false` says why: untrusted code, a failed build (its errors),

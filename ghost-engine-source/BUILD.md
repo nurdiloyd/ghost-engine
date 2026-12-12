@@ -856,11 +856,15 @@ installed but the developer tools behaviours already need.
 
 ## Verifying a build without clicking
 
-The editor runs an agent HTTP server on `127.0.0.1` (loopback only), at the port
-its data folder names in `work/agent-port` (`%LOCALAPPDATA%\Ghost Engine Dev
-(<name>)` on Windows, `ghost-engine-workspace` on a Mac): 9090 in the
-main checkout, and a port of its own in each git worktree, which `run-debug.sh`
-chooses the first time it runs there. That is what lets several worktrees each run
+The editor runs an agent HTTP server on `127.0.0.1` (loopback only). On
+Windows every editor takes 9090 when it is free and whatever port the system
+gives when it is not, the development one as the shipping one (the user's
+word, 2026-12-13), and says which in its endpoint file
+(`%LOCALAPPDATA%\Ghost Engine\agents\<pid>.json`), where `dev.py` and the MCP
+tools find this checkout's by its data folder. On a Mac it is the port the
+workspace names in `work/agent-port`: 9090 in the main checkout, and a port of
+its own in each git worktree, which `run-debug.sh` chooses the first time it
+runs there. That is what lets several worktrees each run
 an editor at once, for parallel work; `run-debug.sh` only stops its own
 checkout's. The usual loop is build, open, look:
 

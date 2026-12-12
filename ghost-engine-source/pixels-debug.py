@@ -49,23 +49,15 @@ import zlib
 from itertools import accumulate
 
 def _agent_port():
-    """The editor built in this checkout, on the port run-debug.sh (dev.py run on
-    Windows) gave it
-    (work/agent-port in its data folder: %LOCALAPPDATA%\\Ghost Engine Dev[ (<worktree>)]
-    on Windows, ghost-engine-workspace on a Mac); GHOST_AGENT_PORT reaches
-    another one, and 9090 is the port of a workspace that names none."""
+    """The editor built in this checkout, on the port its endpoint file names
+    (9090 when it was free, any port when not, as the shipping editor takes
+    one); GHOST_AGENT_PORT reaches another one, and 9090 is the answer when
+    none of this checkout's runs."""
     if os.environ.get("GHOST_AGENT_PORT"):
         return os.environ["GHOST_AGENT_PORT"]
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import importlib
-    devTools = importlib.import_module("ghost-mcp")
-    portFile = os.path.join(devTools.checkout_data_directory(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "work", "agent-port")
-    try:
-        with open(portFile) as handle:
-            return handle.read().strip() or "9090"
-    except OSError:
-        return "9090"
+    return importlib.import_module("ghost-mcp").this_checkout_port() or "9090"
 
 
 SERVER = "http://127.0.0.1:" + _agent_port()

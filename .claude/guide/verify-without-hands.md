@@ -18,11 +18,15 @@ development export's server answers only the token its endpoint file holds
 (`AgentServer.cpp`'s `AllowAnyOrigin`). A shipping export's runtime has none of its code. `/exec` is the exception: the runtime has no answer for it, so the
 editor hands it one at boot.
 
-It serves on `127.0.0.1` at its checkout's port: 9090 in the main checkout, and in a
-worktree the one in its data folder's `work/agent-port` (`%LOCALAPPDATA%\Ghost
-Engine Dev (<name>)` on Windows, `ghost-engine-workspace` on a Mac; see "Build and
-run"); the scripts read that file, and `GHOST_AGENT_PORT` points them at another
-checkout's editor. A player takes whatever port the system gives it (or
+It serves on `127.0.0.1`. On Windows every editor, a worktree's as the main
+checkout's and the shipping one's, takes 9090 when it is free and whatever port
+the system gives when it is not (the user's word, 2026-12-13), and `dev.py` and
+the MCP tools find this checkout's by its endpoint file, the one naming its data
+folder (`%LOCALAPPDATA%\Ghost Engine Dev[ (<name>)]`). So whichever editor
+opened first has 9090: reach another by the port `dev.py run`, `list_targets` or
+`attach` names. On a Mac it is 9090 in the main checkout and in a worktree the one
+in `ghost-engine-workspace/work/agent-port` (see "Build and run"); the scripts
+read that file. `GHOST_AGENT_PORT` points them at another editor. A player takes whatever port the system gives it (or
 `GHOST_AGENT_PORT` in its environment), never the editor's, and every
 application whose server listens says where in `<pid>.json` in
 `~/Library/Application Support/Ghost Engine/agents/`
