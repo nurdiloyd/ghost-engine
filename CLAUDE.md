@@ -102,11 +102,13 @@ longer does.
   branch's own copy is the one that holds for its work. On Windows the
   build tree is deep and MSVC keeps to 260 characters a path: under
   `C:\Dev\project-engine` a worktree's name may be up to about 35
-  (BUILD.md "Windows"). The worktree has its own build directory, bundle and `ghost-engine-workspace/`
-  (so its own projects, log and behaviour cache, and no projects to start with: open
+  (BUILD.md "Windows"). The worktree has its own build directory, bundle and `ghost-engine-workspace/`,
+  and its own data folder (on Windows `%LOCALAPPDATA%\Ghost Engine Dev (<name>)`,
+  the main checkout's `Ghost Engine Dev`; on a Mac the workspace),
+  so its own projects, log and behaviour cache, and no projects to start with: open
   Cities by path — a clone of it, beside this repository as `../project-cities`
-  like Sands, cloned when it is wanted). The first `run-debug.sh` there gives it an agent port of its own
-  (`work/agent-port`, the lowest free from 9091; the main checkout keeps 9090)
+  like Sands, cloned when it is wanted. The first `run-debug.sh` there gives it an agent port of its own
+  (its data folder's `work/agent-port`, the lowest free from 9091; the main checkout keeps 9090)
   and a copy of the main checkout's API key. `run-debug.sh` only ever stops its own
   checkout's editor. The first build of a worktree is a full one.
 - ALWAYS AN EDITOR OF YOUR OWN (the user's rule, 2026-11-15): an editor already
@@ -186,7 +188,7 @@ longer does.
 How to look at the editor or a game without a person: the agent server
 (every Windows editor, the Mac's Debug one, and development exports,
 loopback, the checkout's port: 9090
-in the main checkout, `ghost-engine-workspace/work/agent-port` in a
+in the main checkout, its data folder's `work/agent-port` in a
 worktree), the MCP tools `.mcp.json` gives this session, the routes
 (`/input`, `/exec`, `/objects`, `/screenshot`), screenshots, pixels and
 videos, the lock, Play and Export. Read it before driving an editor. Its
@@ -365,16 +367,19 @@ Long-form comments: SceneSpec.h, SceneService.h, AIService.h, SceneRenderer.h, I
   (Sands' `src/Ui/`), never over BendGUI.
 - The agent server binds loopback only, and only a development export's asks for a
   token ("Verify without hands" has the rest; drive-exports.md M3). The
-  shipping Windows editor has it as the development one does, without the
-  test hooks, and no game that ships has it (drive-exports.md D1, D5,
-  decided 2026-12-13).
+  shipping Windows editor has it as the development one does, the test
+  hooks with it, and no game that ships has either (drive-exports.md D1,
+  D5, decided 2026-12-13).
 - Every program the editor starts — curl, a project's build, the compiler — goes through `Process`
   (`Infrastructure/Process.h`): an argv vector handed to the OS process API —
   `posix_spawn` on macOS, `CreateProcessW` with the MSVCRT quoting rule on Windows —
   never a shell string the editor built; on Windows a `.bat`/`.cmd`/`.sh`/`.ps1`
   program is refused, because its interpreter would parse the line again.
 - A bundle (macOS) or output folder (Windows) whose name contains ` - Dev` is the
-  development build and uses `ghost-engine-workspace/`; every other copy uses
+  development build and keeps its data in `%LOCALAPPDATA%\Ghost Engine Dev`
+  on Windows (a worktree's `Ghost Engine Dev (<name>)`, the user's word of
+  2026-12-13; its bundles stay in `ghost-engine-workspace/export`) and in
+  `ghost-engine-workspace/` on a Mac; every other copy uses
   `~/Library/Application Support/Ghost Engine/` or `%LOCALAPPDATA%\Ghost Engine`, but a
   shipped game's player uses a folder named for its title (E7, E7a), and never the
   workspace, wherever it sits and whatever its name.

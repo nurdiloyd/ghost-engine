@@ -287,7 +287,7 @@ void CommandRegistry::Bind()
         "minimized, so the window keeps its size and goes on drawing frames nobody sees. Showing it logs how many "
         "milliseconds passed from the request to its first frame swapped ('[Window] First frame shown'). Refused "
         "in a tab of a window, whose own window nothing draws into (it would be a black one on the desktop): the "
-        "window seen is its shell's. Debug only. Answers whether it is visible now; get_state's window says so "
+        "window seen is its shell's. A test hook. Answers whether it is visible now; get_state's window says so "
         "too, with its frame.";
     setWindowVisible.category = "editor";
     setWindowVisible.inputSchema = {

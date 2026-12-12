@@ -41,7 +41,7 @@ else()
 endif()
 set(GHOST_DEVELOPMENT_CONFIG "$<OR:$<CONFIG:Debug>,$<BOOL:${GHOST_OPTIMIZED_EDITOR}>>")
 # The shipping Windows editor answers agents as the development one does, its
-# agent server compiled into its runtime without the test hooks (drive-exports.md
+# agent server and its test hooks compiled into its runtime (drive-exports.md
 # D5, the user's word of 2026-12-13): so it carries the Windows player its
 # exports ship, built apart without a server (ghost-windows-player below), as
 # the optimised development editor does. That sub-build is itself a shipping
@@ -214,10 +214,11 @@ function(ghost_configure_runtime target)
     # D1, D5): the editor's Debug runtime, the optimised development editor's and
     # the shipping Windows editor's (above), and the development runtime below. A
     # shipped game's runtime, the carried Windows player's, has none of its code.
-    # The Debug build's test hooks (X-Ghost-As-User, set_path_tracing_debug) are a
-    # development editor's alone, never a shipping editor's or an export's.
+    # The test hooks (X-Ghost-As-User, set_window_visible, physics_selftest,
+    # set_path_tracing_debug, GHOST_KEPT_MODULES) go with the editor's server, the
+    # shipping editor's too (D5, widened 2026-12-13), never with an export's.
     target_compile_definitions(${target} PUBLIC $<${GHOST_AGENT_SERVER_CONFIG}:GHOST_AGENT_SERVER>
-                                                $<${GHOST_DEVELOPMENT_CONFIG}:GHOST_DEBUG_HOOKS>)
+                                                $<${GHOST_AGENT_SERVER_CONFIG}:GHOST_DEBUG_HOOKS>)
 
     if(APPLE)
         # CoreAudio, AudioToolbox and CoreFoundation are miniaudio's CoreAudio backend.
@@ -481,6 +482,9 @@ add_executable(${PROJECT_NAME} MACOSX_BUNDLE ${ENGINE_EDITOR_SOURCES} ${APP_ICON
 # release carries its copy in Resources (below).
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     $<${GHOST_DEVELOPMENT_CONFIG}:GHOST_ENGINE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}">)
+# Which editor this is, for what differs between a development editor and the
+# shipping one once both have the server and the hooks: the export's default.
+target_compile_definitions(${PROJECT_NAME} PRIVATE $<${GHOST_DEVELOPMENT_CONFIG}:GHOST_DEVELOPMENT_EDITOR>)
 
 # The linker writes the bundle inside the build tree, and bump-version moves the
 # numbered development bundle into the checkout's own
@@ -537,6 +541,19 @@ set(GHOST_ENGINE_FORMER_BUNDLE_DESTINATION "${GHOST_DESKTOP_DIRECTORY}/project-e
 # its resources (Constants::DevelopmentWorkspaceFile).
 set(GHOST_DEVELOPMENT_WORKSPACE_FILE "${CMAKE_BINARY_DIR}/development-workspace.txt")
 file(WRITE "${GHOST_DEVELOPMENT_WORKSPACE_FILE}" "${CMAKE_SOURCE_DIR}/ghost-engine-workspace")
+# Where a Windows development editor keeps its data, its projects, log,
+# settings and port: %LOCALAPPDATA%\Ghost Engine Dev, and a worktree's in
+# "Ghost Engine Dev (<name>)" (the user's word, 2026-12-13), out of the
+# checkout. The bundles stay in the workspace's export/ (above). A Mac's
+# development editor keeps its data in the workspace, with no such file
+# (Constants::DevelopmentDataFile).
+set(GHOST_DEVELOPMENT_DATA_FILE "${CMAKE_BINARY_DIR}/development-data.txt")
+if(WIN32 AND NOT CMAKE_CROSSCOMPILING)
+    file(TO_CMAKE_PATH "$ENV{LOCALAPPDATA}" GHOST_LOCAL_APP_DATA)
+    file(WRITE "${GHOST_DEVELOPMENT_DATA_FILE}" "${GHOST_LOCAL_APP_DATA}/Ghost Engine Dev${GHOST_CHECKOUT_TAG}")
+else()
+    file(REMOVE "${GHOST_DEVELOPMENT_DATA_FILE}")
+endif()
 
 set_target_properties(${PROJECT_NAME} PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${GHOST_ENGINE_OUTPUT_DIR}"
@@ -916,6 +933,10 @@ if(GHOST_DEVELOPMENT_EDITOR)
     add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy "${GHOST_DEVELOPMENT_WORKSPACE_FILE}"
                 "$<TARGET_FILE_DIR:${PROJECT_NAME}>/${GHOST_RESOURCES_SUBDIR}/"
+        COMMAND ${CMAKE_COMMAND} -E rm -f "$<TARGET_FILE_DIR:${PROJECT_NAME}>/${GHOST_RESOURCES_SUBDIR}/development-data.txt"
+        COMMAND ${CMAKE_COMMAND} "-DSOURCE_FILE=${GHOST_DEVELOPMENT_DATA_FILE}"
+                "-DDESTINATION_DIR=$<TARGET_FILE_DIR:${PROJECT_NAME}>/${GHOST_RESOURCES_SUBDIR}"
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/copy-if-present.cmake
         COMMAND ${CMAKE_COMMAND} "-DCHECKOUT_DIR=${CMAKE_SOURCE_DIR}"
                 "-DOUTPUT_FILE=$<TARGET_FILE_DIR:${PROJECT_NAME}>/${GHOST_RESOURCES_SUBDIR}/build-branch.txt"
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/write-build-branch.cmake

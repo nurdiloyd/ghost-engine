@@ -66,8 +66,9 @@ In the main checkout:
    opened run copies of their own and stay open (2026-12-06). Its endpoint
    file (`%LOCALAPPDATA%\Ghost Engine\agents\` on Windows,
    `~/Library/Application Support/Ghost Engine/agents/` on a Mac) is the
-   one whose `dataDirectory` is this checkout's `ghost-engine-workspace/`
-   itself. Ask it for its state, `GHOST_AGENT_PORT=<port> python
+   one whose `dataDirectory` is this checkout's data folder itself
+   (`%LOCALAPPDATA%\Ghost Engine Dev` on Windows, `ghost-engine-workspace/`
+   on a Mac). Ask it for its state, `GHOST_AGENT_PORT=<port> python
    ghost-engine-source/dev.py command
    --state`. One is busy when `agentServer.lockHolder` is set,
    `game.running` is true, or `agentServer.agents` names an agent other

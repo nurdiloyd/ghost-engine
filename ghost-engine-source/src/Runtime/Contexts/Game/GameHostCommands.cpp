@@ -1204,7 +1204,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
     CommandSpec physicsSelfTest;
     physicsSelfTest.name = "physics_selftest";
     physicsSelfTest.description =
-        "Step Jolt Physics on a world of its own, with no scene (Debug builds): `boxes` half-metre boxes (default "
+        "Step Jolt Physics on a world of its own, with no scene (a test hook): `boxes` half-metre boxes (default "
         "400) dropped in 5 by 5 columns on a ground and stepped `steps` times (default 240), each one 1/60 s, "
         "over Jolt's thread pool or, with `threads` false, on the calling thread alone. Answers each step's "
         "microseconds as median, p95, max and mean, how many bodies are awake after, the world's `hash` (the "

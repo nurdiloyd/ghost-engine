@@ -19,7 +19,8 @@ development export's server answers only the token its endpoint file holds
 editor hands it one at boot.
 
 It serves on `127.0.0.1` at its checkout's port: 9090 in the main checkout, and in a
-worktree the one in `ghost-engine-workspace/work/agent-port` (see "Build and
+worktree the one in its data folder's `work/agent-port` (`%LOCALAPPDATA%\Ghost
+Engine Dev (<name>)` on Windows, `ghost-engine-workspace` on a Mac; see "Build and
 run"); the scripts read that file, and `GHOST_AGENT_PORT` points them at another
 checkout's editor. A player takes whatever port the system gives it (or
 `GHOST_AGENT_PORT` in its environment), never the editor's, and every
@@ -28,7 +29,7 @@ application whose server listens says where in `<pid>.json` in
 (`%LOCALAPPDATA%\Ghost Engine\agents\`; `Constants::AgentEndpointsDir`) —
 kind, name, pid, port, data folder — removed when it quits, and `get_state`'s
 `agentServer.identity` says the same (drive-exports.md M1). Wait for `Ghost Agent Protocol Listening` in
-`ghost-engine-workspace/work/logs/engine_execution.log`, and always pass
+the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and always pass
 `curl --max-time`, because `/screenshot` blocks until the render loop serves it.
 
 - EVERY request names its agent: `-H "X-Ghost-Agent: <your session name>"`; one

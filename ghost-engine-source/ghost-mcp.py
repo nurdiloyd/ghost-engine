@@ -33,8 +33,9 @@ has been idle for 60 s.
 
 It speaks MCP over stdio — JSON-RPC 2.0, one message per line — written out by
 hand with the standard library, like pixels-debug.py, so nothing is installed.
-The editor it talks to is this checkout's: the port in
-ghost-engine-workspace/work/agent-port (9090 when there is none), or
+The editor it talks to is this checkout's: the port in its data folder's
+work/agent-port (%LOCALAPPDATA%\\Ghost Engine Dev[ (<worktree>)] on Windows,
+ghost-engine-workspace on a Mac; 9090 when there is none), or
 GHOST_AGENT_PORT, until `attach` names another target (drive-exports.md M1, D2):
 every application whose agent server listens writes <pid>.json into a folder
 per user (Constants::AgentEndpointsDir), and an exported game's player, whose
@@ -61,6 +62,7 @@ Microsoft Store's stub, `setx GHOST_PYTHON python`).
 import base64
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -78,9 +80,34 @@ SERVER_VERSION = "1.0.0"
 # The newest first: the one answered when the client asks for none of these.
 PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"]
 
+def checkout_data_directory(checkout):
+    """Where a checkout's development editor keeps its data (dev.py's rule of
+    the same name): on Windows %LOCALAPPDATA%\\Ghost Engine Dev, a worktree's
+    "Ghost Engine Dev (<name>)", the name less the main checkout's and a dash;
+    on a Mac the checkout's ghost-engine-workspace."""
+    if sys.platform != "win32":
+        return os.path.join(checkout, "ghost-engine-workspace")
+    tag = ""
+    gitPath = os.path.join(checkout, ".git")
+    if not os.path.isdir(gitPath):
+        checkoutName = os.path.basename(os.path.realpath(checkout))
+        try:
+            with open(gitPath, "r", encoding="utf-8") as handle:
+                gitdirLine = handle.readline()
+        except OSError:
+            gitdirLine = ""
+        match = re.search(r"([^/\\]+)[/\\]\.git[/\\]worktrees[/\\]", gitdirLine)
+        if match:
+            prefix = match.group(1) + "-"
+            if checkoutName.startswith(prefix) and len(checkoutName) > len(prefix):
+                checkoutName = checkoutName[len(prefix):]
+        tag = " (" + checkoutName + ")"
+    return os.path.join(os.environ.get("LOCALAPPDATA", ""), "Ghost Engine Dev" + tag)
+
+
 SCRIPT_DIRECTORY = os.path.dirname(os.path.abspath(__file__))
 REPOSITORY_DIRECTORY = os.path.dirname(SCRIPT_DIRECTORY)
-WORKSPACE_DATA_DIRECTORY = os.path.join(REPOSITORY_DIRECTORY, "ghost-engine-workspace")
+WORKSPACE_DATA_DIRECTORY = checkout_data_directory(REPOSITORY_DIRECTORY)
 PORT_FILE = os.path.join(WORKSPACE_DATA_DIRECTORY, "work", "agent-port")
 DEFAULT_PORT = 9090
 

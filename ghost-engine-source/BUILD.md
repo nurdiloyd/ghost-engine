@@ -159,8 +159,9 @@ shipping runtime with no server code, and the development one is carried
 beside it in `Resources/development-runtime/`, swapped in by a development
 export. The Windows cross-build makes both DLLs in its one Release tree; the
 development one lands in `Resources/windows-x64/development-runtime/`. The
-Debug build's test hooks (`X-Ghost-As-User`, `set_path_tracing_debug`) are
-`GHOST_DEBUG_HOOKS`, Debug alone. Five runtime files are optimised in every
+test hooks (`X-Ghost-As-User`, `set_path_tracing_debug`) are
+`GHOST_DEBUG_HOOKS`, in every editor with the agent server (drive-exports.md
+D5) and in no export. Five runtime files are optimised in every
 build: `Atmosphere.cpp`, the physical sky's tables, which a scene builds
 whenever its sun changes (943 ms at -O0, 70 at -O2; 80 since the aerial
 perspective's table, photoreal.md M6a), `SpecularAlbedo.cpp`,
@@ -575,8 +576,8 @@ python ghost-engine-source/dev.py release     # build, check and zip it
 ```
 
 `release` is `export.sh`'s Windows half (auto-update.md D8): the shipping
-editor, Release without the test hooks (`GHOST_OPTIMIZED_EDITOR` off) and
-with the agent server, as the development editor has it
+editor, Release (`GHOST_OPTIMIZED_EDITOR` off) with the agent server and
+the test hooks, as the development editor has them
 (`GHOST_SHIPPING_AGENT_SERVER`, on by default, drive-exports.md D5). So,
 like the development editor, it carries the Windows player its exports
 ship, built in `windows-x64/` with no server, and the development runtime a
@@ -590,7 +591,8 @@ runtime beside the editor and its player (laid there by the build, above;
 a game the release exports copies its player's folder, and so runs where
 the Build Tools are not) or in which any image names the Debug C runtime
 (`dumpbin /dependents`), or whose editor's runtime has no agent server or
-whose carried player's has one (`X-Ghost-Agent` in the DLL), copies the folder to
+no test hooks, or whose carried player's has either (`X-Ghost-Agent`,
+`X-Ghost-As-User` in the DLL), copies the folder to
 `archive/releases/Ghost Engine <n>` with its `.pdb` files moved beside it
 into `Ghost Engine <n>-symbols` (kept with every version handed out, for
 `crash-address.py`), and zips it as `archive/releases/GhostEngine-<n>-Windows.zip`,
@@ -663,10 +665,14 @@ Each step of the script exists because of a trap that is easy to walk back into:
 `Constants::UserDataDir()` (`src/Infrastructure/Constants.h`) resolves this from
 the running executable, so no path is ever compiled in:
 
-- **Development build** — the bundle's name carries ` - Dev`, which only the
-  Debug configuration produces, so it reads the `ghost-engine-workspace` it was
+- **Development build** — the bundle's name carries ` - Dev`. On Windows it
+  keeps its data in the folder its build names in
+  `Resources/development-data.txt`: `%LOCALAPPDATA%\Ghost Engine Dev`, a
+  worktree's `Ghost Engine Dev (<name>)` (the user's word, 2026-12-13), out
+  of the checkout. On a Mac it reads the `ghost-engine-workspace` it was
   built for from `Contents/Resources/development-workspace.txt` (or, failing
-  that, walks up to one above the bundle) and keeps its data there: `projects/`, and in
+  that, walks up to one above the bundle) and keeps its data there. Either
+  way the data is `projects/`, and in
   `work/` what the editor makes and keeps for itself (`projects.json`,
   `anthropic_api_key.txt`, `theme.json`, `logs/` (`engine_execution.log`, and
   `engine_execution-<pid>.log` for each other editor sharing the folder), `module-cache/`, `agent-port`, `tabs/`
@@ -851,7 +857,8 @@ installed but the developer tools behaviours already need.
 ## Verifying a build without clicking
 
 The editor runs an agent HTTP server on `127.0.0.1` (loopback only), at the port
-its workspace names in `ghost-engine-workspace/work/agent-port`: 9090 in the
+its data folder names in `work/agent-port` (`%LOCALAPPDATA%\Ghost Engine Dev
+(<name>)` on Windows, `ghost-engine-workspace` on a Mac): 9090 in the
 main checkout, and a port of its own in each git worktree, which `run-debug.sh`
 chooses the first time it runs there. That is what lets several worktrees each run
 an editor at once, for parallel work; `run-debug.sh` only stops its own
@@ -1076,7 +1083,7 @@ development bundle.
 | `ghost-engine-workspace/` | Nothing tracked: both bundles plus the development build's own data. | ignored |
 | `ghost-engine-workspace/export/` | `GE <n> - Dev.app` from the Debug tree, numbered and moved there by `bump-version.sh` (since 2026-12-06; Desktop/project-engine/exports before). | ignored |
 | `archive/releases/` | `Ghost Engine <n>.app` (and its `.zip`) from `export.sh`. | ignored |
-| `ghost-engine-workspace/projects/`, `ghost-engine-workspace/work/` (project list, API key, theme, logs, module cache, agent port, saves, screenshots) | Runtime data of the development build. | ignored |
+| `ghost-engine-workspace/projects/`, `ghost-engine-workspace/work/` (project list, API key, theme, logs, module cache, agent port, saves) | Runtime data of the Mac's development build; on Windows it is in `%LOCALAPPDATA%\Ghost Engine Dev[ (<worktree>)]`, and the workspace keeps `export/`, `editors/` and `work/screenshots/`. | ignored |
 
 The release tree reuses the dependency *sources* already downloaded by the Debug
 tree when it finds them, so an export does not re-clone anything.

@@ -28,7 +28,8 @@ editor is left closed: it is opened (`dev.py run`) only when the work
 needs it.
 
 - Once opened, its editor answers on the port in its
-  `ghost-engine-workspace/work/agent-port` (the lowest free from 9091): drive it with `GHOST_AGENT_PORT=<port> python
+  data folder's `work/agent-port` (`%LOCALAPPDATA%\Ghost Engine Dev (<name>)` on
+  Windows, `ghost-engine-workspace` on a Mac; the lowest free from 9091): drive it with `GHOST_AGENT_PORT=<port> python
   ghost-engine-source/dev.py command ...`, or the MCP server's `attach`. Tell
   the user the folder, the branch and the port; the editor writes `<name>`
   beside its status dot, and its bundle is `GE <n> - Dev (<name>)`.
@@ -46,8 +47,8 @@ needs it.
   macOS), and the editor writes `<name>` beside its status dot, so the
   developer can tell the windows apart.
 - The first `run` gives it the lowest free agent port from 9091, kept in its
-  `ghost-engine-workspace/work/agent-port`, and copies the main checkout's API
-  key into that workspace. Its editor is your own: nobody else's session
+  data folder's `work/agent-port`, and copies the main checkout's API key
+  into that folder. Its editor is your own: nobody else's session
   reaches that port unless sent there.
 - Its workspace starts empty: no projects. Open one by path (`open_project`),
   for instance the main checkout's `ghost-engine-workspace/projects/<project>`.
