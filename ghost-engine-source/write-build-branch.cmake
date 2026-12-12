@@ -1,6 +1,6 @@
-# Writes the git branch a development bundle is built from into its resources,
+# Writes the git branch an editor bundle is built from into its resources,
 # where the editor reads it to write beside its status dot
-# (Constants::DevelopmentBuildBranch). A detached HEAD writes its short commit
+# (Constants::BuildBranch). A detached HEAD writes its short commit
 # instead; a checkout git cannot read writes nothing, and the editor shows none.
 #
 #   cmake -DCHECKOUT_DIR=<repository> -DOUTPUT_FILE=<Resources/build-branch.txt> -P write-build-branch.cmake

@@ -1646,14 +1646,14 @@ void EditorUI::DrawAgentStatus(int windowWidth, int windowHeight)
     }
     BendGUI::DrawIcon(discIcon, dotCentreX - dotSize / 2.0f, dotCentreY - dotSize / 2.0f, dotSize, dotSize, dotColor);
 
-    // A development build says which branch it was made from, to the dot's
+    // Every editor says which branch it was made from, to the dot's
     // right, so two editors of two checkouts side by side are told apart at a
     // glance (read once: the bundle does not change under a running editor),
     // and after it the title of the Claude chat using it now
     // (AgentServer::ActiveAgent), else the name of the agent using it when it
     // named no chat, so two windows of one build are told apart by who is at
     // each.
-    static const std::string buildBranch = Constants::DevelopmentBuildBranch();
+    static const std::string buildBranch = Constants::BuildBranch();
     if (!buildBranch.empty())
     {
         const float labelScale = 0.36f;

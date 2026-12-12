@@ -425,13 +425,12 @@ public:
         return UserDataDir() + "/saves";
     }
 
-    // The git branch the development build was made from, as its build wrote
-    // it into its resources (write-build-branch.cmake); empty for any other
-    // copy, or when git could not say.
-    static std::string DevelopmentBuildBranch()
+    // The git branch the editor was built from, as its build wrote it into
+    // its resources (write-build-branch.cmake), the shipping editor's too;
+    // empty outside a bundle, or when git could not say.
+    static std::string BuildBranch()
     {
-        std::filesystem::path bundlePath = BundlePath();
-        if (bundlePath.empty() || !IsDevelopmentBundle(bundlePath))
+        if (BundlePath().empty())
         {
             return {};
         }

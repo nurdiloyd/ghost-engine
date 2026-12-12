@@ -65,9 +65,9 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   session is connected or any agent is using the editor (one of curl or a
   script of its own too), amber while neither, red when the agent server could
   not listen; hovered, it says who, and a click on it opens the command palette (and
-  closes it again). A development build writes beside it the git branch it was
-  built from (`Resources/build-branch.txt`, written at every Debug build by
-  `write-build-branch.cmake`; `Constants::DevelopmentBuildBranch`), and after
+  closes it again). Every editor, the shipping one too, writes beside it the git
+  branch it was built from (`Resources/build-branch.txt`, written at every build by
+  `write-build-branch.cmake`; `Constants::BuildBranch`), and after
   it the title of the Claude Code chat using it now, `master · <chat>`
   (`AgentServer::ActiveAgent`: ghost-mcp.py and dev.py send their chat's
   `name` from `~/.claude/sessions/<pid>.json` in `X-Ghost-Chat`, and

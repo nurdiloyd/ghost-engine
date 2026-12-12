@@ -922,9 +922,7 @@ if(APPLE)
 endif()
 
 if(GHOST_DEVELOPMENT_EDITOR)
-    # And the branch the checkout was on when this bundle was made, which the
-    # editor writes beside its status dot (Constants::DevelopmentBuildBranch):
-    # asked of git at every build, not at configure, so a switch is seen.
+    # Where a development editor's workspace and data are.
     add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy "${GHOST_DEVELOPMENT_WORKSPACE_FILE}"
                 "$<TARGET_FILE_DIR:${PROJECT_NAME}>/${GHOST_RESOURCES_SUBDIR}/"
@@ -932,12 +930,19 @@ if(GHOST_DEVELOPMENT_EDITOR)
         COMMAND ${CMAKE_COMMAND} "-DSOURCE_FILE=${GHOST_DEVELOPMENT_DATA_FILE}"
                 "-DDESTINATION_DIR=$<TARGET_FILE_DIR:${PROJECT_NAME}>/${GHOST_RESOURCES_SUBDIR}"
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/copy-if-present.cmake
-        COMMAND ${CMAKE_COMMAND} "-DCHECKOUT_DIR=${CMAKE_SOURCE_DIR}"
-                "-DOUTPUT_FILE=$<TARGET_FILE_DIR:${PROJECT_NAME}>/${GHOST_RESOURCES_SUBDIR}/build-branch.txt"
-                -P ${CMAKE_CURRENT_SOURCE_DIR}/write-build-branch.cmake
         VERBATIM
     )
 endif()
+# The branch the checkout was on when this bundle was made, which the editor
+# writes beside its status dot (Constants::BuildBranch), in every editor, the
+# shipping one too (the user's word, 2026-12-13): asked of git at every build,
+# not at configure, so a switch is seen.
+add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} "-DCHECKOUT_DIR=${CMAKE_SOURCE_DIR}"
+            "-DOUTPUT_FILE=$<TARGET_FILE_DIR:${PROJECT_NAME}>/${GHOST_RESOURCES_SUBDIR}/build-branch.txt"
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/write-build-branch.cmake
+    VERBATIM
+)
 
 # Every produced bundle gets the next build number, Debug and Release alike, and
 # the development one is moved to the checkout's ghost-engine-workspace/export. Last, because it renames the
