@@ -33,9 +33,10 @@ has been idle for 60 s.
 
 It speaks MCP over stdio — JSON-RPC 2.0, one message per line — written out by
 hand with the standard library, like pixels-debug.py, so nothing is installed.
-The editor it talks to is this checkout's: the port in its data folder's
-work/agent-port (%LOCALAPPDATA%\\Ghost Engine Dev[ (<worktree>)] on Windows,
-ghost-engine-workspace on a Mac; 9090 when there is none), or
+The editor it talks to is this checkout's: the one whose endpoint file names
+its data folder (%LOCALAPPDATA%\\Ghost Engine Dev[ (<worktree>)] on Windows,
+ghost-engine-workspace on a Mac), on whatever port it took (9090 when it was
+free; 9090 when none runs), or
 GHOST_AGENT_PORT, until `attach` names another target (drive-exports.md M1, D2):
 every application whose agent server listens writes <pid>.json into a folder
 per user (Constants::AgentEndpointsDir), and an exported game's player, whose
@@ -108,7 +109,6 @@ def checkout_data_directory(checkout):
 SCRIPT_DIRECTORY = os.path.dirname(os.path.abspath(__file__))
 REPOSITORY_DIRECTORY = os.path.dirname(SCRIPT_DIRECTORY)
 WORKSPACE_DATA_DIRECTORY = checkout_data_directory(REPOSITORY_DIRECTORY)
-PORT_FILE = os.path.join(WORKSPACE_DATA_DIRECTORY, "work", "agent-port")
 DEFAULT_PORT = 9090
 
 # Where every listening application writes its endpoint file
@@ -175,12 +175,18 @@ def agent_port():
         return int(target["port"])
     port = os.environ.get("GHOST_AGENT_PORT", "").strip()
     if not port:
-        try:
-            with open(PORT_FILE, "r") as handle:
-                port = handle.read().strip()
-        except OSError:
-            port = ""
+        port = this_checkout_port()
     return int(port) if port.isdigit() else DEFAULT_PORT
+
+
+def this_checkout_port():
+    """The port of this checkout's editor, the tab in front of its window,
+    as its endpoint file says, else "": an editor takes 9090 when it is free
+    and any port when it is not (the user's word, 2026-12-13)."""
+    editors = [endpoint for endpoint in read_targets() if endpoint.get("isThisCheckout")]
+    front = [endpoint for endpoint in editors if (endpoint.get("tab") or {}).get("front")]
+    chosen = (front or editors)
+    return str(chosen[0]["port"]) if chosen else ""
 
 
 def agent_name():

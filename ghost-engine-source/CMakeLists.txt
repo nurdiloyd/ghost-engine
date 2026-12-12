@@ -517,20 +517,28 @@ if(NOT IS_DIRECTORY "${CMAKE_SOURCE_DIR}/.git")
     endif()
     set(GHOST_CHECKOUT_TAG " (${GHOST_CHECKOUT_NAME})")
 endif()
-# Each checkout's own ghost-engine-workspace/export (the user's word,
-# 2026-12-06: a worktree's editor is its own, beside its sources, and nothing
-# shared on the Desktop). Desktop/project-engine/exports was the destination
-# before (from 2026-12-05): bump-version sweeps this checkout's numbered bundles
-# from it too (GHOST_ENGINE_FORMER_BUNDLE_DESTINATION), so the first build
-# after the move takes the old one away.
+# Each checkout's own folder (the user's word, 2026-12-06: a worktree's editor
+# is its own, beside its sources, and nothing shared on the Desktop). On Windows
+# that is the checkout's archive/releases, where the shipping editor goes too
+# (the user's word, 2026-12-13), and dev.py build zips it there and sets its
+# .pdb beside it; ghost-engine-workspace/export was the place before, and
+# bump-version sweeps this checkout's numbered bundles from it
+# (GHOST_ENGINE_FORMER_BUNDLE_DESTINATION), so the first build after the move
+# takes the old one away. On a Mac it is ghost-engine-workspace/export, and
+# Desktop/project-engine/exports the former place (2026-12-05).
 if(WIN32)
     set(GHOST_DESKTOP_DIRECTORY "$ENV{USERPROFILE}/Desktop")
 else()
     set(GHOST_DESKTOP_DIRECTORY "$ENV{HOME}/Desktop")
 endif()
 file(TO_CMAKE_PATH "${GHOST_DESKTOP_DIRECTORY}" GHOST_DESKTOP_DIRECTORY)
-set(GHOST_ENGINE_BUNDLE_DESTINATION "${CMAKE_SOURCE_DIR}/ghost-engine-workspace/export")
-set(GHOST_ENGINE_FORMER_BUNDLE_DESTINATION "${GHOST_DESKTOP_DIRECTORY}/project-engine/exports")
+if(WIN32)
+    set(GHOST_ENGINE_BUNDLE_DESTINATION "${CMAKE_SOURCE_DIR}/archive/releases")
+    set(GHOST_ENGINE_FORMER_BUNDLE_DESTINATION "${CMAKE_SOURCE_DIR}/ghost-engine-workspace/export")
+else()
+    set(GHOST_ENGINE_BUNDLE_DESTINATION "${CMAKE_SOURCE_DIR}/ghost-engine-workspace/export")
+    set(GHOST_ENGINE_FORMER_BUNDLE_DESTINATION "${GHOST_DESKTOP_DIRECTORY}/project-engine/exports")
+endif()
 
 # A development bundle away from the checkout finds its workspace by this file in
 # its resources (Constants::DevelopmentWorkspaceFile).
@@ -922,9 +930,7 @@ if(APPLE)
 endif()
 
 if(GHOST_DEVELOPMENT_EDITOR)
-    # And the branch the checkout was on when this bundle was made, which the
-    # editor writes beside its status dot (Constants::DevelopmentBuildBranch):
-    # asked of git at every build, not at configure, so a switch is seen.
+    # Where a development editor's workspace and data are.
     add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy "${GHOST_DEVELOPMENT_WORKSPACE_FILE}"
                 "$<TARGET_FILE_DIR:${PROJECT_NAME}>/${GHOST_RESOURCES_SUBDIR}/"
@@ -932,15 +938,23 @@ if(GHOST_DEVELOPMENT_EDITOR)
         COMMAND ${CMAKE_COMMAND} "-DSOURCE_FILE=${GHOST_DEVELOPMENT_DATA_FILE}"
                 "-DDESTINATION_DIR=$<TARGET_FILE_DIR:${PROJECT_NAME}>/${GHOST_RESOURCES_SUBDIR}"
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/copy-if-present.cmake
-        COMMAND ${CMAKE_COMMAND} "-DCHECKOUT_DIR=${CMAKE_SOURCE_DIR}"
-                "-DOUTPUT_FILE=$<TARGET_FILE_DIR:${PROJECT_NAME}>/${GHOST_RESOURCES_SUBDIR}/build-branch.txt"
-                -P ${CMAKE_CURRENT_SOURCE_DIR}/write-build-branch.cmake
         VERBATIM
     )
 endif()
+# The branch the checkout was on when this bundle was made, which the editor
+# writes beside its status dot (Constants::BuildBranch), in every editor, the
+# shipping one too (the user's word, 2026-12-13): asked of git at every build,
+# not at configure, so a switch is seen.
+add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} "-DCHECKOUT_DIR=${CMAKE_SOURCE_DIR}"
+            "-DOUTPUT_FILE=$<TARGET_FILE_DIR:${PROJECT_NAME}>/${GHOST_RESOURCES_SUBDIR}/build-branch.txt"
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/write-build-branch.cmake
+    VERBATIM
+)
 
 # Every produced bundle gets the next build number, Debug and Release alike, and
-# the development one is moved to the checkout's ghost-engine-workspace/export. Last, because it renames the
+# the development one is moved to the checkout's archive/releases (Windows) or
+# ghost-engine-workspace/export (macOS). Last, because it renames the
 # bundle out from under the paths above. A Ninja POST_BUILD command on Windows is
 # started without a shell that could run a .sh, so there the same step is a
 # CMake script.

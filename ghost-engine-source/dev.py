@@ -746,9 +746,13 @@ def desktop_directory():
 
 
 DESKTOP_DIRECTORY = desktop_directory()
-BUNDLES_DIRECTORY = os.path.join(REPOSITORY_ROOT, "ghost-engine-workspace", "export")
-SEARCHED_BUNDLES_DIRECTORIES = [BUNDLES_DIRECTORY, os.path.join(DESKTOP_DIRECTORY, "project-engine", "exports"),
-                                DESKTOP_DIRECTORY]
+# A development editor is built into the checkout's archive/releases, beside
+# the shipping one, zipped there with its own .pdb beside it (the user's word,
+# 2026-12-13); ghost-engine-workspace/export, and before it
+# Desktop/project-engine/exports and the Desktop, are where it was.
+BUNDLES_DIRECTORY = os.path.join(REPOSITORY_ROOT, "archive", "releases")
+SEARCHED_BUNDLES_DIRECTORIES = [BUNDLES_DIRECTORY, os.path.join(REPOSITORY_ROOT, "ghost-engine-workspace", "export"),
+                                os.path.join(DESKTOP_DIRECTORY, "project-engine", "exports"), DESKTOP_DIRECTORY]
 FORMER_EXPORTS_DIRECTORY = os.path.join(REPOSITORY_ROOT, "ghost-engine-workspace", "exports")
 
 
@@ -818,7 +822,6 @@ DEBUG_WORD = " Debug"
 DAILY_EXECUTABLE = APP_NAME + DEBUG_MARKER + CHECKOUT_TAG + ".exe"
 DEBUG_EXECUTABLE = APP_NAME + DEBUG_MARKER + DEBUG_WORD + CHECKOUT_TAG + ".exe"
 MAIN_CHECKOUT_PORT = 9090
-FIRST_WORKTREE_PORT = 9091
 
 
 def checkout_processes(kinds=("daily", "debug")):
@@ -912,42 +915,25 @@ def read_port_file(path):
         return ""
 
 
-def agent_port():
-    """This checkout's agent server port, claimed the way run-debug.sh claims
-    it: the main checkout takes 9090, a worktree the lowest port from 9091 no
-    other checkout of the repository holds, once, kept in work/agent-port (moved
-    there the first time from where a workspace from before kept it)."""
-    os.makedirs(os.path.dirname(PORT_FILE), exist_ok=True)
-    for formerName in FORMER_PORT_NAMES:
-        formerFile = os.path.join(DATA_DIRECTORY, formerName)
-        if not read_port_file(PORT_FILE) and read_port_file(formerFile):
-            os.replace(formerFile, PORT_FILE)
-    if not read_port_file(PORT_FILE):
-        gitDirectory = os.path.join(REPOSITORY_ROOT, git_output("rev-parse", "--git-dir"))
-        commonDirectory = os.path.join(REPOSITORY_ROOT, git_output("rev-parse", "--git-common-dir"))
-        if same_directory(gitDirectory, commonDirectory):
-            port = MAIN_CHECKOUT_PORT
-        else:
-            claimed = {MAIN_CHECKOUT_PORT}
-            for checkout in worktree_paths():
-                if same_directory(checkout, REPOSITORY_ROOT):
-                    continue
-                # Its data folder's, and its workspace's, where a worktree
-                # whose editor was not built since 2026-12-13 keeps it.
-                for otherData in (checkout_data_directory(checkout), workspace_directory(checkout)):
-                    otherPort = ""
-                    for name in [os.path.join("work", "agent-port")] + FORMER_PORT_NAMES:
-                        otherPort = otherPort or read_port_file(os.path.join(otherData, name))
-                    if otherPort.isdigit():
-                        claimed.add(int(otherPort))
-            port = FIRST_WORKTREE_PORT
-            while port in claimed:
-                port += 1
-            print("This worktree's agent server port is %d (%s)." % (port, PORT_FILE))
-        # ASCII digits and a newline, no BOM: the editor reads it with >> int.
-        with open(PORT_FILE, "wb") as handle:
-            handle.write(("%d\n" % port).encode("ascii"))
-    return read_port_file(PORT_FILE)
+def checkout_editor_port():
+    """The agent port of this checkout's editor while one runs, as its
+    endpoint file says (the tab in front of its window), else "". A
+    development editor takes 9090 when it is free and whatever port the
+    system gives when it is not, as the shipping one does (the user's word,
+    2026-12-13): no checkout keeps a port of its own."""
+    window = running_window(DATA_DIRECTORY)
+    return str(window[1]) if window else ""
+
+
+def forget_checkout_port():
+    """Takes away the port a development editor of this checkout was pinned to
+    before 2026-12-13 (work/agent-port, which AgentServer::ReadConfiguredPort
+    still reads), so it asks for 9090 as the shipping editor does."""
+    for portFile in [PORT_FILE] + [os.path.join(DATA_DIRECTORY, name) for name in FORMER_PORT_NAMES]:
+        try:
+            os.remove(portFile)
+        except OSError:
+            pass
 
 
 def worktree_paths():
@@ -988,8 +974,8 @@ def copy_api_key_into_worktree():
 
 def newest_build(debug=False):
     """The executable of the highest-numbered "GE <n> - Dev" folder in the
-    checkout's ghost-engine-workspace/export (or in Desktop/project-engine/exports
-    or on the Desktop, from before), or None; with `debug`, of the
+    checkout's archive/releases (or in its ghost-engine-workspace/export,
+    Desktop/project-engine/exports or on the Desktop, from before), or None; with `debug`, of the
     highest-numbered "GE <n> - Dev Debug" folder. By number, which sorting
     the names would get wrong past nine. A "GE <n> - Dev" folder from before
     2026-12-10 holds a Debug build: whichever is newest is opened."""
@@ -1082,8 +1068,8 @@ def refresh_desktop_shortcut():
 # (GHOST_DATA_DIR, Constants::ResolveUserDataDirectory), so its log, project
 # list, module cache and Play's saves are its own, and an agent port of its own
 # (GHOST_AGENT_PORT, AgentServer::ReadConfiguredPort), kept in that folder's
-# work/agent-port so the window keeps it. Ports from 9100, clear of the
-# worktrees' (9091 up).
+# work/agent-port so the window keeps it. Ports from 9100, clear of 9090
+# and the ports a checkout's editor took before 2026-12-13 (9091 up).
 WINDOWS_DIRECTORY = os.path.join(WORKSPACE_DIRECTORY, "editors")
 FIRST_WINDOW_PORT = 9100
 WINDOW_NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
@@ -1327,8 +1313,65 @@ def command_build(arguments):
         key = verified_trees.record(REPOSITORY_ROOT, "engine-build")
         if key:
             print("Recorded as built: " + key[:12])
+        if not package_development_build():
+            return 1
         refresh_desktop_shortcut()
     return build.returncode
+
+
+def package_development_build():
+    """Lays the development editor just built out as the shipping one is
+    (the user's word, 2026-12-13): in archive/releases, its own .pdb moved
+    out into "<folder>-symbols" beside it and the folder zipped as
+    "<folder>.zip", the previous build's three taken away. Only the editor's
+    own symbols go: those under Resources stay, since every export it makes
+    carries the runtime's and the player's beside it (sands-engine.md E11).
+    Nothing is published. False, with why, when it could not."""
+    import time
+    import zipfile
+    executable = newest_build()
+    if executable is None or not same_directory(os.path.dirname(os.path.dirname(executable)), BUNDLES_DIRECTORY):
+        return True
+    startTime = time.time()
+    folder = os.path.dirname(executable)
+    folderName = os.path.basename(folder)
+    symbolsFolder = folder + "-symbols"
+    zipPath = folder + ".zip"
+    sibling = re.compile("^" + re.escape(APP_NAME) + r" \d+" + re.escape(DEBUG_MARKER + CHECKOUT_TAG) +
+                         r"(-symbols|\.zip)$")
+    try:
+        for name in os.listdir(BUNDLES_DIRECTORY):
+            path = os.path.join(BUNDLES_DIRECTORY, name)
+            if not sibling.match(name):
+                continue
+            if os.path.isdir(path):
+                shutil.rmtree(path)
+            else:
+                os.remove(path)
+        symbolCount = 0
+        for name in os.listdir(folder):
+            if name.lower().endswith(".pdb"):
+                os.makedirs(symbolsFolder, exist_ok=True)
+                shutil.move(os.path.join(folder, name), os.path.join(symbolsFolder, name))
+                symbolCount += 1
+        # Unzipped, it is "GE - Dev\GE - Dev.exe", as the shipping zip is
+        # "Ghost Engine\": the number is in the zip's name and in
+        # Resources\build-version.txt.
+        rootName = APP_NAME + DEBUG_MARKER + CHECKOUT_TAG
+        with zipfile.ZipFile(zipPath, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+            for directory, _, fileNames in os.walk(folder):
+                for fileName in sorted(fileNames):
+                    path = os.path.join(directory, fileName)
+                    archive.write(path, os.path.join(rootName, os.path.relpath(path, folder)))
+    except OSError as error:
+        print("dev.py build: could not lay out " + folder + ": " + str(error))
+        return False
+    print("Development editor " + folderName + ":")
+    print("  Folder:  " + folder)
+    print("  Symbols: " + symbolsFolder + " (" + str(symbolCount) + " .pdb)")
+    print("  Zip:     %s (%d MB, %.0f s)" % (zipPath, os.path.getsize(zipPath) // (1024 * 1024),
+                                         time.time() - startTime))
+    return True
 
 
 def read_build_version():
@@ -1539,14 +1582,27 @@ def command_run(arguments):
         print("  python ghost-engine-source/dev.py build" + (" --debug" if debug else ""))
         return 1
     stop_checkout_processes()
-    port = agent_port()
+    forget_checkout_port()
     copy_api_key_into_worktree()
-    print("Opening " + os.path.dirname(executable) + " (agent server on 127.0.0.1:" + port + ")")
+    print("Opening " + os.path.dirname(executable))
     detachedProcess = 0x00000008
     newProcessGroup = 0x00000200
-    subprocess.Popen([executable], cwd=os.path.dirname(executable), close_fds=True,
+    environment = dict(os.environ)
+    environment.pop("GHOST_AGENT_PORT", None)
+    subprocess.Popen([executable], cwd=os.path.dirname(executable), close_fds=True, env=environment,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      creationflags=detachedProcess | newProcessGroup)
+    # It takes 9090 when it is free and any port when it is not, and says
+    # which in its endpoint file.
+    import time
+    for attempt in range(60):
+        port = checkout_editor_port()
+        if port:
+            print("Its agent server: 127.0.0.1:%s (GHOST_AGENT_PORT=%s reaches it; dev.py command finds it alone)."
+                  % (port, port))
+            return 0
+        time.sleep(0.5)
+    print("It did not answer within 30 s: its log is in " + os.path.join(DATA_DIRECTORY, "work", "logs"))
     return 0
 
 
@@ -1725,7 +1781,7 @@ def command_screenshot(arguments):
     the window points /input takes."""
     import time
     import urllib.request
-    port = os.environ.get("GHOST_AGENT_PORT") or read_port_file(PORT_FILE) or str(MAIN_CHECKOUT_PORT)
+    port = os.environ.get("GHOST_AGENT_PORT") or checkout_editor_port() or str(MAIN_CHECKOUT_PORT)
     server = "http://127.0.0.1:" + port
     # Every request names its agent (AgentServer.h). A screenshot only reads, so it
     # is served whoever holds the lock; set GHOST_AGENT to be told apart in the log.
@@ -1777,7 +1833,7 @@ def command_command(arguments):
     failed."""
     import urllib.error
     import urllib.request
-    port = os.environ.get("GHOST_AGENT_PORT") or read_port_file(PORT_FILE) or str(MAIN_CHECKOUT_PORT)
+    port = os.environ.get("GHOST_AGENT_PORT") or checkout_editor_port() or str(MAIN_CHECKOUT_PORT)
     server = "http://127.0.0.1:" + port
     headers = agent_headers("command-debug")
     headers["Content-Type"] = "application/json"

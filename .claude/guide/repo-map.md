@@ -109,7 +109,9 @@ what this file says, change it here, in the same commit.
   what sat at that folder's top into `work/` (`MoveIntoWorkDirectory`); a shipped
   game's folder keeps `logs/` and `saves/` at its top.
 - `.claude/plans/` — roadmap and per-feature plans, each with a `Status:` line at the top.
-- `ghost-engine-workspace/export/GE <n> - Dev.app` — the development build: linked into
+- `archive/releases/GE <n> - Dev\` (Windows, with its `-symbols\` and `.zip`,
+  as the shipping editor's `Ghost Engine <n>\` beside it, since 2026-12-13)
+  and `ghost-engine-workspace/export/GE <n> - Dev.app` (Mac) — the development build: linked into
   the build tree, then numbered and moved to the checkout's ghost-engine-workspace/export by `bump-version.sh`,
   replacing the previous one there; a worktree's carries its folder's name,
   `.claude/worktrees/<name>` building `GE <n> - Dev (<name>).app` (a sibling

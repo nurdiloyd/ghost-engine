@@ -34,7 +34,7 @@ python ghost-engine-source/dev.py build      # Windows
 
 - Its first lines name every process it stopped (`Stopping ...`).
 - Its last says the number, `-- Build version <n>` (`Build version <n>` on
-  a Mac): the bundle is `GE <n> - Dev` in the checkout's ghost-engine-workspace/export (`GE <n> - Dev
+  a Mac): the bundle is `GE <n> - Dev` in the checkout's archive/releases (ghost-engine-workspace/export on a Mac) (`GE <n> - Dev
   (<name>)` from a worktree).
 - Warnings (`warning`) and errors (`error`, `FAILED`) are read off it too.
 
@@ -47,4 +47,4 @@ and what follows a failed build is the caller's.
 ## 4. Tell the user
 
 In a line or two: the checkout and branch, the number `<n>` and its bundle
-in the checkout's ghost-engine-workspace/export, what it stopped, and any warning; or the first error.
+in the checkout's archive/releases (ghost-engine-workspace/export on a Mac), what it stopped, and any warning; or the first error.

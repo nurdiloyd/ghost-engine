@@ -52,7 +52,9 @@ the editor shows to the right of its status dot.
 On Windows the same step is `bump-version.cmake`, run with `cmake -P` (a Ninja
 POST_BUILD there has no shell that could run a `.sh`): the application is a
 folder rather than a bundle, `GE 7 - Dev/` holding `GE -
-Dev.exe`, so it renames the folder (into the checkout's ghost-engine-workspace/export, as on macOS), and there is no Info.plist to stamp: the number goes
+Dev.exe`, so it renames the folder (into the checkout's `archive/releases`,
+beside the shipping editor, since 2026-12-13; `ghost-engine-workspace/export`
+before, as on macOS), and there is no Info.plist to stamp: the number goes
 into `Resources/build-version.txt` alone. It
 leaves `version.txt` as it found it. A previous
 numbered folder that cannot be deleted — its editor is still running — fails the
@@ -316,8 +318,15 @@ build cost 2 to 27 times its work a frame): a tree of its own,
 `ghost-engine-source/cache/optimized`, configured `-DCMAKE_BUILD_TYPE=Release
 -DGHOST_OPTIMIZED_EDITOR=ON`, so the shipping editor's compiler options with
 the agent server and the Debug build's test hooks compiled in, into
-`ghost-engine-workspace\export\GE <n> - Dev (<name>)\`, at the number
-`version.txt` holds. Every command, MCP tool and test drives it. What it
+`archive\releases\GE <n> - Dev (<name>)\`, at the number
+`version.txt` holds, laid out as `release` lays the shipping editor out
+(the user's word, 2026-12-13): `build` moves its own `.pdb` out into
+`GE <n> - Dev (<name>)-symbols\` beside it and zips the folder as
+`GE <n> - Dev (<name>).zip` (about 70 MB, 8 s), taking the previous build's
+three away. Unlike the shipping folder it keeps the `.pdb` under
+`Resources\`, which every export it makes lays beside the game
+(sands-engine.md E11, which Sands' symbols bucket keeps); nothing of it is
+published. Every command, MCP tool and test drives it. What it
 builds a project's module with follows from it: `/MD` at iterator-debug level
 0, its own C runtime (`ProjectBuilder`), so a module a Debug editor built is
 built again in it. It carries the Windows player and its Windows exports ship
@@ -330,7 +339,8 @@ in it, and a debugger sees optimised code: for that, `build --debug`.
 
 `build --debug` builds the Debug tree, `ghost-engine-source/cache/ghost-engine`,
 configured `-DCMAKE_BUILD_TYPE=Debug`, into
-`ghost-engine-workspace\export\GE <n> - Dev Debug (<name>)\` beside it: the
+`archive\releases\GE <n> - Dev Debug (<name>)\` beside it, neither zipped nor
+without its symbols: the
 same development editor, unoptimised, with checked iterators and the Debug
 C runtime. It stops only a Debug editor of the checkout, is not recorded and
 leaves the shortcut alone; `run --debug` and `open <name> --debug` run it.
@@ -339,7 +349,7 @@ A Mac's development build is still Debug (`export-debug.sh`).
 `build` takes the compiler environment from `VsDevCmd.bat` each time and
 configures its tree with `-G Ninja -DCMAKE_POLICY_VERSION_MINIMUM=3.5` and
 cl.exe named explicitly. `--keep-going` builds past failures, to list every
-one. The output is `ghost-engine-workspace\export\GE <n> - Dev\`: the executable,
+one. The output is `archive\releases\GE <n> - Dev\`: the executable,
 `ghost-engine-runtime.dll` beside it, `Resources/` (what `Contents/Resources`
 holds on macOS, with `GhostPlayer/` in place of `GhostPlayer.app` and the
 runtime's import library in `sdk/lib/`) and `PlugIns/`. Every executable is a
@@ -363,7 +373,7 @@ Windows traps:
 - **Stop the editor before building.** A running program's files cannot be
   overwritten or deleted, so the POST_BUILD copy into its folder and the
   removal of the previous numbered folder fail while it runs. `build` and `run`
-  stop this checkout's editor first (found by its folder in the checkout's ghost-engine-workspace/export, other
+  stop this checkout's editor first (found by its folder in the checkout's archive/releases, other
   worktrees' left alone). An Explorer window or a debugger inside that folder,
   or a `GhostPlayer.exe` started by hand from `Resources/`, holds it the same way.
 - **One C runtime.** Every image uses the dynamic CRT
@@ -856,11 +866,15 @@ installed but the developer tools behaviours already need.
 
 ## Verifying a build without clicking
 
-The editor runs an agent HTTP server on `127.0.0.1` (loopback only), at the port
-its data folder names in `work/agent-port` (`%LOCALAPPDATA%\Ghost Engine Dev
-(<name>)` on Windows, `ghost-engine-workspace` on a Mac): 9090 in the
-main checkout, and a port of its own in each git worktree, which `run-debug.sh`
-chooses the first time it runs there. That is what lets several worktrees each run
+The editor runs an agent HTTP server on `127.0.0.1` (loopback only). On
+Windows every editor takes 9090 when it is free and whatever port the system
+gives when it is not, the development one as the shipping one (the user's
+word, 2026-12-13), and says which in its endpoint file
+(`%LOCALAPPDATA%\Ghost Engine\agents\<pid>.json`), where `dev.py` and the MCP
+tools find this checkout's by its data folder. On a Mac it is the port the
+workspace names in `work/agent-port`: 9090 in the main checkout, and a port of
+its own in each git worktree, which `run-debug.sh` chooses the first time it
+runs there. That is what lets several worktrees each run
 an editor at once, for parallel work; `run-debug.sh` only stops its own
 checkout's. The usual loop is build, open, look:
 
@@ -1082,7 +1096,7 @@ development bundle.
 | `ghost-engine-source/cache/ghost-engine/windows-x64/` | The Windows half cross-built for a Mac's Windows exports, when the tools are there. | ignored |
 | `ghost-engine-workspace/` | Nothing tracked: both bundles plus the development build's own data. | ignored |
 | `ghost-engine-workspace/export/` | `GE <n> - Dev.app` from the Debug tree, numbered and moved there by `bump-version.sh` (since 2026-12-06; Desktop/project-engine/exports before). | ignored |
-| `archive/releases/` | `Ghost Engine <n>.app` (and its `.zip`) from `export.sh`. | ignored |
+| `archive/releases/` | `Ghost Engine <n>.app` (and its `.zip`) from `export.sh`; on Windows the shipping editor's `Ghost Engine <n>\` from `dev.py release` and the development one's `GE <n> - Dev\` from `dev.py build`, each with its `-symbols\` and its zip. | ignored |
 | `ghost-engine-workspace/projects/`, `ghost-engine-workspace/work/` (project list, API key, theme, logs, module cache, agent port, saves) | Runtime data of the Mac's development build; on Windows it is in `%LOCALAPPDATA%\Ghost Engine Dev[ (<worktree>)]`, and the workspace keeps `export/`, `editors/` and `work/screenshots/`. | ignored |
 
 The release tree reuses the dependency *sources* already downloaded by the Debug
