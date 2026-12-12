@@ -1,6 +1,6 @@
 # Automatic updates
 
-**Status:** active (2026-12-12): the releases move into `nurdiloyd/ghost-engine` (D7, M4); next is the first release there, published from the Mac, then `ghost-engine-releases` archived.
+**Status:** active (2026-12-13): the releases are in `nurdiloyd/ghost-engine` (D7, M4) and the first one there is Windows' b1272 (D8, M5); the Mac's waits on its OpenGL path, and with it 843/844's move to the new feed and `ghost-engine-releases` archived.
 
 ## Goal
 
@@ -37,7 +37,7 @@ the developer holds. macOS first; Windows is not in this plan.
   public half is ever written anywhere.
 - **D7 (user, 2026-12-12).** The releases live in the engine's own repository
   now that it is public (`nurdiloyd/ghost-engine`, MIT): each one is release
-  `v<n>` there, tagged at the commit it was exported from, asset
+  `b<n>` there, tagged at the commit it was exported from, asset
   `GhostEngine-<n>-macOS.zip`, and the feed is
   `https://nurdiloyd.github.io/ghost-engine/appcast.xml`, served by Pages
   from a `gh-pages` branch that holds the feed alone, so publishing never
@@ -46,7 +46,19 @@ the developer holds. macOS first; Windows is not in this plan.
   its feed too: `publish-release.sh` writes every item to both until that
   repository is archived, and then to the new one alone. 843 and 844 stay
   releases of the old repository, which is archived, not deleted, so their
-  links keep working.
+  links keep working. A release's tag and title are `b<n>` ("Ghost Engine
+  b<n>"), the build number with a b, on the Mac and Windows alike (the user,
+  2026-12-13: "yayınla b1272 olarak"); 843 and 844 keep their `v`.
+- **D8 (user, 2026-12-12).** A Windows release, and it comes first: the
+  user asked for a new production release, and the Mac's cannot be one now
+  (graphics-quality.md D1, D2: since 2026-11-29 the Mac is out of scope and
+  its OpenGL 4.1 context draws none of the 4.6 shaders, so a Mac build
+  would reach 843 and 844 through Sparkle and draw nothing). `dev.py
+  release` builds the shipping editor (Release, no agent server, no test
+  hooks, "Ghost Engine <n>") and zips it as `GhostEngine-<n>-Windows.zip`,
+  published by hand as release `b<n>` of the engine's repository. Unsigned
+  and with no updater: SmartScreen asks once, and a newer one is downloaded
+  by hand. The feeds stay the Mac's alone.
 
 ## Milestones
 
@@ -128,6 +140,26 @@ the developer holds. macOS first; Windows is not in this plan.
 - Landed (2026-12-12, on Windows): the scripts, the docs and the `gh-pages`
   feed. Not yet run: `publish-release.sh` needs the Mac (notarization,
   `sign_update`), so the first release and 844's update to it are left.
+
+### M5 — A Windows release (D8)
+
+- `dev.py release` (`command_release`): configures `cache/release` (Release,
+  `GHOST_OPTIMIZED_EDITOR` off, staged in `cache/release/stage`), builds,
+  refuses an image naming a Debug C runtime, and lays out
+  `archive/releases/Ghost Engine <n>`, its `-symbols` folder and
+  `GhostEngine-<n>-Windows.zip`. BUILD.md "Windows release".
+- Acceptance: the zip, unzipped on its own with a data folder of its own,
+  opens Home, makes a project and builds and plays it; release `b<n>` of
+  `nurdiloyd/ghost-engine` carries it.
+- Landed (2026-12-12, build 1272): `GhostEngine-1272-Windows.zip`, 15 MB,
+  with the C++ runtime's five DLLs beside the editor and the player and no
+  image naming a Debug runtime. Unzipped into an empty folder and started
+  with `GHOST_DATA_DIR` of its own: the shell and its first tab came up on
+  Home (GL 4.6, the frame shared through WGL_NV_DX_interop2, first frame in
+  782 ms), wrote only to that folder, and closed cleanly from the window's
+  close. Not verified: a project made, built, played and exported in it,
+  since the shipping editor has no agent server and its window takes no
+  input but the real cursor's.
 
 ## Not in this plan
 

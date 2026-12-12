@@ -290,6 +290,7 @@ python ghost-engine-source/dev.py stop                   # close this checkout's
 python ghost-engine-source/dev.py open <name> [--project <dir>]  # another window, its own data and port
 python ghost-engine-source/dev.py close <name>           # close that window
 python ghost-engine-source/dev.py build --debug          # the Debug tree, for the debugger (below)
+python ghost-engine-source/dev.py release                # the shipping editor, zipped ("Windows release")
 python ghost-engine-source/dev.py run --debug            # open it; `open <name> --debug` a window of it
 ```
 
@@ -534,7 +535,7 @@ A notarized export is published with
 which takes the newest `Ghost Engine <n>.zip`, refuses it unless the app in it
 is stapled, reads the feed and carries the keychain key's public half, and
 refuses it too while GitHub lacks the commit the checkout is on; then it signs
-it with `sign_update`, makes it release `v<n>` of `nurdiloyd/ghost-engine` itself, tagged at that
+it with `sign_update`, makes it release `b<n>` of `nurdiloyd/ghost-engine` itself, tagged at that
 commit (asset `GhostEngine-<n>-macOS.zip`), and then puts its item at the top
 of the `appcast.xml` on that repository's `gh-pages` branch and pushes it;
 GitHub Pages serves that branch as the feed,
@@ -552,6 +553,37 @@ as well), so they update to a build that reads the new one (auto-update.md D7);
 leaves it out by itself.
 
 `PUBLISH_NOTES` adds release notes, shown on the release and in Sparkle's window.
+
+### Windows release
+
+```bash
+python ghost-engine-source/next-version.py    # a release carries a number of its own
+python ghost-engine-source/dev.py release     # build, check and zip it
+```
+
+`release` is `export.sh`'s Windows half (auto-update.md D8): the shipping
+editor, Release with neither the agent server nor the test hooks
+(`GHOST_OPTIMIZED_EDITOR` off), configured on first use or with
+`--reconfigure` in `ghost-engine-source/cache/release` and staged in its
+`stage/`, so no development folder is touched. Its folder is `Ghost Engine
+<n>`, with no ` - Dev`, so it keeps its data in `%LOCALAPPDATA%\Ghost
+Engine` (or `GHOST_DATA_DIR`). The command refuses a build in which any
+image names the Debug C runtime (`dumpbin /dependents`), copies the folder to
+`archive/releases/Ghost Engine <n>` with its `.pdb` files moved beside it
+into `Ghost Engine <n>-symbols` (kept with every version handed out, for
+`crash-address.py`), and zips it as `archive/releases/GhostEngine-<n>-Windows.zip`,
+which unzips to `Ghost Engine\Ghost Engine.exe`. Like a Mac export, it
+needs what a project's build needs on the user's PC: the Build Tools
+("Windows" above), and the user's own Anthropic API key.
+
+It is unsigned, so SmartScreen asks before a downloaded copy runs, and it
+does not update itself (Sparkle is the Mac's; auto-update.md "Not in this
+plan"). It is published by hand as release `b<n>` of `nurdiloyd/ghost-engine`,
+tagged at the commit it was built from, which GitHub must have:
+
+```bash
+gh release create b<n> "archive/releases/GhostEngine-<n>-Windows.zip" --repo nurdiloyd/ghost-engine --target <commit> --title "Ghost Engine b<n>" --notes "..."
+```
 
 ### Third-party notices
 

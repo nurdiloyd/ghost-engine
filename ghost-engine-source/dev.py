@@ -49,6 +49,7 @@ the compiler environment is captured by running VsDevCmd.bat through cmd.exe.
 """
 
 import argparse
+import glob
 import json
 import os
 import platform
@@ -783,6 +784,13 @@ BUILD_DIRECTORY = os.path.join(REPOSITORY_ROOT, "ghost-engine-source", "cache", 
 # `build --debug`'s, "GE <n> - Dev Debug". Short, since MSVC keeps to 260
 # characters a path (BUILD.md "Windows").
 OPTIMIZED_BUILD_DIRECTORY = os.path.join(REPOSITORY_ROOT, "ghost-engine-source", "cache", "optimized")
+# The shipping editor's tree (`release`, auto-update.md D8): Release without
+# the agent server or the test hooks, "Ghost Engine <n>", staged in the tree
+# and packaged into archive/releases, as export.sh does on a Mac.
+RELEASE_BUILD_DIRECTORY = os.path.join(REPOSITORY_ROOT, "ghost-engine-source", "cache", "release")
+RELEASE_STAGE_DIRECTORY = os.path.join(RELEASE_BUILD_DIRECTORY, "stage")
+RELEASES_DIRECTORY = os.path.join(REPOSITORY_ROOT, "archive", "releases")
+RELEASE_APP_NAME = "Ghost Engine"
 APP_NAME = "GE"
 DEBUG_MARKER = " - Dev"
 # What follows the marker in the Debug editor's folder: "GE <n> - Dev Debug".
@@ -1293,6 +1301,163 @@ def command_build(arguments):
     return build.returncode
 
 
+def read_build_version():
+    """The number on version.txt's first line, which a build carries."""
+    with open(os.path.join(REPOSITORY_ROOT, "ghost-engine-source", "version.txt"), "r", encoding="utf-8") as handle:
+        return handle.readline().strip()
+
+
+DEBUG_RUNTIME_NAME = r"^(vcruntime\d+d|vcruntime\d+_\d+d|msvcp\d+d(_\d+)?|ucrtbased|concrt\d+d|vccorlib\d+d)\.dll$"
+
+
+def debug_runtime_dependents(environment, folder):
+    """Every image in the folder that names a Debug C runtime (a name ending
+    in D.dll: VCRUNTIME140D, MSVCP140D, ucrtbased), which only the Build
+    Tools install and nobody may hand out, as "image: names"."""
+    found = []
+    for directory, _, fileNames in os.walk(folder):
+        for fileName in fileNames:
+            if not fileName.lower().endswith((".exe", ".dll")):
+                continue
+            path = os.path.join(directory, fileName)
+            completed = run_captured(["dumpbin", "/nologo", "/dependents", path], environment)
+            names = re.findall(r"^\s+(\S+\.dll)\s*$", output_of(completed), re.MULTILINE | re.IGNORECASE)
+            debugNames = [name for name in names if re.match(DEBUG_RUNTIME_NAME, name, re.IGNORECASE)]
+            if debugNames:
+                found.append(os.path.relpath(path, folder) + ": " + ", ".join(debugNames))
+    return found
+
+
+# The redistributable C++ runtime a release carries, as the engine's
+# CMakeLists names it for the Windows player (GHOST_WINDOWS_REDIST_FILES).
+RELEASE_REDIST_FILES = ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll"]
+
+
+def release_redist_directory(environment):
+    """The newest x64\\Microsoft.VC*.CRT under the redistributable folder
+    VsDevCmd names, holding every DLL a release carries, or None."""
+    redistRoot = environment_value(environment, "VCToolsRedistDir") or ""
+    candidates = sorted(glob.glob(os.path.join(redistRoot, "x64", "Microsoft.VC*.CRT")), reverse=True)
+    for candidate in candidates:
+        if all(os.path.isfile(os.path.join(candidate, library)) for library in RELEASE_REDIST_FILES):
+            return candidate
+    return None
+
+
+def command_release(arguments):
+    """Builds the shipping editor for Windows and packages it (auto-update.md
+    D8): Release with neither the agent server nor the test hooks, configured
+    on first use or with --reconfigure in a tree of its own, its folder
+    "Ghost Engine <n>" (no " - Dev", so it keeps its data in
+    %LOCALAPPDATA%\\Ghost Engine). The folder goes to archive/releases with
+    its .pdb files moved out beside it, "Ghost Engine <n>-symbols", and is
+    zipped there as GhostEngine-<n>-Windows.zip, unzipping to "Ghost Engine".
+    The number is version.txt's: step it first (next-version.py). Nothing is
+    published: `gh release create` does that (BUILD.md "Windows release")."""
+    if not require_windows("release"):
+        return 1
+    tools, reason = build_tools()
+    if tools is None:
+        print("dev.py release: " + reason)
+        print("  python ghost-engine-source/dev.py doctor")
+        return 1
+    if not os.path.isfile(os.path.join(REPOSITORY_ROOT, "project-gui", "bend-gui-source", "CMakeLists.txt")):
+        print("Fetching BendGUI (git submodule update --init)...")
+        if subprocess.run(["git", "-C", REPOSITORY_ROOT, "submodule", "update", "--init", "--recursive"]).returncode != 0:
+            print("dev.py release: could not fetch the project-gui submodule (BendGUI, the URL in .gitmodules)")
+            return 1
+    environment, reason = visual_studio_environment(tools["installation"])
+    if environment is None:
+        print("dev.py release: VsDevCmd.bat gave no environment: " + reason)
+        return 1
+    version = read_build_version()
+    print("Building Ghost Engine " + version + " for Windows with " + tools["cl"])
+
+    cacheFile = os.path.join(RELEASE_BUILD_DIRECTORY, "CMakeCache.txt")
+    if arguments.reconfigure or not os.path.isfile(cacheFile):
+        print("Configuring the release build...")
+        configure = subprocess.run([tools["cmake"], "-S", REPOSITORY_ROOT, "-B", RELEASE_BUILD_DIRECTORY, "-G", "Ninja",
+                                    "-DCMAKE_BUILD_TYPE=Release",
+                                    "-DGHOST_OPTIMIZED_EDITOR=OFF",
+                                    "-DGHOST_ENGINE_OUTPUT_DIR=" + RELEASE_STAGE_DIRECTORY.replace("\\", "/"),
+                                    "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
+                                    "-DCMAKE_MAKE_PROGRAM=" + tools["ninja"].replace("\\", "/"),
+                                    "-DCMAKE_C_COMPILER=" + tools["cl"].replace("\\", "/"),
+                                    "-DCMAKE_CXX_COMPILER=" + tools["cl"].replace("\\", "/")],
+                                   env=environment, cwd=REPOSITORY_ROOT)
+        if configure.returncode != 0:
+            return configure.returncode
+    buildArguments = [tools["cmake"], "--build", RELEASE_BUILD_DIRECTORY, "--parallel"]
+    if arguments.keep_going:
+        buildArguments += ["--", "-k", "0"]
+    build = subprocess.run(buildArguments, env=environment, cwd=REPOSITORY_ROOT)
+    if build.returncode != 0:
+        return build.returncode
+
+    stagedFolder = os.path.join(RELEASE_STAGE_DIRECTORY, RELEASE_APP_NAME + " " + version)
+    if not os.path.isfile(os.path.join(stagedFolder, RELEASE_APP_NAME + ".exe")):
+        print("dev.py release: the build left no " + os.path.join(stagedFolder, RELEASE_APP_NAME + ".exe"))
+        return 1
+    debugDependents = debug_runtime_dependents(environment, stagedFolder)
+    if debugDependents:
+        print("dev.py release: these need the Debug C runtime, which no other PC has:")
+        for line in debugDependents:
+            print("  " + line)
+        return 1
+
+    # The folder handed out holds no .pdb: they go beside it, kept with every
+    # version handed out, as a game's export keeps its own (BUILD.md "Windows").
+    os.makedirs(RELEASES_DIRECTORY, exist_ok=True)
+    releaseFolder = os.path.join(RELEASES_DIRECTORY, RELEASE_APP_NAME + " " + version)
+    symbolsFolder = releaseFolder + "-symbols"
+    zipPath = os.path.join(RELEASES_DIRECTORY, "GhostEngine-" + version + "-Windows.zip")
+    for oldPath in (releaseFolder, symbolsFolder):
+        if os.path.isdir(oldPath):
+            shutil.rmtree(oldPath)
+    if os.path.isfile(zipPath):
+        os.remove(zipPath)
+    shutil.copytree(stagedFolder, releaseFolder)
+
+    # The C++ runtime the editor and its player were linked against, beside
+    # each (app-local, as Microsoft allows the redistributable DLLs): the
+    # editor then starts where the Build Tools are not yet installed, to say
+    # so, and a game it exports copies the player's folder and runs on any
+    # 64-bit Windows 10 or later, the UCRT being Windows' own.
+    redistDirectory = release_redist_directory(environment)
+    if redistDirectory is None:
+        print("dev.py release: found no redistributable C++ runtime (VCToolsRedistDir\\x64\\Microsoft.VC*.CRT)")
+        return 1
+    for library in RELEASE_REDIST_FILES:
+        for destinationFolder in (releaseFolder, os.path.join(releaseFolder, "Resources", "GhostPlayer")):
+            shutil.copy2(os.path.join(redistDirectory, library), destinationFolder)
+    print("C++ runtime from " + redistDirectory)
+    symbolCount = 0
+    for directory, _, fileNames in os.walk(releaseFolder):
+        for fileName in fileNames:
+            if fileName.lower().endswith(".pdb"):
+                source = os.path.join(directory, fileName)
+                destination = os.path.join(symbolsFolder, os.path.relpath(source, releaseFolder))
+                os.makedirs(os.path.dirname(destination), exist_ok=True)
+                shutil.move(source, destination)
+                symbolCount += 1
+
+    # Unzipped, it is "Ghost Engine\Ghost Engine.exe": the number is in the
+    # zip's name and in Resources\build-version.txt, not in a folder a user
+    # keeps from one version to the next.
+    import zipfile
+    with zipfile.ZipFile(zipPath, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+        for directory, _, fileNames in os.walk(releaseFolder):
+            for fileName in sorted(fileNames):
+                path = os.path.join(directory, fileName)
+                archive.write(path, os.path.join(RELEASE_APP_NAME, os.path.relpath(path, releaseFolder)))
+    print()
+    print("Ghost Engine " + version + " for Windows:")
+    print("  Folder:  " + releaseFolder)
+    print("  Symbols: " + symbolsFolder + " (" + str(symbolCount) + " .pdb, keep it)")
+    print("  Zip:     " + zipPath + " (" + str(os.path.getsize(zipPath) // (1024 * 1024)) + " MB)")
+    return 0
+
+
 def command_verified(arguments):
     """Says whether a check passed on the sources a revision (or the working
     tree) holds, or writes down that it did: verified_trees.py."""
@@ -1629,6 +1794,10 @@ def main():
     build.add_argument("--debug", action="store_true",
                        help="the Debug tree instead, for the debugger: \"GE <n> - Dev Debug\" "
                             "(editor-performance.md M4)")
+    release = commands.add_parser("release", help="build the shipping editor, \"Ghost Engine <n>\", and zip it "
+                                                  "into archive/releases")
+    release.add_argument("--reconfigure", action="store_true", help="re-run the configure step first")
+    release.add_argument("--keep-going", action="store_true", help="build every file that can be, past failures")
     run = commands.add_parser("run", help="open the newest development build")
     run.add_argument("--debug", action="store_true", help="the newest Debug build instead (build --debug)")
     commands.add_parser("stop", help="close this checkout's running editors, its windows too")
@@ -1658,7 +1827,7 @@ def main():
     verified.add_argument("--repo", help="the repository (default: this checkout)")
     verified.add_argument("--rev", help="a revision (default: the working tree)")
     arguments = parser.parse_args()
-    handlers = {"doctor": command_doctor, "build": command_build, "run": command_run,
+    handlers = {"doctor": command_doctor, "build": command_build, "release": command_release, "run": command_run,
                 "stop": command_stop, "open": command_open, "close": command_close,
                 "screenshot": command_screenshot, "command": command_command,
                 "verified": command_verified}

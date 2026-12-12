@@ -109,7 +109,7 @@ if [ "$APP_KEY" != "$KEYCHAIN_KEY" ]; then
     exit 1
 fi
 
-TAG="v$VERSION"
+TAG="b$VERSION"
 if gh release view "$TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
     echo "ERROR: $REPOSITORY already has a release $TAG."
     exit 1
@@ -150,7 +150,7 @@ RELEASE_PAGE="https://github.com/$REPOSITORY/releases/tag/$TAG"
 # The release first, the feeds after: a feed never names a file that is not
 # there yet.
 echo "Creating release $TAG..."
-gh release create "$TAG" "$ASSET" --repo "$REPOSITORY" --target "$COMMIT" --title "Ghost Engine $VERSION" \
+gh release create "$TAG" "$ASSET" --repo "$REPOSITORY" --target "$COMMIT" --title "Ghost Engine b$VERSION" \
     --notes "${NOTES:-Ghost Engine $VERSION, for macOS $MINIMUM_SYSTEM and later.}"
 
 cat > "$WORK_DIR/add-item.py" <<'EOF'
