@@ -867,7 +867,7 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
                 Theme::TextGray);
         y += 4.0f;
     }
-    if (isHistory && (stepName == "brief" || stepName == "parts" || stepName == "ideas"))
+    if (isHistory && (stepName == "brief" || stepName == "breakdown" || stepName == "ideas"))
     {
         wrapped("Designed before the pipeline had its design steps: its look came from the prop set's concept "
                 "(props.md).",
@@ -875,7 +875,7 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
         y += 4.0f;
     }
 
-    if (stepName == "brief" || stepName == "parts")
+    if (stepName == "brief" || stepName == "breakdown")
     {
         nlohmann::json file = fileOf(stepName);
         if (exists(file))
@@ -1261,7 +1261,7 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
     // A set's assembly (the browser app's): where each part sits, metres from the
     // set's foot (along, across, up) and its turn, on the steps built of it.
     const nlohmann::json partRows = detail.value("part_rows", nlohmann::json::array());
-    if (!partRows.empty() && (stepName == "parts" || stepName == "build" || stepName == "measure" ||
+    if (!partRows.empty() && (stepName == "breakdown" || stepName == "build" || stepName == "measure" ||
                               stepName == "bake" || stepName == "review" || stepName == "place"))
     {
         y += 10.0f;

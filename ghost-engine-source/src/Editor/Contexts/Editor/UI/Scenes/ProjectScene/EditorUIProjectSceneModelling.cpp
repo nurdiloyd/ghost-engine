@@ -406,7 +406,7 @@ namespace
 
     // The pipeline's steps, in order (core.STEPS), for the commands' schemas.
     const std::vector<std::string> ModelSteps = {"brief", "ideas",   "look", "split",  "sheet", "closeups",
-                                                 "parts", "build",   "measure", "bake", "review", "place"};
+                                                 "breakdown", "build", "measure", "bake", "review", "place"};
 
     nlohmann::json StepProperty(const std::string& description)
     {
@@ -1028,7 +1028,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
     approveModelStep.name = "approve_model_step";
     approveModelStep.description =
         "Pass a step of an object in the modelling pipeline on the user's word, as `pipeline.py approve` does: only "
-        "a step the user passes (brief, ideas, split, sheet, closeups, parts, review, place), only once every step "
+        "a step the user passes (brief, ideas, split, sheet, closeups, breakdown, review, place), only once every step "
         "before it has passed, and only with the user's own words for this very step, kept as they said them with "
         "the date (never an agent's own judgement: the user says yes, the command records it). The ideas pass on "
         "the idea the user picked (choice); the split on the user's choice of one model (one) or a set of the parts "
@@ -4003,7 +4003,7 @@ float EditorUIProjectScene::DrawModellingStepMap(float x, float width, float top
     // build (G88 a's split made it twelve).
     for (size_t index = 0; index < count; ++index)
     {
-        if (StringOf(steps[index], "step") == "parts" && index + 1 < count)
+        if (StringOf(steps[index], "step") == "breakdown" && index + 1 < count)
         {
             firstCount = index + 1;
         }

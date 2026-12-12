@@ -77,7 +77,7 @@ Taken with the user on 2026-12-11, one question at a time; each quotes the answe
   `tool`: the roundness is the part's own shape, and the boolean stays exact. Which one an operation takes
   is proposed and agreed with its method (D4).
 - **D4 Claude proposes, the user passes the table** (the user: "Claude önerir, tabloyu sen onaylarsın
-  (Önerilen)", over no gate and over every feature built two ways). A new step, `recipe`, after `parts`
+  (Önerilen)", over no gate and over every feature built two ways). A new step, `recipe`, after `breakdown` (then `parts`, D40)
   and before `build`, on the user's words. Its table has a row a node: the feature, what its shape needs,
   the method, the operation and its edge, and why. Claude proposes each row from the engine's method
   knowledge (D6); the user passes the table or changes rows. Where a row is in doubt, two methods may be
@@ -284,6 +284,15 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   model and its baked one, and the recipe's `"game"` names the mesh that is the bake's, as `"model"` names
   the build's. (d) The set's build runs no part's build: a part is made and passed by its own steps, and a
   part whose step has not passed holds the set's back with a sentence, as today.
+- **D40 The parts step is named `breakdown`.** (The user, 2026-12-12, asking of the Sand Officer's step
+  map whether the parts node should go inside the build's too: "parts node'unu da build node'unun içine mi
+  alsak"; told it is the parts breakdown, a text the user passes before any geometry, not the set's parts
+  D37 put in the graph, and that D1 and D14 keep the steps and their gates outside the build, they chose
+  to rename it: "Evet, adlandır".) The step stays where it is and does what it did; only its name and its
+  file's key change, from `parts` to `breakdown`, so "parts" on the step map means the set's parts alone.
+  The file keeps its path (`{concepts}/<slug>-parts.md`). An object.json written before is read under the
+  new name (`core.Renamed`: its step, its files, its fingerprints, its log), so nothing passed turns
+  stale, and `pipeline.py` takes `parts` for it still (`core.StepName`).
 
 ## The design
 
@@ -1275,7 +1284,7 @@ Waits behind G1 to G3 (D17).
 
 
 - `methods.md` (D6), written from the trials.
-- The step `recipe` (D4) in `core.STEPS` after `parts`, the user's: it reads the parts breakdown and
+- The step `recipe` (D4) in `core.STEPS` after `breakdown` (D40), the user's: it reads the parts breakdown and
   writes `recipe.json` and its table as text. An object past its parts before the step has it passed by
   history as one node, as `split` was added; the build reads the recipe. The editor's step list and map
   gain the card (the table as text, Approve and Fix as any step of the user's).
@@ -1453,3 +1462,8 @@ Of the plan as first written:
   told on their nodes), S3 (the part's box, opened in place) and S4 (the step map without lanes)
   followed the same day, verified in a window of this session's own on a copy of the Sand Officer; not
   merged.
+- 2026-12-12, on `claude/node-parts-build-structure-6fed71`: the user asked whether the parts node should go
+  inside the build's as the set's parts had (D37); told it is the breakdown, a gate of its own, they chose to
+  rename it (D40). `core.STEPS`, the file's key, `core.Renamed` for older object.json files and `StepName` for
+  the command line; the editor's step list, its row break and the step card's text; tests (113, one new for an
+  older object.json) pass; checked on Sands' objects and in an editor of this session's own.
