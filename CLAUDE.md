@@ -79,6 +79,7 @@ python ghost-engine-source/dev.py open <name> [--project <dir>]  # another windo
 python ghost-engine-source/dev.py close <name>  # closes that window
 python ghost-engine-source/dev.py build --debug  # the Debug tree, for the debugger, "GE <n> - Dev Debug" (run, open take --debug too)
 python ghost-engine-source/dev.py release    # the shipping editor, "Ghost Engine <n>", zipped into archive/releases (BUILD.md "Windows release")
+python ghost-engine-source/dev.py run --release  # opens it on its own data folder; open, stop, command and screenshot take --release too
 ```
 
 On Windows the development editor, "GE <n> - Dev", is a Release build with

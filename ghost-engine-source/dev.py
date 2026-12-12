@@ -815,6 +815,10 @@ RELEASE_BUILD_DIRECTORY = os.path.join(REPOSITORY_ROOT, "ghost-engine-source", "
 RELEASE_STAGE_DIRECTORY = os.path.join(RELEASE_BUILD_DIRECTORY, "stage")
 RELEASES_DIRECTORY = os.path.join(REPOSITORY_ROOT, "archive", "releases")
 RELEASE_APP_NAME = "Ghost Engine"
+RELEASE_EXECUTABLE = RELEASE_APP_NAME + ".exe"
+# Where the shipping editor keeps its data (Constants::UserDataDir): the
+# folder a downloaded one uses, which `run --release` opens it on.
+RELEASE_DATA_DIRECTORY = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Ghost Engine")
 APP_NAME = "GE"
 DEBUG_MARKER = " - Dev"
 # What follows the marker in the Debug editor's folder: "GE <n> - Dev Debug".
@@ -829,8 +833,9 @@ def checkout_processes(kinds=("daily", "debug")):
     its ghost-engine-workspace/export (or in Desktop/project-engine/exports, on the
     Desktop, or in its exports folder, before them): its editors and any
     GhostPlayer inside them, of the kinds asked (the daily build's folder,
-    "GE <n> - Dev", the Debug one's, "GE <n> - Dev Debug"). Other worktrees'
-    are left out."""
+    "GE <n> - Dev", the Debug one's, "GE <n> - Dev Debug", the shipping
+    one's in archive/releases, "Ghost Engine <n>"). Other worktrees' are
+    left out, and so is a shipping editor installed anywhere else."""
     query = ("Get-CimInstance Win32_Process -Filter 'ExecutablePath IS NOT NULL' | "
              "Select-Object ProcessId, ExecutablePath | ConvertTo-Json -Compress")
     answer = run_captured(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", query])
@@ -847,10 +852,20 @@ def checkout_processes(kinds=("daily", "debug")):
     if "debug" in kinds:
         markers.append(re.escape(DEBUG_MARKER + DEBUG_WORD + CHECKOUT_TAG))
     bundlePattern = re.compile(re.escape(APP_NAME) + r" \d+(?:" + "|".join(markers) + ")$", re.IGNORECASE)
+    if not markers:
+        bundlePattern = None
+    releasePrefix = os.path.normcase(os.path.realpath(RELEASES_DIRECTORY)) + os.sep
+    releasePattern = re.compile("^" + re.escape(RELEASE_APP_NAME) + r" \d+$", re.IGNORECASE)
     formerPrefix = os.path.normcase(os.path.realpath(FORMER_EXPORTS_DIRECTORY)) + os.sep
     processes = []
     for row in rows:
         executable = os.path.normcase(row["ExecutablePath"])
+        if "release" in kinds and executable.startswith(releasePrefix):
+            if releasePattern.match(executable[len(releasePrefix):].split(os.sep)[0]):
+                processes.append((row["ProcessId"], row["ExecutablePath"]))
+                continue
+        if bundlePattern is None:
+            continue
         if executable.startswith(formerPrefix):
             processes.append((row["ProcessId"], row["ExecutablePath"]))
         else:
@@ -1209,18 +1224,38 @@ def window_port(windowDirectory):
     return port
 
 
+def checkout_api_key():
+    """This checkout's API key file, else the main checkout's (its data
+    folder, or its workspace from before 2026-12-13), or None."""
+    keyNames = [os.path.join("work", KEY_FILE_NAME), os.path.join("debug-data", "work", KEY_FILE_NAME),
+                os.path.join("debug-data", KEY_FILE_NAME)]
+    sources = [DATA_DIRECTORY]
+    checkouts = worktree_paths()
+    if checkouts:
+        sources += [checkout_data_directory(checkouts[0]), workspace_directory(checkouts[0])]
+    for source in sources:
+        for name in keyNames:
+            path = os.path.join(source, name)
+            if os.path.isfile(path) and os.path.getsize(path) > 0:
+                return path
+    return None
+
+
 def copy_api_key_into_window(windowDirectory):
-    """A window's Architect needs the key; it is given this checkout's, readable by this user only."""
-    source = os.path.join(DATA_DIRECTORY, "work", KEY_FILE_NAME)
+    """A window's Architect needs the key (or the shipping data folder's, for
+    `run --release`); it is given this checkout's when it has none, readable
+    by this user only."""
     target = os.path.join(windowDirectory, "work", KEY_FILE_NAME)
     if os.path.isfile(target) and os.path.getsize(target) > 0:
         return
-    if not os.path.isfile(source) or os.path.getsize(source) == 0:
-        print("No API key in this checkout's workspace: the window's Architect will ask for one.")
+    source = checkout_api_key()
+    if source is None:
+        print("No API key in this checkout's data folder or the main checkout's: its Architect will ask for one.")
         return
+    os.makedirs(os.path.dirname(target), exist_ok=True)
     shutil.copyfile(source, target)
     run_captured(["icacls.exe", target, "/inheritance:r", "/grant:r", os.environ.get("USERNAME", "") + ":F"])
-    print("Copied this checkout's API key into the window's workspace.")
+    print("Copied this checkout's API key into " + target + ".")
 
 
 def open_project_in_window(port, path):
@@ -1518,6 +1553,8 @@ def command_release(arguments):
     # word, 2026-12-13): every export it makes lays the runtime's and the
     # player's beside the game (sands-engine.md E11).
     os.makedirs(RELEASES_DIRECTORY, exist_ok=True)
+    # A shipping editor `run --release` opened holds the folder replaced below.
+    stop_checkout_processes(("release",))
     releaseFolder = os.path.join(RELEASES_DIRECTORY, RELEASE_APP_NAME + " " + version)
     symbolsFolder = releaseFolder + "-symbols"
     zipPath = os.path.join(RELEASES_DIRECTORY, "GhostEngine-" + version + "-Windows.zip")
@@ -1576,6 +1613,8 @@ def command_run(arguments):
     running editor first, so two never fight over the agent port."""
     if not require_windows("run"):
         return 1
+    if getattr(arguments, "release", False):
+        return run_release()
     debug = getattr(arguments, "debug", False)
     executable = newest_build(debug)
     if executable is None:
@@ -1607,10 +1646,84 @@ def command_run(arguments):
     return 0
 
 
+def newest_release():
+    """The executable of the highest-numbered "Ghost Engine <n>" folder in the
+    checkout's archive/releases (dev.py release), or None."""
+    pattern = re.compile("^" + re.escape(RELEASE_APP_NAME) + r" (\d+)$")
+    newestExecutable = None
+    newestNumber = -1
+    try:
+        names = os.listdir(RELEASES_DIRECTORY)
+    except OSError:
+        return None
+    for name in names:
+        match = pattern.match(name)
+        executable = os.path.join(RELEASES_DIRECTORY, name, RELEASE_EXECUTABLE)
+        if match is not None and os.path.isfile(executable) and int(match.group(1)) > newestNumber:
+            newestNumber = int(match.group(1))
+            newestExecutable = executable
+    return newestExecutable
+
+
+def release_editor_port():
+    """The agent port of this checkout's shipping editor while one runs on
+    the shipping data folder (the tab in front of its window), else "": the
+    shell and tabs of a process started from this checkout's archive/releases,
+    never a shipping editor installed elsewhere."""
+    ours = set(processId for processId, executable in checkout_processes(("release",)))
+    tabs = [tab for tab in running_tabs(RELEASE_DATA_DIRECTORY) if tab[0] in ours]
+    front = [tab for tab in tabs if tab[2]]
+    chosen = front or tabs
+    return str(chosen[0][1]) if chosen else ""
+
+
+def run_release():
+    """`run --release`: opens the newest shipping editor of this checkout,
+    "Ghost Engine <n>" in archive/releases, as a downloaded one runs: on the
+    shipping data folder, %LOCALAPPDATA%\\Ghost Engine (the user's choice,
+    2026-12-13), taking 9090 when it is free. Stops this checkout's shipping
+    editor first, and refuses while another editor is open on that folder (a
+    shipping one installed elsewhere, the user's), since a second launch would
+    become a tab of its window. Gives the folder this checkout's API key when
+    it has none."""
+    import time
+    executable = newest_release()
+    if executable is None:
+        print("No shipping editor in " + RELEASES_DIRECTORY + " - build one first:")
+        print("  python ghost-engine-source/dev.py release")
+        return 1
+    stop_checkout_processes(("release",))
+    others = running_tabs(RELEASE_DATA_DIRECTORY)
+    if others:
+        print("An editor is open on %s (pid %d, port %d), and a launch on that folder would become a tab of "
+              "its window: close it first." % (RELEASE_DATA_DIRECTORY, others[0][0], others[0][1]))
+        return 1
+    copy_api_key_into_window(RELEASE_DATA_DIRECTORY)
+    print("Opening " + os.path.dirname(executable) + " on " + RELEASE_DATA_DIRECTORY)
+    detachedProcess = 0x00000008
+    newProcessGroup = 0x00000200
+    environment = dict(os.environ)
+    for name in ("GHOST_AGENT_PORT", "GHOST_DATA_DIR"):
+        environment.pop(name, None)
+    subprocess.Popen([executable], cwd=os.path.dirname(executable), close_fds=True, env=environment,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     creationflags=detachedProcess | newProcessGroup)
+    for attempt in range(60):
+        port = release_editor_port()
+        if port:
+            print("Its agent server: 127.0.0.1:%s (GHOST_AGENT_PORT=%s reaches it; dev.py command --release "
+                  "finds it alone)." % (port, port))
+            return 0
+        time.sleep(0.5)
+    print("It did not answer within 30 s: its log is in " + os.path.join(RELEASE_DATA_DIRECTORY, "work", "logs"))
+    return 0
+
+
 def command_stop(arguments):
     if not require_windows("stop"):
         return 1
-    if stop_checkout_processes() == 0:
+    kinds = ("release",) if arguments.release else ("daily", "debug", "release")
+    if stop_checkout_processes(kinds) == 0:
         print("No editor of this checkout is running.")
     return 0
 
@@ -1683,11 +1796,18 @@ def command_open(arguments):
               % (name, processId, port))
         return 1
     debug = getattr(arguments, "debug", False)
-    executable = newest_build(debug)
-    if executable is None:
-        print("No %s build in %s - build one first:" % ("Debug" if debug else "development", BUNDLES_DIRECTORY))
-        print("  python ghost-engine-source/dev.py build" + (" --debug" if debug else ""))
-        return 1
+    if getattr(arguments, "release", False):
+        executable = newest_release()
+        if executable is None:
+            print("No shipping editor in " + RELEASES_DIRECTORY + " - build one first:")
+            print("  python ghost-engine-source/dev.py release")
+            return 1
+    else:
+        executable = newest_build(debug)
+        if executable is None:
+            print("No %s build in %s - build one first:" % ("Debug" if debug else "development", BUNDLES_DIRECTORY))
+            print("  python ghost-engine-source/dev.py build" + (" --debug" if debug else ""))
+            return 1
 
     executable = window_editor_copy(windowDirectory, executable)
     if executable is None:
@@ -1782,7 +1902,8 @@ def command_screenshot(arguments):
     the window points /input takes."""
     import time
     import urllib.request
-    port = os.environ.get("GHOST_AGENT_PORT") or checkout_editor_port() or str(MAIN_CHECKOUT_PORT)
+    port = (os.environ.get("GHOST_AGENT_PORT") or (release_editor_port() if arguments.release else
+                                                    checkout_editor_port()) or str(MAIN_CHECKOUT_PORT))
     server = "http://127.0.0.1:" + port
     # Every request names its agent (AgentServer.h). A screenshot only reads, so it
     # is served whoever holds the lock; set GHOST_AGENT to be told apart in the log.
@@ -1834,7 +1955,8 @@ def command_command(arguments):
     failed."""
     import urllib.error
     import urllib.request
-    port = os.environ.get("GHOST_AGENT_PORT") or checkout_editor_port() or str(MAIN_CHECKOUT_PORT)
+    port = (os.environ.get("GHOST_AGENT_PORT") or (release_editor_port() if arguments.release else
+                                                    checkout_editor_port()) or str(MAIN_CHECKOUT_PORT))
     server = "http://127.0.0.1:" + port
     headers = agent_headers("command-debug")
     headers["Content-Type"] = "application/json"
@@ -1906,18 +2028,24 @@ def main():
     release.add_argument("--keep-going", action="store_true", help="build every file that can be, past failures")
     run = commands.add_parser("run", help="open the newest development build")
     run.add_argument("--debug", action="store_true", help="the newest Debug build instead (build --debug)")
-    commands.add_parser("stop", help="close this checkout's running editors, its windows too")
+    run.add_argument("--release", action="store_true",
+                     help="the newest shipping editor in archive/releases (release), on its own data folder")
+    stop = commands.add_parser("stop", help="close this checkout's running editors, its windows too")
+    stop.add_argument("--release", action="store_true", help="only its shipping editor (run --release)")
     openWindow = commands.add_parser("open", help="open a new editor window beside this checkout's, "
                                                   "with a data folder and an agent port of its own")
     openWindow.add_argument("name", nargs="?", help="the window's name, one no open window has (default: GHOST_AGENT's, "
                                                    "else \"beside\", -2 and on when that one is open)")
     openWindow.add_argument("--project", help="a project directory to open in it")
+    openWindow.add_argument("--release", action="store_true",
+                            help="from a copy of the newest shipping editor (release) instead")
     openWindow.add_argument("--debug", action="store_true",
                             help="from the newest Debug build (build --debug)")
     closeWindow = commands.add_parser("close", help="close a window `open` opened")
     closeWindow.add_argument("name", nargs="?", help="the window's name (default: as `open`)")
     screenshot = commands.add_parser("screenshot", help="save the running editor's screen")
     screenshot.add_argument("output", nargs="?", help="where to write the PNG")
+    screenshot.add_argument("--release", action="store_true", help="of this checkout's shipping editor (run --release)")
     screenshot.add_argument("--overlay", action="store_true",
                             help="with what the editor draws over the frame (glow, agent cursor, status dot)")
     screenshot.add_argument("--game", action="store_true",
@@ -1927,6 +2055,7 @@ def main():
     command.add_argument("args", nargs="?", help="its arguments as a JSON object")
     command.add_argument("--list", action="store_true", help="every command, its keys and whether it can run now")
     command.add_argument("--state", action="store_true", help="what get_state answers")
+    command.add_argument("--release", action="store_true", help="in this checkout's shipping editor (run --release)")
     verified = commands.add_parser("verified", help="whether a check passed on these sources, or record that it did")
     verified.add_argument("action", choices=["check", "record", "key"])
     verified.add_argument("kind", nargs="?", default="engine-build", help="engine-build, sands-tests, sands-module")
