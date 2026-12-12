@@ -886,11 +886,18 @@ std::filesystem::path EditorUIExportScene::HostExportExecutable(const std::files
 
 bool EditorUIExportScene::IsDevelopmentDefault()
 {
-    // A development editor's: a Debug build's player carries the server too.
-    // The shipping Windows editor has the server and the hooks
-    // (drive-exports.md D5) and exports a shipping game by default.
+    // Only where a shipping export cannot be made: a development editor's own
+    // player carries the server (a Mac's Debug one). A Windows editor that
+    // carries the server-free Windows player exports a shipping game by
+    // default, the development editor as the shipping one does (the user's
+    // word, 2026-12-13, drive-exports.md D5); a development export is asked
+    // for (export_project {"development": true}).
 #if defined(GHOST_AGENT_SERVER) && defined(GHOST_DEVELOPMENT_EDITOR)
+#ifdef _WIN32
+    return !CarriesWindowsPlayer();
+#else
     return true;
+#endif
 #else
     return false;
 #endif
