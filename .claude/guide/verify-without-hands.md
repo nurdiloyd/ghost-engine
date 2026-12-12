@@ -7,9 +7,11 @@ what this file says, change it here, in the same commit.
 The agent server is part of the RUNTIME (`Contexts/Services/AgentServer.cpp`), so a
 player built from a game project answers the same routes the editor does — which
 is the only way to look at a game that has no editor around it. It is compiled in
-for development editors only (`GHOST_AGENT_SERVER`: Debug, and Windows'
-optimised one, `GHOST_OPTIMIZED_EDITOR`) and the development runtime a
-development export carries (drive-exports.md M3), binds loopback, and has no
+for every Windows editor and the Mac's Debug one (`GHOST_AGENT_SERVER`: Debug,
+Windows' optimised development editor, `GHOST_OPTIMIZED_EDITOR`, and Windows'
+shipping editor, `GHOST_SHIPPING_AGENT_SERVER`, drive-exports.md D5) and the
+development runtime a development export carries (drive-exports.md M3), binds
+loopback, and has no
 authentication but there: the editor's answers any origin (CORS `*`), and a
 development export's server answers only the token its endpoint file holds
 (`X-Ghost-Token`, 401 otherwise) and lets no web page read it

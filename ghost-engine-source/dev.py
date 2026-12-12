@@ -783,9 +783,10 @@ BUILD_DIRECTORY = os.path.join(REPOSITORY_ROOT, "ghost-engine-source", "cache", 
 # `build --debug`'s, "GE <n> - Dev Debug". Short, since MSVC keeps to 260
 # characters a path (BUILD.md "Windows").
 OPTIMIZED_BUILD_DIRECTORY = os.path.join(REPOSITORY_ROOT, "ghost-engine-source", "cache", "optimized")
-# The shipping editor's tree (`release`, auto-update.md D8): Release without
-# the agent server or the test hooks, "Ghost Engine <n>", staged in the tree
-# and packaged into archive/releases, as export.sh does on a Mac.
+# The shipping editor's tree (`release`, auto-update.md D8): Release with the
+# agent server and without the test hooks (drive-exports.md D5), carrying the
+# server-free Windows player its exports ship, "Ghost Engine <n>", staged in
+# the tree and packaged into archive/releases, as export.sh does on a Mac.
 RELEASE_BUILD_DIRECTORY = os.path.join(REPOSITORY_ROOT, "ghost-engine-source", "cache", "release")
 RELEASE_STAGE_DIRECTORY = os.path.join(RELEASE_BUILD_DIRECTORY, "stage")
 RELEASES_DIRECTORY = os.path.join(REPOSITORY_ROOT, "archive", "releases")
@@ -1330,11 +1331,21 @@ def debug_runtime_dependents(environment, folder):
 # The redistributable C++ runtime the build lays beside the editor and its
 # player (the engine's CMakeLists, GHOST_WINDOWS_REDIST_FILES).
 RELEASE_REDIST_FILES = ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll"]
+# What only a runtime with the agent server holds: the header every request
+# names its agent in (AgentServer.cpp).
+AGENT_SERVER_MARKER = b"X-Ghost-Agent"
+
+
+def has_agent_server(runtimeFile):
+    """Whether that runtime DLL was built with the agent server."""
+    with open(runtimeFile, "rb") as runtime:
+        return AGENT_SERVER_MARKER in runtime.read()
 
 
 def command_release(arguments):
     """Builds the shipping editor for Windows and packages it (auto-update.md
-    D8): Release with neither the agent server nor the test hooks, configured
+    D8): Release with the agent server and without the test hooks (drive-exports.md
+    D5), carrying the Windows player its exports ship, which has none, configured
     on first use or with --reconfigure in a tree of its own, its folder
     "Ghost Engine <n>" (no " - Dev", so it keeps its data in
     %LOCALAPPDATA%\\Ghost Engine). The folder goes to archive/releases with
@@ -1389,13 +1400,29 @@ def command_release(arguments):
     # The build laid the C++ runtime beside the editor and its player (the
     # engine's CMakeLists, auto-update.md D9): without it a game the release
     # exports would not start where the Build Tools are not.
+    carriedPlayer = os.path.join(stagedFolder, "Resources", "windows-x64", "GhostPlayer")
     missingRuntime = [os.path.join(folder, library)
-                      for folder in (stagedFolder, os.path.join(stagedFolder, "Resources", "GhostPlayer"))
+                      for folder in (stagedFolder, os.path.join(stagedFolder, "Resources", "GhostPlayer"), carriedPlayer)
                       for library in RELEASE_REDIST_FILES if not os.path.isfile(os.path.join(folder, library))]
     if missingRuntime:
         print("dev.py release: the build laid no C++ runtime here (its configure step warned why):")
         for path in missingRuntime:
             print("  " + path)
+        return 1
+    # The editor answers agents as the development one does, and the player
+    # every game it exports ships answers nobody (drive-exports.md D1, D5).
+    editorRuntime = os.path.join(stagedFolder, "ghost-engine-runtime.dll")
+    shippedRuntime = os.path.join(carriedPlayer, "ghost-engine-runtime.dll")
+    for runtimeFile in (editorRuntime, shippedRuntime):
+        if not os.path.isfile(runtimeFile):
+            print("dev.py release: the build left no " + runtimeFile)
+            return 1
+    if not has_agent_server(editorRuntime):
+        print("dev.py release: the editor's runtime has no agent server: " + editorRuntime)
+        print("  configure again with --reconfigure (GHOST_SHIPPING_AGENT_SERVER)")
+        return 1
+    if has_agent_server(shippedRuntime):
+        print("dev.py release: the player its exports ship has the agent server: " + shippedRuntime)
         return 1
     debugDependents = debug_runtime_dependents(environment, stagedFolder)
     if debugDependents:
