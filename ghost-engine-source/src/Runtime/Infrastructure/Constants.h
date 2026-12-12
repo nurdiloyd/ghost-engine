@@ -576,6 +576,20 @@ private:
         return FindWorkspaceDirectory(bundlePath.parent_path());
     }
 
+    // The data folder a Windows development build names in its resources
+    // (development-data.txt, written by the build), or empty where it names
+    // none, a Mac's, whose data is its workspace.
+    static std::filesystem::path DevelopmentDataDirectory()
+    {
+        std::ifstream dataFile(BundleResourcesPath() / "development-data.txt");
+        std::string dataLine;
+        if (dataFile && std::getline(dataFile, dataLine) && !dataLine.empty())
+        {
+            return std::filesystem::path(dataLine);
+        }
+        return std::filesystem::path();
+    }
+
     // The repository workspace above a directory, found by walking up from it.
     static std::filesystem::path FindWorkspaceDirectory(std::filesystem::path directory)
     {
@@ -658,10 +672,18 @@ private:
         std::filesystem::path resolvedDirectory;
         if (!bundlePath.empty() && GameDataFolderName().empty() && IsDevelopmentBundle(bundlePath))
         {
-            resolvedDirectory = DevelopmentWorkspaceDirectory(bundlePath);
-            if (!resolvedDirectory.empty())
+            // A Windows development editor's is a folder of its own beside the
+            // shipping one's, "Ghost Engine Dev" or "Ghost Engine Dev (<the
+            // worktree>)", which its build names (development-data.txt; the
+            // user's word, 2026-12-13); a Mac's is the workspace.
+            resolvedDirectory = DevelopmentDataDirectory();
+            if (resolvedDirectory.empty())
             {
-                MoveUpFormerDebugData(resolvedDirectory);
+                resolvedDirectory = DevelopmentWorkspaceDirectory(bundlePath);
+                if (!resolvedDirectory.empty())
+                {
+                    MoveUpFormerDebugData(resolvedDirectory);
+                }
             }
         }
 

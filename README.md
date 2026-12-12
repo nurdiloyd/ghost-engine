@@ -75,7 +75,7 @@ worth knowing before they cost an afternoon.
 | `ghost-engine-source/` | The engine and the editor: contexts and services, the scene pipeline, the behaviour compiler, the AI client, the scene player, and the build scripts. |
 | `project-gui/` | A git submodule ([nurdiloyd/bend-gui](https://github.com/nurdiloyd/bend-gui), MIT too), whose `bend-gui-source/` is BendGUI, the immediate mode GUI the editor draws itself with. It does not know the engine exists. |
 | `project-cities/` | Not part of this repository: Cities, a game built with the engine, in a private repository of its own. Clone it wherever you like (beside this repository as `../project-cities`, as Sands is `../project-sands`), and open it by path from the Home screen (hidden for now; one opened before stays listed). |
-| `ghost-engine-workspace/` | Not tracked: the development build's own projects under `projects/`, its API key, log and builds under `work/`. |
+| `ghost-engine-workspace/` | Not tracked: the development builds in `export/`, and on a Mac the development build's own projects under `projects/`, its API key, log and builds under `work/`; on Windows those are in `%LOCALAPPDATA%\Ghost Engine Dev` (a worktree's `Ghost Engine Dev (<name>)`). |
 | `CMakeLists.txt` | Dependencies and the two modules; each owns its own sources and assets. A game project adds this file to its own build to get the runtime without the editor. |
 
 ## How the chat becomes a scene

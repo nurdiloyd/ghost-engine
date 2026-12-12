@@ -51,12 +51,16 @@ from itertools import accumulate
 def _agent_port():
     """The editor built in this checkout, on the port run-debug.sh (dev.py run on
     Windows) gave it
-    (ghost-engine-workspace/work/agent-port); GHOST_AGENT_PORT reaches
+    (work/agent-port in its data folder: %LOCALAPPDATA%\\Ghost Engine Dev[ (<worktree>)]
+    on Windows, ghost-engine-workspace on a Mac); GHOST_AGENT_PORT reaches
     another one, and 9090 is the port of a workspace that names none."""
     if os.environ.get("GHOST_AGENT_PORT"):
         return os.environ["GHOST_AGENT_PORT"]
-    portFile = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
-                            "ghost-engine-workspace", "work", "agent-port")
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import importlib
+    devTools = importlib.import_module("ghost-mcp")
+    portFile = os.path.join(devTools.checkout_data_directory(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "work", "agent-port")
     try:
         with open(portFile) as handle:
             return handle.read().strip() or "9090"

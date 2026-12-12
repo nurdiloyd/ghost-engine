@@ -541,6 +541,19 @@ set(GHOST_ENGINE_FORMER_BUNDLE_DESTINATION "${GHOST_DESKTOP_DIRECTORY}/project-e
 # its resources (Constants::DevelopmentWorkspaceFile).
 set(GHOST_DEVELOPMENT_WORKSPACE_FILE "${CMAKE_BINARY_DIR}/development-workspace.txt")
 file(WRITE "${GHOST_DEVELOPMENT_WORKSPACE_FILE}" "${CMAKE_SOURCE_DIR}/ghost-engine-workspace")
+# Where a Windows development editor keeps its data, its projects, log,
+# settings and port: %LOCALAPPDATA%\Ghost Engine Dev, and a worktree's in
+# "Ghost Engine Dev (<name>)" (the user's word, 2026-12-13), out of the
+# checkout. The bundles stay in the workspace's export/ (above). A Mac's
+# development editor keeps its data in the workspace, with no such file
+# (Constants::DevelopmentDataFile).
+set(GHOST_DEVELOPMENT_DATA_FILE "${CMAKE_BINARY_DIR}/development-data.txt")
+if(WIN32 AND NOT CMAKE_CROSSCOMPILING)
+    file(TO_CMAKE_PATH "$ENV{LOCALAPPDATA}" GHOST_LOCAL_APP_DATA)
+    file(WRITE "${GHOST_DEVELOPMENT_DATA_FILE}" "${GHOST_LOCAL_APP_DATA}/Ghost Engine Dev${GHOST_CHECKOUT_TAG}")
+else()
+    file(REMOVE "${GHOST_DEVELOPMENT_DATA_FILE}")
+endif()
 
 set_target_properties(${PROJECT_NAME} PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${GHOST_ENGINE_OUTPUT_DIR}"
@@ -920,6 +933,10 @@ if(GHOST_DEVELOPMENT_EDITOR)
     add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy "${GHOST_DEVELOPMENT_WORKSPACE_FILE}"
                 "$<TARGET_FILE_DIR:${PROJECT_NAME}>/${GHOST_RESOURCES_SUBDIR}/"
+        COMMAND ${CMAKE_COMMAND} -E rm -f "$<TARGET_FILE_DIR:${PROJECT_NAME}>/${GHOST_RESOURCES_SUBDIR}/development-data.txt"
+        COMMAND ${CMAKE_COMMAND} "-DSOURCE_FILE=${GHOST_DEVELOPMENT_DATA_FILE}"
+                "-DDESTINATION_DIR=$<TARGET_FILE_DIR:${PROJECT_NAME}>/${GHOST_RESOURCES_SUBDIR}"
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/copy-if-present.cmake
         COMMAND ${CMAKE_COMMAND} "-DCHECKOUT_DIR=${CMAKE_SOURCE_DIR}"
                 "-DOUTPUT_FILE=$<TARGET_FILE_DIR:${PROJECT_NAME}>/${GHOST_RESOURCES_SUBDIR}/build-branch.txt"
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/write-build-branch.cmake

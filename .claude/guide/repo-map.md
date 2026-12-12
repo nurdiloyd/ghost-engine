@@ -93,7 +93,11 @@ what this file says, change it here, in the same commit.
   `ghost-engine-workspace/projects/` since 2026-12-06. It is a game project the editor builds like any
   other: `src/**/*.cpp` against the bundle's SDK into `cities.dylib` / `cities.dll`
   in `work/module-cache/`, its manifest naming no `build`. The engine never names it.
-- `ghost-engine-workspace/` — untracked, and the development build's data folder
+- `ghost-engine-workspace/` — untracked: the checkout's bundles (`export/`),
+  `dev.py open`'s windows (`editors/`) and screenshots, and on a Mac the
+  development build's data folder. On Windows that data folder is
+  `%LOCALAPPDATA%\Ghost Engine Dev`, a worktree's `Ghost Engine Dev (<name>)`
+  (the user's word, 2026-12-13; `development-data.txt`). Either way
   (`Constants::UserDataDir()`): `projects/` holds the
   projects New Project made, and `work/` (`Constants::WorkDir()`) what the editor
   keeps for itself: the project list (`projects.json`), the API key, the theme,

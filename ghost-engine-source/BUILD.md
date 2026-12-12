@@ -665,10 +665,14 @@ Each step of the script exists because of a trap that is easy to walk back into:
 `Constants::UserDataDir()` (`src/Infrastructure/Constants.h`) resolves this from
 the running executable, so no path is ever compiled in:
 
-- **Development build** — the bundle's name carries ` - Dev`, which only the
-  Debug configuration produces, so it reads the `ghost-engine-workspace` it was
+- **Development build** — the bundle's name carries ` - Dev`. On Windows it
+  keeps its data in the folder its build names in
+  `Resources/development-data.txt`: `%LOCALAPPDATA%\Ghost Engine Dev`, a
+  worktree's `Ghost Engine Dev (<name>)` (the user's word, 2026-12-13), out
+  of the checkout. On a Mac it reads the `ghost-engine-workspace` it was
   built for from `Contents/Resources/development-workspace.txt` (or, failing
-  that, walks up to one above the bundle) and keeps its data there: `projects/`, and in
+  that, walks up to one above the bundle) and keeps its data there. Either
+  way the data is `projects/`, and in
   `work/` what the editor makes and keeps for itself (`projects.json`,
   `anthropic_api_key.txt`, `theme.json`, `logs/` (`engine_execution.log`, and
   `engine_execution-<pid>.log` for each other editor sharing the folder), `module-cache/`, `agent-port`, `tabs/`
@@ -853,7 +857,8 @@ installed but the developer tools behaviours already need.
 ## Verifying a build without clicking
 
 The editor runs an agent HTTP server on `127.0.0.1` (loopback only), at the port
-its workspace names in `ghost-engine-workspace/work/agent-port`: 9090 in the
+its data folder names in `work/agent-port` (`%LOCALAPPDATA%\Ghost Engine Dev
+(<name>)` on Windows, `ghost-engine-workspace` on a Mac): 9090 in the
 main checkout, and a port of its own in each git worktree, which `run-debug.sh`
 chooses the first time it runs there. That is what lets several worktrees each run
 an editor at once, for parallel work; `run-debug.sh` only stops its own
@@ -1078,7 +1083,7 @@ development bundle.
 | `ghost-engine-workspace/` | Nothing tracked: both bundles plus the development build's own data. | ignored |
 | `ghost-engine-workspace/export/` | `GE <n> - Dev.app` from the Debug tree, numbered and moved there by `bump-version.sh` (since 2026-12-06; Desktop/project-engine/exports before). | ignored |
 | `archive/releases/` | `Ghost Engine <n>.app` (and its `.zip`) from `export.sh`. | ignored |
-| `ghost-engine-workspace/projects/`, `ghost-engine-workspace/work/` (project list, API key, theme, logs, module cache, agent port, saves, screenshots) | Runtime data of the development build. | ignored |
+| `ghost-engine-workspace/projects/`, `ghost-engine-workspace/work/` (project list, API key, theme, logs, module cache, agent port, saves) | Runtime data of the Mac's development build; on Windows it is in `%LOCALAPPDATA%\Ghost Engine Dev[ (<worktree>)]`, and the workspace keeps `export/`, `editors/` and `work/screenshots/`. | ignored |
 
 The release tree reuses the dependency *sources* already downloaded by the Debug
 tree when it finds them, so an export does not re-clone anything.

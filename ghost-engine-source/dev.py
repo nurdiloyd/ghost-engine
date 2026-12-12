@@ -752,11 +752,11 @@ SEARCHED_BUNDLES_DIRECTORIES = [BUNDLES_DIRECTORY, os.path.join(DESKTOP_DIRECTOR
 FORMER_EXPORTS_DIRECTORY = os.path.join(REPOSITORY_ROOT, "ghost-engine-workspace", "exports")
 
 
-def checkout_tag():
-    gitPath = os.path.join(REPOSITORY_ROOT, ".git")
+def checkout_tag(checkout=REPOSITORY_ROOT):
+    gitPath = os.path.join(checkout, ".git")
     if os.path.isdir(gitPath):
         return ""
-    checkoutName = os.path.basename(os.path.realpath(REPOSITORY_ROOT))
+    checkoutName = os.path.basename(os.path.realpath(checkout))
     try:
         with open(gitPath, "r", encoding="utf-8") as handle:
             gitdirLine = handle.readline()
@@ -771,7 +771,27 @@ def checkout_tag():
 
 
 CHECKOUT_TAG = checkout_tag()
-DATA_DIRECTORY = os.path.join(REPOSITORY_ROOT, "ghost-engine-workspace")
+
+
+def workspace_directory(checkout):
+    """A checkout's ghost-engine-workspace: its bundles (export/), its
+    windows (editors/), its screenshots, and on a Mac its editor's data."""
+    return os.path.join(checkout, "ghost-engine-workspace")
+
+
+def checkout_data_directory(checkout):
+    """Where a checkout's development editor keeps its data, its projects,
+    log, settings, key and port, as its build names it (development-data.txt,
+    the engine's CMakeLists): on Windows %LOCALAPPDATA%\\Ghost Engine Dev, a
+    worktree's "Ghost Engine Dev (<name>)" (the user's word, 2026-12-13); on
+    a Mac the workspace."""
+    if sys.platform == "win32":
+        return os.path.join(os.environ.get("LOCALAPPDATA", ""), "Ghost Engine Dev" + checkout_tag(checkout))
+    return workspace_directory(checkout)
+
+
+WORKSPACE_DIRECTORY = workspace_directory(REPOSITORY_ROOT)
+DATA_DIRECTORY = checkout_data_directory(REPOSITORY_ROOT)
 PORT_FILE = os.path.join(DATA_DIRECTORY, "work", "agent-port")
 # Where a workspace from before kept the port and the key, relative to it: the
 # editor moves them when it opens the workspace (Constants::MoveUpFormerDebugData).
@@ -912,16 +932,18 @@ def agent_port():
             for checkout in worktree_paths():
                 if same_directory(checkout, REPOSITORY_ROOT):
                     continue
-                otherData = os.path.join(checkout, "ghost-engine-workspace")
-                otherPort = ""
-                for name in [os.path.join("work", "agent-port")] + FORMER_PORT_NAMES:
-                    otherPort = otherPort or read_port_file(os.path.join(otherData, name))
-                if otherPort.isdigit():
-                    claimed.add(int(otherPort))
+                # Its data folder's, and its workspace's, where a worktree
+                # whose editor was not built since 2026-12-13 keeps it.
+                for otherData in (checkout_data_directory(checkout), workspace_directory(checkout)):
+                    otherPort = ""
+                    for name in [os.path.join("work", "agent-port")] + FORMER_PORT_NAMES:
+                        otherPort = otherPort or read_port_file(os.path.join(otherData, name))
+                    if otherPort.isdigit():
+                        claimed.add(int(otherPort))
             port = FIRST_WORKTREE_PORT
             while port in claimed:
                 port += 1
-            print("This worktree's agent server port is %d (%s)." % (port, os.path.relpath(PORT_FILE, REPOSITORY_ROOT)))
+            print("This worktree's agent server port is %d (%s)." % (port, PORT_FILE))
         # ASCII digits and a newline, no BOM: the editor reads it with >> int.
         with open(PORT_FILE, "wb") as handle:
             handle.write(("%d\n" % port).encode("ascii"))
@@ -934,19 +956,26 @@ def worktree_paths():
 
 
 def copy_api_key_into_worktree():
-    """A new worktree's editor has no key; it is given the main checkout's, readable by this user only."""
+    """A new data folder's editor has no key: a worktree's is given the main
+    checkout's, and the main checkout's the one its workspace kept before its
+    data moved out of it (2026-12-13), readable by this user only."""
     # Either may still keep it where a workspace from before did, in debug-data/.
     keyNames = [os.path.join("work", KEY_FILE_NAME), os.path.join("debug-data", "work", KEY_FILE_NAME),
                 os.path.join("debug-data", KEY_FILE_NAME)]
     keyFile = os.path.join(DATA_DIRECTORY, keyNames[0])
     checkouts = worktree_paths()
-    if not checkouts or same_directory(checkouts[0], REPOSITORY_ROOT):
+    if not checkouts:
         return
     def has_key(path):
         return os.path.isfile(path) and os.path.getsize(path) > 0
     if any(has_key(os.path.join(DATA_DIRECTORY, name)) for name in keyNames):
         return
-    mainKeys = [os.path.join(checkouts[0], "ghost-engine-workspace", name) for name in keyNames]
+    mainCheckout = checkouts[0]
+    if same_directory(mainCheckout, REPOSITORY_ROOT):
+        sources = [workspace_directory(mainCheckout)]
+    else:
+        sources = [checkout_data_directory(mainCheckout), workspace_directory(mainCheckout)]
+    mainKeys = [os.path.join(source, name) for source in sources for name in keyNames]
     mainKey = next((path for path in mainKeys if has_key(path)), None)
     if mainKey is None:
         return
@@ -954,7 +983,7 @@ def copy_api_key_into_worktree():
     shutil.copyfile(mainKey, keyFile)
     # What chmod 600 does on macOS: no inherited access, full access for this user.
     run_captured(["icacls.exe", keyFile, "/inheritance:r", "/grant:r", os.environ.get("USERNAME", "") + ":F"])
-    print("Copied the API key from the main checkout into " + os.path.relpath(keyFile, REPOSITORY_ROOT) + ".")
+    print("Copied the API key from " + mainKey + " into " + keyFile + ".")
 
 
 def newest_build(debug=False):
@@ -1055,7 +1084,7 @@ def refresh_desktop_shortcut():
 # (GHOST_AGENT_PORT, AgentServer::ReadConfiguredPort), kept in that folder's
 # work/agent-port so the window keeps it. Ports from 9100, clear of the
 # worktrees' (9091 up).
-WINDOWS_DIRECTORY = os.path.join(DATA_DIRECTORY, "editors")
+WINDOWS_DIRECTORY = os.path.join(WORKSPACE_DIRECTORY, "editors")
 FIRST_WINDOW_PORT = 9100
 WINDOW_NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 # Where every application whose agent server listens says so (Constants::AgentEndpointsDir).
@@ -1179,7 +1208,8 @@ def window_port(windowDirectory):
     if remembered.isdigit() and port_is_free(int(remembered)):
         return int(remembered)
     claimed = {MAIN_CHECKOUT_PORT}
-    portFiles = [os.path.join(checkout, "ghost-engine-workspace", "work", "agent-port") for checkout in worktree_paths()]
+    portFiles = [os.path.join(data, "work", "agent-port") for checkout in worktree_paths()
+                 for data in (checkout_data_directory(checkout), workspace_directory(checkout))]
     try:
         portFiles += [os.path.join(WINDOWS_DIRECTORY, other, "work", "agent-port") for other in os.listdir(WINDOWS_DIRECTORY)]
     except OSError:
@@ -1700,7 +1730,7 @@ def command_screenshot(arguments):
     # Every request names its agent (AgentServer.h). A screenshot only reads, so it
     # is served whoever holds the lock; set GHOST_AGENT to be told apart in the log.
     headers = agent_headers("screenshot-debug")
-    output = arguments.output or os.path.join(DATA_DIRECTORY, "work", "screenshots",
+    output = arguments.output or os.path.join(WORKSPACE_DIRECTORY, "work", "screenshots",
                                               time.strftime("%Y%m%d-%H%M%S") + ".png")
     waitSeconds = 30
     image = b""
