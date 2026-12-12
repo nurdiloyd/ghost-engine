@@ -704,3 +704,7 @@ from the front and the back, the side views little (the arm); the
 normals 13 to 20 degrees. Verified by `test_pipeline.py` (79 pass: the
 hull of a drawn column, an envelope over an open vest, a depth fit piece
 by piece).
+- 2026-12-13, at the user's word ("dev'de de prod'daki gibi olsun"): a development editor runs the
+  pipeline from its Resources' `tools/modelling/` too, as the shipping one does, and no longer from the
+  checkout it was built from (`GHOST_ENGINE_SOURCE_DIR` is gone): a pipeline fix reaches an editor with
+  its next build. `$GHOST_ENGINE` still points either at a checkout.
