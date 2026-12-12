@@ -535,7 +535,7 @@ A notarized export is published with
 which takes the newest `Ghost Engine <n>.zip`, refuses it unless the app in it
 is stapled, reads the feed and carries the keychain key's public half, and
 refuses it too while GitHub lacks the commit the checkout is on; then it signs
-it with `sign_update`, makes it release `v<n>` of `nurdiloyd/ghost-engine` itself, tagged at that
+it with `sign_update`, makes it release `b<n>` of `nurdiloyd/ghost-engine` itself, tagged at that
 commit (asset `GhostEngine-<n>-macOS.zip`), and then puts its item at the top
 of the `appcast.xml` on that repository's `gh-pages` branch and pushes it;
 GitHub Pages serves that branch as the feed,
@@ -578,11 +578,11 @@ needs what a project's build needs on the user's PC: the Build Tools
 
 It is unsigned, so SmartScreen asks before a downloaded copy runs, and it
 does not update itself (Sparkle is the Mac's; auto-update.md "Not in this
-plan"). It is published by hand as release `v<n>` of `nurdiloyd/ghost-engine`,
+plan"). It is published by hand as release `b<n>` of `nurdiloyd/ghost-engine`,
 tagged at the commit it was built from, which GitHub must have:
 
 ```bash
-gh release create v<n> "archive/releases/GhostEngine-<n>-Windows.zip" --repo nurdiloyd/ghost-engine --target <commit> --title "Ghost Engine <n>" --notes "..."
+gh release create b<n> "archive/releases/GhostEngine-<n>-Windows.zip" --repo nurdiloyd/ghost-engine --target <commit> --title "Ghost Engine b<n>" --notes "..."
 ```
 
 ### Third-party notices
