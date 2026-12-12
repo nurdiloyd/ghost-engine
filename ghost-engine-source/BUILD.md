@@ -323,7 +323,7 @@ the agent server and the Debug build's test hooks compiled in, into
 (the user's word, 2026-12-13): `build` moves its own `.pdb` out into
 `GE <n> - Dev (<name>)-symbols\` beside it and zips the folder as
 `GE <n> - Dev (<name>).zip` (about 70 MB, 8 s), taking the previous build's
-three away. Unlike the shipping folder it keeps the `.pdb` under
+three away. Like the shipping folder it keeps the `.pdb` under
 `Resources\`, which every export it makes lays beside the game
 (sands-engine.md E11, which Sands' symbols bucket keeps); nothing of it is
 published. Every command, MCP tool and test drives it. What it
@@ -603,9 +603,11 @@ the Build Tools are not) or in which any image names the Debug C runtime
 (`dumpbin /dependents`), or whose editor's runtime has no agent server or
 no test hooks, or whose carried player's has either (`X-Ghost-Agent`,
 `X-Ghost-As-User` in the DLL), copies the folder to
-`archive/releases/Ghost Engine <n>` with its `.pdb` files moved beside it
-into `Ghost Engine <n>-symbols` (kept with every version handed out, for
-`crash-address.py`), and zips it as `archive/releases/GhostEngine-<n>-Windows.zip`,
+`archive/releases/Ghost Engine <n>` with the editor's own `.pdb` files
+moved beside it into `Ghost Engine <n>-symbols` (kept with every version
+handed out, for `crash-address.py`) and those under `Resources\` kept, which
+every export it makes lays beside the game as the development editor's do
+(sands-engine.md E11; the user's word, 2026-12-13), and zips it as `archive/releases/GhostEngine-<n>-Windows.zip`,
 which unzips to `Ghost Engine\Ghost Engine.exe`. Like a Mac export, it
 needs what a project's build needs on the user's PC: the Build Tools
 ("Windows" above), and the user's own Anthropic API key.
