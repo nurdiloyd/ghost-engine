@@ -54,8 +54,8 @@ the developer holds. macOS first; Windows is not in this plan.
   (graphics-quality.md D1, D2: since 2026-11-29 the Mac is out of scope and
   its OpenGL 4.1 context draws none of the 4.6 shaders, so a Mac build
   would reach 843 and 844 through Sparkle and draw nothing). `dev.py
-  release` builds the shipping editor (Release, no agent server, no test
-  hooks, "Ghost Engine <n>") and zips it as `GhostEngine-<n>-Windows.zip`,
+  release` builds the shipping editor (Release, no test hooks, the agent
+  server since drive-exports.md D5 of 2026-12-13, "Ghost Engine <n>") and zips it as `GhostEngine-<n>-Windows.zip`,
   published by hand as release `b<n>` of the engine's repository. Unsigned
   and with no updater: SmartScreen asks once, and a newer one is downloaded
   by hand. The feeds stay the Mac's alone.

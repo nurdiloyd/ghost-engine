@@ -100,6 +100,20 @@ anyway), and the Architect driving an export (a plan of its own once
   With (b), a player opened before the editor takes the editor's port, and the
   editor runs without a server. `GHOST_AGENT_PORT` still pins a port for a
   script that wants one.
+- **D5: the shipping editor's server. DECIDED 2026-12-13, by the user.**
+  The shipping Windows editor ("Ghost Engine <n>", `dev.py release`) has the
+  agent server exactly as the development one does ("direkt dev'deki ile
+  aynı olsun"), against the recommendation of a server off by default,
+  turned on in Home's settings and always behind a token: no token, any
+  origin (CORS `*`), port 9090 when free. The test hooks stay a development
+  editor's (`GHOST_DEBUG_HOOKS`). D1 holds: no game that ships carries server
+  code, so the shipping editor, like the optimised development one, carries
+  the Windows player its exports ship, built apart with
+  `GHOST_SHIPPING_AGENT_SERVER=OFF`, and its exports are shipping ones by
+  default (`EditorUIExportScene::IsDevelopmentDefault`). `dev.py release`
+  refuses a build whose editor runtime lacks the server or whose carried
+  player has it. The Mac's Release editor is unchanged until its release
+  path works again (auto-update.md).
 
 ## Design
 
@@ -485,3 +499,9 @@ socket.
 > whole; what was not exercised (Windows, a Release editor's own export, the
 > forced end, a real key refused) is listed under each milestone. File:line references are
 > snapshots of master at 75182b15. Grep the symbol.
+
+### 2026-12-13, the shipping editor's server
+
+D5: the shipping Windows editor built with the agent server and the
+carried server-free player, at the user's word. Verified by `dev.py release`'s
+own check of the two runtimes and by driving the staged editor on its port.

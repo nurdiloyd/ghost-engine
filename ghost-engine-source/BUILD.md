@@ -575,8 +575,13 @@ python ghost-engine-source/dev.py release     # build, check and zip it
 ```
 
 `release` is `export.sh`'s Windows half (auto-update.md D8): the shipping
-editor, Release with neither the agent server nor the test hooks
-(`GHOST_OPTIMIZED_EDITOR` off), configured on first use or with
+editor, Release without the test hooks (`GHOST_OPTIMIZED_EDITOR` off) and
+with the agent server, as the development editor has it
+(`GHOST_SHIPPING_AGENT_SERVER`, on by default, drive-exports.md D5). So,
+like the development editor, it carries the Windows player its exports
+ship, built in `windows-x64/` with no server, and the development runtime a
+development export swaps in; a shipping export stays its default. It is
+configured on first use or with
 `--reconfigure` in `ghost-engine-source/cache/release` and staged in its
 `stage/`, so no development folder is touched. Its folder is `Ghost Engine
 <n>`, with no ` - Dev`, so it keeps its data in `%LOCALAPPDATA%\Ghost
@@ -584,7 +589,8 @@ Engine` (or `GHOST_DATA_DIR`). The command refuses a build without the C++
 runtime beside the editor and its player (laid there by the build, above;
 a game the release exports copies its player's folder, and so runs where
 the Build Tools are not) or in which any image names the Debug C runtime
-(`dumpbin /dependents`), copies the folder to
+(`dumpbin /dependents`), or whose editor's runtime has no agent server or
+whose carried player's has one (`X-Ghost-Agent` in the DLL), copies the folder to
 `archive/releases/Ghost Engine <n>` with its `.pdb` files moved beside it
 into `Ghost Engine <n>-symbols` (kept with every version handed out, for
 `crash-address.py`), and zips it as `archive/releases/GhostEngine-<n>-Windows.zip`,

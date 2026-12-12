@@ -40,6 +40,26 @@ else()
     set(GHOST_DEVELOPMENT_EDITOR FALSE)
 endif()
 set(GHOST_DEVELOPMENT_CONFIG "$<OR:$<CONFIG:Debug>,$<BOOL:${GHOST_OPTIMIZED_EDITOR}>>")
+# The shipping Windows editor answers agents as the development one does, its
+# agent server compiled into its runtime without the test hooks (drive-exports.md
+# D5, the user's word of 2026-12-13): so it carries the Windows player its
+# exports ship, built apart without a server (ghost-windows-player below), as
+# the optimised development editor does. That sub-build is itself a shipping
+# tree, and is configured with this OFF. Windows only, for now.
+option(GHOST_SHIPPING_AGENT_SERVER "Give the shipping Windows editor the agent server: drive-exports.md D5" ON)
+if(WIN32 AND NOT CMAKE_CROSSCOMPILING AND NOT GHOST_DEVELOPMENT_EDITOR AND GHOST_SHIPPING_AGENT_SERVER)
+    set(GHOST_SHIPPING_EDITOR_SERVER TRUE)
+else()
+    set(GHOST_SHIPPING_EDITOR_SERVER FALSE)
+endif()
+# Whether this tree's editor has the agent server: every development editor,
+# and the shipping Windows one above.
+if(GHOST_DEVELOPMENT_EDITOR OR GHOST_SHIPPING_EDITOR_SERVER)
+    set(GHOST_EDITOR_AGENT_SERVER TRUE)
+else()
+    set(GHOST_EDITOR_AGENT_SERVER FALSE)
+endif()
+set(GHOST_AGENT_SERVER_CONFIG "$<OR:${GHOST_DEVELOPMENT_CONFIG},$<BOOL:${GHOST_SHIPPING_EDITOR_SERVER}>>")
 
 # CONFIGURE_DEPENDS: a new source file is picked up by the next build, without
 # a reconfigure.
@@ -190,12 +210,13 @@ function(ghost_configure_runtime target)
     target_link_libraries(${target} PRIVATE Jolt)
 
     # The agent protocol: a loopback server with no authentication at all, so it is
-    # in development builds and nowhere else (drive-exports.md D1): the editor's
-    # Debug runtime (and the optimised development editor's, above) and the
-    # development runtime below. A shipping runtime has none of its code. The
-    # Debug build's test hooks (X-Ghost-As-User, set_path_tracing_debug) are a
-    # development editor's alone, never a development export's.
-    target_compile_definitions(${target} PUBLIC $<${GHOST_DEVELOPMENT_CONFIG}:GHOST_AGENT_SERVER>
+    # in editors and development exports and in no game that ships (drive-exports.md
+    # D1, D5): the editor's Debug runtime, the optimised development editor's and
+    # the shipping Windows editor's (above), and the development runtime below. A
+    # shipped game's runtime, the carried Windows player's, has none of its code.
+    # The Debug build's test hooks (X-Ghost-As-User, set_path_tracing_debug) are a
+    # development editor's alone, never a shipping editor's or an export's.
+    target_compile_definitions(${target} PUBLIC $<${GHOST_AGENT_SERVER_CONFIG}:GHOST_AGENT_SERVER>
                                                 $<${GHOST_DEVELOPMENT_CONFIG}:GHOST_DEBUG_HOOKS>)
 
     if(APPLE)
@@ -263,9 +284,9 @@ endif()
 # exported with it spent two thirds of its frame outside the GPU (photoreal.md
 # M1), so this one is -O2. It keeps the asserts, and with them every struct's
 # layout. In a Release build it is a second compile, carried beside the
-# shipping runtime, which is the player's own. The optimised development
-# editor's tree has none: its exports take the carried player's (below).
-if(APPLE OR (WIN32 AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug" AND NOT GHOST_OPTIMIZED_EDITOR))
+# shipping runtime, which is the player's own. A Windows editor with the
+# agent server has none: its exports take the carried player's (below).
+if(APPLE OR (WIN32 AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug" AND NOT GHOST_EDITOR_AGENT_SERVER))
     add_library(ghost-engine-runtime-development SHARED ${ENGINE_RUNTIME_SOURCES} src/Plugins/glad/src/glad.c)
     ghost_configure_runtime(ghost-engine-runtime-development)
     target_compile_definitions(ghost-engine-runtime-development PUBLIC GHOST_AGENT_SERVER GHOST_AGENT_TOKEN)
@@ -726,7 +747,7 @@ if(APPLE)
         "-DGHOST_LLD_DIR=${GHOST_LLD_DIR}"
         "-DGHOST_WINDOWS_SDK_DIR=${GHOST_WINDOWS_SDK_DIR}"
     )
-elseif(WIN32 AND NOT CMAKE_CROSSCOMPILING AND GHOST_DEVELOPMENT_EDITOR)
+elseif(WIN32 AND NOT CMAKE_CROSSCOMPILING AND GHOST_EDITOR_AGENT_SERVER)
     set(GHOST_WINDOWS_KIT_WANTED TRUE)
     set(GHOST_WINDOWS_TOOLS_FOUND TRUE)
     set(GHOST_WINDOWS_TOOLS_MISSING
@@ -750,9 +771,11 @@ if(GHOST_WINDOWS_KIT_WANTED)
     endif()
 endif()
 # The optimised development editor's own runtime answers anyone on loopback,
-# so a Windows export from it must ship the carried player, never its own.
-if(GHOST_OPTIMIZED_EDITOR AND (NOT GHOST_WINDOWS_TOOLS_FOUND OR GHOST_WINDOWS_PLAYER STREQUAL "OFF"))
-    message(FATAL_ERROR "GHOST_OPTIMIZED_EDITOR carries the Windows player its exports ship, and "
+# and so does the shipping Windows editor's, so a Windows export from either
+# must ship the carried player, never its own.
+if((GHOST_OPTIMIZED_EDITOR OR GHOST_SHIPPING_EDITOR_SERVER) AND
+   (NOT GHOST_WINDOWS_TOOLS_FOUND OR GHOST_WINDOWS_PLAYER STREQUAL "OFF"))
+    message(FATAL_ERROR "A Release editor with the agent server carries the Windows player its exports ship, and "
                         "${GHOST_WINDOWS_TOOLS_MISSING} (or GHOST_WINDOWS_PLAYER is OFF).")
 endif()
 if(GHOST_WINDOWS_KIT_WANTED AND GHOST_WINDOWS_TOOLS_FOUND AND NOT GHOST_WINDOWS_PLAYER STREQUAL "OFF")
@@ -772,8 +795,10 @@ if(GHOST_WINDOWS_KIT_WANTED AND GHOST_WINDOWS_TOOLS_FOUND AND NOT GHOST_WINDOWS_
             ${GHOST_WINDOWS_KIT_ARGS}
             -DCMAKE_BUILD_TYPE=Release
             -DCMAKE_POLICY_VERSION_MINIMUM=3.5
-            # A shipped game draws no physics lines: only an editor does.
+            # A shipped game draws no physics lines and has no agent server:
+            # only an editor does (drive-exports.md D5).
             -DGHOST_JOLT_DEBUG_RENDERER=OFF
+            -DGHOST_SHIPPING_AGENT_SERVER=OFF
             "-DGHOST_ENGINE_OUTPUT_DIR=${GHOST_WINDOWS_BUILD_DIR}/editor"
             "-DFETCHCONTENT_SOURCE_DIR_ENTT=${entt_SOURCE_DIR}"
             "-DFETCHCONTENT_SOURCE_DIR_JSON=${json_SOURCE_DIR}"
