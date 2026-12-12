@@ -746,9 +746,13 @@ def desktop_directory():
 
 
 DESKTOP_DIRECTORY = desktop_directory()
-BUNDLES_DIRECTORY = os.path.join(REPOSITORY_ROOT, "ghost-engine-workspace", "export")
-SEARCHED_BUNDLES_DIRECTORIES = [BUNDLES_DIRECTORY, os.path.join(DESKTOP_DIRECTORY, "project-engine", "exports"),
-                                DESKTOP_DIRECTORY]
+# A development editor is built into the checkout's archive/releases, beside
+# the shipping one, zipped there with its own .pdb beside it (the user's word,
+# 2026-12-13); ghost-engine-workspace/export, and before it
+# Desktop/project-engine/exports and the Desktop, are where it was.
+BUNDLES_DIRECTORY = os.path.join(REPOSITORY_ROOT, "archive", "releases")
+SEARCHED_BUNDLES_DIRECTORIES = [BUNDLES_DIRECTORY, os.path.join(REPOSITORY_ROOT, "ghost-engine-workspace", "export"),
+                                os.path.join(DESKTOP_DIRECTORY, "project-engine", "exports"), DESKTOP_DIRECTORY]
 FORMER_EXPORTS_DIRECTORY = os.path.join(REPOSITORY_ROOT, "ghost-engine-workspace", "exports")
 
 
@@ -970,8 +974,8 @@ def copy_api_key_into_worktree():
 
 def newest_build(debug=False):
     """The executable of the highest-numbered "GE <n> - Dev" folder in the
-    checkout's ghost-engine-workspace/export (or in Desktop/project-engine/exports
-    or on the Desktop, from before), or None; with `debug`, of the
+    checkout's archive/releases (or in its ghost-engine-workspace/export,
+    Desktop/project-engine/exports or on the Desktop, from before), or None; with `debug`, of the
     highest-numbered "GE <n> - Dev Debug" folder. By number, which sorting
     the names would get wrong past nine. A "GE <n> - Dev" folder from before
     2026-12-10 holds a Debug build: whichever is newest is opened."""
@@ -1309,8 +1313,65 @@ def command_build(arguments):
         key = verified_trees.record(REPOSITORY_ROOT, "engine-build")
         if key:
             print("Recorded as built: " + key[:12])
+        if not package_development_build():
+            return 1
         refresh_desktop_shortcut()
     return build.returncode
+
+
+def package_development_build():
+    """Lays the development editor just built out as the shipping one is
+    (the user's word, 2026-12-13): in archive/releases, its own .pdb moved
+    out into "<folder>-symbols" beside it and the folder zipped as
+    "<folder>.zip", the previous build's three taken away. Only the editor's
+    own symbols go: those under Resources stay, since every export it makes
+    carries the runtime's and the player's beside it (sands-engine.md E11).
+    Nothing is published. False, with why, when it could not."""
+    import time
+    import zipfile
+    executable = newest_build()
+    if executable is None or not same_directory(os.path.dirname(os.path.dirname(executable)), BUNDLES_DIRECTORY):
+        return True
+    startTime = time.time()
+    folder = os.path.dirname(executable)
+    folderName = os.path.basename(folder)
+    symbolsFolder = folder + "-symbols"
+    zipPath = folder + ".zip"
+    sibling = re.compile("^" + re.escape(APP_NAME) + r" \d+" + re.escape(DEBUG_MARKER + CHECKOUT_TAG) +
+                         r"(-symbols|\.zip)$")
+    try:
+        for name in os.listdir(BUNDLES_DIRECTORY):
+            path = os.path.join(BUNDLES_DIRECTORY, name)
+            if not sibling.match(name):
+                continue
+            if os.path.isdir(path):
+                shutil.rmtree(path)
+            else:
+                os.remove(path)
+        symbolCount = 0
+        for name in os.listdir(folder):
+            if name.lower().endswith(".pdb"):
+                os.makedirs(symbolsFolder, exist_ok=True)
+                shutil.move(os.path.join(folder, name), os.path.join(symbolsFolder, name))
+                symbolCount += 1
+        # Unzipped, it is "GE - Dev\GE - Dev.exe", as the shipping zip is
+        # "Ghost Engine\": the number is in the zip's name and in
+        # Resources\build-version.txt.
+        rootName = APP_NAME + DEBUG_MARKER + CHECKOUT_TAG
+        with zipfile.ZipFile(zipPath, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+            for directory, _, fileNames in os.walk(folder):
+                for fileName in sorted(fileNames):
+                    path = os.path.join(directory, fileName)
+                    archive.write(path, os.path.join(rootName, os.path.relpath(path, folder)))
+    except OSError as error:
+        print("dev.py build: could not lay out " + folder + ": " + str(error))
+        return False
+    print("Development editor " + folderName + ":")
+    print("  Folder:  " + folder)
+    print("  Symbols: " + symbolsFolder + " (" + str(symbolCount) + " .pdb)")
+    print("  Zip:     %s (%d MB, %.0f s)" % (zipPath, os.path.getsize(zipPath) // (1024 * 1024),
+                                         time.time() - startTime))
+    return True
 
 
 def read_build_version():

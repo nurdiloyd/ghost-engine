@@ -55,7 +55,7 @@ Where everything is: `ghost-engine-source/` (`src/Runtime/`, the shared
 runtime; `src/Editor/`, the editor), the `project-gui/` submodule (BendGUI,
 changed on a branch from project-gui's `origin/master`), `project-cities/`
 (a repository of its own), the untracked `ghost-engine-workspace/`,
-`.claude/plans/`, the development bundle in the checkout's ghost-engine-workspace/export and `version.txt`.
+`.claude/plans/`, the development bundle in the checkout's archive/releases (ghost-engine-workspace/export on a Mac) and `version.txt`.
 
 ## Build and run
 
@@ -74,7 +74,7 @@ scripts are not used:
 ```bash
 python ghost-engine-source/dev.py doctor     # the toolchain: Build Tools, SDK, cmake, ninja, a sample DLL
 python ghost-engine-source/dev.py build      # stops this checkout's editor, configures if needed, builds (optimised)
-python ghost-engine-source/dev.py run        # opens the newest "GE <n> - Dev" folder in the checkout's ghost-engine-workspace/export
+python ghost-engine-source/dev.py run        # opens the newest "GE <n> - Dev" folder in the checkout's archive/releases
 python ghost-engine-source/dev.py open <name> [--project <dir>]  # another window beside it: its own copy of the build, data and port
 python ghost-engine-source/dev.py close <name>  # closes that window
 python ghost-engine-source/dev.py build --debug  # the Debug tree, for the debugger, "GE <n> - Dev Debug" (run, open take --debug too)
@@ -380,7 +380,8 @@ Long-form comments: SceneSpec.h, SceneService.h, AIService.h, SceneRenderer.h, I
 - A bundle (macOS) or output folder (Windows) whose name contains ` - Dev` is the
   development build and keeps its data in `%LOCALAPPDATA%\Ghost Engine Dev`
   on Windows (a worktree's `Ghost Engine Dev (<name>)`, the user's word of
-  2026-12-13; its bundles stay in `ghost-engine-workspace/export`) and in
+  2026-12-13; its bundles are in its `archive/releases`, zipped, with their
+  `.pdb` beside them, as the shipping editor's) and in
   `ghost-engine-workspace/` on a Mac; every other copy uses
   `~/Library/Application Support/Ghost Engine/` or `%LOCALAPPDATA%\Ghost Engine`, but a
   shipped game's player uses a folder named for its title (E7, E7a), and never the
@@ -560,7 +561,8 @@ They read this section for what is the engine's own.
   4. `--force` on `git worktree remove` is right for
      `ghost-engine-source/cache/` and for the `project-gui` its build
      fetched, after the steps above.
-  5. Its bundle is in its own ghost-engine-workspace/export and goes with it; one
+  5. Its bundle is in its own archive/releases (ghost-engine-workspace/export
+     on a Mac) and goes with it; one
      left from before in Desktop/project-engine/exports is deleted after it is removed,
      `GE <n> - Dev (<name>)` (a folder on Windows, a `.app` on a Mac),
      every number of it.

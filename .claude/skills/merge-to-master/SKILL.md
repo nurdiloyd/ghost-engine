@@ -1,6 +1,6 @@
 ---
 name: merge-to-master
-description: Merge a finished engine branch into master the way this repository does it - only on the user's word, the branch's worktree checked clean and its editors closed, a project-gui commit it records checked to be on project-gui's master, master brought up to origin's with its submodules, a no-ff merge (version.txt, project-gui and the plans' conflicts resolved), the main checkout's editor built from the merge before anything is pushed and its build counter committed (skipped when the branch changes nothing a build reads: docs, plans, skills), master pushed, the editor opened again, and the worktree, the branch and its bundle in the checkout's ghost-engine-workspace/export removed (the project-workflow:remove-worktree skill). Use when the user says to merge or push a branch of the engine ("master'a merge et", "birleştir", "push master", "master'a al"), or when the game's merge skill needs the engine's branch merged first.
+description: Merge a finished engine branch into master the way this repository does it - only on the user's word, the branch's worktree checked clean and its editors closed, a project-gui commit it records checked to be on project-gui's master, master brought up to origin's with its submodules, a no-ff merge (version.txt, project-gui and the plans' conflicts resolved), the main checkout's editor built from the merge before anything is pushed and its build counter committed (skipped when the branch changes nothing a build reads: docs, plans, skills), master pushed, the editor opened again, and the worktree, the branch and its bundle in the checkout's archive/releases (ghost-engine-workspace/export on a Mac) removed (the project-workflow:remove-worktree skill). Use when the user says to merge or push a branch of the engine ("master'a merge et", "birleştir", "push master", "master'a al"), or when the game's merge skill needs the engine's branch merged first.
 ---
 
 # Merging an engine branch into master
@@ -127,7 +127,7 @@ before: `python ghost-engine-source/dev.py verified check engine-build
 the content it built; a branch made from the current master and built
 after its last commit gives its merge that same content). Push at once,
 then build the master editor at the number it holds and open it, for the
-editor in the checkout's ghost-engine-workspace/export to run what master holds; nothing waits on it.
+editor in the checkout's archive/releases (ghost-engine-workspace/export on a Mac) to run what master holds; nothing waits on it.
 
 Otherwise the merge is pushed only once master builds. First move the submodule to
 what the merge records, since the build fetches only an empty one: `git
@@ -167,7 +167,7 @@ whose word this merge already has: what CLAUDE.md "Worktrees" lists done
 first (its editors stopped, what only the worktree's workspace and
 `project-gui` hold checked), the worktree
 removed, `git branch -d <name>` (refusing means it is not merged: stop),
-its bundle (in its own ghost-engine-workspace/export) gone with it, and a branch on origin left unless the user
+its bundle (in its own archive/releases) gone with it, and a branch on origin left unless the user
 says so.
 
 ## 7. Tell the user

@@ -45,7 +45,7 @@ needs it.
   project-gui's origin, `git -C project-gui fetch origin` and `git -C
   project-gui checkout --no-track -b <name> origin/master`, pushed there
   for Ghost Todo to try it (`project-gui:merge-to-master` has the rest).
-- A build lands in the checkout's ghost-engine-workspace/export as `GE <n> - Dev (<name>)` (`.app` on
+- A build lands in the checkout's archive/releases (ghost-engine-workspace/export on a Mac) as `GE <n> - Dev (<name>)` (`.app` on
   macOS), and the editor writes `<name>` beside its status dot, so the
   developer can tell the windows apart.
 - The first `run` copies the main checkout's API key into its data folder

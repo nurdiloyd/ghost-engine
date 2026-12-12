@@ -44,9 +44,11 @@ def newest_build(debug=False):
     """The newest development build of this checkout, "GE <n> - Dev" (since
     2026-12-10 the optimised one), or with `debug` "GE <n> - Dev Debug"."""
     desktop = os.path.join(os.path.expanduser("~"), "Desktop")
-    # The checkout's ghost-engine-workspace/export since 2026-12-06,
-    # Desktop/project-engine/exports from 2026-12-05, the Desktop itself before.
-    folders = (glob.glob(os.path.join(CHECKOUT, "ghost-engine-workspace", "export", "GE * - Dev*"))
+    # The checkout's archive/releases since 2026-12-13, its
+    # ghost-engine-workspace/export from 2026-12-06, Desktop/project-engine/exports
+    # from 2026-12-05, the Desktop itself before.
+    folders = (glob.glob(os.path.join(CHECKOUT, "archive", "releases", "GE * - Dev*"))
+               + glob.glob(os.path.join(CHECKOUT, "ghost-engine-workspace", "export", "GE * - Dev*"))
                + glob.glob(os.path.join(desktop, "project-engine", "exports", "GE * - Dev*"))
                + glob.glob(os.path.join(desktop, "GE * - Dev*")))
     name = os.path.basename(CHECKOUT)

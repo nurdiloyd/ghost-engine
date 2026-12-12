@@ -22,7 +22,7 @@ editor; anything that changes something is sent only to your own.
 python ghost-engine-source/dev.py open [<name>] [--project <directory>]
 ```
 
-- It runs a COPY of this checkout's newest build (`ghost-engine-workspace\export\GE <n> - Dev`),
+- It runs a COPY of this checkout's newest build (`archive\releases\GE <n> - Dev`),
   made in the window's own folder, `ghost-engine-workspace/editors/<name>/editor/`
   (about 600 MB, a few seconds; kept while it is that build), so that a build
   of the checkout's editor never closes it: work on a branch or in a worktree

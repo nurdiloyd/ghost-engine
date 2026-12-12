@@ -6,12 +6,12 @@ description: Build a new version of the engine's editor from the checkout you ar
 # A new version of the editor
 
 The engine's version is the number on the first line of
-`ghost-engine-source/version.txt`, and the bundle in the checkout's ghost-engine-workspace/export is named for
+`ghost-engine-source/version.txt`, and the bundle in the checkout's archive/releases (ghost-engine-workspace/export on a Mac) is named for
 it, `GE <n> - Dev` (`GE <n> - Dev (<name>)` from a worktree; BUILD.md
 "Version"). A build carries the number it finds there and never steps it;
 a new version is the number stepped forward, then a build at it. This does
 both in the checkout you are in, the same way whichever checkout and branch
-that is: the new number is in the checkout's ghost-engine-workspace/export. Talk to the user in Turkish;
+that is: the new number is in the checkout's archive/releases (ghost-engine-workspace/export on a Mac). Talk to the user in Turkish;
 commits stay English.
 
 ## 1. Get the checkout ready
@@ -68,7 +68,7 @@ first error and that the number is back at `<n>`.
 
 Take the number the last build that worked carried from step 4's build
 output alone: its `Build version <n + 1>` line (`-- Build version <n + 1>`
-on Windows). Nothing else is asked, the bundles in the checkout's ghost-engine-workspace/export included. Write
+on Windows). Nothing else is asked, the bundles in the checkout's archive/releases (ghost-engine-workspace/export on a Mac) included. Write
 it into `version.txt`, with the branch below it:
 
 ```bash
@@ -102,5 +102,5 @@ here. The submodules are not pushed.
 In a few lines: the checkout and branch, what was done with what was not
 committed (and a stash to take back), whether the branch was its origin's
 and its submodules where it records (and what differed, if it stopped
-there), the version `<n>` and its bundle in the checkout's ghost-engine-workspace/export, what the build
+there), the version `<n>` and its bundle in the checkout's archive/releases (ghost-engine-workspace/export on a Mac), what the build
 stopped, and the count's commit and whether it was pushed; or the first error.
