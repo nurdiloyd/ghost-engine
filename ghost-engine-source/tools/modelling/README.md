@@ -94,7 +94,7 @@ its place step (Sands' G88 f).
 | split | nothing: one model, or a set of parts each cut from the look (below, "Sets") | the user's choice, `one` or `parts` |
 | sheet | the six-view sheet, one Nano Banana edit of the look at 4K | the user's words |
 | closeups | each close-up an edit of its own cut of the sheet at 1K, laid as one sheet | the user's words |
-| parts | the parts breakdown, measured off the sheets (by hand) | the user's words |
+| breakdown | the parts breakdown, measured off the sheets (by hand, `{concepts}/<slug>-parts.md`); the step was named `parts` until 2026-12-12, and an older object.json and the command line's `parts` are read as it | the user's words |
 | build | the build script without the bake: a quick check; with a `recipe.json`, its nodes' parts applied to its base ("A recipe", below) | its numbers: triangles, box, n-gons |
 | measure | the model's outlines over the sheet's five orthographic views (`measure.py`) | its numbers: no band off by more than `outline_mm` |
 | bake | the build with the wear baked to colour, normal, ORM, exported | its numbers and its maps |
@@ -235,7 +235,7 @@ button counting seconds while it runs and the object's other buttons
 resting meanwhile. A drawing step has no Run: it costs money, and Claude
 runs it once the user says so in chat. + New, a node of the objects'
 map (project-flow.md M6 a), opens a new object's form; a box dragged over a set's passed look opens a new
-part's, with its cut. A set's steps from parts to place show its assembly.
+part's, with its cut. A set's steps from its breakdown to place show its assembly.
 Each press runs its command's own function on a thread, via `panel`, is
 logged as `[Command] <name> (panel)`,
 and `get_state`'s `editor.modelling.presses` lists them with their answers.

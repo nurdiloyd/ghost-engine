@@ -11,7 +11,7 @@ and its steps in the method's order, each with its outputs, its numbers and how 
     split     one model, or parts each a model of its own (a set)         passes on the user's choice
     sheet     the overall six-view sheet drawn from the look              passes on the user's words
     closeups  close-ups, each drawn from its own cut of the sheet         passes on the user's words
-    parts     the parts breakdown, measured, before any geometry         passes on the user's words
+    breakdown the parts breakdown, measured, before any geometry         passes on the user's words
     build     the build script run without the bake, a quick check        passes on its numbers
               (or, with a recipe.json, its graph of nodes run to its model: recipe.py, combine.py)
     measure   its outlines over the sheet's views, in millimetres          passes on its numbers
@@ -70,9 +70,11 @@ STEPS = [
          "the overall sheet: front, left, back, right, plan and three-quarter, drawn from the look"),
     Step("closeups", "user", ["sheet_full", "closeups_spec"], ["closeups"],
          "the close-ups, each an edit of its own cut of the overall sheet, laid as one sheet"),
-    Step("parts", "user", ["sheet", "closeups"], ["parts"],
+    # Named "parts" until 2026-12-12, when a set's parts became nodes of its build's graph (combined-modelling.md
+    # D37) and the two read as one thing (the user: "Evet, adlandır"): RENAMED takes an older object.json over.
+    Step("breakdown", "user", ["sheet", "closeups"], ["breakdown"],
          "the parts breakdown, measured off the sheets, before any geometry"),
-    Step("build", "numbers", ["parts", "measures", "script", "kit", "kit_helpers"], ["check_stats", "check_model"],
+    Step("build", "numbers", ["breakdown", "measures", "script", "kit", "kit_helpers"], ["check_stats", "check_model"],
          "the build script run without the bake, a quick check of its triangles, box and faces before the bake"),
     Step("measure", "numbers", ["check_model", "sheet_full"], ["measure_report", "measure_overlay"],
          "the model's outlines over the sheet's five orthographic views, judged in bands by millimetres"),
@@ -84,6 +86,30 @@ STEPS = [
          "the model in the game, where the user has seen it"),
 ]
 STEP_NAMES = [step.name for step in STEPS]
+
+# A step's, and its file's, older name to the one it has now: an object.json written before is read under the new
+# name (its step, its files and every fingerprint that names the file), and the command line takes the old name.
+RENAMED = {"parts": "breakdown"}
+
+
+def StepName(name):
+    """A step's name as it is now, given its name or an older one."""
+    return RENAMED.get(name, name)
+
+
+def Renamed(data):
+    """An object.json's data with every older name in RENAMED taken to its new one, in place: its steps, the files
+    it places elsewhere, each step's fingerprint (a step that passed on the old file's print stays passed) and its
+    log.  A name already there under its new name is left as it is."""
+    for old, new in RENAMED.items():
+        for table in [data.get("steps", {}), data.get("files", {})] + \
+                [state.get("fingerprint", {}) for state in data.get("steps", {}).values() if isinstance(state, dict)]:
+            if old in table and new not in table:
+                table[new] = table.pop(old)
+        for entry in data.get("log", []):
+            if entry.get("step") == old:
+                entry["step"] = new
+    return data
 
 # Where an object's files lie unless its object.json says otherwise.  {object} is its folder, {images} its pictures
 # (kept in git), {drafts} its drafts (out of git), {concepts} the project's breakdowns, {models} the game's models,
@@ -100,7 +126,7 @@ DEFAULT_FILES = {
     "sheet": "{images}/turn.jpg",
     "closeups_spec": "{images}/close/closeups.json",
     "closeups": "{images}/closeups.jpg",
-    "parts": "{concepts}/{slug}-parts.md",
+    "breakdown": "{concepts}/{slug}-parts.md",
     "script": "{object}/build.py",
     "recipe": "{object}/recipe.json",
     "recipe_map": "{object}/recipe-map.json",
@@ -193,6 +219,7 @@ class Object:
             data = json.load(file)
         if data.get("format") != FORMAT:
             raise PipelineError("{0}: format {1}, this pipeline reads {2}".format(path, data.get("format"), FORMAT))
+        Renamed(data)
         # An object whose look passed before the pipeline had its design steps (G82 i) was designed outside it:
         # its brief and ideas are history, passed with nothing to watch, so nothing after them turns stale.
         look = data["steps"].get("look", {})
@@ -459,7 +486,7 @@ class Object:
                 import recipe
                 written = ["recipe"] + ["path:" + pattern for pattern in recipe.Watched(self)]
             if step.name == "build":
-                return ["parts", "assembly"] + ["part:{0}:check_model".format(name) for name in self.Parts()] + written
+                return ["breakdown", "assembly"] + ["part:{0}:check_model".format(name) for name in self.Parts()] + written
             if step.name == "bake":
                 return ["measure_report", "assembly"] + \
                     ["part:{0}:bake_model".format(name) for name in self.Parts()] + written
@@ -472,7 +499,7 @@ class Object:
         if self.NoCloseups():
             if step.name == "closeups":
                 return ["sheet_full"]
-            if step.name == "parts":
+            if step.name == "breakdown":
                 return ["sheet"]
             if step.name == "review":
                 return ["bake_model", "sheet", "measure_overlay"]
@@ -483,7 +510,7 @@ class Object:
             if step.name == "bake":
                 return ["measure_report", "recipe"]
             import recipe
-            return ["parts", "recipe"] + ["path:" + pattern for pattern in recipe.Watched(self)]
+            return ["breakdown", "recipe"] + ["path:" + pattern for pattern in recipe.Watched(self)]
         return step.inputs
 
     def HasRecipe(self):

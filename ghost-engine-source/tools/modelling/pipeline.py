@@ -29,7 +29,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import project  # noqa: E402
-from core import Object, PipelineError, STEP_NAMES, DEFAULT_FILES, Today  # noqa: E402
+from core import Object, PipelineError, STEP_NAMES, StepName, DEFAULT_FILES, Today  # noqa: E402
 import runners  # noqa: E402
 import spaces  # noqa: E402
 
@@ -298,7 +298,7 @@ def Main(argv):
     prompt.add_argument("--force", action="store_true")
     run = commands.add_parser("run")
     run.add_argument("name")
-    run.add_argument("step", choices=STEP_NAMES)
+    run.add_argument("step", type=StepName, choices=STEP_NAMES)
     run.add_argument("--spend", action="store_true", help="allow the drawing steps to call Nano Banana, which costs")
     run.add_argument("--dry-run", action="store_true")
     run.add_argument("--only", nargs="+", help="closeups: draw these panels again, keep the rest")
@@ -309,7 +309,7 @@ def Main(argv):
     Retired(run)
     approve = commands.add_parser("approve")
     approve.add_argument("name")
-    approve.add_argument("step", choices=STEP_NAMES)
+    approve.add_argument("step", type=StepName, choices=STEP_NAMES)
     approve.add_argument("--words", default="", help="the user's own words, as they said them; only a press in the "
                                                      "editor's panel (--via panel) passes without them")
     approve.add_argument("--date", help="when they said them, YYYY-MM-DD; today when left out")
@@ -321,7 +321,7 @@ def Main(argv):
     Retired(approve)
     reject = commands.add_parser("reject")
     reject.add_argument("name")
-    reject.add_argument("step", choices=STEP_NAMES)
+    reject.add_argument("step", type=StepName, choices=STEP_NAMES)
     reject.add_argument("--note", required=True)
     reject.add_argument("--date")
     reject.add_argument("--json", action="store_true", help="answer with the step's row and the object's next step")
