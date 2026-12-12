@@ -1425,7 +1425,8 @@ def command_release(arguments):
     on first use or with --reconfigure in a tree of its own, its folder
     "Ghost Engine <n>" (no " - Dev", so it keeps its data in
     %LOCALAPPDATA%\\Ghost Engine). The folder goes to archive/releases with
-    its .pdb files moved out beside it, "Ghost Engine <n>-symbols", and is
+    the editor's own .pdb files moved out beside it, "Ghost Engine
+    <n>-symbols" (those under Resources stay, for its exports), and is
     zipped there as GhostEngine-<n>-Windows.zip, unzipping to "Ghost Engine".
     The number is version.txt's: step it first (next-version.py). Nothing is
     published: `gh release create` does that (BUILD.md "Windows release")."""
@@ -1511,8 +1512,11 @@ def command_release(arguments):
             print("  " + line)
         return 1
 
-    # The folder handed out holds no .pdb: they go beside it, kept with every
+    # The editor's own .pdb go beside the folder handed out, kept with every
     # version handed out, as a game's export keeps its own (BUILD.md "Windows").
+    # Those under Resources stay, as the development editor's do (the user's
+    # word, 2026-12-13): every export it makes lays the runtime's and the
+    # player's beside the game (sands-engine.md E11).
     os.makedirs(RELEASES_DIRECTORY, exist_ok=True)
     releaseFolder = os.path.join(RELEASES_DIRECTORY, RELEASE_APP_NAME + " " + version)
     symbolsFolder = releaseFolder + "-symbols"
@@ -1524,14 +1528,11 @@ def command_release(arguments):
         os.remove(zipPath)
     shutil.copytree(stagedFolder, releaseFolder)
     symbolCount = 0
-    for directory, _, fileNames in os.walk(releaseFolder):
-        for fileName in fileNames:
-            if fileName.lower().endswith(".pdb"):
-                source = os.path.join(directory, fileName)
-                destination = os.path.join(symbolsFolder, os.path.relpath(source, releaseFolder))
-                os.makedirs(os.path.dirname(destination), exist_ok=True)
-                shutil.move(source, destination)
-                symbolCount += 1
+    for fileName in os.listdir(releaseFolder):
+        if fileName.lower().endswith(".pdb"):
+            os.makedirs(symbolsFolder, exist_ok=True)
+            shutil.move(os.path.join(releaseFolder, fileName), os.path.join(symbolsFolder, fileName))
+            symbolCount += 1
 
     # Unzipped, it is "Ghost Engine\Ghost Engine.exe": the number is in the
     # zip's name and in Resources\build-version.txt, not in a folder a user
