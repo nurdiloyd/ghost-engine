@@ -22,7 +22,7 @@ set -e
 #                              (Sparkle's generate_keys --account ghost-engine
 #                              prints it); by default Ghost Engine's own, and ""
 #                              makes an export that never checks for updates
-#   EXPORT_FEED_URL            the appcast the export reads (auto-update.md D1)
+#   EXPORT_FEED_URL            the appcast the export reads (auto-update.md D1, D7)
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 cd "$SCRIPT_DIR/.."
@@ -37,7 +37,7 @@ ENTITLEMENTS="$SCRIPT_DIR/export.entitlements"
 # The public half of the key publish-release.sh signs every update with; the
 # private half is in the developer's keychain (auto-update.md D6).
 SPARKLE_PUBLIC_KEY="${EXPORT_SPARKLE_PUBLIC_KEY-WBcNsbaYdc7nTJcdBvQYN8DOy4wWPYAGpbcYarJa4QU=}"
-FEED_URL="${EXPORT_FEED_URL:-https://nurdiloyd.github.io/ghost-engine-releases/appcast.xml}"
+FEED_URL="${EXPORT_FEED_URL:-https://nurdiloyd.github.io/ghost-engine/appcast.xml}"
 
 # Notarization takes only a Developer ID signature, and fails minutes into the
 # upload otherwise; refuse before the build instead.

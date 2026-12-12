@@ -462,7 +462,7 @@ the checkout's ghost-engine-workspace/export alone. Overridable:
 | `EXPORT_SIGN_IDENTITY` | `-` (ad hoc) | A codesigning identity from the keychain; anything but `-` signs with the hardened runtime. |
 | `EXPORT_NOTARY_PROFILE` | none | A `notarytool` keychain profile: notarize, staple and zip. Needs a `Developer ID Application` identity. |
 | `EXPORT_SPARKLE_PUBLIC_KEY` | Ghost Engine's own | The public half of the update key (`generate_keys --account ghost-engine -p`). Empty (`EXPORT_SPARKLE_PUBLIC_KEY=`) makes an export that never checks for updates. |
-| `EXPORT_FEED_URL` | `https://nurdiloyd.github.io/ghost-engine-releases/appcast.xml` | The appcast the export reads (auto-update.md D1). |
+| `EXPORT_FEED_URL` | `https://nurdiloyd.github.io/ghost-engine/appcast.xml` | The appcast the export reads (auto-update.md D1, D7). |
 
 ```bash
 EXPORT_VERSION=1.1 EXPORT_ARCHITECTURES="arm64;x86_64" ./ghost-engine-source/export.sh
@@ -532,12 +532,25 @@ A notarized export is published with
 ```
 
 which takes the newest `Ghost Engine <n>.zip`, refuses it unless the app in it
-is stapled, reads the feed and carries the keychain key's public half, signs it
-with `sign_update`, makes it release `v<n>` of the public
-`nurdiloyd/ghost-engine-releases` (asset `GhostEngine-<n>.zip`), and then puts
-its item at the top of that repository's `appcast.xml` and pushes it; GitHub
-Pages serves it as the feed. Its checkout is `ghost-engine-releases`, beside `ghost-engine-source`
-and ignored by this repository (a clone made by the script when it is missing).
+is stapled, reads the feed and carries the keychain key's public half, and
+refuses it too while GitHub lacks the commit the checkout is on; then it signs
+it with `sign_update`, makes it release `v<n>` of `nurdiloyd/ghost-engine` itself, tagged at that
+commit (asset `GhostEngine-<n>-macOS.zip`), and then puts its item at the top
+of the `appcast.xml` on that repository's `gh-pages` branch and pushes it;
+GitHub Pages serves that branch as the feed,
+`https://nurdiloyd.github.io/ghost-engine/appcast.xml`. Its checkout is
+`ghost-engine-feed`, that branch alone, beside `ghost-engine-source` and
+ignored by this repository (cloned by the script when it is missing).
+
+The releases were a repository of their own, `nurdiloyd/ghost-engine-releases`,
+while the engine was private; 843 and 844 went out there and read its feed,
+`https://nurdiloyd.github.io/ghost-engine-releases/appcast.xml`, which no
+build can be told to leave. Until that repository is archived the script puts
+the same item in its feed too (its checkout `ghost-engine-releases`, ignored
+as well), so they update to a build that reads the new one (auto-update.md D7);
+`PUBLISH_FORMER_REPOSITORY=` leaves it out, and once it is archived the script
+leaves it out by itself.
+
 `PUBLISH_NOTES` adds release notes, shown on the release and in Sparkle's window.
 
 ### Third-party notices
