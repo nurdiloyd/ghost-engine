@@ -1,0 +1,47 @@
+// The Windows resources of an executable the engine builds: its icon and its
+// version block. configure_file'd once per executable by the engine's
+// CMakeLists (windows-port.md D3). The manifest is not here: it is a source of
+// the executable, so the linker merges it with the one it writes, where a
+// second RT_MANIFEST resource would collide with that one.
+//
+// The version is the one the build tree was configured with. The build number
+// that names the folder is the build's own (bump-version.cmake), so this one
+// can trail it until the next configure, as CMake's Info.plist did before
+// bump-version.sh stamped it.
+//
+// The icon is named GLFW_ICON because that is the one name GLFW's window class
+// loads (win32_window.c): under any other the window, its title bar and the
+// taskbar get Windows' generic IDI_APPLICATION, though Explorer shows the
+// executable's first icon whatever it is called.
+
+#include <winver.h>
+
+GLFW_ICON ICON "@GHOST_RC_ICON@"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION @PROJECT_VERSION_MAJOR@,0,0,0
+PRODUCTVERSION @PROJECT_VERSION_MAJOR@,0,0,0
+FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+FILEFLAGS 0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "Nurdi Games\0"
+            VALUE "FileDescription", "@GHOST_RC_DESCRIPTION@\0"
+            VALUE "FileVersion", "@PROJECT_VERSION@\0"
+            VALUE "InternalName", "@GHOST_RC_NAME@\0"
+            VALUE "OriginalFilename", "@GHOST_RC_NAME@.exe\0"
+            VALUE "ProductName", "Ghost Engine\0"
+            VALUE "ProductVersion", "@PROJECT_VERSION@\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

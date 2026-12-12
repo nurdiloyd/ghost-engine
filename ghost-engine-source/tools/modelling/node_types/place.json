@@ -1,0 +1,11 @@
+{
+ "format": 1,
+ "does": "a mesh made about its own origin stood in the object's frame, once or several times",
+ "runs": "blender",
+ "script": "place.py",
+ "in": {
+  "mesh": {"kind": "mesh"},
+  "where": {"kind": "place", "says": "a place or a list of them: a where's, a fit's, or written here"}
+ },
+ "out": {"out": {"kind": "mesh"}}
+}

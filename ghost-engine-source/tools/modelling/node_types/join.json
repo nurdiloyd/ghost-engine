@@ -1,0 +1,8 @@
+{
+ "format": 1,
+ "does": "meshes kept together as one mesh, each a piece of its own",
+ "runs": "blender",
+ "script": "join.py",
+ "in": {"meshes": {"kind": "mesh", "many": true}},
+ "out": {"out": {"kind": "mesh"}}
+}

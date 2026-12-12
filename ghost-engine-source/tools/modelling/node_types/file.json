@@ -1,0 +1,12 @@
+{
+ "format": 1,
+ "does": "a file of the project's as it lies: a mesh, a solid, a picture or values; kept, or bought by its script",
+ "runs": "builtin",
+ "in": {
+  "file": {"kind": "file", "says": "the file; its ending says what it is"},
+  "made": {"kind": "text", "optional": true, "says": "who or what made it"},
+  "script": {"kind": "file", "optional": true, "with": "cost", "says": "what buys it, run only with --spend"},
+  "cost": {"kind": "text", "optional": true, "with": "script", "says": "what its script spends"}
+ },
+ "out": {"out": {"says": "the file"}}
+}

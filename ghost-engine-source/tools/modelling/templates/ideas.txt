@@ -1,0 +1,9 @@
+A concept picture of one object for a stylised 3D game: {subject}. {description} Its real size is about {size}.
+
+{style}
+
+Show the whole object alone, standing upright, on a plain seamless light-grey background, seen from the front and a little above in a three-quarter view ({front}), so a 3D modeller can build it from this picture: every part visible, nothing cut off by the frame, a margin all round. {light} Matte-satin paint in only these colours: {colours}. {wear}
+
+{take}
+
+No text, no labels, no logos, no writing, no watermark, no borders, no people, no other objects.

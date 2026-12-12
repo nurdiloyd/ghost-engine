@@ -1,0 +1,11 @@
+{
+ "format": 1,
+ "does": "a closed mesh's whole skin laid out anew at one size of face",
+ "runs": "blender",
+ "script": "remesh.py",
+ "in": {
+  "mesh": {"kind": "mesh", "closed": true},
+  "voxel_mm": {"kind": "number", "over": 0, "says": "the grid's step: nothing finer is kept"}
+ },
+ "out": {"out": {"kind": "mesh"}}
+}

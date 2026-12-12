@@ -1,0 +1,3 @@
+[submodule "project-gui"]
+	path = project-gui
+	url = https://github.com/nurdiloyd/bend-gui.git

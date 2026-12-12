@@ -1,0 +1,9 @@
+# Every text file is LF in the repository AND in the working tree, on every
+# platform: a checkout on Windows must hand bash, Python and the build the same
+# bytes a Mac does (windows-port.md D9). Binary files are detected as binary.
+* text=auto eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+
+# Read by bump-version.sh and bump-version.cmake, which write it back with LF.
+ghost-engine-source/version.txt text eol=lf

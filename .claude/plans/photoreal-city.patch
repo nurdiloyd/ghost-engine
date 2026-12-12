@@ -1,0 +1,140 @@
+diff --git a/assets/config.json b/assets/config.json
+index 0175e86..6331777 100644
+--- a/assets/config.json
++++ b/assets/config.json
+@@ -9,7 +9,12 @@
+     "JunctionFlare": 0.5,
+     "JunctionArcSegments": 24,
+     "EndCapSquareness": 3,
+-    "EndCapSegments": 16
++    "EndCapSegments": 16,
++    "Asphalt": {
++      "Texture": "textures/asphalt_02/asphalt_02_diff_1k.jpg",
++      "NormalMap": "textures/asphalt_02/asphalt_02_nor_gl_1k.jpg",
++      "RoughnessMap": "textures/asphalt_02/asphalt_02_rough_1k.jpg"
++    }
+   },
+   "LaneMarkings": {
+     "ShowCenterLine": true,
+diff --git a/src/CitiesGame.cpp b/src/CitiesGame.cpp
+index ff11615..72a615b 100644
+--- a/src/CitiesGame.cpp
++++ b/src/CitiesGame.cpp
+@@ -299,6 +299,15 @@ void CitiesGame::UpdateRoadMeshes()
+ 
+     const SceneSpec& scene = Scene().AuthoredScene();
+     size_t count = std::min(roadNames.size(), roadRenderer.RoadMeshCount());
++    // The asphalt's material, when the config names its images (photoreal.md
++    // M6b): white times its colour map, its roughness the map's.
++    MeshMaterial asphalt;
++    asphalt.metallic = 0.0f;
++    asphalt.roughness = 1.0f;
++    asphalt.baseColorTexture = settings.Road.AsphaltTexture;
++    asphalt.normalTexture = settings.Road.AsphaltNormalMap;
++    asphalt.metallicRoughnessTexture = settings.Road.AsphaltRoughnessMap;
++    const MeshMaterial* asphaltMaterial = settings.Road.AsphaltTexture.empty() ? nullptr : &asphalt;
+     for (size_t index = 0; index < count; ++index)
+     {
+         const EntitySpec* entity = CityScene::Find(scene, roadNames[index]);
+@@ -310,7 +319,8 @@ void CitiesGame::UpdateRoadMeshes()
+                                  CityScene::RoadMesh(roadRenderer.RoadSurfaceBuffers(index),
+                                                      roadRenderer.RoadPaintBuffers(index),
+                                                      RoadNetworkRenderer::AsphaltColor(),
+-                                                     RoadNetworkRenderer::LanePaintColor(), entity->transform));
++                                                     RoadNetworkRenderer::LanePaintColor(), entity->transform,
++                                                     asphaltMaterial));
+     }
+ }
+ 
+diff --git a/src/Config/CityConfig.cpp b/src/Config/CityConfig.cpp
+index dd7eb74..1192957 100644
+--- a/src/Config/CityConfig.cpp
++++ b/src/Config/CityConfig.cpp
+@@ -108,6 +108,20 @@ namespace CityConfig
+             road.JunctionArcSegments = Integer(group, "JunctionArcSegments", road.JunctionArcSegments);
+             road.EndCapSquareness = Number(group, "EndCapSquareness", road.EndCapSquareness);
+             road.EndCapSegments = Integer(group, "EndCapSegments", road.EndCapSegments);
++            if (group.contains("Asphalt") && group["Asphalt"].is_object())
++            {
++                const Json& asphalt = group["Asphalt"];
++                auto text = [&](const char* name, std::string& value)
++                {
++                    if (asphalt.contains(name) && asphalt[name].is_string())
++                    {
++                        value = asphalt[name].get<std::string>();
++                    }
++                };
++                text("Texture", road.AsphaltTexture);
++                text("NormalMap", road.AsphaltNormalMap);
++                text("RoughnessMap", road.AsphaltRoughnessMap);
++            }
+         }
+ 
+         if (document.contains("LaneMarkings"))
+diff --git a/src/Core/Settings.h b/src/Core/Settings.h
+index 3bbe5c4..174c88a 100644
+--- a/src/Core/Settings.h
++++ b/src/Core/Settings.h
+@@ -1,6 +1,8 @@
+ #pragma once
+ #include <glm/glm.hpp>
+ 
++#include <string>
++
+ // Every tunable the city reads, in the groups the Unity original kept them in.
+ //
+ // The defaults here are the Unity class defaults. The values the game actually
+@@ -40,6 +42,13 @@ struct RoadSettings
+     float EndCapSquareness = 4.0f;
+     // Triangle count around an end cap (higher = smoother).
+     int EndCapSegments = 16;
++
++    // The asphalt's material, by the project's image names (photoreal.md M6b):
++    // its colour, normal and roughness maps, laid on as the road's object tiles
++    // them. No texture is the flat asphalt colour the network draws.
++    std::string AsphaltTexture;
++    std::string AsphaltNormalMap;
++    std::string AsphaltRoughnessMap;
+ };
+ 
+ // The circles a placed road carries on its bends, free ends and junctions.
+diff --git a/src/Systems/CityScene.cpp b/src/Systems/CityScene.cpp
+index 49802fb..02a5759 100644
+--- a/src/Systems/CityScene.cpp
++++ b/src/Systems/CityScene.cpp
+@@ -375,10 +375,16 @@ namespace CityScene
+     }
+ 
+     GeneratedMesh RoadMesh(const MeshBuffers& surface, const MeshBuffers& paint, const glm::vec3& surfaceColor,
+-                           const glm::vec3& paintColor, const TransformSpec& transform)
++                           const glm::vec3& paintColor, const TransformSpec& transform,
++                           const MeshMaterial* surfaceMaterial)
+     {
+         GeneratedMesh mesh;
+         AppendSection(mesh, surface, surfaceColor, transform);
++        if (surfaceMaterial != nullptr && !mesh.sections.empty())
++        {
++            mesh.materials.push_back(*surfaceMaterial);
++            mesh.sections.back().materialIndex = 0;
++        }
+         AppendSection(mesh, paint, paintColor, transform);
+         return mesh;
+     }
+diff --git a/src/Systems/CityScene.h b/src/Systems/CityScene.h
+index f1fa84f..9b158d4 100644
+--- a/src/Systems/CityScene.h
++++ b/src/Systems/CityScene.h
+@@ -75,9 +75,11 @@ namespace CityScene
+ 
+     // A road's mesh as its object draws it: the asphalt and the paint the
+     // network solved in world space, carried into the object's own space, one
+-    // section each.
++    // section each; the asphalt in `surfaceMaterial` when there is one rather
++    // than in its colour (photoreal.md M6b).
+     GeneratedMesh RoadMesh(const MeshBuffers& surface, const MeshBuffers& paint, const glm::vec3& surfaceColor,
+-                           const glm::vec3& paintColor, const TransformSpec& transform);
++                           const glm::vec3& paintColor, const TransformSpec& transform,
++                           const MeshMaterial* surfaceMaterial = nullptr);
+ 
+     // A building's mesh: a box per authored box, each its own section in its
+     // own colour.

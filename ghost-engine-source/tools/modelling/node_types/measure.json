@@ -1,0 +1,47 @@
+{
+ "format": 1,
+ "does": "a mesh's outlines against the object's overall sheet, in millimetres, as the measure step measures",
+ "runs": "python",
+ "script": "measure.py",
+ "in": {
+  "mesh": {
+   "kind": "mesh"
+  },
+  "sheet": {
+   "kind": "image",
+   "says": "the overall sheet at full size: a file node's"
+  },
+  "tolerance_mm": {
+   "kind": "number",
+   "over": 0,
+   "default": 10.0
+  },
+  "ground_mm": {
+   "kind": "number",
+   "from": 0,
+   "default": 50.0,
+   "says": "a band at the ground left out: the drawing's contact shadow; 0 for a sheet with no floor"
+  },
+  "hole_differs": {
+   "kind": "number",
+   "over": 0,
+   "optional": true,
+   "says": "a hole inside an outline that differs from the background by this much is filled: the object's own"
+  },
+  "solid": {
+   "kind": "flag",
+   "default": false,
+   "says": "compare every view by its outer outline"
+  }
+ },
+ "out": {
+  "out": {
+   "kind": "values",
+   "says": "views (mean_mm, worst_band_mm) and problems"
+  },
+  "overlay": {
+   "kind": "image",
+   "says": "each view with the mesh's outline on it"
+  }
+ }
+}

@@ -1,0 +1,833 @@
+// A player: the engine runtime, one game, and nothing else.
+//
+// This is the whole difference between running a game in the editor and
+// shipping it. There is no project browser, no chat, no AI and no viewport
+// panel — the game gets the window. A game project links this alongside its own
+// sources; `GhostCreateGame` is the function GHOST_GAME_MODULE defined for it,
+// resolved here at link time rather than through dlopen, because a player has
+// exactly one game and knows which.
+//
+// The frame mirrors the editor's, minus the editor: input is published once,
+// the game draws its picture (its screens are objects in it, game-ui.md D1)
+// over the window's background, and the contexts are updated afterwards so the
+// game steps on the input the frame just resolved. A player links no GUI: its
+// own opening and the agent's overlay are drawn by the runtime's painter
+// (WindowPainter, game-ui.md D8).
+#include "Contexts/Contexts.h"
+#include "Contexts/Game/AssetService.h"
+#include "Contexts/Game/FrameInterpolation.h"
+#include "Contexts/Game/GameHost.h"
+#include "Contexts/Game/GameRenderTarget.h"
+#include "Contexts/Game/IGame.h"
+#include "Contexts/Game/PictureCompleteness.h"
+#include "Contexts/Services/AgentOverlay.h"
+#include "Contexts/Services/AgentServer.h"
+#include "Contexts/Services/CommandRegistry.h"
+#include "Contexts/Services/LogService.h"
+#include "Contexts/Services/WindowService.h"
+#include "Infrastructure/Bridges/IGLBridge.h"
+#include "Infrastructure/Constants.h"
+#include "Infrastructure/CpuCheck.h"
+#include "Infrastructure/CrashReports.h"
+#include "Infrastructure/ExecutablePath.h"
+#include "Infrastructure/GLProgram.h"
+#include "Infrastructure/HexColor.h"
+#include "Infrastructure/Input.h"
+#include "Infrastructure/PointerCapture.h"
+#include "Infrastructure/Time.h"
+#include "Infrastructure/WindowPainter.h"
+#include "PlayerSplash.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <chrono>
+#include <csignal>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <string>
+#include <vector>
+
+extern "C" IGame* GhostCreateGame();
+
+namespace
+{
+    // The wheel this frame, from the real mouse. The agent's notches are added
+    // to it when the frame publishes them.
+    double g_wheelDelta = 0.0;
+
+    // Set by SIGTERM, which is how the system — and the editor's stop_export —
+    // asks a program to quit (drive-exports.md M2). The main loop takes it as
+    // the game's own Quit, so the game is saved on the way out rather than
+    // cut off. All a handler may touch is a flag of this type.
+    volatile std::sig_atomic_t g_isQuitAsked = 0;
+
+    void AskToQuit(int)
+    {
+        g_isQuitAsked = 1;
+    }
+
+    // The player's own commands beyond the runtime's: `quit`, the Quit an
+    // agent attached to it presses. The editor never registers one.
+    void RegisterPlayerCommands()
+    {
+        CommandSpec quit;
+        quit.name = "quit";
+        quit.description = "Quit the game as its own Quit does (drive-exports.md M2): the run ends, the game saves "
+                           "and the player closes at the end of this frame, its endpoint file gone. Answers at once; "
+                           "nothing answers after it.";
+        quit.category = "run";
+        Contexts::Get<CommandRegistry>()->Register(quit, [](const nlohmann::json&, CommandReply reply)
+        {
+            if (!Contexts::Get<WindowService>()->RequestQuit())
+            {
+                reply.Fail("This player has no window of the game's to close.");
+                return;
+            }
+            reply.Succeed("Quitting: the game saves and the player closes.", nlohmann::json::object());
+        });
+    }
+
+    // The program's path and, where its export carries any, its skills'
+    // folder: <the export's folder>/.claude/skills, beside the executable on
+    // Windows (project-skills.md D5). Only a runtime with an agent server
+    // writes an endpoint file at all, so a shipping export says nothing.
+    void PublishEndpointDetails()
+    {
+        std::filesystem::path executable = ExecutablePath();
+        nlohmann::json details = {{"executable", executable.string()}};
+        std::filesystem::path skills = executable.parent_path() / ".claude" / "skills";
+        std::error_code error;
+        if (std::filesystem::is_directory(skills, error))
+        {
+            details["skills"] = {{"directory", skills.string()}};
+        }
+        Contexts::Get<AgentServer>()->SetEndpointDetails(details.dump());
+    }
+
+    // A frame made between each two the game draws, when its scene asks for
+    // it (photoreal.md M7b), and what the last frame drew the window with, so
+    // the frame between gets the same background and HUD.
+    std::unique_ptr<FrameInterpolation> g_interpolation;
+    struct DrawnWindow
+    {
+        int windowWidth = 0;
+        int windowHeight = 0;
+        int framebufferWidth = 0;
+        int framebufferHeight = 0;
+        GameViewport viewport;
+    };
+    DrawnWindow g_drawnWindow;
+
+    // The glow and the agent's pointer, drawn over each frame the window
+    // shows while an agent drives the game (drive-exports.md M4), as the
+    // editor draws them: a person watching can tell, and their own input is
+    // refused then (RenderFrame, the callbacks in main).
+    AgentOverlay g_agentOverlay;
+
+    void DrawAgentOverlay()
+    {
+        g_agentOverlay.DrawGlow();
+        g_agentOverlay.DrawCursor();
+    }
+
+    // The window behind the game: what shows beside a framed screen that does
+    // not fill it, the editor's dark background (its Theme's Background), as
+    // the editor's game panel shows it. The 3D pass clears its target to the
+    // same colour, so above whatever horizon the game draws it is the same
+    // surface again.
+    const glm::vec4 WindowBackground(0.157f, 0.149f, 0.145f, 1.0f);
+    WindowPainter g_windowPainter;
+
+    // The window's background, then the picture `drawPicture` puts in it, in
+    // the state the editor's GUI frame drew the game in: blended, with no depth
+    // test.
+    template <typename DrawPicture>
+    void DrawWindow(int windowWidth, int windowHeight, int framebufferWidth, int framebufferHeight,
+                    DrawPicture drawPicture)
+    {
+        g_windowPainter.Begin(windowWidth, windowHeight, framebufferWidth, framebufferHeight);
+        g_windowPainter.FillRect(0.0f, 0.0f, (float)windowWidth, (float)windowHeight, WindowBackground);
+        drawPicture();
+        g_windowPainter.End();
+    }
+    // The splash (PlayerSplash), while its intro plays; null after, and in a
+    // player started held for an agent (main).
+    std::unique_ptr<PlayerSplash> g_splash;
+
+    std::chrono::steady_clock::time_point g_lastTaken;
+    bool g_hasLastTaken = false;
+    // set_frame_interpolation's switch: off shows the game as it draws
+    // whatever its scene asks, for measuring the two against each other.
+    bool g_isInterpolationAllowed = true;
+
+    // The cursor held for a game that turns its camera with the mouse
+    // (sands-engine.md E1a).
+    PointerCapture g_pointerCapture;
+    // What the game asked when it was last stepped: a held run's game is not,
+    // and keeps it.
+    bool g_wasLookRequested = false;
+
+    // The manifest this player carries; an empty object where there is none.
+    nlohmann::json BundledManifest()
+    {
+        std::filesystem::path resources = Constants::BundleResourcesPath();
+        std::ifstream manifestFile(resources / Constants::BundledProjectDir / "project.json");
+        nlohmann::json manifest = nlohmann::json::parse(manifestFile, nullptr, false);
+        if (manifest.is_discarded() || !manifest.is_object())
+        {
+            return nlohmann::json::object();
+        }
+        return manifest;
+    }
+
+    // The project directory the player hands its game. A game's saves go to
+    // its own saves folder (Constants::PlayerSavesDir, E7), not here; a player
+    // that carries no project gets one under its data folder rather than
+    // inside the bundle, which a shipped application may not write to.
+    std::string PlayerProjectDirectory()
+    {
+        // A bundle that carries a project IS that project: this is what an
+        // exported scene is, a copy of this player with a scene written into it.
+        // Nothing writes back — a bundle may not be writable — which costs a
+        // game whose state is authored elsewhere nothing, and a game that saves
+        // ships no project here and keeps its own below.
+        std::error_code bundledError;
+        if (std::filesystem::is_directory(Constants::BundledProjectDir, bundledError))
+        {
+            return std::filesystem::absolute(Constants::BundledProjectDir).string();
+        }
+
+        std::string directory = Constants::UserDataDir() + "/project";
+        std::error_code createError;
+        std::filesystem::create_directories(directory, createError);
+        return directory;
+    }
+
+    // The whole window, at whatever aspect it is (sands-engine.md D12): a
+    // shipped game is shown from edge to edge, and its camera takes the
+    // window's aspect. IGame::Shape is the editor's question.
+    GameViewport WindowViewport(IGLBridge* bridge)
+    {
+        int windowWidth = 0;
+        int windowHeight = 0;
+        int framebufferWidth = 0;
+        int framebufferHeight = 0;
+        bridge->GetWindowSize(&windowWidth, &windowHeight);
+        bridge->GetFramebufferSize(&framebufferWidth, &framebufferHeight);
+
+        float panelX = 0.0f;
+        float panelY = 0.0f;
+        float panelWidth = (float)windowWidth;
+        float panelHeight = (float)windowHeight;
+
+        // The framebuffer rectangle is the same one in pixels. Derived from the
+        // window's own ratio rather than assumed to be two, because a window
+        // dragged between displays changes it.
+        float pixelsPerPoint = (windowWidth > 0) ? (float)framebufferWidth / (float)windowWidth : 1.0f;
+
+        GameViewport viewport;
+        // The framebuffer's origin is its bottom-left corner, the panel's the
+        // window's top-left, hence the flip.
+        float panelBottom = (float)windowHeight - (panelY + panelHeight);
+        viewport.framebufferX = (int)(panelX * pixelsPerPoint);
+        viewport.framebufferY = (int)(panelBottom * pixelsPerPoint);
+        viewport.framebufferWidth = (int)(panelWidth * pixelsPerPoint);
+        viewport.framebufferHeight = (int)(panelHeight * pixelsPerPoint);
+        viewport.panelX = panelX;
+        viewport.panelY = panelY;
+        viewport.panelWidth = panelWidth;
+        viewport.panelHeight = panelHeight;
+        return viewport;
+    }
+
+    void RenderFrame()
+    {
+        WindowService* windowService = Contexts::Get<WindowService>();
+        IGLBridge* bridge = windowService->GetBridge();
+        AgentServer* agentServer = Contexts::Get<AgentServer>();
+        GameHost* gameHost = Contexts::Get<GameHost>();
+
+        // Whatever an agent injected since the last frame, before anything reads
+        // input — the same order the editor uses.
+        agentServer->ProcessEvents();
+
+        double pointerX = 0.0;
+        double pointerY = 0.0;
+        bool leftDown = false;
+        bool middleDown = false;
+        bool rightDown = false;
+        // The pointer is the agent's while it holds the lock, and refused
+        // while it drives by commands alone: parked off the window with its
+        // buttons up, as the editor parks the user's (drive-exports.md M4).
+        // It used to follow remoteInputActive, which one agent click sets for
+        // good, and took the user's mouse away until the game was restarted.
+        if (agentServer->IsLocked())
+        {
+            pointerX = agentServer->remoteMouseX.load();
+            pointerY = agentServer->remoteMouseY.load();
+            leftDown = agentServer->remoteMouseLeft.load();
+            middleDown = agentServer->remoteMouseMiddle.load();
+            rightDown = agentServer->remoteMouseRight.load();
+        }
+        else if (agentServer->IsDriving())
+        {
+            pointerX = -1.0;
+            pointerY = -1.0;
+        }
+        else
+        {
+            bridge->GetCursorPos(&pointerX, &pointerY);
+            leftDown = bridge->IsLeftMouseButtonDown();
+            middleDown = bridge->IsMiddleMouseButtonDown();
+            rightDown = bridge->IsRightMouseButtonDown();
+            // Once the user has taken the game over, its pointer keeps the
+            // user's hold (AgentServer::KeepUserHold): over this window while
+            // it is in front, since the cursor is read wherever it is.
+            static double s_lastPointerX = 0.0;
+            static double s_lastPointerY = 0.0;
+            int pointerWindowWidth = 0;
+            int pointerWindowHeight = 0;
+            bridge->GetWindowSize(&pointerWindowWidth, &pointerWindowHeight);
+            bool isOverWindow = pointerX >= 0.0 && pointerY >= 0.0 && pointerX < pointerWindowWidth &&
+                                pointerY < pointerWindowHeight;
+            bool hasMoved = pointerX != s_lastPointerX || pointerY != s_lastPointerY;
+            if (isOverWindow && bridge->IsWindowFocused() && (leftDown || middleDown || rightDown || hasMoved))
+            {
+                agentServer->KeepUserHold();
+            }
+            s_lastPointerX = pointerX;
+            s_lastPointerY = pointerY;
+        }
+
+        double wheelDelta = g_wheelDelta + agentServer->TakeScrollDelta();
+        g_wheelDelta = 0.0;
+
+        // Mouse look (sands-engine.md E1a). The whole window is the game's, so
+        // the pointer is whenever the game asks, nothing is typed into and the
+        // window is in front; Escape is the game's own to read. An agent
+        // holding the lock has the pointer without the user's cursor, and
+        // moves it by /input "look".
+        // A held run's game is not stepped, so it cannot ask again: until it
+        // is, it keeps what it asked last.
+        bool isLookRequested =
+            gameHost->DidUpdateGameLastFrame() ? Input::TakePointerCaptureRequest() : g_wasLookRequested;
+        g_wasLookRequested = isLookRequested;
+        bool isAgentLocked = agentServer->IsLocked();
+        // The user's own mouse look is refused too while an agent drives by
+        // commands alone (agent-input-blocking.md D1).
+        bool holdCursor = isLookRequested && !agentServer->IsDriving() && bridge->IsWindowFocused();
+        bool isAgentLooking = isLookRequested && isAgentLocked;
+        // An agent's look waits for the frame whose step will read it.
+        double agentLookX = 0.0;
+        double agentLookY = 0.0;
+        if (gameHost->WillUpdateGame())
+        {
+            agentServer->TakeLookDelta(agentLookX, agentLookY);
+        }
+        bool isLookCaptured = holdCursor || isAgentLooking;
+        g_pointerCapture.Update(*bridge, holdCursor, isLookCaptured, isAgentLooking ? agentLookX : 0.0,
+                                isAgentLooking ? agentLookY : 0.0);
+        if (isLookCaptured)
+        {
+            // The game's pointer points where a crosshair is.
+            const GameViewport& lastViewport = gameHost->LastViewport();
+            pointerX = lastViewport.panelX + lastViewport.panelWidth * 0.5;
+            pointerY = lastViewport.panelY + lastViewport.panelHeight * 0.5;
+        }
+        Input::PublishMouseState(pointerX, pointerY, leftDown, middleDown, rightDown, wheelDelta);
+        // The gamepad (sands-engine.md E1b): the pad itself while the window
+        // is in front, with what an agent holds laid over it.
+        {
+            GamepadState deviceGamepad;
+            if (bridge->IsWindowFocused())
+            {
+                bridge->ReadGamepad(deviceGamepad);
+            }
+            agentServer->PublishGamepad(deviceGamepad);
+        }
+        // The only view a player has is the game's, and it has been playing since
+        // boot, so the facade hands the game everything from the first frame.
+        Input::PublishGameViewActive(gameHost->ActiveView() == GameView::Game);
+
+        int windowWidth = 0;
+        int windowHeight = 0;
+        int framebufferWidth = 0;
+        int framebufferHeight = 0;
+        bridge->GetWindowSize(&windowWidth, &windowHeight);
+        bridge->GetFramebufferSize(&framebufferWidth, &framebufferHeight);
+        bridge->Viewport(0, 0, framebufferWidth, framebufferHeight);
+
+        GameViewport viewport = WindowViewport(bridge);
+
+        g_drawnWindow = {windowWidth, windowHeight, framebufferWidth, framebufferHeight, viewport};
+        DrawWindow(windowWidth, windowHeight, framebufferWidth, framebufferHeight,
+                   [gameHost, &viewport]() { gameHost->RenderActiveGame(viewport, WindowBackground); });
+
+        // The game phase, after the frame it is about to be drawn from.
+        Contexts::MasterUpdate();
+
+        // A finished frame is what a screenshot should be a picture of; the
+        // overlay comes after it, in no agent's picture but one that asks.
+        agentServer->ServePendingScreenshot();
+        g_agentOverlay.Advance(agentServer->IsDriving());
+        DrawAgentOverlay();
+        agentServer->ServePendingScreenshot(true);
+    }
+
+    // The window drawn again around a picture `drawPicture` puts in the game's
+    // place: its background, then the picture, as RenderFrame draws them.
+    template <typename DrawPicture>
+    void DrawWindowAround(DrawPicture drawPicture)
+    {
+        const DrawnWindow& drawn = g_drawnWindow;
+        DrawWindow(drawn.windowWidth, drawn.windowHeight, drawn.framebufferWidth, drawn.framebufferHeight, drawPicture);
+        DrawAgentOverlay();
+    }
+
+    // For a scene that asks (photoreal.md M7b): the frame between the game's
+    // last picture and this one, shown before this one, and this one drawn
+    // again into the buffer that swap leaves. False, and nothing shown, when
+    // there is none to show.
+    bool ShowFrameBetween(IGLBridge* bridge)
+    {
+        GameHost* gameHost = Contexts::Get<GameHost>();
+        IGame* activeGame = gameHost->ActiveGame();
+        const GameRenderTarget* target = gameHost->GameTarget();
+        glm::mat4 view(1.0f);
+        glm::mat4 projection(1.0f);
+        // Made at the window's own pixels only: a render scale's target is
+        // stretched as it is shown, and a frame made between is not.
+        bool isTargetScaled = target != nullptr && (target->Width() != g_drawnWindow.viewport.framebufferWidth ||
+                                                    target->Height() != g_drawnWindow.viewport.framebufferHeight);
+        if (!g_isInterpolationAllowed || activeGame == nullptr || target == nullptr || isTargetScaled ||
+            gameHost->ActiveView() != GameView::Game || !activeGame->ReadInterpolatedCamera(view, projection))
+        {
+            g_interpolation->Reset();
+            g_hasLastTaken = false;
+            return false;
+        }
+        std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+        double seconds = g_hasLastTaken ? std::chrono::duration<double>(now - g_lastTaken).count() : 1.0 / 60.0;
+        g_lastTaken = now;
+        g_hasLastTaken = true;
+        if (!g_interpolation->TakeFrame(*target, view, projection, seconds))
+        {
+            return false;
+        }
+        int destinationX = g_drawnWindow.viewport.framebufferX;
+        int destinationY = g_drawnWindow.viewport.framebufferY;
+        DrawWindowAround([destinationX, destinationY]() { g_interpolation->PresentBetween(destinationX, destinationY); });
+        bridge->SwapBuffers();
+        DrawWindowAround([target, destinationX, destinationY]() { target->CopyResolved(destinationX, destinationY); });
+        return true;
+    }
+
+    // The studio's card the manifest names, played after the engine's:
+    // "studioSplash": {"logo": a PNG's path in the project, "background":
+    // "#RRGGBB", black where it names none}. A logo that is not there is
+    // logged, and no card is played.
+    void UseStudioCard(PlayerSplash& splash, const nlohmann::json& manifest)
+    {
+        if (!manifest.contains("studioSplash") || !manifest["studioSplash"].is_object())
+        {
+            return;
+        }
+        const nlohmann::json& card = manifest["studioSplash"];
+        std::string logo = card.value("logo", std::string());
+        std::filesystem::path logoPath = std::filesystem::path(PlayerProjectDirectory()) / logo;
+        std::error_code existsError;
+        if (logo.empty() || !std::filesystem::is_regular_file(logoPath, existsError))
+        {
+            LogService::Log("[Player] The manifest's studioSplash names no logo the project carries: " + logo);
+            return;
+        }
+        Vector4 background(0.0f, 0.0f, 0.0f, 1.0f);
+        std::string backgroundText = card.value("background", std::string());
+        if (!backgroundText.empty() && !HexColor::TryParse(backgroundText, background))
+        {
+            LogService::Log("[Player] The manifest's studioSplash background is not #RRGGBB: " + backgroundText);
+        }
+        splash.UseStudioCard(logoPath.string(), background);
+    }
+
+    // The splash's intro, played before the game is loaded: frames of its
+    // own, with no game to draw yet, until it has played or a click skips it
+    // (a key does, in the key callback). An agent's requests are answered as
+    // in any frame, a screenshot showing the splash. False when the player
+    // was asked to quit meanwhile.
+    bool PlaySplashIntro(WindowService* windowService, IGLBridge* bridge)
+    {
+        AgentServer* agentServer = Contexts::Get<AgentServer>();
+        bool wasLeftDown = bridge->IsLeftMouseButtonDown();
+        while (!g_splash->IsIntroOver())
+        {
+            if (g_isQuitAsked != 0)
+            {
+                g_isQuitAsked = 0;
+                LogService::Log("[Player] Asked to quit by the system (SIGTERM).");
+                windowService->RequestQuit();
+            }
+            if (bridge->ShouldClose())
+            {
+                return false;
+            }
+            agentServer->ProcessEvents();
+
+            bool isLeftDown = bridge->IsLeftMouseButtonDown();
+            if (isLeftDown && !wasLeftDown && !agentServer->IsDriving())
+            {
+                g_splash->Skip();
+            }
+            wasLeftDown = isLeftDown;
+
+            int windowWidth = 0;
+            int windowHeight = 0;
+            int framebufferWidth = 0;
+            int framebufferHeight = 0;
+            bridge->GetWindowSize(&windowWidth, &windowHeight);
+            bridge->GetFramebufferSize(&framebufferWidth, &framebufferHeight);
+            bridge->Viewport(0, 0, framebufferWidth, framebufferHeight);
+            g_drawnWindow.windowWidth = windowWidth;
+            g_drawnWindow.windowHeight = windowHeight;
+
+            g_splash->Advance(Time::DeltaTime());
+            g_splash->Draw(windowWidth, windowHeight, framebufferWidth, framebufferHeight);
+            Contexts::MasterUpdate();
+
+            agentServer->ServePendingScreenshot();
+            g_agentOverlay.Advance(agentServer->IsDriving());
+            DrawAgentOverlay();
+            agentServer->ServePendingScreenshot(true);
+            bridge->SwapBuffers();
+            bridge->PollEvents();
+        }
+        return true;
+    }
+
+    void RegisterFrameInterpolationCommands()
+    {
+        CommandRegistry* registry = Contexts::Get<CommandRegistry>();
+        registry->AddStateSection("frameInterpolation", []() { return g_interpolation->Describe(); });
+
+        CommandSpec allow;
+        allow.name = "set_frame_interpolation";
+        allow.description = "Let the player make frames between the game's where its scene asks for it, the "
+                            "default, or not (`enabled` false: the game shown as it draws), for measuring the two "
+                            "against each other (photoreal.md M7b). Answers with what get_state's "
+                            "frameInterpolation says.";
+        allow.category = "state";
+        allow.inputSchema = {{"type", "object"},
+                             {"properties", {{"enabled", {{"type", "boolean"}, {"description", "Make frames between."}}}}},
+                             {"required", {"enabled"}}};
+        registry->Register(allow, [](const nlohmann::json& args, CommandReply reply)
+        {
+            g_isInterpolationAllowed = args["enabled"].get<bool>();
+            reply.Succeed(g_isInterpolationAllowed ? "Frames between are made where the scene asks."
+                                                   : "The game is shown as it draws.",
+                          g_interpolation->Describe());
+        });
+
+        CommandSpec capture;
+        capture.name = "capture_frame_interpolation";
+        capture.description = "Write the next frame interpolation's three pictures — the game's picture before, the "
+                              "frame MetalFX made between, the game's picture after — as before.png, between.png "
+                              "and after.png into `directory` (photoreal.md M7b), for a scene whose camera asks for "
+                              "frameInterpolation. Answers at once; the log says when they are written.";
+        capture.category = "state";
+        capture.inputSchema = {{"type", "object"},
+                               {"properties", {{"directory", {{"type", "string"}, {"description", "Where to write."}}}}},
+                               {"required", {"directory"}}};
+        registry->Register(capture, [](const nlohmann::json& args, CommandReply reply)
+        {
+            std::string directory = args["directory"].get<std::string>();
+            std::error_code error;
+            std::filesystem::create_directories(directory, error);
+            if (!g_interpolation->CaptureNext(directory))
+            {
+                reply.Fail("This player has no frame interpolation.");
+                return;
+            }
+            reply.Succeed("The next frame between is written into " + directory + ".", {{"directory", directory}});
+        });
+    }
+}
+
+int main()
+{
+    // Before anything of the runtime's runs (jolt-physics.md D3). Under no
+    // title of the game's: reading the manifest is the runtime's already.
+    if (!CpuCheck::AllowsStart(L"Ghost Engine"))
+    {
+        return 1;
+    }
+
+#ifndef _WIN32
+    // Started by run_export, its stdout is a pipe to the editor; should the
+    // editor go first, a line written there must not end the game
+    // (drive-exports.md M2). Before anything writes one.
+    std::signal(SIGPIPE, SIG_IGN);
+#endif
+    // A shipped game keeps what it writes in a folder named for it
+    // (sands-engine.md E7): its title, read from the manifest it carries,
+    // before anything, the log first, asks where that is — "desert-sweepers"
+    // for a shipping runtime, and for a development one "desert-sweepers-dev",
+    // the folder the editor's Play keeps the project's saves in (E7a).
+    // The title is empty where the manifest names none, which names the
+    // folder "ghost-engine-game".
+    nlohmann::json manifest = BundledManifest();
+    std::string title = manifest.value("title", std::string());
+    Constants::UseGameDataFolder(title);
+    // What its agent server says it is, and so the port it takes: any the
+    // system picks, never the editor's (drive-exports.md M1).
+    AgentServer::UseIdentity("player", title.empty() ? std::string("Ghost Engine Game") : title,
+                             manifest.value("id", std::string()));
+    // The window is the game's (sands-engine.md E10): hidden until it is
+    // shown the way the game's display settings say.
+    WindowService::OpenHidden();
+    Contexts::CreateContexts();
+    Contexts::ActivateContexts();
+
+    // A fault from here on leaves a report in the game's data folder
+    // (sands-engine.md E11): the log is open, so the report can say where
+    // it is.
+    {
+        std::string version;
+        if (manifest.contains("version"))
+        {
+            version = manifest["version"].is_string() ? manifest["version"].get<std::string>()
+                                                      : manifest["version"].dump();
+        }
+        const std::string crashFolder = Constants::UserDataDir() + "/crashes";
+        CrashReports::Install(crashFolder, title.empty() ? std::string("Ghost Engine Game") : title, version,
+                              LogService::FilePath());
+        const size_t reports = CrashReports::List(crashFolder).size();
+        if (reports > 0)
+        {
+            LogService::Log("[Player] " + std::to_string(reports) + " crash report(s) from earlier runs in " +
+                            crashFolder + ".");
+        }
+    }
+
+    WindowService* windowService = Contexts::Get<WindowService>();
+    if (!windowService->HasWindow())
+    {
+        return 1;
+    }
+    windowService->UseWindowForGame(title.empty() ? std::string("Ghost Engine Game") : title,
+                                    Constants::UserDataDir() + "/display.json");
+    // The programs this game's last run linked, compiled on a thread of
+    // their own behind the splash, which waits for the world (GLProgram.h).
+    GLProgram::BeginWarmUp(Constants::UserDataDir() + "/gl-programs", windowService->GetBridge());
+
+    IGLBridge* bridge = windowService->GetBridge();
+    // The user's own keys and wheel, refused while an agent drives the game
+    // (AgentServer::IsDriving), as the editor refuses them (drive-exports.md
+    // M4): what the agent sees is what it did. A key's release still goes
+    // through, so a key held when the agent began does not stay down, and a
+    // double Escape takes the game over from the agent (agent-input-
+    // blocking.md D1), which is the game's from the next key on. Nothing is
+    // typed into: the game reads its keys from Input.
+    bridge->SetKeyCallback([](int key, int scancode, int action, int mods)
+    {
+        static AgentServer::DoubleEscape s_doubleEscape;
+        AgentServer* agentServer = Contexts::Get<AgentServer>();
+        if (agentServer->IsDriving())
+        {
+            if (s_doubleEscape.IsDoublePress(key, action))
+            {
+                agentServer->TakeOver();
+                return;
+            }
+            if (action == 0 /* GLFW_RELEASE */)
+            {
+                Input::RecordKey(key, action);
+            }
+            return;
+        }
+        agentServer->KeepUserHold();
+        // A key pressed during the splash's intro skips it, and is not the
+        // game's: there is no game yet.
+        if (action == 1 /* GLFW_PRESS */ && g_splash != nullptr && !g_splash->IsIntroOver())
+        {
+            g_splash->Skip();
+            return;
+        }
+        Input::RecordKey(key, action);
+    });
+    bridge->SetScrollCallback([](double, double yoffset)
+    {
+        if (Contexts::Get<AgentServer>()->IsDriving())
+        {
+            return;
+        }
+        Contexts::Get<AgentServer>()->KeepUserHold();
+        g_wheelDelta += yoffset;
+    });
+
+    // A shipped game's files are what it shipped with: nothing to watch.
+    Contexts::Get<AssetService>()->SetWatching(false);
+
+    std::signal(SIGTERM, AskToQuit);
+
+    // `quit` before the splash and the load, since the agent server answers
+    // from here on: stop_export asks with it as soon as the player listens,
+    // and on Windows, with no SIGTERM, it is the only ask there is. One that
+    // came while the splash played found no such command and was lost; now
+    // it closes the window, which the splash's loop takes as a quit with no
+    // game to save, and one that waits out the load quits the game it loaded.
+    RegisterPlayerCommands();
+
+    // Where an agent finds this player's program and the skills a
+    // development export carries beside it (project-skills.md M2): the
+    // export's bridge, ghost-agent, knows its player by the program's path,
+    // and ghost-mcp.py reads the skills from the folder named here.
+    PublishEndpointDetails();
+
+    // GHOST_START_PAUSED=1 starts the run held, as the editor's pause before
+    // play does, so an agent steps it from its very first step
+    // (drive-exports.md M2).
+    const char* startPaused = std::getenv("GHOST_START_PAUSED");
+    bool isStartedPaused = startPaused != nullptr && std::string(startPaused) == "1";
+
+    // The splash (PlayerSplash), the engine's card and the studio's the
+    // manifest names, played before the game is loaded, its last frame held on screen while it loads, so the load is
+    // behind it and the game's first frame replaces it at once. Not for a
+    // player started held, whose agent wants the game at once, nor where
+    // GHOST_SKIP_SPLASH=1.
+    const char* skipSplash = std::getenv("GHOST_SKIP_SPLASH");
+    bool isSplashSkipped = skipSplash != nullptr && std::string(skipSplash) == "1";
+    bool isSplashShown = !isStartedPaused && !isSplashSkipped;
+    if (isSplashShown)
+    {
+        g_splash = std::make_unique<PlayerSplash>();
+        UseStudioCard(*g_splash, manifest);
+        g_splash->Begin();
+        if (!PlaySplashIntro(windowService, bridge))
+        {
+            // Asked to quit before there was a game: nothing to save.
+            g_splash.reset();
+            g_agentOverlay.Release();
+            g_windowPainter.Release();
+            GLProgram::EndWarmUp();
+            Contexts::DeactivateContexts();
+            return 0;
+        }
+        g_splash.reset();
+    }
+
+    GameHost* gameHost = Contexts::Get<GameHost>();
+    gameHost->Activate(std::unique_ptr<IGame>(GhostCreateGame()), PlayerProjectDirectory(), Constants::PlayerSavesDir());
+
+    // The host opens in the Scene view because that is what an editor wants.
+    // There is no editor here and no toggle to leave it with, so the player says
+    // once which of the two views it is: the game's own.
+    gameHost->SetActiveView(GameView::Game);
+
+    // Then it triggers the game's runtime, because a game is two halves and only
+    // one of them starts on its own. What Load built is the fixed half and it
+    // just sits there; the loop over it is what a Play button starts in the
+    // editor. There is no Play button here, so the player is the thing that
+    // presses it — without this a shipped game opens permanently stopped, its
+    // physics held, its traffic parked and its input refused.
+    //
+    // A plain run, not the editor's rehearsal: nothing is kept to go back to,
+    // because no Stop is coming and what the player builds is what Clear saves
+    // on the way out. It is also what makes that true however the program ends,
+    // since a stop with nothing kept has nothing to undo.
+    //
+    // Held for an agent, where GHOST_START_PAUSED says (above).
+    if (isStartedPaused)
+    {
+        gameHost->Pause();
+        LogService::Log("[Player] Started held (GHOST_START_PAUSED): step_frames steps it, resume lets it go.");
+    }
+    gameHost->StartRun();
+
+    // Behind the splash's last frame, still on screen: frames drawn and not
+    // shown ask for the meshes, textures and sky the game's first frames
+    // draw, and every one is in before a frame is shown, so the splash gives
+    // way to the game as it looks rather than to its world arriving piece by
+    // piece (AssetService reads them off the main thread, and the first sky
+    // is built on a thread of its own). After the run has started, since a
+    // game makes some of what it shows as it runs (Sands' title menu); and
+    // until two frames in a row are whole (PictureCompleteness), since a
+    // frame asks for the textures of the meshes the one before brought in
+    // and draws nothing until the sky is in — for half a minute at most.
+    // With no splash there is nothing to hold, and they arrive as the
+    // editor's do.
+    if (isSplashShown)
+    {
+        AssetService* assets = Contexts::Get<AssetService>();
+        std::chrono::steady_clock::time_point holdStart = std::chrono::steady_clock::now();
+        int wholeInARow = 0;
+        while (!bridge->ShouldClose())
+        {
+            RenderFrame();
+            wholeInARow = PictureCompleteness::WasLastFrameWhole() ? wholeInARow + 1 : 0;
+            if (wholeInARow >= 2 || std::chrono::steady_clock::now() - holdStart > std::chrono::seconds(30))
+            {
+                break;
+            }
+            assets->LoadRequestedAssetsNow();
+            bridge->PollEvents();
+        }
+    }
+
+    g_interpolation = std::make_unique<FrameInterpolation>();
+    RegisterFrameInterpolationCommands();
+
+    bridge->SetRefreshCallback([bridge]()
+    {
+        RenderFrame();
+        bridge->SwapBuffers();
+    });
+
+    // A fault made on purpose after so many frames (GHOST_CRASH_TEST), for
+    // checking that a crash leaves its report (CrashReports).
+    int framesUntilFault = 0;
+    if (const char* asked = std::getenv("GHOST_CRASH_TEST"))
+    {
+        framesUntilFault = std::max(1, std::atoi(asked));
+    }
+
+    while (!bridge->ShouldClose())
+    {
+        if (g_isQuitAsked != 0)
+        {
+            g_isQuitAsked = 0;
+            LogService::Log("[Player] Asked to quit by the system (SIGTERM).");
+            windowService->RequestQuit();
+        }
+        RenderFrame();
+        if (framesUntilFault > 0 && --framesUntilFault == 0)
+        {
+            LogService::Log("[Player] Faulting on purpose (GHOST_CRASH_TEST).");
+            CrashReports::FaultForTest();
+        }
+        // How long the frame between holds this one back: from when it was
+        // drawn to when it is handed to the display.
+        std::chrono::steady_clock::time_point drawn = std::chrono::steady_clock::now();
+        if (ShowFrameBetween(bridge))
+        {
+            g_interpolation->NoteHeldMilliseconds(
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - drawn).count());
+        }
+        bridge->SwapBuffers();
+        bridge->PollEvents();
+    }
+
+    // Saves the game before anything is torn down, the same way going Home does
+    // in the editor — and while the GL context is still current, which the
+    // service shutdown below has already taken the window away from by the time
+    // GameHost's own shutdown would run.
+    g_interpolation->Release();
+    gameHost->Clear();
+    g_agentOverlay.Release();
+    g_windowPainter.Release();
+    GLProgram::EndWarmUp();
+    Contexts::DeactivateContexts();
+    return 0;
+}

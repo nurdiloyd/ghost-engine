@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+The hardened runtime's exceptions a Developer ID export needs (export.sh), for the
+editor and for the GhostPlayer.app it carries. Only one:
+
+disable-library-validation: the editor dlopens the game module it has just built
+out of a project (GameLoader), which the linker signed ad hoc on this machine, not
+with this app's team. With validation on, dlopen refuses it.
+
+Nothing else is needed: the compiler, curl and codesign the editor starts are
+Apple's own programs and are not bound by its runtime, no code is generated in
+memory, and no DYLD_ variable is read.
+-->
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+</dict>
+</plist>

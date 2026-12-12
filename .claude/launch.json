@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "ghost-engine",
+      "runtimeExecutable": "ghost-engine-source/run-debug.sh",
+      "runtimeArgs": [],
+      "port": 9090
+    },
+    {
+      "name": "ghost-engine-windows",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["ghost-engine-source/dev.py", "run"],
+      "port": 9090
+    }
+  ]
+}

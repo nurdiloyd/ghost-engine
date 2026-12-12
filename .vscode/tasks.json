@@ -1,0 +1,21 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Build Ghost Engine",
+            "type": "shell",
+            "command": "./ghost-engine-source/export-debug.sh",
+            "windows": {
+                "command": "python ghost-engine-source/dev.py build"
+            },
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            }
+        }
+    ]
+}

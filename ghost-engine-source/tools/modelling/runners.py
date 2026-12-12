@@ -1,0 +1,589 @@
+"""The tools each step runs (modelling-pipeline.md; made in Sands, its plan D244, G82), handed to core.Object.Run.
+The build of an object with a recipe.json is combine.py's (combined-modelling.md).
+
+Each runner takes the object and its options and answers the numbers the step keeps; what it writes are the
+step's outputs (core.STEPS).  A drawing costs money (the project's drawing tool, modelling.json's "draw": Sands'
+is Gemini's Nano Banana), so the three
+steps that draw (ideas, sheet, closeups) refuse without spend=True; dry_run prints the commands and runs nothing.  Every run's output
+goes to a log in the object's drafts, {drafts}/logs/<step>-<run>.log.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+import project
+from core import PipelineError
+
+IDEA_SIZE, IDEA_ASPECT = "1K", "1:1"          # each candidate look: cheap, many (G82 i); the picked one is the look
+IDEAS_AT_ONCE = 4
+SHEET_SIZE, SHEET_ASPECT = "4K", "16:9"      # the overall sheet, drawn whole at 4K, kept in git at half
+CLOSEUP_SIZE = "1K"                           # each close-up, drawn from its own cut and kept in git at 1024:
+                                              # 2K was only ever in the drafts (the user, for the cost, 2026-12-04)
+CLOSEUP_KEPT = 1024
+CELL, GAP, BACKGROUND = 900, 20, (226, 226, 226)
+
+
+def Blender(root=None):
+    return project.Blender(root)
+
+
+def DrawTool(thing):
+    """The project's drawing tool (modelling.json's "draw"): generate or edit, --prompt-file, --out, --size."""
+    tool = project.PathIn(thing.root, project.Settings(thing.root)["draw"])
+    if not os.path.isfile(tool):
+        raise PipelineError("no drawing tool at {0}: modelling.json's \"draw\" names it".format(tool))
+    return tool
+
+
+def LogPath(thing, step):
+    folder = thing.PathOf("logs")
+    os.makedirs(folder, exist_ok=True)
+    return os.path.join(folder, "{0}-{1:02d}.log".format(step, thing.StateOf(step)["runs"]))
+
+
+def Call(thing, step, command, dry_run=False, check=True):
+    shown = " ".join('"{0}"'.format(part) if " " in part else part for part in command)
+    if dry_run:
+        print("would run: " + shown)
+        return 0
+    log = LogPath(thing, step)
+    started = time.time()
+    with open(log, "a", encoding="utf-8", newline="\n") as file:
+        file.write("$ " + shown + "\n")
+        file.flush()
+        done = subprocess.run(command, cwd=thing.root, stdout=file, stderr=subprocess.STDOUT)
+        file.write("\n[exit {0} after {1:.1f} s]\n".format(done.returncode, time.time() - started))
+    if check and done.returncode != 0:
+        with open(log, encoding="utf-8", errors="replace") as file:
+            tail = file.read()[-1500:]
+        raise PipelineError("{0} failed (exit {1}); its log {2}:\n{3}".format(step, done.returncode, log, tail))
+    return done.returncode
+
+
+def NextDraft(folder, stem, extension=".jpg"):
+    os.makedirs(folder, exist_ok=True)
+    number = 1
+    while os.path.exists(os.path.join(folder, "{0}-{1:02d}{2}".format(stem, number, extension))):
+        number += 1
+    return os.path.join(folder, "{0}-{1:02d}{2}".format(stem, number, extension))
+
+
+def NeedsSpend(step, spend, dry_run):
+    if not spend and not dry_run:
+        raise PipelineError("{0} draws with Nano Banana, which costs money: run it again with --spend once the "
+                            "user has allowed it".format(step))
+
+
+def Draw(thing, step, image, prompt, out, size, aspect, dry_run):
+    command = [sys.executable, "-I", DrawTool(thing), "edit",
+               "--image", image, "--prompt-file", prompt, "--out", out, "--size", size, "--aspect", aspect]
+    Call(thing, step, command, dry_run)
+
+
+def SaveScaled(source, target, longest=None, half=False):
+    from PIL import Image
+    picture = Image.open(source).convert("RGB")
+    if half:
+        picture = picture.resize((picture.width // 2, picture.height // 2), Image.LANCZOS)
+    elif longest and max(picture.size) > longest:
+        scale = longest / max(picture.size)
+        picture = picture.resize((round(picture.width * scale), round(picture.height * scale)), Image.LANCZOS)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    picture.save(target, quality=92)
+    return picture.size
+
+
+def CopyRecord(source, target):
+    if os.path.exists(source + ".prompt.txt"):
+        shutil.copyfile(source + ".prompt.txt", target + ".prompt.txt")
+
+
+# ---- ideas: candidate looks from the brief, drawn at 1K, laid as one gallery; the user picks one
+def Ideas(thing, spend=False, dry_run=False, count=None, source=None, **unused):
+    """Draw count new ideas (four unless asked) from prompts/ideas.txt, numbered after those drawn before; with
+    source (an idea's name) each is an edit of that idea, the prompt saying what to change."""
+    NeedsSpend("ideas", spend, dry_run)
+    count = int(count or IDEAS_AT_ONCE)
+    folder = thing.PathOf("ideas_folder")
+    prompt = thing.PathOf("ideas_prompt")
+    if not os.path.exists(prompt):
+        raise PipelineError("ideas need their prompt: {0} (pipeline.py prompt {1} ideas)".format(
+            thing.FileOf("ideas_prompt"), thing.name))
+    picture = None
+    if source:
+        picture = os.path.join(folder, source + ".jpg")
+        if not os.path.exists(picture):
+            raise PipelineError("no idea {0} to draw from".format(source))
+    existing = thing.Ideas()
+    number = int(existing[-1].split("-")[1]) + 1 if existing else 1
+    drawn = []
+    for index in range(count):
+        out = os.path.join(folder, "idea-{0:02d}.jpg".format(number + index))
+        command = [sys.executable, "-I", DrawTool(thing),
+                   "edit" if picture else "generate"] + (["--image", picture] if picture else []) + \
+                  ["--prompt-file", prompt, "--out", out, "--size", IDEA_SIZE, "--aspect", IDEA_ASPECT]
+        if not dry_run:
+            os.makedirs(folder, exist_ok=True)
+        Call(thing, "ideas", command, dry_run)
+        drawn.append(os.path.basename(out)[:-4])
+    if dry_run:
+        return {}
+    LayIdeas(thing)
+    return {"drawn": drawn, "ideas": len(thing.Ideas()), "from": source}
+
+
+def LayIdeas(thing):
+    """Every idea drawn so far, four to a row, each named under it, as the gallery the user picks from."""
+    from PIL import Image, ImageDraw
+    names = thing.Ideas()
+    columns = min(4, max(1, len(names)))
+    rows = -(-len(names) // columns)
+    cell, label = 512, 40
+    laid = Image.new("RGB", (columns * cell + (columns + 1) * GAP, rows * (cell + label) + (rows + 1) * GAP), BACKGROUND)
+    pen = ImageDraw.Draw(laid)
+    for index, name in enumerate(names):
+        picture = Image.open(os.path.join(thing.PathOf("ideas_folder"), name + ".jpg")).convert("RGB")
+        picture.thumbnail((cell, cell), Image.LANCZOS)
+        column, row = index % columns, index // columns
+        x = GAP + column * (cell + GAP)
+        y = GAP + row * (cell + label + GAP)
+        laid.paste(picture, (x + (cell - picture.width) // 2, y + (cell - picture.height) // 2))
+        pen.text((x + 8, y + cell + 10), name, fill=(40, 40, 40))
+    laid.save(thing.PathOf("ideas"), quality=90)
+
+
+# ---- look: the picked idea copied as the look the sheet is drawn from (free)
+def Look(thing, dry_run=False, **unused):
+    if thing.data.get("parent") and thing.data.get("look_source"):
+        return OwnLook(thing, dry_run)
+    if thing.data.get("parent") and thing.data.get("cut"):
+        return CutLook(thing, dry_run)
+    chosen = thing.Chosen()
+    if not chosen:
+        raise PipelineError("no idea picked yet: the user picks one in the editor's modelling panel (or pipeline.py approve {0} ideas "
+                            "--choice idea-NN --words ...)".format(thing.name))
+    source = os.path.join(thing.PathOf("ideas_folder"), chosen + ".jpg")
+    if dry_run:
+        print("would copy {0} to {1}".format(source, thing.FileOf("look")))
+        return {}
+    os.makedirs(os.path.dirname(thing.PathOf("look")), exist_ok=True)
+    shutil.copyfile(source, thing.PathOf("look"))
+    CopyRecord(source, thing.PathOf("look"))
+    from PIL import Image
+    with Image.open(source) as picture:
+        return {"chosen": chosen, "size": list(picture.size)}
+
+
+def OwnLook(thing, dry_run=False):
+    """A part's look of its own (G82 k e): the picture the user approved for it, copied as its look."""
+    source = thing.PathOf("look_source")
+    if dry_run:
+        print("would copy {0} to {1}".format(thing.FileOf("look_source"), thing.FileOf("look")))
+        return {}
+    os.makedirs(os.path.dirname(thing.PathOf("look")), exist_ok=True)
+    shutil.copyfile(source, thing.PathOf("look"))
+    CopyRecord(source, thing.PathOf("look"))
+    from PIL import Image
+    with Image.open(source) as picture:
+        return {"set": thing.data["parent"], "source": thing.data["look_source"], "size": list(picture.size)}
+
+
+def CutLook(thing, dry_run=False):
+    """A part's look (G82 k): its cut of the set's look, kept at the set's pixels."""
+    from core import CheckCut
+    source = thing.PathOf("set_look")
+    cut = CheckCut(thing.data.get("cut"), source)
+    if dry_run:
+        print("would cut {0} of {1} to {2}".format(cut, thing.FileOf("set_look"), thing.FileOf("look")))
+        return {}
+    from PIL import Image
+    with Image.open(source) as opened:
+        picture = opened.convert("RGB")
+    os.makedirs(os.path.dirname(thing.PathOf("look")), exist_ok=True)
+    picture.crop(tuple(cut)).save(thing.PathOf("look"), quality=95)
+    return {"set": thing.data["parent"], "cut": cut, "set_size": list(picture.size),
+            "size": [cut[2] - cut[0], cut[3] - cut[1]]}
+
+
+# ---- sheet: the overall sheet, one draw of the look at 4K
+def Sheet(thing, spend=False, dry_run=False, **unused):
+    NeedsSpend("sheet", spend, dry_run)
+    draft = NextDraft(os.path.dirname(thing.PathOf("sheet_full")), "turn")
+    Draw(thing, "sheet", thing.PathOf("look"), thing.PathOf("sheet_prompt"), draft, SHEET_SIZE, SHEET_ASPECT, dry_run)
+    if dry_run:
+        return {}
+    shutil.copyfile(draft, thing.PathOf("sheet_full"))
+    kept = SaveScaled(draft, thing.PathOf("sheet"), half=True)
+    CopyRecord(draft, thing.PathOf("sheet"))
+    return {"draft": os.path.basename(draft), "kept": list(kept)}
+
+
+# ---- closeups: each panel an edit of its own cut of the overall sheet, then laid as one sheet
+def ReadSpec(thing):
+    with open(thing.PathOf("closeups_spec"), encoding="utf-8") as file:
+        spec = json.load(file)
+    if not spec.get("panels"):
+        raise PipelineError(thing.FileOf("closeups_spec") + " lists no panels")
+    for panel in spec["panels"]:
+        for key in ("id", "cut", "prompt"):
+            if key not in panel:
+                raise PipelineError("a panel of {0} has no '{1}'".format(thing.FileOf("closeups_spec"), key))
+    return spec
+
+
+def Closeups(thing, spend=False, dry_run=False, only=None, **unused):
+    from PIL import Image
+    spec = ReadSpec(thing)
+    panels = spec["panels"]
+    wanted = set(only) if only else None
+    unknown = (wanted or set()) - {panel["id"] for panel in panels}
+    if unknown:
+        raise PipelineError("no panel " + ", ".join(sorted(unknown)))
+    images = os.path.dirname(thing.PathOf("closeups_spec"))
+    drafts = os.path.join(os.path.dirname(thing.PathOf("sheet_full")), "cuts")
+    object_folder = os.path.dirname(thing.PathOf("script"))
+    sheet = Image.open(thing.PathOf("sheet_full")).convert("RGB")
+    drawn = []
+    for panel in panels:
+        kept = os.path.join(images, panel["id"] + ".jpg")
+        if wanted is None and os.path.exists(kept) or wanted is not None and panel["id"] not in wanted:
+            continue
+        NeedsSpend("closeups", spend, dry_run)
+        cut = os.path.join(images, "cut-" + panel["id"] + ".jpg")
+        x0, y0, x1, y1 = panel["cut"]
+        if not dry_run:
+            sheet.crop((x0, y0, x1, y1)).save(cut, quality=95)
+        draft = NextDraft(drafts, panel["id"])
+        prompt = os.path.join(object_folder, *panel["prompt"].split("/"))
+        if not os.path.exists(prompt):
+            raise PipelineError("panel {0}: its prompt {1} is missing".format(panel["id"], prompt))
+        Draw(thing, "closeups", cut, prompt, draft, CLOSEUP_SIZE, panel.get("aspect", "1:1"), dry_run)
+        if not dry_run:
+            SaveScaled(draft, kept, longest=CLOSEUP_KEPT)
+            CopyRecord(draft, kept)
+        drawn.append(panel["id"])
+    if dry_run:
+        return {}
+    missing = [panel["id"] for panel in panels if not os.path.exists(os.path.join(images, panel["id"] + ".jpg"))]
+    if missing:
+        raise PipelineError("no picture yet for panel " + ", ".join(missing))
+    LayCloseups(thing, spec)
+    return {"panels": len(panels), "drawn": drawn}
+
+
+def LayCloseups(thing, spec):
+    """The panels in the spec's grid, in its order, each fitted in a square cell."""
+    from PIL import Image
+    panels = spec["panels"]
+    columns = spec.get("grid", [4, 2])[0]
+    rows = -(-len(panels) // columns)
+    images = os.path.dirname(thing.PathOf("closeups_spec"))
+    laid = Image.new("RGB", (columns * CELL + (columns + 1) * GAP, rows * CELL + (rows + 1) * GAP), BACKGROUND)
+    for index, panel in enumerate(panels):
+        picture = Image.open(os.path.join(images, panel["id"] + ".jpg")).convert("RGB")
+        scale = CELL / max(picture.size)
+        picture = picture.resize((round(picture.width * scale), round(picture.height * scale)), Image.LANCZOS)
+        column, row = index % columns, index // columns
+        x = GAP + column * (CELL + GAP) + (CELL - picture.width) // 2
+        y = GAP + row * (CELL + GAP) + (CELL - picture.height) // 2
+        laid.paste(picture, (x, y))
+    laid.save(thing.PathOf("closeups"), quality=92)
+
+
+# ---- build and bake: the object's build script in Blender
+def RunScript(thing, step, out_key, stats_key, model_key, bake, dry_run):
+    out = thing.PathOf(out_key)
+    stats = thing.PathOf(stats_key)
+    command = [Blender(thing.root), "-b", "--factory-startup", "-t", "4", "--python", thing.PathOf("script"), "--",
+               "--out", out]
+    if bake:
+        command += ["--size", str(thing.data["texture"])]
+    else:
+        command += ["--nobake"]
+    if dry_run:
+        Call(thing, step, command, dry_run=True)
+        return {}
+    os.makedirs(out, exist_ok=True)
+    for key in (stats_key, model_key):
+        if os.path.exists(thing.PathOf(key)):
+            os.remove(thing.PathOf(key))
+    # The script refuses its own numbers by its exit code after writing them: the numbers are judged here.
+    code = Call(thing, step, command, check=False)
+    if not os.path.exists(stats):
+        raise PipelineError("{0}: the script wrote no {1} (exit {2}); its log {3}".format(
+            step, thing.FileOf(stats_key), code, LogPath(thing, step)))
+    with open(stats, encoding="utf-8") as file:
+        numbers = json.load(file)
+    numbers["exit"] = code
+    if bake:
+        numbers["missing"] = [name for name in ("color", "normal", "orm")
+                              if not os.path.exists(os.path.join(out, "{0}_{1}.png".format(thing.data["asset"], name)))]
+    return numbers
+
+
+def Build(thing, dry_run=False, **unused):
+    if thing.HasGraph():
+        # A recipe's build is its graph run to its model (combined-modelling.md D1, D13), and spends nothing
+        # whatever the run was allowed (D9).  A set's is too (D37): its parts' checked models, put together by
+        # its recipe's assemble where its assembly says (G82 k c), the recipe written or reckoned from its parts.
+        import combine
+        numbers = combine.Build(thing, dry_run=dry_run)
+    else:
+        numbers = RunScript(thing, "build", "check", "check_stats", "check_model", False, dry_run)
+    if thing.data.get("kind") == "vehicle" and not dry_run and os.path.exists(thing.PathOf("check_model")):
+        numbers["clearance"] = Clearance(thing)
+    return numbers
+
+
+def Clearance(thing):
+    """A vehicle's wheels against the rest of it, at rest and steered to its lock (clearance.py): the outline
+    measure cannot see a wheel sunk into the body (Sands' Sand Kart, G85 b)."""
+    answer = os.path.join(thing.PathOf("check"), "clearance.json")
+    if os.path.exists(answer):
+        os.remove(answer)
+    Call(thing, "build", [Blender(thing.root), "-b", "--factory-startup", "--python-exit-code", "1", "--python",
+                          project.Tool("clearance.py"), "--", thing.PathOf("check_model"), answer,
+                          json.dumps(thing.data.get("wheels", {}))])
+    with open(answer, encoding="utf-8") as file:
+        found = json.load(file)
+    return {"lock_degrees": found["lock_degrees"], "steered": found["steered"], "problems": found["problems"]}
+
+
+def Bake(thing, dry_run=False, **unused):
+    if thing.HasGraph():
+        # The bake of a graph is its game mesh's (combined-modelling.md D39 c): a set's is its parts' baked
+        # models put together; one model's is refused until M5 builds it.
+        import combine
+        return combine.Bake(thing, dry_run=dry_run)
+    return RunScript(thing, "bake", "bake", "bake_stats", "bake_model", True, dry_run)
+
+
+# ---- measure: the model's outlines over the sheet's views (measure.py)
+def Measure(thing, dry_run=False, **unused):
+    import measure
+    if dry_run:
+        print("would measure {0} against {1}".format(thing.FileOf("check_model"), thing.FileOf("sheet_full")))
+        return {}
+    summary = measure.Measure(thing.PathOf("check_model"), thing.PathOf("sheet_full"), thing.data["size"],
+                              thing.data["outline_mm"], thing.data["ground_mm"], out=thing.PathOf("measure_overlay"),
+                              report=thing.PathOf("measure_report"), accepted=thing.data["accepted"],
+                              drawn_threshold=thing.data.get("drawn", measure.DRAWN),
+                              hole_differs=thing.data.get("hole_differs"),
+                              solid=thing.data.get("solid", False))
+    views = {view: {"mean_mm": numbers["mean_mm"],
+                    "worst_band_mm": max([band["mean_mm"] for band in numbers["bands"]
+                                          if not measure.Accepted(view, band, thing.data["accepted"])] or [0.0])}
+             for view, numbers in summary["views"].items()}
+    if thing.HasGraph():
+        # The whole's measure is what each node made anew is judged by (combined-modelling.md D5, D6).
+        import recipe
+        recipe.Measured(thing, views, summary["problems"])
+    return {"problems": summary["problems"], "ends": summary["ends"], "views": views}
+
+
+# ---- review: review-sheet.py (beside the pipeline), the sheet's six views and each close-up beside the model
+def Review(thing, dry_run=False, **unused):
+    if not thing.IsSet() and not os.path.exists(thing.PathOf("panels")):
+        raise PipelineError("review needs each close-up's camera: {0} is missing".format(thing.FileOf("panels")))
+    tool = project.Tool("review-sheet.py")
+    model = thing.PathOf("bake_model")
+    # The measure found which end the sheet calls its left and where the model lies on each view: the five views
+    # are rendered from where it judged them and laid where it laid them (a report from before it said where
+    # falls back to the ends alone).
+    ends = []
+    if os.path.exists(thing.PathOf("measure_report")):
+        with open(thing.PathOf("measure_report"), encoding="utf-8") as file:
+            report = json.load(file)
+        if report.get("views") and report.get("sheet_size") and                 all("laid" in numbers for numbers in report["views"].values()):
+            ends = ["--measured", thing.PathOf("measure_report")]
+        elif report.get("ends") == "swapped":
+            ends = ["--swap-ends"]
+    if thing.data.get("kind") == "vehicle":
+        ends.append("--vehicle")
+    Call(thing, "review", [sys.executable, "-I", tool, "--model", model, "--sheet", thing.PathOf("sheet"),
+                           "--out", thing.PathOf("review")] + ends, dry_run)
+    if thing.IsSet():
+        # A set has no close-ups of its own: each part's review holds its own.
+        return {"model": thing.FileOf("bake_model"), "parts": thing.Parts()}
+    # Each close-up's camera fitted to how its drawing framed its cut (register.py), so the pairs compare.
+    registered = {}
+    if not dry_run:
+        import register
+        registered = register.Register(thing.PathOf("closeups_spec"), thing.PathOf("panels"))
+    Call(thing, "review", [sys.executable, "-I", tool, "--model", model, "--sheet", thing.PathOf("closeups"),
+                           "--panels", thing.PathOf("panels"), "--out", thing.PathOf("review_close")], dry_run)
+    return {"model": thing.FileOf("bake_model"), "registered": registered}
+
+
+# ---- place: the baked model into the game's assets; the scene is placed by hand, in an editor
+def Place(thing, dry_run=False, **unused):
+    source, target = thing.PathOf("bake_model"), thing.PathOf("asset")
+    if thing.data.get("kind") == "vehicle":
+        return PlaceVehicle(thing, dry_run)
+    if thing.data.get("kind") == "tool":
+        return PlaceTool(thing, dry_run)
+    if thing.data.get("kind") == "character":
+        return PlaceCharacter(thing, dry_run)
+    if thing.IsSet():
+        return PlaceSet(thing, dry_run)
+    if dry_run:
+        print("would copy {0} to {1}".format(thing.FileOf("bake_model"), thing.FileOf("asset")))
+        return {}
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    shutil.copyfile(source, target)
+    return {"bytes": os.path.getsize(target)}
+
+
+def PlaceSet(thing, dry_run):
+    """A set is put in the game as its parts, each its own model where the assembly puts it (the user, 2026-12-06:
+    "tek parça olması yerine, diğer parçaların birleşimi olsun"): nothing of one piece is copied, only each
+    part's model, placed by its own step, and its places listed."""
+    from core import Object
+    assembly = thing.Assembly()
+    parts = [{"name": name, "asset": thing.FileOf("part:{0}:asset".format(name)),
+              "places": len(Object.Places(assembly.get(name)))} for name in thing.Parts()]
+    if dry_run:
+        for part in parts:
+            print("{0}: {1} at {2} place(s)".format(part["name"], part["asset"], part["places"]))
+        return {}
+    return {"parts": parts, "models": len(parts), "objects": sum(part["places"] for part in parts)}
+
+
+def PlaceVehicle(thing, dry_run):
+    """A vehicle's parts as a game's rig takes them (place_vehicle.py): body, one wheel, the broom (its nozzle),
+    the steering wheel and the glass, each a model of its own beside the asset, moved so the nozzle stands over
+    the game's brush, and the rig's numbers beside them (object.json's "rig"; Sands' Sand Kart, G85 c)."""
+    if "rig" not in thing.data:
+        raise PipelineError("a vehicle is placed by its rig: object.json has no \"rig\"")
+    folder = os.path.dirname(thing.PathOf("asset"))
+    model = thing.data["rig"]["model"]
+    if thing.FileOf("asset") != "{0}/vehicle-{1}-body.glb".format(project.Settings(thing.root)["models"], model):
+        raise PipelineError("the rig's model '{0}' writes vehicle-{0}-body.glb, where the object's asset is {1}: "
+                            "its \"rig\".model is its asset's name after vehicle-".format(model, thing.FileOf("asset")))
+    Call(thing, "place", [Blender(thing.root), "-b", "--factory-startup", "--python-exit-code", "1", "--python",
+                          project.Tool("place_vehicle.py"), "--", thing.PathOf("bake_model"), folder,
+                          json.dumps(thing.data["rig"])], dry_run)
+    if dry_run:
+        return {}
+    with open(os.path.join(folder, "vehicle-{0}.rig.json".format(model)), encoding="utf-8") as file:
+        placed = json.load(file)
+    sizes = {}
+    for part in ("body", "wheel", "broom", "steering", "glass"):
+        path = os.path.join(folder, "vehicle-{0}-{1}.glb".format(model, part))
+        if os.path.exists(path):
+            sizes[part] = os.path.getsize(path)
+    return {"bytes": sizes, "rig": placed}
+
+
+TOOL_AXES = ("x", "-x", "y", "-y", "z", "-z")
+
+
+def HoldProblem(hold):
+    """What is wrong with a tool's "hold" (place_tool.py reads it), or None."""
+    if not isinstance(hold, dict):
+        return "it has none"
+    if hold.get("hold") not in ("small", "broom"):
+        return "\"hold\" is {0!r}".format(hold.get("hold"))
+    for key in ("head", "handle", "grip"):
+        names = hold.get(key)
+        if key == "grip" and names is None:
+            continue
+        if not isinstance(names, list) or not names or not all(isinstance(name, str) and name for name in names):
+            return "\"{0}\" is {1!r}".format(key, names)
+    if "down" in hold and (hold["hold"] != "small" or hold["down"] not in TOOL_AXES):
+        return "\"down\" is {0!r} (a small tool's, one of {1})".format(hold["down"], ", ".join(TOOL_AXES))
+    if "rail" in hold and (hold["hold"] != "broom" or not isinstance(hold["rail"], bool)):
+        return "\"rail\" is {0!r} (a broom's, true or false)".format(hold["rail"])
+    unknown = sorted(set(hold) - {"hold", "head", "handle", "grip", "down", "rail"})
+    if unknown:
+        return "it says {0}, which the place step does not read".format(", ".join(unknown))
+    return None
+
+
+def PlaceTool(thing, dry_run):
+    """A hand tool turned and moved into the frame the game holds it by (place_tool.py, Sands' G88 d): its asset,
+    and <asset>.hold.json beside it with the head's footprint for the Core's brush and the game's numbers
+    (object.json's "hold": how it is held, small or broom, and which of its build's objects are its head, its
+    handle and its grip)."""
+    hold = thing.data.get("hold")
+    problem = HoldProblem(hold)
+    if problem:
+        raise PipelineError("a tool is placed by how it is held: object.json's \"hold\" says \"hold\" (small or "
+                            "broom), \"head\" and \"handle\" (lists of its build's objects), and may say \"grip\" "
+                            "(objects), \"down\" (a small tool's, an axis as built: -z unless said) and \"rail\" "
+                            "(a broom's grab rail); " + problem)
+    target = thing.PathOf("asset")
+    Call(thing, "place", [Blender(thing.root), "-b", "--factory-startup", "--python-exit-code", "1", "--python",
+                          project.Tool("place_tool.py"), "--", thing.PathOf("bake_model"), target,
+                          json.dumps(hold)], dry_run)
+    if dry_run:
+        return {}
+    with open(os.path.splitext(target)[0] + ".hold.json", encoding="utf-8") as file:
+        placed = json.load(file)
+    return {"bytes": os.path.getsize(target), "hold": placed}
+
+
+CHARACTER_FRONTS = ("+x", "-x", "+z", "-z")
+
+
+def PlaceCharacter(thing, dry_run):
+    """A character's model for the game (Sands' G88 e): the baked figure is rigged and animated outside the
+    pipeline, by the project's rig (Sands' Tripo: each animation the user's choice, each task billed), and the
+    place step makes the game's model of that rigged one by the project's character tool (modelling.json's
+    "character"). object.json's "character" says which file the rig wrote ("animated", in the project), the
+    figure's height in metres, the way it faces as rigged ("front", +x unless said) and the tool's other
+    "options"; a rig older than the bake is refused, since it was made of another model."""
+    tool = project.Settings(thing.root).get("character")
+    if not tool:
+        raise PipelineError("a character is placed by the project's character tool: modelling.json has no "
+                            "\"character\"")
+    tool = project.PathIn(thing.root, tool)
+    said = thing.data.get("character")
+    if not isinstance(said, dict) or not isinstance(said.get("animated"), str) or \
+            not isinstance(said.get("height"), (int, float)) or isinstance(said.get("height"), bool) or \
+            not 0.1 <= said["height"] <= 10.0:
+        raise PipelineError("a character is placed from the model it was rigged and animated as: object.json's "
+                            "\"character\" says \"animated\" (that file, in the project) and \"height\" (metres), "
+                            "and may say \"front\" (+x unless said) and \"options\" (the character tool's)")
+    front = said.get("front", "+x")
+    if front not in CHARACTER_FRONTS:
+        raise PipelineError("the character's \"front\" is one of {0}, not {1!r}".format(
+            ", ".join(CHARACTER_FRONTS), front))
+    options = said.get("options", [])
+    if not isinstance(options, list) or not all(isinstance(option, str) for option in options):
+        raise PipelineError("the character's \"options\" are a list of the character tool's words")
+    prefix = "{0}/character-".format(project.Settings(thing.root)["models"])
+    asset = thing.FileOf("asset")
+    if not asset.startswith(prefix) or not asset.endswith(".glb"):
+        raise PipelineError("the character tool writes {0}<name>.glb, where the object's asset is {1}".format(
+            prefix, asset))
+    animated = project.PathIn(thing.root, said["animated"])
+    if not dry_run:
+        if not os.path.isfile(tool):
+            raise PipelineError("no character tool at {0}: modelling.json's \"character\" names it".format(tool))
+        if not os.path.isfile(animated):
+            raise PipelineError("no rigged model at {0}: rig the bake first".format(said["animated"]))
+        baked = thing.PathOf("bake_model")
+        if os.path.isfile(baked) and os.path.getmtime(animated) < os.path.getmtime(baked):
+            raise PipelineError("{0} is older than the bake ({1}): it was rigged of another model; rig the bake "
+                                "again".format(said["animated"], thing.FileOf("bake_model")))
+    name = asset[len(prefix):-len(".glb")]
+    target = thing.PathOf("asset")
+    before = os.path.getmtime(target) if os.path.isfile(target) else None
+    Call(thing, "place", [Blender(thing.root), "-b", "--factory-startup", "--python-exit-code", "1", "--python", tool,
+                          "--",
+                          "--model", animated, "--name", name, "--height", repr(float(said["height"])),
+                          "--front", front, "--texture-size", str(thing.data.get("texture", 1024))] + options,
+         dry_run)
+    if dry_run:
+        return {}
+    if not os.path.isfile(target) or os.path.getmtime(target) == before:
+        raise PipelineError("the character tool wrote no {0}".format(asset))
+    return {"bytes": os.path.getsize(target), "rigged": said["animated"]}
+
+
+RUNNERS = {"ideas": Ideas, "look": Look, "sheet": Sheet, "closeups": Closeups, "build": Build, "measure": Measure, "review": Review, "bake": Bake,
+           "place": Place}

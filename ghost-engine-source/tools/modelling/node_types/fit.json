@@ -1,0 +1,11 @@
+{
+ "format": 1,
+ "does": "where a mesh another tool made stands in the object's frame: the object's height, over its middle, the quarter turn nearest onto",
+ "runs": "blender",
+ "script": "fit.py",
+ "in": {
+  "reference": {"kind": "mesh", "says": "the mesh as it came, at its own size and turn"},
+  "onto": {"kind": "mesh", "says": "the mesh in the object's frame it is laid nearest"}
+ },
+ "out": {"out": {"kind": "place", "says": "at, turn and scale: wire it into a place's where"}}
+}

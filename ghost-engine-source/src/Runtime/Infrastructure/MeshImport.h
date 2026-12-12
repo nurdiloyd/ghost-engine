@@ -1,0 +1,104 @@
+#pragma once
+#include "Infrastructure/MeshRig.h"
+#include "Infrastructure/MeshVertex.h"
+
+#include <glm/glm.hpp>
+
+#include <memory>
+#include <string>
+#include <vector>
+
+// A material a mesh file carries for one of its parts (photoreal.md M3b): a
+// glTF primitive's, in glTF's metallic-roughness model and its units — the
+// base colour linear, the factors as the file writes them. Its images are
+// asset names: a file beside the mesh, by its path from the assets folder, or
+// one the file embeds, named "<mesh>#image<n>" (AssetService serves both).
+struct MeshMaterial
+{
+    glm::vec3 baseColor = glm::vec3(1.0f);
+    float metallic = 1.0f;
+    float roughness = 1.0f;
+    float normalScale = 1.0f;
+    glm::vec3 emissive = glm::vec3(0.0f);
+    // KHR_materials_transmission and KHR_materials_ior (photoreal.md M3c).
+    float transmission = 0.0f;
+    float ior = 1.5f;
+    std::string baseColorTexture;
+    std::string metallicRoughnessTexture;
+    std::string normalTexture;
+    // glTF's emissive map (times `emissive`) and occlusion map (its red, by
+    // `occlusionStrength`), graphics-quality.md M5.
+    std::string emissiveTexture;
+    std::string occlusionTexture;
+    float occlusionStrength = 1.0f;
+    // glTF's alphaMode: opaque, a cutout at `alphaCutoff` ("MASK"), or
+    // blended ("BLEND", drawn with what is seen through); and doubleSided,
+    // a back face lit as its own side.
+    enum class AlphaMode
+    {
+        Opaque,
+        Mask,
+        Blend
+    };
+    AlphaMode alphaMode = AlphaMode::Opaque;
+    float alphaCutoff = 0.5f;
+    bool isDoubleSided = false;
+    // KHR_texture_transform of the base colour's image, which every image
+    // of the part is laid on by: its UVs (as the file has them, V down)
+    // scaled, turned counter-clockwise by radians and moved.
+    glm::vec2 uvOffset = glm::vec2(0.0f);
+    glm::vec2 uvScale = glm::vec2(1.0f);
+    float uvRotation = 0.0f;
+
+    bool operator==(const MeshMaterial& other) const
+    {
+        return baseColor == other.baseColor && metallic == other.metallic && roughness == other.roughness &&
+               normalScale == other.normalScale && emissive == other.emissive && transmission == other.transmission &&
+               ior == other.ior && baseColorTexture == other.baseColorTexture &&
+               metallicRoughnessTexture == other.metallicRoughnessTexture && normalTexture == other.normalTexture &&
+               emissiveTexture == other.emissiveTexture && occlusionTexture == other.occlusionTexture &&
+               occlusionStrength == other.occlusionStrength && alphaMode == other.alphaMode &&
+               alphaCutoff == other.alphaCutoff && isDoubleSided == other.isDoubleSided &&
+               uvOffset == other.uvOffset && uvScale == other.uvScale && uvRotation == other.uvRotation;
+    }
+    bool operator!=(const MeshMaterial& other) const { return !(*this == other); }
+};
+
+// A run of a mesh's vertices drawn in one material: three vertices a
+// triangle, from firstVertex on, which is also the run of its indices once its
+// vertices are shared (MeshShare.h). -1 is no material of the file's own,
+// which is drawn in the MeshRenderer's.
+struct MeshSection
+{
+    unsigned int firstVertex = 0;
+    unsigned int vertexCount = 0;
+    int materialIndex = -1;
+};
+
+// What a mesh file is read into. A file with no sections is one part, in the
+// MeshRenderer's material, as every mesh was before files could say more.
+struct MeshImport
+{
+    struct EmbeddedImage
+    {
+        std::string name;
+        // The image file's own bytes (PNG, JPEG), decoded when it is drawn.
+        std::vector<unsigned char> encoded;
+    };
+
+    std::vector<MeshVertex> vertices;
+    // The vertices above shared (ShareVertices, graphics-quality.md M2), done
+    // where the file is read, off the main thread: each place of `vertices`
+    // as the shared vertex it is, and each shared vertex by the first place
+    // it stands. Empty until shared.
+    std::vector<unsigned int> sharedIndices;
+    std::vector<unsigned int> sharedFrom;
+    // Closed and wound outward (IsClosedOutward), found where it was read.
+    bool isClosed = false;
+    std::vector<MeshSection> sections;
+    std::vector<MeshMaterial> materials;
+    std::vector<EmbeddedImage> images;
+    // A rigged file's nodes, skin and clips (MeshRig.h), the vertices above
+    // its rest pose; null for any other mesh.
+    std::shared_ptr<MeshRig> rig;
+};

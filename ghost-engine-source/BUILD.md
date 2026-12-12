@@ -1,0 +1,1028 @@
+# Building and exporting Ghost Engine
+
+Five scripts in this folder cover the day to day, each runnable from any
+working directory: `export-debug.sh` builds the development bundle,
+`run-debug.sh` opens it, `screenshot-debug.sh` grabs its screen through the
+agent server, `pixels-debug.py` reads colours off that screen,
+`export.sh` packages a distributable build (Release, pruned, signed). `macos-sdk.sh` is not run on its own — the two scripts that configure
+source it for SDK detection.
+
+On Windows the loop is one Python tool, `dev.py` (see "Windows" below):
+`dev.py doctor` checks the toolchain, `build`, `run` and `screenshot` do what the
+three bash scripts do. The bash scripts are the macOS loop and are not used there.
+
+## Version
+
+A single whole number, counting up: the first line of `version.txt` in this
+folder. Both bundles draw from it, so a number identifies one build regardless of
+which of the two produced it. Below it is `branch: <name>`, the branch the
+checkout was on when that number was taken (`git branch --show-current`; a
+detached HEAD is `detached at <commit>`, a checkout git cannot read `unknown`), so
+a committed number says where it was counted. Everything that reads the number
+reads the first line alone: CMakeLists.txt, both bump scripts and export.sh.
+
+A build carries the number and never steps it. A new number is taken before
+the build that is to carry it, by `next-version.py` (`python
+ghost-engine-source/next-version.py`, `python3` on a Mac; the
+`increase-version` skill): it writes the next number and the branch line, LF
+and no BOM. `new-version`, `merge-to-master` and `export.sh` take one that way;
+a build without one replaces the bundle its number already named.
+
+`bump-version.sh` runs as the build's last step: it reads `version.txt`,
+stamps the number into the bundle that was just produced
+(`CFBundleShortVersionString` and `CFBundleVersion`, which is what Finder's Get
+Info shows) and into `Resources/build-version.txt`, which the editor shows as
+Version in Home's settings and `get_state` answers as `editor.version`
+(`Constants::BuildVersion`; `export.sh` writes the export's own there), and renames the bundle after it — `GE 7 - Dev.app`,
+`Ghost Engine 6.app` — replacing the previously numbered one. The development
+bundle is linked inside the build tree (`cache/ghost-engine/bundles/`) and
+moved to the checkout's ghost-engine-workspace/export as it is renamed, and a worktree's carries the worktree's
+folder name after the marker: `.claude/worktrees/sands` builds `GE 7 - Dev
+(sands).app`, and a sibling from before, `../project-engine-sands`, the same,
+less the main checkout's name and a dash, so checkouts never replace each
+other's. From 2026-12-05 to 06 it went to Desktop/project-engine/exports, and to the Desktop itself before: a checkout's next
+build sweeps its numbered bundles from there too, and `dev.py` and
+`run-debug.sh` still run one there until then. The name is also what tells the app
+which build it is: a bundle carrying ` - Dev` uses the repository workspace
+named by its `Resources/development-workspace.txt`. Beside it the Debug build
+writes `Resources/build-branch.txt` (`write-build-branch.cmake`, before the
+rename): the git branch the checkout was on, or `detached at <commit>`, which
+the editor shows to the right of its status dot.
+
+On Windows the same step is `bump-version.cmake`, run with `cmake -P` (a Ninja
+POST_BUILD there has no shell that could run a `.sh`): the application is a
+folder rather than a bundle, `GE 7 - Dev/` holding `GE -
+Dev.exe`, so it renames the folder (into the checkout's ghost-engine-workspace/export, as on macOS), and there is no Info.plist to stamp: the number goes
+into `Resources/build-version.txt` alone. It
+leaves `version.txt` as it found it. A previous
+numbered folder that cannot be deleted — its editor is still running — fails the
+build naming that folder; the folder just built can be renamed even with a file
+inside it open.
+
+Because the rename takes the linker's output away, every build relinks.
+Nothing keeps a fixed path, so
+`ghost-engine-source/run-debug.sh` opens whichever development bundle is current
+(and `.claude/launch.json` runs that script).
+
+Because the counter is a tracked file, a number taken leaves it modified —
+commit it with the work that produced it. `EXPORT_VERSION` overrides the stamped
+number for a one-off export without touching the counter.
+
+## Requirements
+
+- macOS with **Xcode** installed and selected (`xcode-select -p` must point into
+  `Xcode.app`, not `CommandLineTools`).
+- CMake 3.20+ (Jolt Physics' own CMake asks for it).
+
+On Windows (the port in progress, `.claude/plans/windows-port.md`): Windows 10
+1903 or newer, the Visual Studio 2022 Build Tools with the C++ toolset, the
+Windows 11 SDK and the CMake component (which brings cmake and ninja), a
+CPython 3.8+ as `python`, and long paths enabled. "Windows" below has the
+commands. The runtime is built for AVX2 and FMA, as Jolt Physics is
+(jolt-physics.md D3), so the editor and every game it exports need a processor
+that has them (Intel since 2013, AMD since 2015): one started on an older
+processor says so in a box and ends (`Infrastructure/CpuCheck.h`;
+`GHOST_PRETEND_OLD_CPU=1` shows the box on any machine).
+
+Running the editor has a requirement of its own: a scene's behaviours are C++
+the editor compiles as it runs (see "Behaviours" below), so the machine that
+runs it needs clang++ and a macOS SDK — Xcode, or just the Command Line Tools.
+Without them a scene still loads and draws, with its behaviours off.
+
+Nothing else is installed by hand: EnTT, nlohmann_json, glm, glfw and miniaudio
+are pulled by CMake's FetchContent on the first configure.
+
+## Build files
+
+| File | Defines |
+| --- | --- |
+| `CMakeLists.txt` (root) | The project, the fetched dependencies, the MSVC runtime and flags, and the modules below. |
+| `ghost-engine-source/src/Plugins/glad/CMakeLists.txt` | `glad`, the vendored GL loader. Linked by nothing: its directory is the include path, and `glad.c` is compiled into the runtime. |
+| `project-gui/bend-gui-source/CMakeLists.txt` | `bend-gui`, from the project-gui submodule (github.com/nurdiloyd/project-gui): with `BEND_GUI_HOSTED` ON, which the root sets, an OBJECT library the editor alone links — its sources, the headers it exposes, its fonts, and where its vendored stb headers are. |
+| `ghost-engine-source/CMakeLists.txt` | The runtime, `ghost-engine-api`, `ghost-player-main`, `GhostPlayer` and `GhostEngine`, the application bundle. |
+| `ghost-engine-source/copy-project-sdk.cmake` | The POST_BUILD step that copies the SDK a project's module is compiled against. |
+| `ghost-engine-source/bump-version.sh`, `bump-version.cmake` | The build's last step, naming the bundle for the number, on macOS and on Windows (see "Version"). |
+| `ghost-engine-source/next-version.py` | Steps the number before a build that is to carry a new one (see "Version"). |
+| `ghost-engine-source/GhostEngine.rc.in`, `GhostEngine.manifest`, `assets/GhostEngine.ico` | Windows only: the icon and version block, and the UTF-8, long-path manifest of each executable. |
+| `ghost-engine-source/export-debug.sh` | Configures (first use or `--reconfigure`) and builds the Debug tree. |
+| `ghost-engine-source/dev.py` | Windows only: `doctor`, `build`, `run`, `stop`, `open`, `close`, `screenshot`, `command`. |
+| `ghost-behaviour-sdk-check` (in `ghost-engine-source/CMakeLists.txt`) | Compiles `src/Runtime/Behaviour/GhostBehaviour.h` alone, with no include directory but its own, so the header behaviours are compiled against cannot grow an engine include. The editor depends on it. |
+
+`ghost-engine-source/CMakeLists.txt` builds two targets: `ghost-engine-runtime`,
+a SHARED library from `src/Runtime/`, and the editor bundle from `src/Editor/`
+which links it. The library is shared so that the editor, a game module and a
+player all share one copy of its static state; the dylib is copied into
+`Contents/Frameworks` and found through an `@executable_path/../Frameworks` rpath
+(on Windows the DLL sits beside the executable, which is where the loader looks).
+`glad.c` and GLFW are compiled or linked into the runtime and nowhere else, and
+their include directories are passed on PUBLIC: anything that links the engine
+links **the runtime**, never the runtime's own dependencies — a second GLFW
+knows nothing of the window the runtime made, and a second glad is a GL table
+nobody loaded. GLFW is built with its own DLL switch on Windows
+(`_GLFW_BUILD_DLL`, the top level's CMakeLists), so the runtime DLL exports its
+functions, as a dylib does on macOS. BendGUI's objects are compiled into the
+editor and nowhere else (game-ui.md D8): its GLFW calls go to the runtime's
+copy (`GLFW_DLL` on Windows, the import side) and its GL calls to the runtime's
+glad table. The runtime compiles its own stb_truetype and stb_image, static to
+`Font.cpp` and `TextureLoader.cpp`, from BendGUI's vendored headers
+(`BEND_GUI_STB_DIR`), so the two copies never meet. Sources are collected with
+`file(GLOB ... CONFIGURE_DEPENDS)`; a file that is one platform's half of
+something (`ProcessPosix.cpp`/`ProcessWin32.cpp`, the `.mm` files and their
+Windows twins) is taken out of the glob and added back for its platform.
+The path tracer's halves (path-tracing.md) are chosen by
+`GHOST_RAY_TRACING_BACKEND`: `metal` on macOS (`RayTracingServiceMacOS.mm`,
+`PathTracerMetal.mm` and `FrameInterpolationMetal.mm`, compiled with `-fobjc-arc
+-Werror=unguarded-availability-new`, and the runtime links
+MetalPerformanceShaders, MetalFX and IOSurface), `none` elsewhere
+(`RayTracingServiceNone.cpp`, `PathTracerNone.cpp`, `FrameInterpolationNone.cpp`). The Metal kernels are
+source strings compiled when the app starts (MSL 3.0), so no Metal toolchain
+is needed to build.
+
+Every Mac build runs on macOS 26 and later, and on nothing earlier
+(photoreal.md D9): the root CMakeLists sets `CMAKE_OSX_DEPLOYMENT_TARGET` to
+26.0 when nothing else does, `export.sh` passes 26.0, and the editor builds
+every project's module with `-mmacosx-version-min=26.0`
+(`DeveloperTools::DeploymentTarget`). So an API of macOS 26 is called without
+an `@available` guard, and the `.mm` files' `-Werror=unguarded-availability-new`
+stops anything newer at build time.
+
+Every macOS build makes the runtime twice (drive-exports.md M3, D1 b):
+`ghost-engine-runtime`, which the editor runs, and
+`ghost-engine-runtime-development`, the same sources with the agent server
+and its token (`GHOST_AGENT_SERVER`, `GHOST_AGENT_TOKEN`), under the same file
+name in `development-runtime/`. In a Debug build the editor's runs at `-O0`
+and the development one at `-O2` with the asserts kept, and `GhostPlayer.app`
+carries the development one, so a game a Debug editor exports runs an
+optimised engine and can be measured through its agent server (photoreal.md
+M1). In a Release build `GhostPlayer.app` carries the editor's own, the
+shipping runtime with no server code, and the development one is carried
+beside it in `Resources/development-runtime/`, swapped in by a development
+export. The Windows cross-build makes both DLLs in its one Release tree; the
+development one lands in `Resources/windows-x64/development-runtime/`. The
+Debug build's test hooks (`X-Ghost-As-User`, `set_path_tracing_debug`) are
+`GHOST_DEBUG_HOOKS`, Debug alone. Five runtime files are optimised in every
+build: `Atmosphere.cpp`, the physical sky's tables, which a scene builds
+whenever its sun changes (943 ms at -O0, 70 at -O2; 80 since the aerial
+perspective's table, photoreal.md M6a), `SpecularAlbedo.cpp`,
+the table the tracer's kernels are compiled with (167 ms at -O0, 20 at -O2),
+`GroundLayerMarkPairs.cpp`, a ground layer's marks paired for the GPU a chunk
+at a time (13 ms of a frame at -O0, sands-engine.md E19e),
+`GroundLayerStraight.cpp`, its texels straightened for its round edge (E57),
+and `HeightfieldFine.cpp`, a heightfield's fine window baked for the GPU
+(E58). That list (`set_source_files_properties` in the engine's CMakeLists)
+is for every compiler CMake does not call MSVC. Of the two it does, clang-cl
+builds the Windows half on a Mac, a Release tree that is `/O2` throughout, and
+cl.exe refuses `/O2` beside a Debug tree's `/RTC1` (D8016): so in a Windows
+Debug tree a file that must not run unoptimised turns the run-time checks off
+and the optimiser on for its own functions, with two pragmas round them, as
+`GroundLayerStraight.cpp` does (sands-engine.md E58: 2.5 ms a chunk of texels
+without them, 1.6 with, 0.56 at `/O2`) and `HeightfieldFine.cpp` (23.1 ns a
+texel baked without them, 5.4 with, 5.3 at `/O2`, in a window written whole),
+and the other three run there as that tree compiles them. Configuring a Mac with
+`-DGHOST_RAY_TRACING_BACKEND=none` builds the half Windows builds, which is how
+a Mac checks that it still compiles.
+
+`ghost-player-main` is the other half of that: a static library holding the
+`main()` a shipped game links, which boots the runtime, activates the one game it
+was linked with and runs the loop. A game project builds an application out of its
+own sources plus this; `Cities.app` is one. `GhostPlayer` is the other: the
+engine links that same `main()` with a `GhostCreateGame` that opens whatever
+module the project inside its bundle names, from its own `Contents/PlugIns/`
+(`src/Player/ModulePlayerGame.cpp`), and the editor's build copies the bundle it
+produces into its own `Contents/Resources`, which is what an exported project is
+a copy of. That copy is only linker-signed, so an export signs the finished
+bundle itself.
+
+A game is a MODULE, not a library the editor links, and it is not built here: the
+editor builds a project's module itself (below), against the SDK in its bundle —
+or a project whose manifest names a `build` of its own adds this directory to
+that build with `GHOST_ENGINE_BUILD_EDITOR` off and compiles against
+`ghost-engine-api`. Either way the module links with `-undefined dynamic_lookup`
+on macOS, or against `ghost-engine-runtime.lib` on Windows. Its engine symbols bind to the runtime the
+editor has already loaded, which is what keeps one copy of the runtime's statics
+in the process. The editor opens the module a project's manifest names, and
+nothing else: there is no folder of games to scan and no catalog to be in. On
+Windows a DLL cannot leave symbols undefined, so `ghost-engine-api` links the
+runtime's import library there instead (windows-port.md D2).
+
+The dependency runs one way: the application links the runtime and bend-gui's
+objects, the runtime holds glad and GLFW, bend-gui includes glad, GLFW and glm
+and calls the runtime's copies, and nothing in bend-gui knows the engine
+exists. A player links the runtime alone.
+The game module is the one exception in the other direction: it compiles against
+engine headers, and the engine names it in exactly one place. Each module owns its own
+include directories and assets, so adding a file or an asset to one of them is an
+edit in that module's CMakeLists, not in the root one.
+
+## Development build
+
+Both build trees live under `ghost-engine-source/cache/`, which is ignored by git
+and safe to delete at any time.
+
+```bash
+./ghost-engine-source/export-debug.sh
+```
+
+The script configures the Debug tree on first use and builds; `--reconfigure`
+re-runs the configure step, which a changed macOS SDK needs. What it runs, for when you want the pieces by hand:
+
+```bash
+cmake -S . -B ghost-engine-source/cache/ghost-engine -DCMAKE_BUILD_TYPE=Debug -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_OSX_SYSROOT="$(xcodebuild -version -sdk macosx Path)"
+```
+
+Neither argument is decoration. `CMAKE_OSX_SYSROOT` keeps the build off the
+CommandLineTools SDK that `xcrun --show-sdk-path` can hand back even while Xcode
+is selected, which breaks linking against every system framework (see
+Troubleshooting); `CMAKE_POLICY_VERSION_MINIMUM` is what lets glm 0.9.9.8, whose
+CMakeLists still asks for CMake 3.2, configure at all. Then build:
+
+```bash
+cmake --build ghost-engine-source/cache/ghost-engine -j 10
+```
+
+That writes `ghost-engine-workspace/export/GE <n> - Dev.app`. VS Code's default build task runs
+`export-debug.sh`. To run the app:
+
+```bash
+./ghost-engine-source/run-debug.sh
+```
+
+It opens the newest numbered bundle and quits a running instance first —
+LaunchServices fails with `error -600` if the app is still dying.
+
+**A new source file needs no reconfigure.** Both modules collect their sources
+with `file(GLOB ... CONFIGURE_DEPENDS)`, so the build checks the globbed
+directories first (`Re-checking globbed directories...`) and regenerates when a
+file came or went. `--reconfigure` is still the fix for a changed macOS SDK.
+
+## Windows
+
+The port is in progress (`.claude/plans/windows-port.md`): the editor builds,
+opens, builds a project's game with MSVC and plays it, and answers the agent
+server; export and the standalone player are next. The toolchain is MSVC from the Visual
+Studio 2022 Build Tools, with Ninja; nothing is on PATH, `dev.py` finds it all
+through `vswhere.exe` (or `GHOST_VC_INSTALL_DIR`). Installing it, elevated:
+
+```powershell
+winget install --id Microsoft.VisualStudio.2022.BuildTools --override "--passive --norestart --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 --add Microsoft.VisualStudio.Component.Windows11SDK.26100 --add Microsoft.VisualStudio.Component.VC.CMake.Project"
+reg add HKLM\SYSTEM\CurrentControlSet\Control\FileSystem /v LongPathsEnabled /t REG_DWORD /d 1 /f
+```
+
+The three components are named because the workload alone carries no compiler.
+Add the English language pack in the Visual Studio Installer, or cl's messages
+follow the system's language.
+
+`LongPathsEnabled` is not enough for cl.exe, which still keeps to 260
+characters a path: a deeper object fails with `C1083: Cannot open compiler
+generated file: '': Invalid argument`. The build tree's longest path is about
+185 characters below the checkout's folder (an object of the `windows-x64`
+sub-build), so keep the repository near the drive's root (`C:\Dev\project-engine`)
+and a worktree's name short: `.claude/worktrees/<name>` there leaves a name about
+35 characters. Then, from any directory:
+
+```bash
+python ghost-engine-source/dev.py doctor                 # every toolchain fact, and a sample DLL build
+python ghost-engine-source/dev.py build [--reconfigure]  # configure if needed, then build (optimised)
+python ghost-engine-source/dev.py run                    # open the newest "GE <n> - Dev" folder
+python ghost-engine-source/dev.py screenshot [out.png]   # the agent server's /screenshot
+python ghost-engine-source/dev.py command <name> [args]  # an editor command (--list, --state)
+python ghost-engine-source/dev.py stop                   # close this checkout's editor
+python ghost-engine-source/dev.py open <name> [--project <dir>]  # another window, its own data and port
+python ghost-engine-source/dev.py close <name>           # close that window
+python ghost-engine-source/dev.py build --debug          # the Debug tree, for the debugger (below)
+python ghost-engine-source/dev.py run --debug            # open it; `open <name> --debug` a window of it
+```
+
+`open` runs the same build as a second process with
+`GHOST_DATA_DIR=ghost-engine-workspace/editors/<name>/` and `GHOST_AGENT_PORT`
+from 9100 (kept in that folder's `work/agent-port`), and waits until it answers:
+a window with its own log, project list, module cache, trust and Play saves,
+for every session that needs an editor, since one already open is never driven
+(CLAUDE.md, "ALWAYS AN EDITOR OF YOUR OWN"). It is always a
+new window, never one already open: a name whose window is open is refused,
+and with no name the default's next free one is used (`<name>-2` and on). `build`, `run`
+and `stop` close the windows too, since they run the same build.
+
+A `build` that succeeds in the main checkout on `master` keeps the Desktop's
+shortcut to the master editor: every `GE <n> - Dev.lnk` there is deleted and
+one is made for the new folder (`refresh_desktop_shortcut`). A worktree's build,
+or the main checkout on another branch, leaves it alone.
+
+On Windows the development editor `build` makes is OPTIMISED
+(editor-performance.md M1, M4, the user's choice of 2026-12-10: the Debug
+build cost 2 to 27 times its work a frame): a tree of its own,
+`ghost-engine-source/cache/optimized`, configured `-DCMAKE_BUILD_TYPE=Release
+-DGHOST_OPTIMIZED_EDITOR=ON`, so the shipping editor's compiler options with
+the agent server and the Debug build's test hooks compiled in, into
+`ghost-engine-workspace\export\GE <n> - Dev (<name>)\`, at the number
+`version.txt` holds. Every command, MCP tool and test drives it. What it
+builds a project's module with follows from it: `/MD` at iterator-debug level
+0, its own C runtime (`ProjectBuilder`), so a module a Debug editor built is
+built again in it. It carries the Windows player and its Windows exports ship
+that one, never its own runtime, whose server asks for no token; configuring
+it without that player is an error. A `build` is recorded as the checkout's
+build (`verified_trees.py`) and, on master in the main checkout, keeps the
+Desktop's shortcut. Its first build is a full one, the carried player's
+Release sub-build included. `assert` and the Debug C runtime's checks are not
+in it, and a debugger sees optimised code: for that, `build --debug`.
+
+`build --debug` builds the Debug tree, `ghost-engine-source/cache/ghost-engine`,
+configured `-DCMAKE_BUILD_TYPE=Debug`, into
+`ghost-engine-workspace\export\GE <n> - Dev Debug (<name>)\` beside it: the
+same development editor, unoptimised, with checked iterators and the Debug
+C runtime. It stops only a Debug editor of the checkout, is not recorded and
+leaves the shortcut alone; `run --debug` and `open <name> --debug` run it.
+A Mac's development build is still Debug (`export-debug.sh`).
+
+`build` takes the compiler environment from `VsDevCmd.bat` each time and
+configures its tree with `-G Ninja -DCMAKE_POLICY_VERSION_MINIMUM=3.5` and
+cl.exe named explicitly. `--keep-going` builds past failures, to list every
+one. The output is `ghost-engine-workspace\export\GE <n> - Dev\`: the executable,
+`ghost-engine-runtime.dll` beside it, `Resources/` (what `Contents/Resources`
+holds on macOS, with `GhostPlayer/` in place of `GhostPlayer.app` and the
+runtime's import library in `sdk/lib/`) and `PlugIns/`. Every executable is a
+GUI one, so no console window opens.
+
+Windows traps:
+
+- **Stop the editor before building.** A running program's files cannot be
+  overwritten or deleted, so the POST_BUILD copy into its folder and the
+  removal of the previous numbered folder fail while it runs. `build` and `run`
+  stop this checkout's editor first (found by its folder in the checkout's ghost-engine-workspace/export, other
+  worktrees' left alone). An Explorer window or a debugger inside that folder,
+  or a `GhostPlayer.exe` started by hand from `Resources/`, holds it the same way.
+- **One C runtime.** Every image uses the dynamic CRT
+  (`CMAKE_MSVC_RUNTIME_LIBRARY`, `/MDd` in Debug), because strings, smart
+  pointers and vtables cross between the editor, the runtime and a module.
+- **An export's images.** An export encodes every image its project's
+  mesh files embed into `texture-cache` beside the bundled project
+  (sands-engine.md E87), which its player reads before it encodes
+  anything itself: a first start waits for none. The folder is as large
+  as the images are once block compressed (Sands: 720 MB); a project's
+  manifest says `"exportEncodesTextures": false` to leave them out.
+- **What an export ships.** The Debug CRT (`VCRUNTIME140D.dll`,
+  `MSVCP140D.dll`, `ucrtbased.dll`) is installed only by the Build Tools and
+  may not be redistributed, so a PC without them cannot start the Debug
+  editor's own player. The Debug build therefore builds the engine's Windows
+  half again, Release (`/MD`), with the same cl.exe, in
+  `cache/ghost-engine/windows-x64/` (an ExternalProject, as the Mac's
+  cross-build below; the first build compiles the runtime twice more, the
+  shipping one and the development one, and every later build asks it to
+  build), and carries it in `Resources/windows-x64/`: `GhostPlayer/` with the
+  toolset's redistributable `vcruntime140.dll`, `vcruntime140_1.dll`,
+  `msvcp140.dll`, `msvcp140_1.dll` and `msvcp140_2.dll` beside it (from
+  VsDevCmd's `VCToolsRedistDir`, else the newest `VC/Redist/MSVC/<version>/`
+  beside cl.exe, else `-DGHOST_WINDOWS_REDIST_DIR=`), `sdk/lib/` with that
+  runtime's import library, `development-runtime/`, and
+  `development-tools/ghost-agent.exe`, the MCP server a development export
+  carries in its `.claude/` (a console program linking no runtime, with the
+  C++ runtime static; project-skills.md M3). An export builds the
+  module for it (`ProjectBuilder::Target::WindowsX64`: `/MD`,
+  `_ITERATOR_DEBUG_LEVEL=0`) and copies that player, so its folder runs on any
+  64-bit Windows 10 or later, the UCRT being Windows' own. A development
+  export swaps in the development runtime; `export_project {"development":
+  false}` makes a shipping one. `GHOST_WINDOWS_PLAYER=OFF` builds none, and
+  an export then falls back to the Debug player, which runs only where the
+  Build Tools are (the Export status line says so). Check an export with
+  `dumpbin /dependents`: no name in it ends in `D.dll`. The Release kit is
+  built with debug information (`/Z7`, `/DEBUG /OPT:REF /OPT:ICF`), and an
+  export lays the `.pdb` files of the player, its runtime and the module in
+  `<export>-symbols/` beside itself, never inside: keep that folder with every
+  version handed out. A game that crashes leaves `crashes/crash-*.dmp` and
+  `.txt` in its data folder (`CrashReports`), and `python
+  ghost-engine-source/crash-address.py <image> <export>-symbols <offset>`
+  turns the `.txt`'s module and offset into a function and a line
+  (sands-engine.md E11).
+- **Flags.** `/utf-8 /permissive- /EHsc /Zc:__cplusplus` on every C++ file,
+  for cl.exe and for the clang-cl a Mac builds the Windows half with (both set
+  `MSVC`); the list sits in a quoted generator expression, since unquoted CMake
+  splits it before evaluating it.
+
+## Windows exports from a Mac
+
+A Mac editor exports a game for 64-bit Windows too (sands-engine.md E11a): the
+editor's build cross-builds the engine's Windows half — the runtime DLL, its
+import library and `GhostPlayer.exe` — with clang-cl and lld-link, and carries
+it in `Contents/Resources/windows-x64/`; an export builds the game's module
+with the same tools. Nothing runs it on the Mac: try the export on a Windows PC.
+Once per machine:
+
+```bash
+brew install llvm lld xwin
+./ghost-engine-source/windows-sdk.sh --accept-license   # Microsoft's C runtime and Windows SDK (~630 MB)
+./ghost-engine-source/export-debug.sh --reconfigure      # "Carrying a Windows player" in its output
+```
+
+`windows-sdk.sh` fetches Microsoft's files with xwin into
+`~/Library/Application Support/Ghost Engine/toolchains/windows-sdk`
+(`GHOST_WINDOWS_SDK_DIR` for elsewhere), with the C++ runtime's redistributable
+DLLs of the same version in `crt/redist/x64/`; `--accept-license` is you
+accepting the Microsoft Software License Terms for Visual Studio, and nothing is
+fetched without it. The build then configures
+`ghost-engine-source/cache/ghost-engine/windows-x64/` with
+`windows-cross-toolchain.cmake` (Release, the fetched sources shared with the
+Mac tree) and builds its `GhostPlayer` target on every editor build, a second
+or two when nothing changed; `GHOST_WINDOWS_PLAYER` (`AUTO`, `ON`, `OFF`)
+decides whether, and `GHOST_LLVM_DIR`, `GHOST_LLD_DIR` name other tools than
+Homebrew's.
+
+The Export button's popup offers Windows beside macOS once the editor carries
+the Windows player and finds those tools; until then Windows is dimmed there,
+with what is missing under it. Its Windows choice, or
+`export_project {"platform": "windows"}` (the palette lists it), exports
+`<project>/export/<title>/` — `<title>.exe`, `ghost-engine-runtime.dll`,
+`vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll`, `msvcp140_1.dll`,
+`msvcp140_2.dll`, the module in `PlugIns/` and the project in
+`Resources/project/`, as an export made on Windows is laid out — and zips it
+beside it as `<title>.zip`, to carry to a PC. It is unsigned:
+SmartScreen asks before a downloaded copy runs. The module is compiled as
+`ProjectBuilder` compiles any (`Target::WindowsX64`): clang-cl with `/MD`, an
+iterator-debug level of 0 and `-fms-compatibility-version=19.44`, as the
+carried runtime was, so the toolchain stamps agree; it is kept in the same
+module cache under a hash of its own. To check one without Windows, read it
+with `llvm-readobj --coff-imports` and `--coff-exports`: every name the
+module and `<title>.exe` import from the folder's DLLs is one they export.
+
+## Export
+
+```bash
+./ghost-engine-source/export.sh
+```
+
+Produces `archive/releases/Ghost Engine <n>.app` (~24 MB, untracked),
+replacing whatever was exported before and leaving the Debug bundle in
+the checkout's ghost-engine-workspace/export alone. Overridable:
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `EXPORT_VERSION` | the `project()` version | Overrides the shared version for this export only. |
+| `EXPORT_DEPLOYMENT_TARGET` | `26.0` | Oldest macOS the export runs on (photoreal.md D9: none earlier). |
+| `EXPORT_ARCHITECTURES` | native | `arm64;x86_64` for a universal build. |
+| `EXPORT_IDENTIFIER` | `com.nurdigames.ghostengine` | Bundle identifier. |
+| `EXPORT_SIGN_IDENTITY` | `-` (ad hoc) | A codesigning identity from the keychain; anything but `-` signs with the hardened runtime. |
+| `EXPORT_NOTARY_PROFILE` | none | A `notarytool` keychain profile: notarize, staple and zip. Needs a `Developer ID Application` identity. |
+| `EXPORT_SPARKLE_PUBLIC_KEY` | Ghost Engine's own | The public half of the update key (`generate_keys --account ghost-engine -p`). Empty (`EXPORT_SPARKLE_PUBLIC_KEY=`) makes an export that never checks for updates. |
+| `EXPORT_FEED_URL` | `https://nurdiloyd.github.io/ghost-engine-releases/appcast.xml` | The appcast the export reads (auto-update.md D1). |
+
+```bash
+EXPORT_VERSION=1.1 EXPORT_ARCHITECTURES="arm64;x86_64" ./ghost-engine-source/export.sh
+```
+
+### Signing for distribution
+
+By default the signature is **ad-hoc**, not notarized, so Gatekeeper rejects a copy that
+arrives over the network until it is opened once from the context menu (or
+`xattr -dr com.apple.quarantine "Ghost Engine <n>.app"`). A copy that opens on
+any Mac needs a paid Apple Developer account, its `Developer ID Application`
+certificate in the keychain, and, once, an app-specific password stored for
+`notarytool`:
+
+```bash
+xcrun notarytool store-credentials ghost-notary --apple-id <apple id> --team-id <team id>
+```
+
+```bash
+EXPORT_SIGN_IDENTITY="Developer ID Application: <name> (<team id>)" EXPORT_NOTARY_PROFILE=ghost-notary ./ghost-engine-source/export.sh
+```
+
+That signs every piece of code inside out with `--options runtime --timestamp`
+— Sparkle's `Autoupdate`, `Updater.app` and framework (without the editor's
+entitlements), each `.dylib`, then the carried `GhostPlayer.app`, then the editor (no
+`--deep`, which would sign the player without either) — submits the app,
+waits for Apple's answer (printing its log if it is not `Accepted`), staples
+the ticket and leaves `Ghost Engine <n>.zip` beside the app, zipped after the
+staple so it opens offline. `spctl --assess` is its last check.
+
+The hardened runtime's one exception is in `export.entitlements`:
+`com.apple.security.cs.disable-library-validation`. The editor dlopens the
+module it just built out of a project, which the linker signed ad hoc on the
+user's own Mac; with library validation on, dlopen refuses it with "mapping
+process and mapped file (non-platform) have different Team IDs". Nothing else
+is needed: the compiler, curl and codesign the editor starts are Apple's
+programs, not bound by its runtime, nothing is generated in memory, and no
+`DYLD_` variable is read. A game the editor exports is still signed ad hoc by
+the editor, as before, so it is not notarized.
+
+Any other identity — an `Apple Development` one — signs the same way but
+cannot be notarized, so `EXPORT_NOTARY_PROFILE` is refused with it before the
+build starts; it is how the hardened-runtime build is tried locally without a
+Developer ID. Compress the bundle
+yourself if you need to send it somewhere: `ditto -c -k --sequesterRsrc
+--keepParent "Ghost Engine <n>.app" GhostEngine.zip`.
+
+### Updates
+
+The editor updates itself with Sparkle 2 (auto-update.md), fetched by the root
+CMakeLists from its release archive, pinned by hash, linked into the editor only
+and copied by `ditto` into `Contents/Frameworks` without its XPC services (the
+editor is not sandboxed). `UpdateService` starts it only when Info.plist carries
+`SUFeedURL` and `SUPublicEDKey`, which `export.sh` writes when
+`EXPORT_SPARKLE_PUBLIC_KEY` is set: a Debug bundle never updates itself.
+Check for Updates under Updates in Home's settings, and the `check_for_updates`
+command, check at once; Sparkle asks on the second launch whether to check by
+itself. The tools that make the key and sign an update are in the fetched
+release's `bin/` (`cache/ghost-engine/_deps/sparkle-src/bin`); the private key
+is in the developer's login keychain under the account `ghost-engine`, and its
+public half is `export.sh`'s default.
+
+A notarized export is published with
+
+```bash
+./ghost-engine-source/publish-release.sh
+```
+
+which takes the newest `Ghost Engine <n>.zip`, refuses it unless the app in it
+is stapled, reads the feed and carries the keychain key's public half, signs it
+with `sign_update`, makes it release `v<n>` of the public
+`nurdiloyd/ghost-engine-releases` (asset `GhostEngine-<n>.zip`), and then puts
+its item at the top of that repository's `appcast.xml` and pushes it; GitHub
+Pages serves it as the feed. Its checkout is `ghost-engine-releases`, beside `ghost-engine-source`
+and ignored by this repository (a clone made by the script when it is missing).
+`PUBLISH_NOTES` adds release notes, shown on the release and in Sparkle's window.
+
+### Third-party notices
+
+`THIRD_PARTY_NOTICES.txt` (beside this file) holds the license of every library,
+font and icon that ships: EnTT, nlohmann/json, GLM, GLFW, miniaudio, Jolt Physics, cpp-httplib,
+stb, glad with khrplatform.h, the Gabarito, Google Sans Flex and Roboto fonts,
+and the Phosphor icons (MIT), with the full texts of the SIL Open Font
+License and the Apache License. Under Credits at the foot of Home's settings
+popup (`open_credit`), Icons opens phosphoricons.com and Licenses this file. The
+post-build copies it into `Contents/Resources` of the editor and of
+`GhostPlayer.app`, so a game the editor exports carries it too. It is written by
+hand, from each dependency's own license file or header and from each font's
+`name` table. When a library, font or icon set is added, removed or upgraded,
+its entry changes in the same commit.
+
+Each step of the script exists because of a trap that is easy to walk back into:
+
+- **Deployment target.** Without `-DCMAKE_OSX_DEPLOYMENT_TARGET` the binary's
+  `minos` becomes the *host* macOS version, and the export launches on no other
+  machine. Check with `otool -l <binary> | grep -A3 LC_BUILD_VERSION` (or
+  `vtool -show-build <binary>`) on all four: `Contents/MacOS/Ghost Engine`,
+  `Contents/Frameworks/libghost-engine-runtime.dylib`, and inside
+  `Contents/Resources/GhostPlayer.app` its executable and its own copy of the
+  runtime. Every build is at 26.0 (see "Build files"), so a Debug build's
+  `minos` is 26.0 as well, and its `.mm` files' `-Werror=unguarded-availability-new`
+  fails an API newer than that in either.
+- **The player inside.** `GhostPlayer.app` in `Contents/Resources` is signed by
+  the linker alone and does not verify on its own (`code has no resources but
+  signature indicates they must be present`), though the editor's bundle
+  verifies with it inside; exporting a project signs the copy it makes, which
+  verifies. A shipping export's player has no agent server: drive a
+  development export (`export_project {"development": true}`; drive-exports.md
+  M3), whose server wants the token in its endpoint file.
+- **Staging.** The bundle path is the `GHOST_ENGINE_OUTPUT_DIR` variable (a plain
+  one, deliberately not cached: a cached path survives reconfigures and keeps
+  writing to the old location) so the export can build into
+  `ghost-engine-release/stage` and leave the app the Debug tree produces alone. It also starts from an empty staging folder, because
+  the post-build step copies *into* the bundle and never deletes: a file left
+  over from an earlier build would otherwise ship.
+- **Pruning.** The post-build copies only `assets/icons`, the engine assets the
+  app reads; `MyIcon.iconset` (a `.psd` plus the python venv that generated the
+  iconset) used to ride along and was three quarters of the download. The
+  script still removes it, which now finds nothing.
+- **Info.plist.** CMake gives the editor `com.nurdigames.ghostengine.dev`
+  (AppKit makes no open panel, Home's Open Project, for an app with no
+  identifier), and the script writes `EXPORT_IDENTIFIER` over it and the
+  version strings; `codesign` refuses a bundle without an identifier.
+- **`xattr -cr` before signing**, otherwise codesign fails with `resource fork,
+  Finder information, or similar detritus not allowed` (extended attributes ride
+  along with the copied assets).
+- The script aborts if anything matching `sk-ant` ends up inside the bundle.
+
+## Where the app keeps its data
+
+`Constants::UserDataDir()` (`src/Infrastructure/Constants.h`) resolves this from
+the running executable, so no path is ever compiled in:
+
+- **Development build** — the bundle's name carries ` - Dev`, which only the
+  Debug configuration produces, so it reads the `ghost-engine-workspace` it was
+  built for from `Contents/Resources/development-workspace.txt` (or, failing
+  that, walks up to one above the bundle) and keeps its data there: `projects/`, and in
+  `work/` what the editor makes and keeps for itself (`projects.json`,
+  `anthropic_api_key.txt`, `theme.json`, `logs/` (`engine_execution.log`, and
+  `engine_execution-<pid>.log` for each other editor sharing the folder), `module-cache/`, `agent-port`, `tabs/`
+  (the window's tabs: one record each, the shell's `shell.json` and `window.json`, editor-tabs-shell.md), `game-saves/`
+  (only in a worktree's build or one started with `GHOST_DATA_DIR`), `export-runs/`, `requests/`, `screenshots/`; `Constants::WorkDir()`). The first
+  editor that opens a workspace from before moves its `debug-data/` up into it
+  and rewrites the project list's paths that named it. The name decides, not the location: a release
+  bundle may sit anywhere.
+- **Any other copy** (the export, a bundle dragged to `/Applications`, another
+  Mac) — `~/Library/Application Support/Ghost Engine/`.
+- **A shipped game's player** — a folder named for the game's title in lower
+  case with dashes for spaces, `~/Library/Application Support/desert-sweepers/`
+  (`%LOCALAPPDATA%\desert-sweepers`), holding its `saves/` and `logs/`
+  (sands-engine.md E7, E7a); a development export's has `-dev` after it,
+  `desert-sweepers-dev`, whose `saves/` the editor's Play keeps the project's
+  saves in too (except in a worktree's build or one started with
+  `GHOST_DATA_DIR`, which keeps them in `work/game-saves/<project id>/`). A
+  player never uses the workspace, even one named ` - Dev` that sits in it.
+
+Two consequences worth remembering: an export starts with an empty project list
+and no saved API key (it reads `ANTHROPIC_API_KEY`, which wins over the file, or
+takes one from the `/apikey` chat command), and nothing is written inside the bundle — a signed bundle is read only,
+and writing into it invalidates the signature.
+
+## Behaviours
+
+A behaviour is a C++ file of a project's own, under `src/behaviours/`
+(every-project-native.md D6): a struct deriving from `ghost::Behaviour`
+(`#include "Behaviour/GhostBehaviour.h"`), registered with
+`GHOST_BEHAVIOUR(Name)`, compiled into the project's module with the rest of its
+game (see "Projects the editor builds" below), and run by every object whose
+Behaviour component names it: `{"type": "Behaviour", "name": "Name"}`.
+
+- **Finding them.** `GHOST_SCENE_GAME_MODULE` hands the game the module's
+  registrations as it makes it (`ghost::ModuleBehaviours`); its `SceneService`
+  makes an instance per entity by name (`BehaviourModule`), runs `Update` in each
+  physics substep while Play is on, and `OnCollisionEnter`, `OnCollisionStay` and
+  `OnCollisionExit` as a touch begins, stands and ends. One
+  that throws is logged by name and turned off, alone. A name the module does not
+  have is logged (`named and not in the game's module`) and runs nothing.
+- **The header.** `GhostBehaviour.h` includes only the standard library
+  (`ghost-behaviour-sdk-check` compiles it alone); the engine's functions reach a
+  behaviour through a table of function pointers the engine hands the module.
+  The registry and that table are hidden symbols, so a rebuilt module loaded
+  beside the old one keeps its own.
+- **The AI.** The Architect writes behaviour files with its tools and calls
+  `build` (`ProjectBuilder::BuildNow`, which compiles the whole project and checks
+  `scene.json`, including that every behaviour a scene names is registered by a
+  file); when it stops, the editor runs the same check, and what is still wrong
+  goes back as a follow-up message, at most twice per user message (`repair turn
+  1 of 2`).
+- **Export.** A behaviour is code in the module, so an exported player carries
+  it in `Contents/PlugIns/<module>` and needs no compiler (see "Projects the
+  editor builds").
+
+## Projects the editor builds
+
+A project is C++ in its own directory (every-project-native.md). One whose
+manifest names a `build` argv is built by running it, in its directory, through
+`Process` (Cities did, with CMake, until it became a project the editor builds;
+cities-on-scene-game.md). Any other
+project whose module the engine does not carry, and that has a `src/`, is built
+by the editor itself — `ProjectBuilder`, on a worker thread — with nothing
+installed but the developer tools behaviours already need.
+
+- **The SDK.** A POST_BUILD step (`copy-project-sdk.cmake`) copies the headers
+  `ghost-engine-api` names — `src/Runtime`, glad, EnTT, nlohmann_json, glm,
+  miniaudio, and not BendGUI, the editor's GUI (game-ui.md M4), nor the
+  application's chrome, `WindowPainter.h` and `AgentOverlay.h` (M5) — into the
+  bundle's `Resources/sdk/include/`
+  (about 11 MB). clang is handed that and the project's `src/`, never the
+  engine's source tree.
+- **The build.** Every `.cpp`/`.cc`/`.cxx` under `src/` is compiled on its own
+  (`-c`), the machine's cores less one at a time and the largest files first,
+  each run in the project's directory (so errors read `src/Game.cpp:7:9`, and
+  are put together in the order of the sources, as one compiler given them all
+  would say them); then one more clang++ links the objects, `-dynamiclib
+  -Wl,-undefined,dynamic_lookup`: engine symbols bind to the runtime the editor
+  already has loaded, as Cities' module's do (a Windows module links
+  `ghost-engine-runtime.lib` instead, below). `dsymutil` gathers the debug
+  information beside the module, and the objects are deleted. The log gives the
+  three times: `[Build] Compiled in 4.03 s, linked in 0.04 s, debug information
+  in 0.26 s.` (Cities, 35 files, 9 at once; 18.9 s as one invocation,
+  parallel-project-builds.md M1). A build of the open project that runs past
+  0.3 s puts up the build popup — the Adjust popup's frame over a dimmed,
+  inert editor: the project, `Compiling 12 of 35 files` and a bar, then
+  `Linking...` — which goes when the build ends. Its Cancel goes Home, which
+  stops the build (`ProjectBuilder::ForgetProject`: no more compiles start, a
+  compiler that prints is ended, one that does not finishes its file, and the
+  objects already compiled stay in the store; the log says `Stopped building`).
+  Escape only puts the popup away for that build (a click outside it does
+  nothing), and the top bar counts it instead, `Building 12/35...` (`Building...` while it hashes,
+  links or runs a project's own `build`; M3). A failed build keeps its good
+  objects too.
+- **The build on Windows.** The same shape with cl.exe, one `/c` per file and
+  then one cl call with `/LD` and the objects, of the toolset vswhere's
+  installation defaults to (`GHOST_VC_INSTALL_DIR` overrides it), for the
+  editor's own architecture: `/nologo /std:c++17 /EHsc /permissive- /utf-8
+  /Zc:__cplusplus /O1 /Z7 /X /diagnostics:column`, the editor's own C runtime
+  (`/MDd /D_DEBUG` or `/MD`) and `_ITERATOR_DEBUG_LEVEL`, `/DNOMINMAX
+  /DWIN32_LEAN_AND_MEAN /D_WIN32_WINNT=0x0A00 /D_USE_MATH_DEFINES
+  /DGLAD_GLAPI_EXPORT`, `/I` the SDK, `src` and every toolset and Windows SDK
+  include directory, `/Fo` into the build directory; the link names the C runtime
+  again with `/LD`, the objects, `/Fe` into the build directory, then
+  `/link /DLL /DEBUG /INCREMENTAL:NO /LIBPATH:<sdk>/lib ghost-engine-runtime.lib`
+  and the toolset's and SDK's library directories, `/PDB:<build>\game.pdb
+  /PDBALTPATH:%_PDB%`. It runs with PATH set to cl's own directory,
+  `VSLANG=1033`, and INCLUDE, LIB, CL, `_CL_`, LINK and `_LINK_` unset, so nothing
+  the machine has set reaches it; errors read `src/Game.cpp(7,9): error C2065:`.
+  `/Z7`, not `/Zi`, so no mspdbsrv outlives the build holding a file in the
+  directory about to be moved. A command line over 16 KB goes as `@args.rsp`.
+  The hash adds the toolset, SDK and architecture (`DeveloperTools::toolchainIdentity`),
+  the C runtime and the import library. A module the editor loads is always a
+  copy in `module-cache/reloaded/` (a mapped DLL cannot be replaced or deleted),
+  and GameLoader refuses one whose `GhostModuleToolchain()` stamp — STL version,
+  C runtime, iterator-debug level, architecture — is not the editor's.
+- **The cache.** `<user data>/work/module-cache/<hash>/<module>`, debug symbols beside
+  it. The hash covers the project's code, the SDK's text, the flags, the
+  compiler and `GHOST_MODULE_ABI_VERSION`; an unchanged project reopens without
+  building. The 8 most recently wanted are kept, beside those this run has open.
+- **The object store.** `<user data>/work/module-cache/objects/<key>/<headers>/`, one
+  object each (parallel-project-builds.md M2). `<key>` hashes the source's path
+  and text, the project's directory, the SDK, the compile flags and the
+  compiler; `<headers>` the project headers the compile read, which the compiler
+  lists (`-MD -MF`, `/sourceDependencies`) and `headers.txt` records with their
+  hashes. A build reuses an object whose recorded headers all hash as they did,
+  so editing one `.cpp` compiles one file and editing a header compiles the
+  files that read it; the log says `Compiling 1 of 35 file(s) ... (34 kept)`. An
+  entry is never changed once written. Each module's `objects.txt` names the
+  entries it was linked from, and an entry no kept module names is deleted once
+  it has gone unused for 10 minutes. The module's debug information names these
+  objects, so `dsymutil` still gathers it into the `.dSYM`.
+- **Rebuilding.** Cmd+B (Ctrl+B on Windows) builds the open project again and the game is swapped
+  in place (`GameHost::Reload`: saved, unloaded, the new one loaded, the camera,
+  view and selection kept). A module rebuilt at a path already opened — one a
+  project's own `build` writes beside its manifest — is opened from a copy in `module-cache/reloaded/` (on Windows
+  every module is, `game.dll` included, the first time too), because
+  `dlopen` hands back the old library for the old path; the copy's
+  `GhostModuleDirectory()` still answers the original directory, so its assets
+  are found.
+- **Trust.** Nothing is built or run until the project's code — the files under
+  `src/`, the manifest's `module` and `build`, and for a `build` project the
+  build files beside the manifest — hashes to a value recorded in
+  `projects.json`'s `trustedCode` for that path. Otherwise the top bar asks
+  "This project has code. Build and run it?", and the empty viewport says it
+  too, with a "Build it" button in its middle, in either view
+  (`DrawUnbuiltNotice`). A file edited outside the editor
+  changes the hash and is asked about again; a project's data (`scene.json`, a
+  city's save) is not code and never asks.
+- **Export.** `EditorUIExportScene::StartModuleExport`: the code must be
+  trusted; the module is built (`ProjectBuilder::BuildNow`, a cache hit when
+  nothing changed); `GhostPlayer.app` is copied to
+  `<project>/export/<title>.app` (`<title> <version>.app` when the manifest
+  has a `"version"`, a whole number from 1; `- Dev` after either for a
+  development export), the module into its `Contents/PlugIns/`, and
+  the project's manifest and data — every top-level entry but `src/`,
+  `export/`, `build/`, `cache/`, `project_log.txt`, hidden files and `*.dylib`,
+  less the paths the manifest's `"exportLeavesOut"` names (a project's tests,
+  tools and notes, relative to it, at any depth) —
+  into `Contents/Resources/project/`; then `xattr -cr`, `codesign --force --deep
+  --sign -` (no hardened runtime, so library validation does not refuse the ad
+  hoc module) and `codesign --verify --deep --strict`. The player opens the
+  module with GameLoader, its `GhostModuleDirectory()` answering the bundled
+  project, so a game finds its files beside its manifest as it does in the
+  editor. The module is built for the editor's own architecture.
+- **Export on Windows.** The same steps into `<project>/export/<title>/`: the
+  editor's `Resources/GhostPlayer/` folder copied without its `.pdb`/`.ilk`, the
+  module in `PlugIns/`, the project in `Resources/project/` (every module
+  artefact and hidden-by-attribute file left out). The title becomes a legal
+  NTFS name (`\ / : * ? " < > |` and control characters replaced, trailing dots
+  and spaces dropped, a device name such as `CON` prefixed with `_`). Nothing
+  is signed — Windows loads an unsigned program, and SmartScreen asks only about
+  a copy that arrived by download (one carrying `Zone.Identifier`, which the
+  export removes from its own `GhostPlayer.exe`) — so the check is that
+  `GhostPlayer.exe`, `ghost-engine-runtime.dll`, the module and `project.json`
+  are there. A previous export whose player is still running cannot be
+  replaced on Windows and is left whole: "Close the running game first". The
+  folder is then shown in Explorer. A Debug editor's export carries the Debug
+  C runtime (`MSVCP140D.dll`, `ucrtbased.dll`) and runs only where the Build
+  Tools are; packaging with the release runtime is not part of the port.
+
+## Verifying a build without clicking
+
+The editor runs an agent HTTP server on `127.0.0.1` (loopback only), at the port
+its workspace names in `ghost-engine-workspace/work/agent-port`: 9090 in the
+main checkout, and a port of its own in each git worktree, which `run-debug.sh`
+chooses the first time it runs there. That is what lets several worktrees each run
+an editor at once, for parallel work; `run-debug.sh` only stops its own
+checkout's. The usual loop is build, open, look:
+
+```bash
+./ghost-engine-source/export-debug.sh && ./ghost-engine-source/run-debug.sh && ./ghost-engine-source/screenshot-debug.sh
+```
+
+`screenshot-debug.sh` waits up to 30 s for the server, saves the PNG under
+`ghost-engine-workspace/work/screenshots/` (or to the path you pass) and
+prints its pixel size. It is the application's frame alone; `--overlay`
+(`/screenshot?overlay=1`) adds what the editor draws over it for the user — the
+activity glow, the agent's cursor, the status dot — as the window shows it.
+`--game` (`/screenshot?view=game`) is the Game view's picture alone, as the
+game drew it, without the editor's panels, at the game target's pixels; it
+is refused (409) while the editor shows the Scene view. By hand it is one request:
+
+```bash
+curl -s --max-time 3 -H "X-Ghost-Agent: me" -o /tmp/shot.png http://127.0.0.1:9090/screenshot
+```
+
+Every request names its agent in an `X-Ghost-Agent` header, or is refused. The
+agent that sends `/input` or `/exec` locks the app to itself until it sends
+`POST /release` or goes 120 s without a request. Meanwhile other agents may
+only read, and the user's own input is ignored (AgentServer.h has the rules).
+
+What the editor can do is reached by COMMANDS before clicks
+(`.claude/plans/editor-commands.md`): each has a name, a description and its
+arguments as a JSON Schema, and answers whether it did it, a sentence and data
+to check. A command never takes the lock, so driving the editor by commands
+shuts no other agent out; one that changes anything is refused (423) while
+another agent holds the lock. The user is shut out all the same while an agent
+drives (`AgentServer::IsDriving`: the lock, or an `/input`, an `/exec` or a
+command that changes something in the last 1.5 s; a read is not driving):
+their keys, wheel, clicks and hover are ignored.
+
+```bash
+./ghost-engine-source/command-debug.sh --list                                  # every command, its keys, whether it can run now
+./ghost-engine-source/command-debug.sh --state                                 # selection, view, Scene camera, build, history
+./ghost-engine-source/command-debug.sh select_object '{"object":"Teapot Body"}'
+./ghost-engine-source/command-debug.sh focus_selection
+```
+
+By hand: `GET /commands`, `GET /state`, and `POST /command` with
+`{"name":"focus_selection","args":{}}`, which answers
+`{"ok":true,"message":"Focused: Teapot Body.","data":{..}}` once it is done
+(`ok: false` when it cannot now, which is an answer, not an error). A command
+that takes time — a build, opening a project, an AI turn — answers when it is
+over; past its `timeoutSeconds` it answers 202 with an id that
+`GET /command?id=` waits on again.
+
+The same commands are a Claude Code session's own tools: `.mcp.json` at the
+repository's root registers `ghost-engine-source/ghost-mcp.py`, an MCP server
+written with the standard library alone, which lists the running editor's
+commands as tools beside `screenshot`, `list_commands`, `run_command` and
+`wait_for_command`, and follows the editor coming and going. It runs the
+`ghost-engine-source/ghost-mcp.py` in the session's folder or the nearest folder
+above it, so a session opened in a project of the workspace has it too, under
+`$GHOST_PYTHON` (`python3` when that is unset; on Windows, where `python3` is the
+Microsoft Store's stub, `setx GHOST_PYTHON python` once, then restart Claude). Its
+`list_targets` and `attach` reach any other editor or exported game running on
+the machine: each writes `<pid>.json` with its port into
+`~/Library/Application Support/Ghost Engine/agents/` while its server listens
+(`%LOCALAPPDATA%\Ghost Engine\agents\` on Windows), and a player's port is
+whatever the system gave it. `run_export` starts the open project's export
+beside the editor for one, with its own data folder and, if asked, held;
+`stop_export` ends it. Claude Code asks
+once to trust a project's MCP server; `claude mcp get ghost-engine` says
+whether it is connected, and `/mcp` in a session lists it with its tools. The
+editor sees the same from its side: the status dot in its bottom-left corner is
+green while an MCP server keeps asking (every 5 s; `X-Ghost-Client` says it is
+one) or any agent is using the editor (curl, a script: `AgentServer::ActiveAgent`),
+amber while neither, red when the agent server could not listen, and
+`get_state`'s `agentServer` section lists every agent heard from in the last
+minute, and names the one using it now (`activeAgent`, `activeChat`).
+
+```bash
+./ghost-engine-source/command-debug.sh list_projects
+./ghost-engine-source/command-debug.sh open_project '{"path":"/path/to/project"}'   # once its game is in
+./ghost-engine-source/command-debug.sh build                                          # with the compiler's errors
+```
+
+A rendering change is checked by numbers rather than by eye. `pixels-debug.py`
+fetches the same screenshot (or reads a saved one with `--file`) and reports
+colours at points given in screenshot pixels, top-left origin:
+
+```bash
+./ghost-engine-source/pixels-debug.py sample 640,300 640,420     # colour and level at each point
+./ghost-engine-source/pixels-debug.py line 640,250 640,450       # a profile along a segment
+./ghost-engine-source/pixels-debug.py find FF0000                # where a colour is on screen
+./ghost-engine-source/pixels-debug.py diff before.png after.png  # what changed between two
+./ghost-engine-source/pixels-debug.py diff a.png b.png --crop 16,74,2528,1422 --threshold 0  # inside the game only
+./ghost-engine-source/pixels-debug.py stats 600,500 700,600      # mean, deviation, least, most in a box
+./ghost-engine-source/pixels-debug.py compare ref.png frame.png --sharpness 720,1160,360,80  # relMSE, PSNR, detail kept
+```
+
+`get_state`'s `game.render.target` is the rectangle the game is drawn into, in
+the same pixels, so a diff cropped to it ignores the editor's own chrome. What
+the picture costs is measured, not guessed: `game.render` has the last second's
+GPU and CPU milliseconds (from the target's clear to its resolve) and frame
+interval, the GPU's of one frame in 32, and `measure_render '{"seconds":2}'`
+measures a window of its own and answers with medians, p95s, maxima and the
+frames over 33 and 83 ms (`"finish":true` waits for the GPU around each frame,
+which checks the GPU number against the wall clock). Timing a frame on the GPU
+costs it: ending the query makes Apple's GL submit and wait for room in its
+queue, about 2 ms of a busy frame, so `measure_render` times every frame by
+default and `"gpu":false` measures the frames as a player has them, untimed
+(sands-engine.md E19c). Beside the milliseconds `game.render` counts what the
+last frame drew, and a count is the same at the same held frame where two
+sets of milliseconds are a few tenths apart: `objects`, `particles`,
+`groundLines`, and `heightfield`, the nodes and triangles of a heightfield's
+ground in the picture (`nodes`, `triangles`) and in each of the sun's cascades
+(`castNodes`, `castTriangles`; sands-engine.md E58), and under `fine` its fine
+window's: the fine nodes among those (`nodes`, `castNodes`), the texels of the
+window's first level baked and sent in that frame (`texels`, in `squares`
+rectangles, each inside one square of the window; `bakeMicroseconds`,
+`sendMicroseconds`), the detail samples that have a share (`present`, counted
+while the window is read: 0 with `heightfieldFine` or `heightfieldDetail` off
+or its texture refused, whatever the window holds) and how far from the eye
+the fine nodes reach (`reachMetres`). And
+`game.render.failedPrograms` names every program `GLProgram` links, and every
+stage it compiles, that the driver refused, empty while it took them all; a
+name leaves when `LinkProgram` makes its program again and it is whole. A
+stage compiled alone and linked elsewhere, as `SkinningPass`'s are, stays
+named until the process ends once the driver has refused it, and a failed
+link of `SkinningPass`'s own program is said in the log alone, under its own
+name. The driver's whole reasons are in the log (`[GLProgram]`), and
+the limits it gave at start-up are five lines at the log's head (`[GLBridge]
+GL_MAX_TEXTURE_IMAGE_UNITS` and the four after it): `read_log` keeps the last
+4,000 lines and a large game's load writes some 450, so after a few loads
+both are read in the log's file (`get_state`'s `log.file`). An empty list
+does not say that a stage is within those limits: NVIDIA's driver links a
+stage that reads 33 textures against its limit of 32. So
+`game.render.samplers` counts the textures each program `GLProgram` linked
+reads, by its label: its active uniforms of a sampler type, an array by its
+size, both stages' together, which bounds each. The bar is what the driver
+gives a stage, `game.render.samplerLimit` (`GLProgram::SamplerLimit`): on
+Windows the context is OpenGL 4.6 core (graphics-quality.md D2), whose
+drivers give 32 or more, and an editor or a player refuses to start on one
+that gives less or has no 4.6; anywhere else it is 3.3 core and the sixteen
+the specification promises, or what the driver adds. So a program that reads
+more than that, its two stages together, is logged as an error when it
+links (`[GLProgram] ... reads 33 textures`) and is not among the failed.
+The log's head also says, on Windows, whether the driver lists each
+extension the frame's later work leans on (`[GLBridge] GL_ARB_compute_shader
+yes`, and storage buffers, image load and store, clip control, indirect
+draws, BC7 and `KHR_debug` after it): the vendored glad is OpenGL 3.3's with
+every extension, so what 4.x added is reached through these.
+`GHOST_GL_DEBUG=1` in the environment asks for a debug context and writes
+the driver's own messages to the log (`[GL] ...`), each once: for finding a
+wrong call, never beside a measurement.
+A driver compiles a program it has not seen before in seconds, and to
+NVIDIA's cache a new editor build is a new program: the first scene's
+links held the main thread 15 to 20 s, the editor drew nothing, and a
+window resized meanwhile was laid out only after. So every program
+`GLProgram` links is remembered, a file each, in the data folder's
+`work/gl-programs/` (a player's in its own folder's `gl-programs/`), and
+the next editor or player compiles them as it starts on a thread of its
+own with a hidden OpenGL context of its own (`GLProgram::BeginWarmUp`,
+`IGLBridge::CreateBackgroundContext`); the renderer draws no world until it
+is done, and then links from the driver's cache. Measured 2026-12-06 with a
+new copy of the build: 21 programs warmed in 14 to 15 s behind Home and the
+build, and no frame held more than 2.7 s (the driver's lock while it
+compiles the largest, which the swap waits on; four threads held frames
+longer and saved 3 s), where without them one frame was held 15 s.
+`game.render.programWarmUp` says it: `available` (a context was made),
+`programs` read, `pending`, `refused` (a remembered program this engine no
+longer compiles, linked anew where it is used) and `seconds` it took; the
+log says `[GLProgram] N of N program(s) warmed in ... ms`. A program new
+since the last run is still compiled where it is linked, and a file not
+linked for 30 days is removed. A shell (a window's tab strip) warms nothing.
+`game.render.passes` and `measure_render`'s `passes` give the frame pass by
+pass: each pass's draw calls and vertices, and its GPU time between two
+`GL_TIMESTAMP`s. With vsync on in a window, the wait for the display is
+inside the last pass, "resolve and present", and so inside the whole span's
+GPU time (7.5 ms at 120 Hz whatever was drawn, measured 2026-11-29): the
+picture's cost is the passes before it, or the whole with vsync off.
+Frame intervals mean nothing while the screen
+is locked: vsync does not hold, and the swap waits on the window server, so a
+locked machine shows both faster frames than its display and 26–31 ms spikes
+with the GPU idle. `capture_frames '{"count":30,"directory":"/abs/dir"}'`
+writes the next frames' target pixels as `frame-0000.png` and on while the
+game steps exactly 1/60 s a frame, so two captures of a moving game are the
+same frames, whatever each frame took.
+
+A path-traced scene is checked the same way. `get_state`'s `rayTracing` says
+whether this machine traces (`available`, and `reason` when it does not), the
+kernels' state, what is pinned, and the tracer's own numbers (`tracer`: the
+samples, the traced size, each stage's GPU milliseconds, `backend.memoryMB`).
+`render_frames '{"count":256,"seed":1}'` holds the still picture at exactly
+that many samples and answers once the GPU has added them, so two pictures of
+one scene at one target size and seed are the same pixels, an editor's and an
+exported player's alike; `capture_frames` then writes it without the editor's
+chrome. `set_path_tracing_quality` pins the budget, the traced size and the
+bounces (`{"bounces":0}` lights every hit as raster does), `set_window_size
+'{"points":[w,h]}'` sizes the window (in a player, a framed one for the
+session), which with the display's content scale and, in a player, its render
+scale (`set_display`, sands-engine.md E10) sizes the target; the Scene view traces as the Game view does. `GHOST_RAY_TRACING=off` in an app's environment draws every
+scene raster; `set_path_tracing_debug` (Debug builds only) holds the levers the
+plan's milestones were verified with.
+
+It needs nothing but Python 3: the PNG is decoded with `zlib`, since there is no
+PIL or numpy on this machine. `--json` prints machine-readable output, and a
+verification script can import its functions (`decode_png`, `fetch_screenshot`,
+`Image.average`) by path.
+
+The PNG is the framebuffer (Retina pixels). `POST /input` injects mouse and
+keyboard events in window points, `POST /exec` injects a chat prompt, and
+`GET /objects` lists every object's name, position, rotation and scale as JSON
+(the `list_objects` command's data); CLAUDE.md lists the JSON bodies. `.claude/launch.json` has a `ghost-engine` configuration pointing at the
+development bundle.
+
+## Directory map
+
+| Path | Contents | Tracked? |
+| --- | --- | --- |
+| `ghost-engine-source/cache/ghost-engine/` | Debug CMake tree (~530 MB, holds the FetchContent downloads); on Windows `dev.py build --debug`'s. | ignored |
+| `ghost-engine-source/cache/optimized/` | Windows: the development editor's Release tree, `dev.py build`'s (editor-performance.md M4). | ignored |
+| `ghost-engine-source/cache/ghost-engine-release/` | Release CMake tree + the staged bundle (~90 MB, only needed while exporting). | ignored |
+| `ghost-engine-source/cache/ghost-engine/windows-x64/` | The Windows half cross-built for a Mac's Windows exports, when the tools are there. | ignored |
+| `ghost-engine-workspace/` | Nothing tracked: both bundles plus the development build's own data. | ignored |
+| `ghost-engine-workspace/export/` | `GE <n> - Dev.app` from the Debug tree, numbered and moved there by `bump-version.sh` (since 2026-12-06; Desktop/project-engine/exports before). | ignored |
+| `archive/releases/` | `Ghost Engine <n>.app` (and its `.zip`) from `export.sh`. | ignored |
+| `ghost-engine-workspace/projects/`, `ghost-engine-workspace/work/` (project list, API key, theme, logs, module cache, agent port, saves, screenshots) | Runtime data of the development build. | ignored |
+
+The release tree reuses the dependency *sources* already downloaded by the Debug
+tree when it finds them, so an export does not re-clone anything.
+
+## Troubleshooting
+
+- **`tapi error: malformed file ... unknown architecture arm64e.x1`** — the build
+  tree was configured against the CommandLineTools SDK instead of Xcode's. Check
+  `xcode-select -p`, then reconfigure with the `CMAKE_OSX_SYSROOT` line above
+  (`macos-sdk.sh` is where export.sh gets the same answer from).
+- **Undefined symbols for something you just added** — the globs are
+  re-checked on every build, so a file that is there is compiled; look for a
+  platform list in `ghost-engine-source/CMakeLists.txt` that leaves it out.
+- **`_LSOpenURLsWithCompletionHandler() failed with error -600`** — LaunchServices
+  still knows about the instance that was just killed; wait for `pgrep -x "Ghost
+  Engine"` to come up empty and open the bundle again.

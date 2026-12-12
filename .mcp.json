@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "ghost-engine": {
+      "command": "${GHOST_PYTHON:-python3}",
+      "args": [
+        "-c",
+        "import pathlib, runpy, sys; here = pathlib.Path.cwd(); script = next((folder / 'ghost-engine-source' / 'ghost-mcp.py' for folder in (here, *here.parents) if (folder / 'ghost-engine-source' / 'ghost-mcp.py').is_file()), None); script or sys.exit('ghost-mcp: no ghost-engine-source/ghost-mcp.py in ' + str(here) + ' or a folder above it'); sys.argv = [str(script)]; runpy.run_path(str(script), run_name='__main__')"
+      ],
+      "env": {}
+    }
+  }
+}

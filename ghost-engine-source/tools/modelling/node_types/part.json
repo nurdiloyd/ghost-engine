@@ -1,0 +1,12 @@
+{
+ "format": 1,
+ "does": "a part of the set as its own steps made it: its checked model and its baked one",
+ "runs": "builtin",
+ "in": {
+  "object": {"kind": "text", "says": "the part's name: one of this set's parts"}
+ },
+ "out": {
+  "out": {"kind": "mesh", "says": "its checked model, as its build step made it"},
+  "baked": {"kind": "mesh", "says": "its baked model, as its bake step made it"}
+ }
+}

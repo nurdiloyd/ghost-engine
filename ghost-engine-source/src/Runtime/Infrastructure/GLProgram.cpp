@@ -1,0 +1,867 @@
+#include "Infrastructure/GLProgram.h"
+#include "Contexts/Services/LogService.h"
+#include "Infrastructure/Bridges/IGLBridge.h"
+#include "Infrastructure/GLKeep.h"
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+namespace fs = std::filesystem;
+
+namespace
+{
+    // --- Kept programs (GLProgram::ReleaseProgram) ---
+
+    // Each program linked whole by its key (its label and its stages'
+    // sources), the programs released and waiting for a link of the same
+    // key, and whether the window's programs have gone (EndWarmUp).
+    struct KeptPrograms
+    {
+        std::unordered_map<GLuint, std::string> keyOfProgram;
+        std::unordered_multimap<std::string, GLuint> released;
+        bool isClosed = false;
+    };
+
+    KeptPrograms& TheKeptPrograms()
+    {
+        static KeptPrograms kept;
+        return kept;
+    }
+
+    std::string ProgramKey(const char* debugLabel, std::initializer_list<const char*> sources)
+    {
+        std::string key = debugLabel;
+        for (const char* source : sources)
+        {
+            // A byte no GLSL source holds parts the stages.
+            key += '\x01';
+            key += source;
+        }
+        return key;
+    }
+
+    // A released program of this key, taken from the kept ones, or 0.
+    GLuint TakeKeptProgram(const std::string& key)
+    {
+        KeptPrograms& kept = TheKeptPrograms();
+        auto found = kept.released.find(key);
+        if (found == kept.released.end())
+        {
+            return 0;
+        }
+        GLuint program = found->second;
+        kept.released.erase(found);
+        return program;
+    }
+
+    void NoteLinkedWhole(GLuint program, std::string key)
+    {
+        KeptPrograms& kept = TheKeptPrograms();
+        if (!kept.isClosed)
+        {
+            kept.keyOfProgram[program] = std::move(key);
+        }
+    }
+
+    // --- The warm-up (GLProgram::BeginWarmUp) ---
+
+    // A program as it is remembered: its stages' sources, and whether they
+    // are linked into one (a stage SkinningPass links itself is not).
+    struct RememberedProgram
+    {
+        std::string debugLabel;
+        bool isLinked = true;
+        std::vector<std::pair<GLenum, std::string>> stages;
+    };
+
+    // The main thread's, but for the atomics, which the worker writes.
+    struct WarmUp
+    {
+        std::string directory;
+        bool isAvailable = false;
+        // Whether the renderer still waits for it (IsWarmingUp).
+        bool isWaiting = false;
+        IGLBridge* bridge = nullptr;
+        // A context and a thread each: the reader, and the compilers it
+        // starts once it has read the directory.
+        std::vector<void*> contexts;
+        int threadCount = 0;
+        std::thread reader;
+        std::vector<std::thread> compilers;
+        std::vector<RememberedProgram> toCompile;
+        std::atomic<int> nextProgram{0};
+        std::atomic<int> compilersRunning{0};
+        std::atomic<long long> finishedMilliseconds{0};
+        std::atomic<int> programs{0};
+        std::atomic<int> warmed{0};
+        std::atomic<int> failed{0};
+        std::atomic<int> forgotten{0};
+        std::atomic<bool> isFinished{false};
+        std::atomic<bool> shouldStop{false};
+        // The files this process has linked, each written or touched once.
+        std::unordered_set<std::string> remembered;
+        double seconds = 0.0;
+        std::chrono::steady_clock::time_point startedAt;
+    };
+
+    WarmUp& TheWarmUp()
+    {
+        static WarmUp warmUp;
+        return warmUp;
+    }
+
+    const char* const kRememberedExtension = ".glprogram";
+    const char* const kRememberedHeader = "ghost gl program 1";
+    constexpr int kForgetAfterDays = 30;
+    constexpr double kGiveUpSeconds = 60.0;
+    // Compiler threads at most. NVIDIA's driver compiles under a lock of
+    // its own that the main thread's swap waits on too: four threads warmed
+    // 21 programs in 10 to 11 s instead of 14, and held a frame for up to
+    // 2.6 s doing it, where one held none for more than 0.8 s. One, then,
+    // and the warm-up is the longer.
+    constexpr int kMostCompilers = 1;
+
+    // FNV-1a over everything that makes the program: the same on every run
+    // and build, so a file is found again by its name.
+    std::string NameFor(const RememberedProgram& program)
+    {
+        std::uint64_t hash = 14695981039346656037ull;
+        auto add = [&hash](const std::string& text)
+        {
+            for (unsigned char character : text)
+            {
+                hash ^= character;
+                hash *= 1099511628211ull;
+            }
+            hash ^= 0xFF;
+            hash *= 1099511628211ull;
+        };
+        add(program.debugLabel);
+        add(program.isLinked ? "linked" : "alone");
+        for (const std::pair<GLenum, std::string>& stage : program.stages)
+        {
+            add(std::to_string(stage.first));
+            add(stage.second);
+        }
+        std::ostringstream name;
+        name << std::hex << hash;
+        return name.str() + kRememberedExtension;
+    }
+
+    std::string Serialize(const RememberedProgram& program)
+    {
+        std::string bytes = std::string(kRememberedHeader) + "\n";
+        bytes += "label " + program.debugLabel + "\n";
+        bytes += std::string("linked ") + (program.isLinked ? "1" : "0") + "\n";
+        for (const std::pair<GLenum, std::string>& stage : program.stages)
+        {
+            bytes += "stage " + std::to_string(stage.first) + " " + std::to_string(stage.second.size()) + "\n";
+            bytes += stage.second;
+            bytes += "\n";
+        }
+        return bytes;
+    }
+
+    // The line from offset to the next newline, offset moved past it.
+    bool ReadLine(const std::string& bytes, size_t& offset, std::string& outLine)
+    {
+        size_t end = bytes.find('\n', offset);
+        if (end == std::string::npos)
+        {
+            return false;
+        }
+        outLine = bytes.substr(offset, end - offset);
+        offset = end + 1;
+        return true;
+    }
+
+    bool Deserialize(const std::string& bytes, RememberedProgram& outProgram)
+    {
+        size_t offset = 0;
+        std::string line;
+        if (!ReadLine(bytes, offset, line) || line != kRememberedHeader)
+        {
+            return false;
+        }
+        if (!ReadLine(bytes, offset, line) || line.rfind("label ", 0) != 0)
+        {
+            return false;
+        }
+        outProgram.debugLabel = line.substr(6);
+        if (!ReadLine(bytes, offset, line) || line.rfind("linked ", 0) != 0)
+        {
+            return false;
+        }
+        outProgram.isLinked = line.substr(7) == "1";
+        while (offset < bytes.size())
+        {
+            if (!ReadLine(bytes, offset, line) || line.rfind("stage ", 0) != 0)
+            {
+                return false;
+            }
+            std::istringstream fields(line.substr(6));
+            unsigned long stageType = 0;
+            size_t length = 0;
+            if (!(fields >> stageType >> length) || offset + length + 1 > bytes.size())
+            {
+                return false;
+            }
+            outProgram.stages.emplace_back(static_cast<GLenum>(stageType), bytes.substr(offset, length));
+            offset += length + 1;
+        }
+        return !outProgram.stages.empty();
+    }
+
+    // A program linked here, written once to the warm-up's directory for the
+    // next process, or touched when it is there already, so that one still
+    // linked is not forgotten after kForgetAfterDays. Nothing before
+    // BeginWarmUp names the directory.
+    void Remember(const RememberedProgram& program)
+    {
+        WarmUp& warmUp = TheWarmUp();
+        if (warmUp.directory.empty())
+        {
+            return;
+        }
+        std::string name = NameFor(program);
+        if (!warmUp.remembered.insert(name).second)
+        {
+            return;
+        }
+        fs::path directory = fs::u8path(warmUp.directory);
+        fs::path path = directory / name;
+        std::error_code error;
+        if (fs::exists(path, error))
+        {
+            fs::last_write_time(path, fs::file_time_type::clock::now(), error);
+            return;
+        }
+        fs::create_directories(directory, error);
+        // Beside it first and renamed over, so another process of the same
+        // folder (a window's other tab) reads it whole or not at all.
+        fs::path temporary = directory / (name + ".writing");
+        {
+            std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+            out << Serialize(program);
+            if (!out)
+            {
+                return;
+            }
+        }
+        fs::rename(temporary, path, error);
+        if (error)
+        {
+            fs::remove(temporary, error);
+        }
+    }
+
+    // Compiled and linked on the worker's context, and asked whether it came
+    // out whole: the question is what makes the driver finish it (NVIDIA's
+    // leaves the most of a link to its first query), and so what puts it in
+    // the driver's cache. Thrown away at once.
+    bool CompileOnWorker(const RememberedProgram& remembered)
+    {
+        std::vector<GLuint> shaders;
+        bool isWhole = true;
+        for (const std::pair<GLenum, std::string>& stage : remembered.stages)
+        {
+            GLuint shader = glCreateShader(stage.first);
+            const char* source = stage.second.c_str();
+            glShaderSource(shader, 1, &source, nullptr);
+            glCompileShader(shader);
+            GLint isCompiled = 0;
+            glGetShaderiv(shader, GL_COMPILE_STATUS, &isCompiled);
+            isWhole = isWhole && isCompiled != 0;
+            shaders.push_back(shader);
+        }
+        if (remembered.isLinked && isWhole)
+        {
+            GLuint program = glCreateProgram();
+            for (GLuint shader : shaders)
+            {
+                glAttachShader(program, shader);
+            }
+            glLinkProgram(program);
+            GLint isLinked = 0;
+            glGetProgramiv(program, GL_LINK_STATUS, &isLinked);
+            isWhole = isLinked != 0;
+            glDeleteProgram(program);
+        }
+        for (GLuint shader : shaders)
+        {
+            glDeleteShader(shader);
+        }
+        return isWhole;
+    }
+
+    long long MillisecondsSince(std::chrono::steady_clock::time_point startedAt)
+    {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - startedAt)
+            .count();
+    }
+
+    // A compiler: takes the next program until none is left, on its own
+    // context. The last to finish says the warm-up is.
+    void RunCompiler(WarmUp* warmUp, void* context)
+    {
+        warmUp->bridge->MakeBackgroundContextCurrent(context);
+        while (!warmUp->shouldStop)
+        {
+            int index = warmUp->nextProgram++;
+            if (index >= static_cast<int>(warmUp->toCompile.size()))
+            {
+                break;
+            }
+            if (CompileOnWorker(warmUp->toCompile[static_cast<size_t>(index)]))
+            {
+                warmUp->warmed++;
+            }
+            else
+            {
+                warmUp->failed++;
+            }
+        }
+        glFinish();
+        warmUp->bridge->MakeBackgroundContextCurrent(nullptr);
+        if (--warmUp->compilersRunning == 0)
+        {
+            warmUp->finishedMilliseconds = MillisecondsSince(warmUp->startedAt);
+            warmUp->isFinished = true;
+        }
+    }
+
+    // The reader: reads the directory, forgets what was not linked for
+    // kForgetAfterDays, and starts a compiler on each context. Touches no
+    // state but the atomics, toCompile and the compilers, which no other
+    // thread touches until it is joined, and never logs.
+    void RunReader(WarmUp* warmUp, std::string directory)
+    {
+        std::error_code error;
+        const fs::file_time_type forgetBefore =
+            fs::file_time_type::clock::now() - std::chrono::hours(24 * kForgetAfterDays);
+        for (const fs::directory_entry& entry : fs::directory_iterator(fs::u8path(directory), error))
+        {
+            if (entry.path().extension() != kRememberedExtension)
+            {
+                continue;
+            }
+            std::error_code entryError;
+            if (fs::last_write_time(entry.path(), entryError) < forgetBefore && !entryError)
+            {
+                fs::remove(entry.path(), entryError);
+                warmUp->forgotten++;
+                continue;
+            }
+            std::ifstream in(entry.path(), std::ios::binary);
+            std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            RememberedProgram remembered;
+            if (Deserialize(bytes, remembered))
+            {
+                warmUp->toCompile.push_back(std::move(remembered));
+            }
+        }
+        warmUp->programs = static_cast<int>(warmUp->toCompile.size());
+        int compilerCount = std::min(static_cast<int>(warmUp->contexts.size()), warmUp->programs.load());
+        if (compilerCount == 0)
+        {
+            warmUp->finishedMilliseconds = MillisecondsSince(warmUp->startedAt);
+            warmUp->isFinished = true;
+            return;
+        }
+        warmUp->compilersRunning = compilerCount;
+        for (int index = 0; index < compilerCount; index++)
+        {
+            warmUp->compilers.emplace_back(RunCompiler, warmUp, warmUp->contexts[static_cast<size_t>(index)]);
+        }
+        for (std::thread& compiler : warmUp->compilers)
+        {
+            compiler.join();
+        }
+    }
+
+    // Joins the reader once the warm-up is done (it joins its compilers
+    // first) and lets go of the contexts; with shouldWait, waits for it
+    // (EndWarmUp).
+    void CollectWorker(WarmUp& warmUp, bool shouldWait)
+    {
+        if (!warmUp.reader.joinable() || (!shouldWait && !warmUp.isFinished))
+        {
+            return;
+        }
+        warmUp.reader.join();
+        for (void* context : warmUp.contexts)
+        {
+            warmUp.bridge->DestroyBackgroundContext(context);
+        }
+        warmUp.contexts.clear();
+        warmUp.compilers.clear();
+        warmUp.toCompile.clear();
+    }
+
+    // --- Failures and samplers ---
+
+    std::vector<std::string>& FailedLabels()
+    {
+        static std::vector<std::string> labels;
+        return labels;
+    }
+
+    // A program is named once however many of its stages fail and however
+    // often it is made again: a renderer is made anew with every game loaded.
+    void NoteFailure(const char* debugLabel)
+    {
+        std::vector<std::string>& labels = FailedLabels();
+        if (std::find(labels.begin(), labels.end(), debugLabel) == labels.end())
+        {
+            labels.push_back(debugLabel);
+        }
+    }
+
+    // A program made again that is whole is a failed one no longer: a game's
+    // own program, mended and built again in the same editor, would stand in
+    // the list until the editor was started again.
+    void ForgetFailure(const char* debugLabel)
+    {
+        std::vector<std::string>& labels = FailedLabels();
+        labels.erase(std::remove(labels.begin(), labels.end(), debugLabel), labels.end());
+    }
+
+    bool HasCompiled(GLuint shader)
+    {
+        GLint compileSucceeded = 0;
+        glGetShaderiv(shader, GL_COMPILE_STATUS, &compileSucceeded);
+        return compileSucceeded != 0;
+    }
+
+    std::vector<GLProgram::SamplerCount>& CountedPrograms()
+    {
+        static std::vector<GLProgram::SamplerCount> counts;
+        return counts;
+    }
+
+    // Every sampler type GL 3.3 has: a uniform of one of them reads a
+    // texture image unit, whatever kind of texture it is.
+    bool IsSamplerType(GLenum uniformType)
+    {
+        switch (uniformType)
+        {
+            case GL_SAMPLER_1D:
+            case GL_SAMPLER_2D:
+            case GL_SAMPLER_3D:
+            case GL_SAMPLER_CUBE:
+            case GL_SAMPLER_1D_SHADOW:
+            case GL_SAMPLER_2D_SHADOW:
+            case GL_SAMPLER_1D_ARRAY:
+            case GL_SAMPLER_2D_ARRAY:
+            case GL_SAMPLER_1D_ARRAY_SHADOW:
+            case GL_SAMPLER_2D_ARRAY_SHADOW:
+            case GL_SAMPLER_2D_MULTISAMPLE:
+            case GL_SAMPLER_2D_MULTISAMPLE_ARRAY:
+            case GL_SAMPLER_CUBE_SHADOW:
+            case GL_SAMPLER_BUFFER:
+            case GL_SAMPLER_2D_RECT:
+            case GL_SAMPLER_2D_RECT_SHADOW:
+            case GL_INT_SAMPLER_1D:
+            case GL_INT_SAMPLER_2D:
+            case GL_INT_SAMPLER_3D:
+            case GL_INT_SAMPLER_CUBE:
+            case GL_INT_SAMPLER_1D_ARRAY:
+            case GL_INT_SAMPLER_2D_ARRAY:
+            case GL_INT_SAMPLER_2D_MULTISAMPLE:
+            case GL_INT_SAMPLER_2D_MULTISAMPLE_ARRAY:
+            case GL_INT_SAMPLER_BUFFER:
+            case GL_INT_SAMPLER_2D_RECT:
+            case GL_UNSIGNED_INT_SAMPLER_1D:
+            case GL_UNSIGNED_INT_SAMPLER_2D:
+            case GL_UNSIGNED_INT_SAMPLER_3D:
+            case GL_UNSIGNED_INT_SAMPLER_CUBE:
+            case GL_UNSIGNED_INT_SAMPLER_1D_ARRAY:
+            case GL_UNSIGNED_INT_SAMPLER_2D_ARRAY:
+            case GL_UNSIGNED_INT_SAMPLER_2D_MULTISAMPLE:
+            case GL_UNSIGNED_INT_SAMPLER_2D_MULTISAMPLE_ARRAY:
+            case GL_UNSIGNED_INT_SAMPLER_BUFFER:
+            case GL_UNSIGNED_INT_SAMPLER_2D_RECT:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    // The textures a linked program reads: its active uniforms of a sampler
+    // type, an array by its size. One the stages declare and never read is
+    // not active, and is not counted.
+    int CountSamplers(GLuint program)
+    {
+        GLint uniformCount = 0;
+        glGetProgramiv(program, GL_ACTIVE_UNIFORMS, &uniformCount);
+        int samplers = 0;
+        for (GLint uniformIndex = 0; uniformIndex < uniformCount; ++uniformIndex)
+        {
+            // The name is not wanted, but the call has to be handed room for
+            // one: it writes as much of it as fits.
+            GLchar uniformName[8] = {};
+            GLint uniformSize = 0;
+            GLenum uniformType = 0;
+            glGetActiveUniform(program, static_cast<GLuint>(uniformIndex), static_cast<GLsizei>(sizeof(uniformName)),
+                               nullptr, &uniformSize, &uniformType, uniformName);
+            if (IsSamplerType(uniformType))
+            {
+                samplers += static_cast<int>(uniformSize);
+            }
+        }
+        return samplers;
+    }
+
+    // Each label once, the last link's count standing: a renderer is made
+    // anew with every game loaded.
+    void NoteSamplers(const char* debugLabel, int samplers)
+    {
+        std::vector<GLProgram::SamplerCount>& counts = CountedPrograms();
+        for (GLProgram::SamplerCount& counted : counts)
+        {
+            if (counted.debugLabel == debugLabel)
+            {
+                counted.samplers = samplers;
+                return;
+            }
+        }
+        counts.push_back({debugLabel, samplers});
+    }
+
+    // A program the driver refused reads nothing: the count of an earlier
+    // link of it would be a program's that is no longer there.
+    void ForgetSamplers(const char* debugLabel)
+    {
+        std::vector<GLProgram::SamplerCount>& counts = CountedPrograms();
+        counts.erase(std::remove_if(counts.begin(), counts.end(),
+                                    [debugLabel](const GLProgram::SamplerCount& counted)
+                                    {
+                                        return counted.debugLabel == debugLabel;
+                                    }),
+                     counts.end());
+    }
+
+    // The whole of what the driver says of a stage or a program: a large
+    // stage's reasons run to kilobytes, and 512 bytes kept the first few
+    // lines of them (seven of forty errors when one was made to fail).
+    std::string ShaderInfoLog(GLuint shader)
+    {
+        GLint length = 0;
+        glGetShaderiv(shader, GL_INFO_LOG_LENGTH, &length);
+        if (length <= 1)
+        {
+            return std::string();
+        }
+        std::string infoLog(static_cast<size_t>(length), '\0');
+        GLsizei written = 0;
+        glGetShaderInfoLog(shader, length, &written, &infoLog[0]);
+        infoLog.resize(static_cast<size_t>(std::max<GLsizei>(written, 0)));
+        return infoLog;
+    }
+
+    std::string ProgramInfoLog(GLuint program)
+    {
+        GLint length = 0;
+        glGetProgramiv(program, GL_INFO_LOG_LENGTH, &length);
+        if (length <= 1)
+        {
+            return std::string();
+        }
+        std::string infoLog(static_cast<size_t>(length), '\0');
+        GLsizei written = 0;
+        glGetProgramInfoLog(program, length, &written, &infoLog[0]);
+        infoLog.resize(static_cast<size_t>(std::max<GLsizei>(written, 0)));
+        return infoLog;
+    }
+
+    // CompileShader's work, without remembering the stage: LinkProgram
+    // remembers its two as one program.
+    GLuint CompileStage(GLenum shaderType, const char* shaderSource, const char* debugLabel)
+    {
+        GLuint shader = glCreateShader(shaderType);
+        glShaderSource(shader, 1, &shaderSource, nullptr);
+        glCompileShader(shader);
+
+        if (!HasCompiled(shader))
+        {
+            LogService::Error(std::string("[GLProgram] Shader compile failed (") + debugLabel + "): " +
+                              ShaderInfoLog(shader));
+            NoteFailure(debugLabel);
+        }
+
+        return shader;
+    }
+}
+
+namespace GLProgram
+{
+    GLuint CompileShader(GLenum shaderType, const char* shaderSource, const char* debugLabel)
+    {
+        GLuint shader = CompileStage(shaderType, shaderSource, debugLabel);
+        if (HasCompiled(shader))
+        {
+            RememberedProgram remembered;
+            remembered.debugLabel = debugLabel;
+            remembered.isLinked = false;
+            remembered.stages.emplace_back(shaderType, shaderSource);
+            Remember(remembered);
+        }
+        return shader;
+    }
+
+    GLuint LinkProgram(const char* vertexShaderSource, const char* fragmentShaderSource, const char* debugLabel)
+    {
+        std::string key = ProgramKey(debugLabel, {vertexShaderSource, fragmentShaderSource});
+        if (GLuint kept = TakeKeptProgram(key); kept != 0)
+        {
+            return kept;
+        }
+        GLuint vertexShader = CompileStage(GL_VERTEX_SHADER, vertexShaderSource, debugLabel);
+        GLuint fragmentShader = CompileStage(GL_FRAGMENT_SHADER, fragmentShaderSource, debugLabel);
+        const bool haveStagesCompiled = HasCompiled(vertexShader) && HasCompiled(fragmentShader);
+
+        GLuint program = glCreateProgram();
+        glAttachShader(program, vertexShader);
+        glAttachShader(program, fragmentShader);
+        glLinkProgram(program);
+
+        GLint linkSucceeded = 0;
+        glGetProgramiv(program, GL_LINK_STATUS, &linkSucceeded);
+        if (!linkSucceeded)
+        {
+            LogService::Error(std::string("[GLProgram] Program link failed (") + debugLabel + "): " +
+                              ProgramInfoLog(program));
+            NoteFailure(debugLabel);
+            ForgetSamplers(debugLabel);
+        }
+        else
+        {
+            if (haveStagesCompiled)
+            {
+                // The stages are asked too: were they not, a driver that
+                // links a program one of whose stages it refused would have
+                // that stage's failure taken out of the list here.
+                ForgetFailure(debugLabel);
+                RememberedProgram remembered;
+                remembered.debugLabel = debugLabel;
+                remembered.stages.emplace_back(GL_VERTEX_SHADER, vertexShaderSource);
+                remembered.stages.emplace_back(GL_FRAGMENT_SHADER, fragmentShaderSource);
+                Remember(remembered);
+            }
+            // A link that succeeds does not say a stage is within the
+            // driver's texture units, so the samplers are counted and held
+            // to what this driver gives a stage. The count is the two
+            // stages' together, which bounds each. Over the bar is an error
+            // and no failure: the program is whole here, and a driver that
+            // gives a stage no more than this one may refuse it.
+            const int samplers = CountSamplers(program);
+            NoteSamplers(debugLabel, samplers);
+            NoteLinkedWhole(program, std::move(key));
+            if (samplers > SamplerLimit())
+            {
+                LogService::Error(std::string("[GLProgram] ") + debugLabel + " reads " + std::to_string(samplers) +
+                                  " textures, its two stages together, more than the " +
+                                  std::to_string(SamplerLimit()) +
+                                  " this driver gives a stage: it links here and may not on a driver that has no more.");
+            }
+        }
+
+        glDeleteShader(vertexShader);
+        glDeleteShader(fragmentShader);
+        return program;
+    }
+
+    GLuint LinkComputeProgram(const char* computeShaderSource, const char* debugLabel)
+    {
+        std::string key = ProgramKey(debugLabel, {computeShaderSource});
+        if (GLuint kept = TakeKeptProgram(key); kept != 0)
+        {
+            return kept;
+        }
+        GLuint computeShader = CompileStage(GL_COMPUTE_SHADER, computeShaderSource, debugLabel);
+        if (!HasCompiled(computeShader))
+        {
+            glDeleteShader(computeShader);
+            return 0;
+        }
+        GLuint program = glCreateProgram();
+        glAttachShader(program, computeShader);
+        glLinkProgram(program);
+        glDeleteShader(computeShader);
+        GLint linkSucceeded = 0;
+        glGetProgramiv(program, GL_LINK_STATUS, &linkSucceeded);
+        if (!linkSucceeded)
+        {
+            LogService::Error(std::string("[GLProgram] Program link failed (") + debugLabel + "): " +
+                              ProgramInfoLog(program));
+            NoteFailure(debugLabel);
+            glDeleteProgram(program);
+            return 0;
+        }
+        ForgetFailure(debugLabel);
+        RememberedProgram remembered;
+        remembered.debugLabel = debugLabel;
+        remembered.stages.emplace_back(GL_COMPUTE_SHADER, computeShaderSource);
+        Remember(remembered);
+        NoteLinkedWhole(program, std::move(key));
+        return program;
+    }
+
+    void ReleaseProgram(GLuint program)
+    {
+        if (program == 0)
+        {
+            return;
+        }
+        KeptPrograms& kept = TheKeptPrograms();
+        auto found = kept.keyOfProgram.find(program);
+        if (found == kept.keyOfProgram.end() || kept.isClosed)
+        {
+            if (found != kept.keyOfProgram.end())
+            {
+                kept.keyOfProgram.erase(found);
+            }
+            glDeleteProgram(program);
+            return;
+        }
+        kept.released.emplace(found->second, program);
+    }
+
+    void BeginWarmUp(const std::string& directory, IGLBridge* bridge)
+    {
+        WarmUp& warmUp = TheWarmUp();
+        if (!warmUp.directory.empty() || directory.empty() || bridge == nullptr)
+        {
+            return;
+        }
+        warmUp.directory = directory;
+        warmUp.startedAt = std::chrono::steady_clock::now();
+        warmUp.bridge = bridge;
+        int compilerCount = std::clamp(static_cast<int>(std::thread::hardware_concurrency()) / 2, 1, kMostCompilers);
+        for (int index = 0; index < compilerCount; index++)
+        {
+            void* context = bridge->CreateBackgroundContext();
+            if (context == nullptr)
+            {
+                break;
+            }
+            warmUp.contexts.push_back(context);
+        }
+        warmUp.threadCount = static_cast<int>(warmUp.contexts.size());
+        if (warmUp.contexts.empty())
+        {
+            LogService::Log("[GLProgram] No second OpenGL context could be made: nothing is warmed ahead, "
+                            "and each program is compiled where it is linked.");
+            return;
+        }
+        warmUp.isAvailable = true;
+        warmUp.isWaiting = true;
+        warmUp.reader = std::thread(RunReader, &warmUp, directory);
+    }
+
+    bool IsWarmingUp()
+    {
+        WarmUp& warmUp = TheWarmUp();
+        CollectWorker(warmUp, false);
+        if (!warmUp.isWaiting)
+        {
+            return false;
+        }
+        double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - warmUp.startedAt).count();
+        bool isGivingUp = !warmUp.isFinished && elapsed > kGiveUpSeconds;
+        if (!warmUp.isFinished && !isGivingUp)
+        {
+            return true;
+        }
+        // Given up on, the worker stops after the program it is on and is
+        // joined once it has; the renderer links the rest itself meanwhile.
+        if (isGivingUp)
+        {
+            warmUp.shouldStop = true;
+        }
+        warmUp.isWaiting = false;
+        warmUp.seconds = isGivingUp ? elapsed : static_cast<double>(warmUp.finishedMilliseconds) / 1000.0;
+        // A remembered program the driver now refuses is one whose engine
+        // changed under it; the program linked in its place is remembered
+        // anew, and this one is forgotten in time.
+        int forgotten = warmUp.forgotten;
+        int failed = warmUp.failed;
+        LogService::Log("[GLProgram] " + std::to_string(warmUp.warmed.load()) + " of " +
+                        std::to_string(warmUp.programs.load()) + " program(s)" +
+                        (isGivingUp ? " warmed before giving up after " : " warmed in ") +
+                        std::to_string(static_cast<int>(warmUp.seconds * 1000.0)) + " ms on " +
+                        std::to_string(warmUp.threadCount) + " thread(s)" +
+                        (failed > 0 ? ", " + std::to_string(failed) + " refused" : std::string()) +
+                        (forgotten > 0 ? ", " + std::to_string(forgotten) + " not linked for " +
+                                             std::to_string(kForgetAfterDays) + " days forgotten"
+                                       : std::string()) +
+                        ".");
+        return false;
+    }
+
+    void EndWarmUp()
+    {
+        WarmUp& warmUp = TheWarmUp();
+        warmUp.shouldStop = true;
+        warmUp.isWaiting = false;
+        CollectWorker(warmUp, true);
+
+        KeptPrograms& kept = TheKeptPrograms();
+        for (const auto& [key, program] : kept.released)
+        {
+            kept.keyOfProgram.erase(program);
+            glDeleteProgram(program);
+        }
+        kept.released.clear();
+        kept.isClosed = true;
+        GLKeep::LetGoOfAll();
+    }
+
+    WarmUpState ReadWarmUp()
+    {
+        const WarmUp& warmUp = TheWarmUp();
+        WarmUpState state;
+        state.isAvailable = warmUp.isAvailable;
+        state.programs = warmUp.programs;
+        state.pending = warmUp.isFinished ? 0 : std::max(0, warmUp.programs - warmUp.warmed - warmUp.failed);
+        state.failed = warmUp.failed;
+        state.seconds = warmUp.seconds;
+        return state;
+    }
+
+    int SamplerLimit()
+    {
+        static int limit = 0;
+        if (limit == 0)
+        {
+            GLint unitsAStage = 0;
+            glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &unitsAStage);
+            // Never under the sixteen the specification promises: a context
+            // that answers less has answered nothing.
+            const int promisedUnits = 16;
+            limit = std::max(static_cast<int>(unitsAStage), promisedUnits);
+        }
+        return limit;
+    }
+
+    const std::vector<std::string>& FailedPrograms()
+    {
+        return FailedLabels();
+    }
+
+    const std::vector<SamplerCount>& SamplerCounts()
+    {
+        return CountedPrograms();
+    }
+}

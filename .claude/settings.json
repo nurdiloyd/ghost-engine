@@ -1,0 +1,56 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cmake --build ghost-engine-source/cache/ghost-engine*)",
+      "Bash(cmake -S . -B ghost-engine-source/cache/ghost-engine*)",
+      "Bash(./ghost-engine-source/export-debug.sh*)",
+      "Bash(./ghost-engine-source/run-debug.sh*)",
+      "Bash(./ghost-engine-source/screenshot-debug.sh*)",
+      "Bash(./ghost-engine-source/command-debug.sh*)",
+      "Bash(python ghost-engine-source/dev.py*)",
+      "Bash(python ghost-engine-source/pixels-debug.py*)",
+      "Bash(curl http://127.0.0.1:9090/*)",
+      "Bash(curl -s http://127.0.0.1:9090/*)",
+      "Bash(curl --max-time * http://127.0.0.1:9090/*)",
+      "Bash(curl *-H \"X-Ghost-Agent: *\" *http://127.0.0.1:9*)",
+      "Bash(curl *-H 'X-Ghost-Agent: *' *http://127.0.0.1:9*)",
+      "Bash(curl *-H \"X-Ghost-Agent: *\" *localhost:9*)",
+      "Bash(curl *-H 'X-Ghost-Agent: *' *localhost:9*)",
+      "Bash(curl.exe --max-time * http://127.0.0.1:9*)",
+      "Bash(curl.exe *-H \"X-Ghost-Agent: *\" *http://127.0.0.1:9*)",
+      "Bash(curl.exe *-H 'X-Ghost-Agent: *' *http://127.0.0.1:9*)",
+      "Bash(curl.exe *-H \"X-Ghost-Agent: *\" *localhost:9*)",
+      "Bash(curl.exe *-H 'X-Ghost-Agent: *' *localhost:9*)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(grep*)",
+      "Bash(rg*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-vendored.py\""
+          }
+        ]
+      }
+    ]
+  },
+  "extraKnownMarketplaces": {
+    "project-workflow": {
+      "source": {
+        "source": "github",
+        "repo": "nurdiloyd/project-workflow"
+      },
+      "autoUpdate": true
+    }
+  },
+  "enabledPlugins": {
+    "project-workflow@project-workflow": true
+  }
+}

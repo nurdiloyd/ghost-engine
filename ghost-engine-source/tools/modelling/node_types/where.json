@@ -1,0 +1,13 @@
+{
+ "format": 1,
+ "does": "where a mesh stands in the object's frame, once or several times",
+ "runs": "builtin",
+ "in": {
+  "at": {"kind": "vector", "optional": true, "says": "metres: across, deep, up"},
+  "turn": {"kind": "values", "optional": true, "says": "degrees about up, or three about x, y and z"},
+  "scale": {"kind": "number", "over": 0, "optional": true, "says": "a reference's: times its file's size"},
+  "mirror": {"kind": "choice", "choices": ["x"], "optional": true, "says": "once more, mirrored across the middle"},
+  "places": {"kind": "values", "optional": true, "says": "a list of places, in place of the four above"}
+ },
+ "out": {"out": {"kind": "place"}}
+}

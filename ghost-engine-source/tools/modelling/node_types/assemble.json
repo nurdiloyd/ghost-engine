@@ -1,0 +1,15 @@
+{
+ "format": 1,
+ "does": "parts' models stood where an assembly says, as one model, each part's paint and maps as they were",
+ "runs": "python",
+ "script": "assemble.py",
+ "in": {
+  "parts": {"kind": "mesh", "many": true, "says": "each part's model, about its own origin"},
+  "places": {"kind": "values", "says": "a part's name to its place, or its places: assembly.json's"},
+  "names": {"kind": "values", "optional": true,
+            "says": "the name each mesh is placed by, in the order wired; left out, the part each is wired from"}
+ },
+ "out": {
+  "out": {"kind": "mesh"}
+ }
+}

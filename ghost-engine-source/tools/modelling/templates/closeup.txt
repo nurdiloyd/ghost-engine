@@ -1,0 +1,7 @@
+This picture is one view cut from a technical reference sheet of {subject}. It shows {shows}
+
+Draw it again as one close-up photograph for a 3D modeller who must build it accurately: {draw} {seen} {rules}Keep every part exactly where this picture has it, with its shape, its proportions and the way it faces; turn nothing, add nothing and leave nothing out but what falls outside the close-up. A real object at real size: {scale} Photographic, soft even diffuse studio light, very sharp, on a plain light-grey background.
+
+Keep this picture's look: the same stylised modelling with soft, generous rounded edges and simplified detail, matte-satin paint in only these colours: {colours}. {wear}
+
+No text, no labels, no arrows, no logos, no writing, no watermark, no borders.

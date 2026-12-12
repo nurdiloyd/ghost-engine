@@ -1,0 +1,142 @@
+#pragma once
+#include <glad/glad.h>
+
+#include <string>
+#include <vector>
+
+class IGLBridge;
+
+// Shader compilation shared by every renderer in the process. The engine's
+// SceneRenderer and a hosted game's renderer both need the same three steps
+// (compile, link, report), and duplicating them once was enough: this is the
+// single place that knows how a failure is logged, but for a program that is
+// linked elsewhere, as SkinningPass's is (FailedPrograms, below).
+//
+// MAIN THREAD ONLY, like every other GL call in this codebase.
+namespace GLProgram
+{
+    // The textures one stage of a program may read on this driver
+    // (GL_MAX_TEXTURE_IMAGE_UNITS), asked once, with the context current.
+    // The specification promises sixteen. On Windows the context is 4.6
+    // (graphics-quality.md D2) and its drivers give 32 or more, which the
+    // engine requires there (GLBridge::Initialize); a Mac's gives what its
+    // 4.1 gives. A program is held to this, and no longer to the sixteen
+    // every driver must give (sands-engine.md E58).
+    int SamplerLimit();
+
+    // A program by its debugLabel, and the textures it reads (SamplerCounts).
+    struct SamplerCount
+    {
+        std::string debugLabel;
+        int samplers = 0;
+    };
+
+    // Compiles one stage. Returns the shader name; a compile failure is logged
+    // through LogService, with the whole of the driver's reasons, and the
+    // (unusable) name is still returned, matching how the renderer already
+    // treated this case.
+    GLuint CompileShader(GLenum shaderType, const char* shaderSource, const char* debugLabel);
+
+    // Compiles both stages, links them, and deletes the stage objects. Returns
+    // the program name whether or not it linked: the name of a program the
+    // driver refused is not 0. FailedPrograms says that it was refused, or
+    // the program's own GL_LINK_STATUS. A link failure is logged as a
+    // stage's is, and a program that links has its samplers counted
+    // (SamplerCounts).
+    GLuint LinkProgram(const char* vertexShaderSource, const char* fragmentShaderSource, const char* debugLabel);
+
+    // A compute program of one stage (GL 4.3, or its extension), linked as
+    // LinkProgram links: a failure logged and noted, and 0 answered for it.
+    GLuint LinkComputeProgram(const char* computeShaderSource, const char* debugLabel);
+
+    // What a renderer gives back in place of glDeleteProgram. A program
+    // LinkProgram or LinkComputeProgram linked whole is kept for the
+    // window's life, and the next link of the same label and sources takes
+    // it back with no work: a build that lands makes a new game and its new
+    // renderer in one frame, against the same context, and linking its
+    // programs again held that frame 35 to 50 ms (editor-performance.md
+    // M7). A kept program is handed to one owner at a time, never to two,
+    // and it keeps the uniforms its last owner set, so an owner sets those
+    // it reads, as every renderer here does after a link. Any other program
+    // (one linked elsewhere, one that failed, any after EndWarmUp) is
+    // deleted. 0 is nothing.
+    void ReleaseProgram(GLuint program);
+
+    // The debugLabel of every program LinkProgram links, and of every stage
+    // CompileShader compiles, that the driver refused, in the order they
+    // failed, each once (sands-engine.md E58). A label leaves again when
+    // LinkProgram makes its program anew and the driver takes it whole. A
+    // program a driver refuses draws nothing, or the wrong thing, from then
+    // on, and the log's lines of it are soon far behind: this is what
+    // get_state's game.render.failedPrograms answers, empty while the driver
+    // has taken them all. A program linked elsewhere is not in it:
+    // SkinningPass compiles its stages here and links them itself, its
+    // transform feedback's outputs named in between, so a stage of it that
+    // fails is named here and a link of it that fails is not (it logs that
+    // under its own name).
+    const std::vector<std::string>& FailedPrograms();
+
+    // The textures each program LinkProgram linked reads (sands-engine.md
+    // E58, get_state's game.render.samplers): its active uniforms of a
+    // sampler type, an array by its size, and both stages' together, since
+    // GL 3.3 does not say which stage reads a uniform, so the count bounds
+    // each stage. Each label once, the last link's count standing; a program
+    // that did not link the last time it was made is among the failed and
+    // not here. A link that succeeds does not say a stage is within the
+    // driver's texture units (NVIDIA's links a stage that reads 33 against
+    // its limit of 32), so this count is what a stage is held to: a program
+    // that reads more than SamplerLimit, its two stages together, is
+    // logged as an error when it links, with its label and its count. The
+    // bar is the stricter reading: each stage of such a program may still be
+    // within the limit. It is not put among the failed, which stays what
+    // the driver refused.
+    const std::vector<SamplerCount>& SamplerCounts();
+
+    // The driver's shader cache, warmed ahead of the renderer. A program the
+    // driver has not compiled before takes it seconds, and the first link of
+    // a scene's programs held the main thread for 15 to 20 s with a cold
+    // cache (a new editor build is a new program to NVIDIA's cache): the
+    // editor drew nothing meanwhile, and a window resized then was not laid
+    // out again until it was over. So every program linked here is
+    // remembered in a directory (BeginWarmUp's), a file each, and the next
+    // process compiles them all as it starts, on a thread of its own with an
+    // OpenGL context of its own (the bridge's CreateBackgroundContext, which
+    // shares nothing with the window's), into the driver's cache. The
+    // renderer draws no world while IsWarmingUp (SceneRenderer::Render, as it
+    // waits for its first atmosphere), and links afterwards what the driver
+    // already has. A program new since the last process (its shader changed)
+    // is compiled where it is linked, as before, and remembered for the next.
+    // A file not linked for 30 days is removed.
+    //
+    // GL_KHR_parallel_shader_compile was tried first and is not enough on
+    // NVIDIA: it answers a program done and does the most of its link when
+    // it is first asked, on the thread that asks.
+    //
+    // Started once a process, on the main thread, after the window is made.
+    // Nothing is remembered before it is called, so a process that never
+    // draws a scene (a window's shell) neither warms nor writes.
+    void BeginWarmUp(const std::string& directory, IGLBridge* bridge);
+
+    // Whether the worker is still compiling. Does not wait; the renderer
+    // stops waiting for it after 60 s, and it stops after the program it is
+    // on.
+    bool IsWarmingUp();
+
+    // Stops the worker after the program it is on, waits for it and lets go
+    // of its context, and deletes the programs ReleaseProgram kept and the
+    // objects GLKeep kept (each released after it is deleted at once): on
+    // the main thread,
+    // after the game is gone and before the window goes.
+    void EndWarmUp();
+
+    // What get_state's game.render.programWarmUp says.
+    struct WarmUpState
+    {
+        bool isAvailable = false;
+        int programs = 0;
+        int pending = 0;
+        int failed = 0;
+        double seconds = 0.0;
+    };
+    WarmUpState ReadWarmUp();
+}

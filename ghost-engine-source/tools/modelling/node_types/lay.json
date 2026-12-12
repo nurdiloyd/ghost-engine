@@ -1,0 +1,16 @@
+{
+ "format": 1,
+ "does": "a skin set on another mesh's surface by rays along its own normals",
+ "runs": "blender",
+ "script": "lay.py",
+ "in": {
+  "skin": {"kind": "mesh", "says": "the mesh whose points move"},
+  "onto": {"kind": "mesh", "says": "the surface they are set on: a patch or a whole mesh, standing where it works"},
+  "within": {"kind": "mesh", "optional": true, "closed": true, "says": "the lay is kept inside this closed mesh"},
+  "reach_mm": {"kind": "number", "over": 0, "says": "how far outside and inside a point looks for the surface"},
+  "fade_mm": {"kind": "number", "over": 0, "says": "the move fades to nothing over this, at a rim and at within's skin"},
+  "passes": {"kind": "whole", "from": 1, "to": 8, "optional": true, "with": "voxel_mm"},
+  "voxel_mm": {"kind": "number", "over": 0, "optional": true, "with": "passes", "says": "the skin is laid out anew at this after each pass"}
+ },
+ "out": {"out": {"kind": "mesh"}}
+}

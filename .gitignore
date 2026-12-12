@@ -1,0 +1,49 @@
+# Worktrees, kept inside the main checkout as Claude Code keeps its own
+.claude/worktrees/
+
+# Build trees and bundles
+build/
+ghost-engine-source/cache/
+ghost-engine-workspace/
+ghost-engine-releases/
+archive/releases/
+*.app
+*.o
+*.a
+*.dylib
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+
+# Windows build products (MSVC, Ninja, Visual Studio)
+*.dll
+*.lib
+*.exp
+*.pdb
+*.ilk
+*.obj
+*.exe
+.vs/
+out/
+
+# Secrets and local data
+anthropic_api_key.txt
+
+# IDE / tool state
+.idea/
+.cache/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Python
+venv/
+**/venv/
+__pycache__/
+
+# The game projects built against this engine are their own repositories. One
+# checked out beside the engine is not part of it.
+project-cities/

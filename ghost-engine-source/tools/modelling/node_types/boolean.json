@@ -1,0 +1,17 @@
+{
+ "format": 1,
+ "does": "b taken from, added to or kept within a, its edge the tool's own, evened in a band, or rounded in volume",
+ "runs": "blender",
+ "script": "boolean.py",
+ "in": {
+  "a": {"kind": "mesh", "says": "what is cut, added to or kept"},
+  "b": {"kind": "mesh", "many": true, "closed": true, "says": "the tool: each one closed skin, standing where it works"},
+  "operation": {"kind": "choice", "choices": ["difference", "union", "intersect"]},
+  "edge": {"kind": "choice", "choices": ["tool", "band", "volume"], "default": "tool"},
+  "band_mm": {"kind": "number", "over": 0, "when": {"edge": ["band"]}, "says": "how far from the seam the skin is evened"},
+  "passes": {"kind": "whole", "from": 1, "to": 50, "default": 3, "when": {"edge": ["band"]}},
+  "radius_mm": {"kind": "number", "over": 0, "when": {"edge": ["volume"]}, "says": "the edge's rounding"},
+  "voxel_mm": {"kind": "number", "over": 0, "when": {"edge": ["volume"]}, "says": "the grid the whole skin is laid out at"}
+ },
+ "out": {"out": {"kind": "mesh"}}
+}

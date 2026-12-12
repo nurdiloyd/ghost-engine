@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!--
+  Merged by the linker into the manifest of every Windows executable the engine
+  builds (the editor and GhostPlayer; windows-port.md D3 and D10):
+
+  - activeCodePage UTF-8: narrow strings are UTF-8 process-wide, so
+    std::filesystem::path::string(), fopen and argv carry any user name or
+    project path instead of throwing on a character the ANSI code page lacks.
+    Honoured from Windows 10 1903.
+  - longPathAware: with LongPathsEnabled set, Win32 file calls pass 260
+    characters (module-cache paths under a deep checkout do).
+
+  There is deliberately NO dpiAware or dpiAwareness element: GLFW declares the
+  process per-monitor-v2 aware itself, and that call fails when a manifest has
+  already chosen.
+-->
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
+    <application>
+      <!-- Windows 10 and 11 -->
+      <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/>
+    </application>
+  </compatibility>
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+      <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
+    </windowsSettings>
+  </application>
+</assembly>
