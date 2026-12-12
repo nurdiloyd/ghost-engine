@@ -205,6 +205,8 @@ public:
     // The game's gizmos (sands-engine.md E53), as Unity's Gizmos button: a
     // triangle, a square and a circle.
     inline static const std::string IconGizmos = "ghost-engine-source/assets/icons/icon-new-7.png";
+    // A cube in wireframe: Jolt's drawing of the physics bodies (toggle_physics_debug).
+    inline static const std::string IconPhysicsDebug = "ghost-engine-source/assets/icons/icon-physics-1.png";
     // The top bar's modelling panel (modelling-pipeline.md M4): a cube.
     inline static const std::string IconModelling = "ghost-engine-source/assets/icons/icon-new-5.png";
 

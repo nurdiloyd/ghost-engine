@@ -579,8 +579,9 @@ namespace PhysicsRuntime
     // set, its asserts, and how many threads the pool has.
     nlohmann::json Describe();
 
-    // Jolt's debug renderer (jolt-physics.md M0 d), which the Debug tree's
-    // Jolt alone is built with: whether this build has it, whether its
+    // Jolt's debug renderer (jolt-physics.md M0 d), which every editor's Jolt
+    // is built with (D3, widened 2026-12-13) and a carried Windows player's
+    // is not: whether this build has it, whether its
     // drawing is shown, and the switch. While it is shown a step also draws
     // its contacts, which costs the step; off, a step draws nothing.
     bool HasDebugRenderer();

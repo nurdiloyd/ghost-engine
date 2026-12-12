@@ -26,6 +26,7 @@
 #include "Contexts/Editor/UI/UIService.h"
 #include "Contexts/Editor/Services/ProjectService.h"
 #include "Contexts/Game/GameHost.h"
+#include "Contexts/Game/PhysicsWorld.h"
 #include "Contexts/Game/GameLoader.h"
 #include "Contexts/Game/RenderTiming.h"
 #include "Contexts/Game/SceneParser.h"
@@ -475,7 +476,7 @@ bool EditorUIProjectScene::CanDragWindow(int win_w)
     }
 
     return !(isHomeBtnHovered || isAdjustButtonHovered || isViewToggleHovered ||
-             isGizmosToggleHovered || isModellingButtonHovered || isPlayBtnHovered || isMuteButtonHovered || isExportBtnHovered || isTitleHovered || isTrustPromptHovered ||
+             isGizmosToggleHovered || isPhysicsToggleHovered || isModellingButtonHovered || isPlayBtnHovered || isMuteButtonHovered || isExportBtnHovered || isTitleHovered || isTrustPromptHovered ||
              isFlowBarHovered);
 }
 
@@ -3443,6 +3444,7 @@ void EditorUIProjectScene::DrawTopToolbar(int win_w, int topPanelHeight, bool is
         isAdjustButtonHovered = false;
         isMuteButtonHovered = false;
         isGizmosToggleHovered = false;
+        isPhysicsToggleHovered = false;
         isModellingButtonHovered = false;
         isExportBtnHovered = false;
         isTrustPromptHovered = false;
@@ -3582,6 +3584,7 @@ void EditorUIProjectScene::DrawTopToolbar(int win_w, int topPanelHeight, bool is
         isAdjustButtonHovered = false;
         isMuteButtonHovered = false;
         isGizmosToggleHovered = false;
+        isPhysicsToggleHovered = false;
         isModellingButtonHovered = false;
         isExportBtnHovered = false;
         // Nor does Modelling's ask the code's question (the user,
@@ -3646,11 +3649,14 @@ void EditorUIProjectScene::DrawTopToolbar(int win_w, int topPanelHeight, bool is
     // the small flow of the nodes' dots that stood left of them (2026-12-08):
     // a node opens from the map.
     isGizmosToggleHovered = false;
+    isPhysicsToggleHovered = false;
     isModellingButtonHovered = false;
     float rightStartX = muteX;
     if (!isMapShown)
     {
         rightStartX = DrawGizmosToggle(muteX - 4.0f, btnY, btnW, btnH);
+        // Jolt's drawing of the bodies, left of Gizmos, in the Scene view.
+        rightStartX = DrawPhysicsDebugToggle(rightStartX - 4.0f, btnY, btnW, btnH);
     }
 
     float statusStartX = isGameWorkspace ? playX + btnW + 14.0f : leftEndX + 24.0f;
@@ -5096,6 +5102,43 @@ void EditorUIProjectScene::DrawChatCard(float cardX, float top, float cardWidth,
     BendGUI::EndScrollView();
 
     EndSidePanelCard();
+}
+
+float EditorUIProjectScene::DrawPhysicsDebugToggle(float endX, float buttonY, float buttonWidth, float buttonHeight)
+{
+    isPhysicsToggleHovered = false;
+
+    GameHost* host = Contexts::Get<GameHost>();
+    if (host->ActiveGame() == nullptr || host->ActiveView() != GameView::Scene || !PhysicsRuntime::HasDebugRenderer())
+    {
+        return endX;
+    }
+
+    float iconSize = 14.0f;
+    float buttonX = endX - buttonWidth;
+    static unsigned int icon = 0;
+
+    bool isShown = PhysicsRuntime::IsDebugShown();
+    glm::vec4 restColor = isShown ? Theme::Button : Theme::Background;
+    bool isButtonHovered = false;
+    bool clicked = BendGUI::DrawButton(buttonX, buttonY, buttonWidth, buttonHeight, restColor, Theme::Button,
+                                       Theme::RadiusButton, 0.0f, Theme::Border, &isButtonHovered, true);
+    isPhysicsToggleHovered = isButtonHovered;
+    if (clicked)
+    {
+        // What toggle_physics_debug does.
+        PhysicsRuntime::ShowDebug(!isShown);
+    }
+
+    if (icon == 0)
+    {
+        icon = BendGUI::LoadIcon(Constants::IconPhysicsDebug);
+    }
+    glm::vec4 iconColor = isShown ? Theme::TextGray : Theme::TextLightGray;
+    BendGUI::DrawIcon(icon, buttonX + (buttonWidth - iconSize) * 0.5f, buttonY + (buttonHeight - iconSize) * 0.5f,
+                      iconSize, iconSize, iconColor);
+
+    return buttonX;
 }
 
 float EditorUIProjectScene::DrawGizmosToggle(float endX, float buttonY, float buttonWidth, float buttonHeight)
