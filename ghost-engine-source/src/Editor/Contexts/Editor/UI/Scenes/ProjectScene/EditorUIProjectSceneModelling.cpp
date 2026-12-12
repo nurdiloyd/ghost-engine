@@ -72,9 +72,10 @@ namespace
     }
 
     // The pipeline's folder: $GHOST_ENGINE's, for engine work in a worktree;
-    // in a development build the checkout it was built from, so a fix merged
-    // there is used at once, with no new build; else the copy the build put in
-    // the bundle's Resources. Empty when none has pipeline.py.
+    // else the copy the build put in the bundle's Resources, in a development
+    // editor as in the shipping one (the user's word, 2026-12-13: a fix to the
+    // pipeline reaches an editor with its next build). Empty when none has
+    // pipeline.py.
     std::filesystem::path ModellingFolder()
     {
         std::vector<std::filesystem::path> candidates;
@@ -83,9 +84,6 @@ namespace
         {
             candidates.push_back(std::filesystem::path(engine) / "ghost-engine-source" / "tools" / "modelling");
         }
-#if defined(GHOST_ENGINE_SOURCE_DIR)
-        candidates.push_back(std::filesystem::path(GHOST_ENGINE_SOURCE_DIR) / "tools" / "modelling");
-#endif
         std::filesystem::path resources = Constants::BundleResourcesPath();
         if (!resources.empty())
         {

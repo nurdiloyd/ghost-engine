@@ -477,11 +477,6 @@ set(APP_ICON "assets/GhostEngine.icns")
 set_source_files_properties(${APP_ICON} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
 
 add_executable(${PROJECT_NAME} MACOSX_BUNDLE ${ENGINE_EDITOR_SOURCES} ${APP_ICON})
-# A development build runs the modelling pipeline from the checkout it was built
-# from, so a fix merged there needs no new build (modelling-pipeline.md M2); a
-# release carries its copy in Resources (below).
-target_compile_definitions(${PROJECT_NAME} PRIVATE
-    $<${GHOST_DEVELOPMENT_CONFIG}:GHOST_ENGINE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}">)
 # Which editor this is, for what differs between a development editor and the
 # shipping one once both have the server and the hooks: the export's default.
 target_compile_definitions(${PROJECT_NAME} PRIVATE $<${GHOST_DEVELOPMENT_CONFIG}:GHOST_DEVELOPMENT_EDITOR>)
