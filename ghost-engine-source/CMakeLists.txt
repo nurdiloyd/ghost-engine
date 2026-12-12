@@ -772,6 +772,8 @@ if(GHOST_WINDOWS_KIT_WANTED AND GHOST_WINDOWS_TOOLS_FOUND AND NOT GHOST_WINDOWS_
             ${GHOST_WINDOWS_KIT_ARGS}
             -DCMAKE_BUILD_TYPE=Release
             -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+            # A shipped game draws no physics lines: only an editor does.
+            -DGHOST_JOLT_DEBUG_RENDERER=OFF
             "-DGHOST_ENGINE_OUTPUT_DIR=${GHOST_WINDOWS_BUILD_DIR}/editor"
             "-DFETCHCONTENT_SOURCE_DIR_ENTT=${entt_SOURCE_DIR}"
             "-DFETCHCONTENT_SOURCE_DIR_JSON=${json_SOURCE_DIR}"

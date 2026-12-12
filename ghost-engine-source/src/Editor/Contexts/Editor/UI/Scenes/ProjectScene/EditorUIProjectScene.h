@@ -199,6 +199,11 @@ public:
     // click toggling that view's (toggle_gizmos). Draws nothing while there
     // is no game, and returns the X where it starts, or endX.
     float DrawGizmosToggle(float endX, float buttonY, float buttonWidth, float buttonHeight);
+    // Jolt's own drawing of every physics body (toggle_physics_debug), as a
+    // button of the same shape ending at endX, left of Gizmos: lit while it is
+    // shown. Only in the Scene view, where it is drawn, and only in a build
+    // with Jolt's debug renderer; returns the X where it starts, or endX.
+    float DrawPhysicsDebugToggle(float endX, float buttonY, float buttonWidth, float buttonHeight);
     // The editable project name, drawn in the top bar. Gives up and draws nothing
     // when maxWidth leaves it no room, rather than colliding with the Play button.
     // The project's title, a field it is renamed in, its text's middle at
@@ -1932,6 +1937,7 @@ private:
     bool isAdjustButtonHovered = false;
     bool isViewToggleHovered = false;
     bool isGizmosToggleHovered = false;
+    bool isPhysicsToggleHovered = false;
     bool isPlayBtnHovered = false;
     bool isMuteButtonHovered = false;
 

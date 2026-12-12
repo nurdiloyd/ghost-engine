@@ -1236,14 +1236,19 @@ void RegisterGameHostCommands(GameHost& gameHost)
         reply.Succeed("Stepped " + std::to_string(boxes) + " boxes " + std::to_string(steps) + " times.", data);
     });
 
+#endif
+
+    // An editor's, in every build that has Jolt's debug renderer (every editor
+    // since jolt-physics.md D3 was widened on 2026-12-13), and the Scene view's
+    // Physics button, left of Gizmos, does the same.
     CommandSpec togglePhysicsDebug;
     togglePhysicsDebug.name = "toggle_physics_debug";
     togglePhysicsDebug.description =
-        "Turn Jolt Physics' own debug drawing on or off in the Scene view (Debug builds), or set it with `show`: "
-        "every body of every physics world standing in wireframe, as the shape the solver holds, coloured by "
-        "whether it sleeps, and the contacts the last step found. Drawn as gizmos are, faint where the world "
-        "hides it. A step draws its contacts while this is on, which costs the step: leave it off to measure. "
-        "Answers whether it is shown and how many lines the last frame drew.";
+        "Turn Jolt Physics' own debug drawing on or off in the Scene view, as the Physics button left of Gizmos "
+        "does, or set it with `show`: every body of every physics world standing in wireframe, as the shape the "
+        "solver holds, coloured by whether it sleeps, and the contacts the last step found. Drawn as gizmos are, "
+        "faint where the world hides it. A step draws its contacts while this is on, which costs the step: leave "
+        "it off to measure. Answers whether it is shown and how many lines the last frame drew.";
     togglePhysicsDebug.category = "camera";
     togglePhysicsDebug.inputSchema = {
         {"type", "object"},
@@ -1262,7 +1267,6 @@ void RegisterGameHostCommands(GameHost& gameHost)
             return PhysicsRuntime::HasDebugRenderer() ? std::string()
                                                       : std::string("This build has no Jolt debug renderer.");
         });
-#endif
 
     CommandSpec captureFrames;
     captureFrames.name = "capture_frames";

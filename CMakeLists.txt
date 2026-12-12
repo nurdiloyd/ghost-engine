@@ -131,8 +131,12 @@ FetchContent_MakeAvailable(stbdxt)
 # errors: nothing else here is built so, and a newer compiler must not stop
 # the build on a warning in code this repository cannot edit. No trap on a
 # floating-point exception in a process a game's own arithmetic shares. Its
-# debug renderer and its asserts in a Debug tree, where the editor draws what
-# Jolt sees, and in no other. None of its GPU compute, profiler, object
+# asserts in a Debug tree and in no other. Its debug renderer in every tree
+# that builds an editor (GHOST_JOLT_DEBUG_RENDERER, on by default): the
+# editor's Physics button draws what Jolt sees (jolt-physics.md D3, as the
+# user widened it on 2026-12-13), and it costs nothing while nothing is drawn;
+# the Windows player a development editor carries is built without it
+# (ghost-engine-source/CMakeLists, ghost-windows-player). None of its GPU compute, profiler, object
 # streams or install rules. Its instruction set is its own default, AVX2 and
 # FMA (D3).
 set(USE_STATIC_MSVC_RUNTIME_LIBRARY OFF CACHE BOOL "" FORCE)
@@ -154,11 +158,15 @@ set(JPH_USE_DX12 OFF CACHE BOOL "" FORCE)
 set(JPH_USE_VK OFF CACHE BOOL "" FORCE)
 set(JPH_USE_MTL OFF CACHE BOOL "" FORCE)
 set(JPH_USE_CPU_COMPUTE OFF CACHE BOOL "" FORCE)
-if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+option(GHOST_JOLT_DEBUG_RENDERER "Build Jolt's debug renderer, which the editor's Physics button draws" ON)
+if(GHOST_JOLT_DEBUG_RENDERER)
     set(DEBUG_RENDERER_IN_DEBUG_AND_RELEASE ON CACHE BOOL "" FORCE)
-    set(USE_ASSERTS ON CACHE BOOL "" FORCE)
 else()
     set(DEBUG_RENDERER_IN_DEBUG_AND_RELEASE OFF CACHE BOOL "" FORCE)
+endif()
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(USE_ASSERTS ON CACHE BOOL "" FORCE)
+else()
     set(USE_ASSERTS OFF CACHE BOOL "" FORCE)
 endif()
 FetchContent_Declare(

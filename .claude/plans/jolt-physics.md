@@ -659,6 +659,13 @@ have on record.
 varsayılanını kullanabiliriz").*
 *Kept 2026-12-05, by the user, with M0's table before them (the step the same
 built as AVX2 and as SSE2): "böyle kalalım, dönmeyelim".*
+*Widened 2026-12-13, by the user: the debug renderer in every tree that
+builds an editor, the Debug, the optimised development and the shipping
+one alike (`GHOST_JOLT_DEBUG_RENDERER`, on by default), and its drawing a
+Scene view button, Physics, left of Gizmos, rather than a Debug build's
+test hook ("Evet, taşı"). The Windows player a development editor carries,
+which its exports ship, is built without it. Asserts stay the Debug
+tree's.*
 
 **D4 — Does a game module see Jolt?** **Recommended: never.** A module and a
 behaviour see the engine's own components, functions and table; Jolt is named
@@ -1544,3 +1551,15 @@ in that plan: its engine and clutch cannot hold a top speed against a drag
 (a light wheel is turned to the engine's fastest within a step), so a
 Vehicle with a `topSpeed` is pushed at its driven wheels by the engine's own
 code; and its anti-roll bar's number is not a stiffness in newtons a metre.
+
+### 2026-12-13, the debug drawing an editor's own
+
+The optimised development editor (the daily one since 2026-12-10) and the
+first shipping Windows editor (b1272) were Release trees, so neither had
+Jolt's debug renderer and `toggle_physics_debug`, a test hook, answered
+"This build has no Jolt debug renderer" in both. At the user's word it is
+now an editor feature (D3's note): Jolt is built with its debug renderer in
+every tree but the carried Windows player's, the command is registered in
+every build that has it, and the Scene view's top bar has a Physics button
+left of Gizmos (`DrawPhysicsDebugToggle`, `icon-physics-1.png`, a wireframe
+cube drawn in the icons' style) that does what the command does.

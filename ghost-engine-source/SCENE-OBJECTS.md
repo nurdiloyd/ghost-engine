@@ -54,8 +54,9 @@ no restitution bounces by 0.6, gravity is 9.8).
   `SphereCast`, `BoxCast`, `OverlapSphere`, `OverlapBox`, each with a layer
   mask. A question sees bodies where the last step left them.
 - **In the editor.** The selection's collider is outlined as its shape.
-  `toggle_physics_debug` (Debug builds) draws every body as Jolt holds it,
-  yellow awake and red asleep, with the last step's contacts. `get_state`'s
+  The Scene view's Physics button, left of Gizmos (`toggle_physics_debug`),
+  draws every body as Jolt holds it, yellow awake and red asleep, with the
+  last step's contacts, in every editor. `get_state`'s
   `game.physics` has the step's cost and `measure_physics` measures it.
 - **A body of several shapes.** An object with a Collider and no Rigidbody,
   below an object with a Rigidbody, is a shape of that nearest one's body and
