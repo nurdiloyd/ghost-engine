@@ -563,7 +563,7 @@ void RayTracingService::RegisterCommands()
     // A Debug build's checking levers, never a game's settings.
     CommandSpec setDebug;
     setDebug.name = "set_path_tracing_debug";
-    setDebug.description = "Levers for checking the path tracer, in Debug builds (path-tracing.md M1b): "
+    setDebug.description = "Levers for checking the path tracer, a test hook (path-tracing.md M1b): "
                            "`testPattern` draws a path-traced scene as the tracer's test pattern instead; "
                            "`busyIterations` makes the test kernel and the tracer spin that many steps a pixel, "
                            "so a frame takes milliseconds, or so long the GPU stops it (which turns the tracer "

@@ -41,7 +41,7 @@ else()
 endif()
 set(GHOST_DEVELOPMENT_CONFIG "$<OR:$<CONFIG:Debug>,$<BOOL:${GHOST_OPTIMIZED_EDITOR}>>")
 # The shipping Windows editor answers agents as the development one does, its
-# agent server compiled into its runtime without the test hooks (drive-exports.md
+# agent server and its test hooks compiled into its runtime (drive-exports.md
 # D5, the user's word of 2026-12-13): so it carries the Windows player its
 # exports ship, built apart without a server (ghost-windows-player below), as
 # the optimised development editor does. That sub-build is itself a shipping
@@ -214,10 +214,11 @@ function(ghost_configure_runtime target)
     # D1, D5): the editor's Debug runtime, the optimised development editor's and
     # the shipping Windows editor's (above), and the development runtime below. A
     # shipped game's runtime, the carried Windows player's, has none of its code.
-    # The Debug build's test hooks (X-Ghost-As-User, set_path_tracing_debug) are a
-    # development editor's alone, never a shipping editor's or an export's.
+    # The test hooks (X-Ghost-As-User, set_window_visible, physics_selftest,
+    # set_path_tracing_debug, GHOST_KEPT_MODULES) go with the editor's server, the
+    # shipping editor's too (D5, widened 2026-12-13), never with an export's.
     target_compile_definitions(${target} PUBLIC $<${GHOST_AGENT_SERVER_CONFIG}:GHOST_AGENT_SERVER>
-                                                $<${GHOST_DEVELOPMENT_CONFIG}:GHOST_DEBUG_HOOKS>)
+                                                $<${GHOST_AGENT_SERVER_CONFIG}:GHOST_DEBUG_HOOKS>)
 
     if(APPLE)
         # CoreAudio, AudioToolbox and CoreFoundation are miniaudio's CoreAudio backend.
@@ -481,6 +482,9 @@ add_executable(${PROJECT_NAME} MACOSX_BUNDLE ${ENGINE_EDITOR_SOURCES} ${APP_ICON
 # release carries its copy in Resources (below).
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     $<${GHOST_DEVELOPMENT_CONFIG}:GHOST_ENGINE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}">)
+# Which editor this is, for what differs between a development editor and the
+# shipping one once both have the server and the hooks: the export's default.
+target_compile_definitions(${PROJECT_NAME} PRIVATE $<${GHOST_DEVELOPMENT_CONFIG}:GHOST_DEVELOPMENT_EDITOR>)
 
 # The linker writes the bundle inside the build tree, and bump-version moves the
 # numbered development bundle into the checkout's own

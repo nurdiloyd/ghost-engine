@@ -886,10 +886,10 @@ std::filesystem::path EditorUIExportScene::HostExportExecutable(const std::files
 
 bool EditorUIExportScene::IsDevelopmentDefault()
 {
-    // A development editor's (the one with the test hooks): a Debug build's
-    // player carries the server too. The shipping Windows editor has the
-    // server (drive-exports.md D5) and exports a shipping game by default.
-#if defined(GHOST_AGENT_SERVER) && defined(GHOST_DEBUG_HOOKS)
+    // A development editor's: a Debug build's player carries the server too.
+    // The shipping Windows editor has the server and the hooks
+    // (drive-exports.md D5) and exports a shipping game by default.
+#if defined(GHOST_AGENT_SERVER) && defined(GHOST_DEVELOPMENT_EDITOR)
     return true;
 #else
     return false;

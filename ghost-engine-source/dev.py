@@ -784,7 +784,7 @@ BUILD_DIRECTORY = os.path.join(REPOSITORY_ROOT, "ghost-engine-source", "cache", 
 # characters a path (BUILD.md "Windows").
 OPTIMIZED_BUILD_DIRECTORY = os.path.join(REPOSITORY_ROOT, "ghost-engine-source", "cache", "optimized")
 # The shipping editor's tree (`release`, auto-update.md D8): Release with the
-# agent server and without the test hooks (drive-exports.md D5), carrying the
+# agent server and the test hooks (drive-exports.md D5), carrying the
 # server-free Windows player its exports ship, "Ghost Engine <n>", staged in
 # the tree and packaged into archive/releases, as export.sh does on a Mac.
 RELEASE_BUILD_DIRECTORY = os.path.join(REPOSITORY_ROOT, "ghost-engine-source", "cache", "release")
@@ -1334,18 +1334,21 @@ RELEASE_REDIST_FILES = ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"
 # What only a runtime with the agent server holds: the header every request
 # names its agent in (AgentServer.cpp).
 AGENT_SERVER_MARKER = b"X-Ghost-Agent"
+# And what only one with the test hooks holds (GHOST_DEBUG_HOOKS).
+TEST_HOOKS_MARKER = b"X-Ghost-As-User"
 
 
-def has_agent_server(runtimeFile):
-    """Whether that runtime DLL was built with the agent server."""
+def has_agent_server(runtimeFile, marker=AGENT_SERVER_MARKER):
+    """Whether that runtime DLL was built with the agent server, or with
+    whatever else the marker names."""
     with open(runtimeFile, "rb") as runtime:
-        return AGENT_SERVER_MARKER in runtime.read()
+        return marker in runtime.read()
 
 
 def command_release(arguments):
     """Builds the shipping editor for Windows and packages it (auto-update.md
-    D8): Release with the agent server and without the test hooks (drive-exports.md
-    D5), carrying the Windows player its exports ship, which has none, configured
+    D8): Release with the agent server and the test hooks (drive-exports.md D5),
+    carrying the Windows player its exports ship, which has neither, configured
     on first use or with --reconfigure in a tree of its own, its folder
     "Ghost Engine <n>" (no " - Dev", so it keeps its data in
     %LOCALAPPDATA%\\Ghost Engine). The folder goes to archive/releases with
@@ -1421,8 +1424,12 @@ def command_release(arguments):
         print("dev.py release: the editor's runtime has no agent server: " + editorRuntime)
         print("  configure again with --reconfigure (GHOST_SHIPPING_AGENT_SERVER)")
         return 1
-    if has_agent_server(shippedRuntime):
-        print("dev.py release: the player its exports ship has the agent server: " + shippedRuntime)
+    if not has_agent_server(editorRuntime, TEST_HOOKS_MARKER):
+        print("dev.py release: the editor's runtime has no test hooks: " + editorRuntime)
+        print("  configure again with --reconfigure (GHOST_SHIPPING_AGENT_SERVER)")
+        return 1
+    if has_agent_server(shippedRuntime) or has_agent_server(shippedRuntime, TEST_HOOKS_MARKER):
+        print("dev.py release: the player its exports ship has the agent server or its hooks: " + shippedRuntime)
         return 1
     debugDependents = debug_runtime_dependents(environment, stagedFolder)
     if debugDependents:

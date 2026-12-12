@@ -105,14 +105,18 @@ anyway), and the Architect driving an export (a plan of its own once
   agent server exactly as the development one does ("direkt dev'deki ile
   aynı olsun"), against the recommendation of a server off by default,
   turned on in Home's settings and always behind a token: no token, any
-  origin (CORS `*`), port 9090 when free. The test hooks stay a development
-  editor's (`GHOST_DEBUG_HOOKS`). D1 holds: no game that ships carries server
+  origin (CORS `*`), port 9090 when free. Widened the same day, at the
+  user's word ("prod'da da bunlar olsun"): the test hooks too
+  (`GHOST_DEBUG_HOOKS`: `X-Ghost-As-User`, `set_window_visible`,
+  `physics_selftest`, `set_path_tracing_debug`, `GHOST_KEPT_MODULES`), so
+  the export's default asks `GHOST_DEVELOPMENT_EDITOR`, the editor's own
+  marker. D1 holds: no game that ships carries server
   code, so the shipping editor, like the optimised development one, carries
   the Windows player its exports ship, built apart with
   `GHOST_SHIPPING_AGENT_SERVER=OFF`, and its exports are shipping ones by
   default (`EditorUIExportScene::IsDevelopmentDefault`). `dev.py release`
-  refuses a build whose editor runtime lacks the server or whose carried
-  player has it. The Mac's Release editor is unchanged until its release
+  refuses a build whose editor runtime lacks the server or the hooks, or
+  whose carried player has either. The Mac's Release editor is unchanged until its release
   path works again (auto-update.md).
 
 ## Design

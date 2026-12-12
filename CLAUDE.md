@@ -365,9 +365,9 @@ Long-form comments: SceneSpec.h, SceneService.h, AIService.h, SceneRenderer.h, I
   (Sands' `src/Ui/`), never over BendGUI.
 - The agent server binds loopback only, and only a development export's asks for a
   token ("Verify without hands" has the rest; drive-exports.md M3). The
-  shipping Windows editor has it as the development one does, without the
-  test hooks, and no game that ships has it (drive-exports.md D1, D5,
-  decided 2026-12-13).
+  shipping Windows editor has it as the development one does, the test
+  hooks with it, and no game that ships has either (drive-exports.md D1,
+  D5, decided 2026-12-13).
 - Every program the editor starts — curl, a project's build, the compiler — goes through `Process`
   (`Infrastructure/Process.h`): an argv vector handed to the OS process API —
   `posix_spawn` on macOS, `CreateProcessW` with the MSVCRT quoting rule on Windows —

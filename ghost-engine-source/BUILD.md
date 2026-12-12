@@ -159,8 +159,9 @@ shipping runtime with no server code, and the development one is carried
 beside it in `Resources/development-runtime/`, swapped in by a development
 export. The Windows cross-build makes both DLLs in its one Release tree; the
 development one lands in `Resources/windows-x64/development-runtime/`. The
-Debug build's test hooks (`X-Ghost-As-User`, `set_path_tracing_debug`) are
-`GHOST_DEBUG_HOOKS`, Debug alone. Five runtime files are optimised in every
+test hooks (`X-Ghost-As-User`, `set_path_tracing_debug`) are
+`GHOST_DEBUG_HOOKS`, in every editor with the agent server (drive-exports.md
+D5) and in no export. Five runtime files are optimised in every
 build: `Atmosphere.cpp`, the physical sky's tables, which a scene builds
 whenever its sun changes (943 ms at -O0, 70 at -O2; 80 since the aerial
 perspective's table, photoreal.md M6a), `SpecularAlbedo.cpp`,
@@ -575,8 +576,8 @@ python ghost-engine-source/dev.py release     # build, check and zip it
 ```
 
 `release` is `export.sh`'s Windows half (auto-update.md D8): the shipping
-editor, Release without the test hooks (`GHOST_OPTIMIZED_EDITOR` off) and
-with the agent server, as the development editor has it
+editor, Release (`GHOST_OPTIMIZED_EDITOR` off) with the agent server and
+the test hooks, as the development editor has them
 (`GHOST_SHIPPING_AGENT_SERVER`, on by default, drive-exports.md D5). So,
 like the development editor, it carries the Windows player its exports
 ship, built in `windows-x64/` with no server, and the development runtime a
@@ -590,7 +591,8 @@ runtime beside the editor and its player (laid there by the build, above;
 a game the release exports copies its player's folder, and so runs where
 the Build Tools are not) or in which any image names the Debug C runtime
 (`dumpbin /dependents`), or whose editor's runtime has no agent server or
-whose carried player's has one (`X-Ghost-Agent` in the DLL), copies the folder to
+no test hooks, or whose carried player's has either (`X-Ghost-Agent`,
+`X-Ghost-As-User` in the DLL), copies the folder to
 `archive/releases/Ghost Engine <n>` with its `.pdb` files moved beside it
 into `Ghost Engine <n>-symbols` (kept with every version handed out, for
 `crash-address.py`), and zips it as `archive/releases/GhostEngine-<n>-Windows.zip`,
