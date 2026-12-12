@@ -114,7 +114,12 @@ anyway), and the Architect driving an export (a plan of its own once
   code, so the shipping editor, like the optimised development one, carries
   the Windows player its exports ship, built apart with
   `GHOST_SHIPPING_AGENT_SERVER=OFF`, and its exports are shipping ones by
-  default (`EditorUIExportScene::IsDevelopmentDefault`). `dev.py release`
+  default (`EditorUIExportScene::IsDevelopmentDefault`). So are a Windows
+  development editor's since, the user's word again ("ikisi de aynı olsun",
+  the shipping default chosen over the development one): every editor that
+  carries the server-free Windows player exports a shipping game unless
+  `development` is asked for; a Mac's Debug editor, whose own player has
+  the server, still makes development exports alone. `dev.py release`
   refuses a build whose editor runtime lacks the server or the hooks, or
   whose carried player has either. The Mac's Release editor is unchanged until its release
   path works again (auto-update.md).

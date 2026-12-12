@@ -1,6 +1,6 @@
 ---
 name: export-project
-description: Export a Ghost Engine project as a game to hand out, through the running editor's commands - the editor checked as yours, the project opened, built and trusted, export_project for macOS or Windows (a development export by default, "<title> - Dev"), then a short run of the export beside the editor with run_export and stop_export to see that it boots and quits cleanly. Use when the user asks to export a project ("export al", "oyunu çıkar", "build to share"), to check an export runs, or when a project's own release skill says to follow this one.
+description: Export a Ghost Engine project as a game to hand out, through the running editor's commands - the editor checked as yours, the project opened, built and trusted, export_project for macOS or Windows (a shipping export by default; a development one, "<title> - Dev", with development true), then a short run of a development export beside the editor with run_export and stop_export to see that it boots and quits cleanly. Use when the user asks to export a project ("export al", "oyunu çıkar", "build to share"), to check an export runs, or when a project's own release skill says to follow this one.
 ---
 
 # Exporting a project
@@ -39,8 +39,11 @@ ghost-engine MCP tools are connected. Every raw request names its agent
    has said the source is theirs (a project they made is).
 2. `export_project`, with `platform` `"macos"` or `"windows"` (this
    machine's by default; `"windows"` from a Mac cross-builds) and
-   `development` (default true in a Debug editor, the only kind it makes
-   for its own platform). It takes minutes, longer than the scripts wait
+   `development` (default false wherever a shipping export can be made:
+   every Windows editor, the development one as the shipping one, since
+   2026-12-13; true in a Mac's Debug editor, the only kind it makes for its
+   own platform). Pass `"development": true` for an export to run in step 3.
+   It takes minutes, longer than the scripts wait
    (70 s), so send it raw with a long timeout:
 
    ```bash

@@ -1274,10 +1274,11 @@ void EditorUIProjectScene::RegisterCommands()
            {"description", "What it runs on: this machine's by default; \"windows\" from a Mac cross-builds."}}},
          {"development",
           Property("boolean", "A development export (drive-exports.md M3): the runtime with the agent server, which "
-                              "answers only the token in its endpoint file, named \"<title> - Dev\". The "
-                              "default in a Debug editor, whose Mac exports are all development ones; false, a "
-                              "shipping one with no server code, is made by a Release editor, and for Windows by "
-                              "any editor carrying the Windows player.")}},
+                              "answers only the token in its endpoint file, named \"<title> - Dev\". False, "
+                              "a shipping one with no server code, is the default in every editor that can make "
+                              "one: a Release editor, and for Windows any editor carrying the Windows player. A "
+                              "Mac's Debug editor, whose Mac exports are all development ones, makes this by "
+                              "default.")}},
         {});
     add(
         exportProject,
