@@ -130,6 +130,7 @@ DEFAULT_FILES = {
     "script": "{object}/build.py",
     "recipe": "{object}/recipe.json",
     "recipe_map": "{object}/recipe-map.json",
+    "steps_map": "{object}/steps-map.json",
     "records": "{object}/records.json",
     "combine": "{drafts}/combine",
     "measures": "{object}/measures.json",

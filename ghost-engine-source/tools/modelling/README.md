@@ -155,6 +155,8 @@ python -I ghost-engine-source/tools/modelling/pipeline.py types                 
 python -I ghost-engine-source/tools/modelling/pipeline.py combine head               # its graph run outside the build step
 python -I ghost-engine-source/tools/modelling/pipeline.py combine head --node tube   # one node of its recipe, and what it reads
 python -I ghost-engine-source/tools/modelling/pipeline.py recipe head adopt          # the places moved in its .blend, into the recipe
+python -I ghost-engine-source/tools/modelling/pipeline.py recipe head move --steps --places '{"measure": [64, 32]}'  # a box of its step map, in steps-map.json
+python -I ghost-engine-source/tools/modelling/pipeline.py objects-map --id assets --at 416 160   # a box of the objects' map, in objects-map.json
 python -I ghost-engine-source/tools/modelling/test_pipeline.py                      # the rules, no Blender
 ```
 
@@ -323,6 +325,19 @@ graph. The top bar's path ends `<object> / build: <its state> / graph`
 while the graph is shown: the build step there goes back to that step's
 own card and the object to its steps' map (`flow.bar.buttons.step` and
 `.object`).
+The node's map of its objects is drawn as a graph too (the engine's D45):
+a box each object that is no set's part, + New and Assets. Where the user
+put them is kept in `objects-map.json` in the objects' folder, told by
+`list --json` as `map` and moved by `objects-map` (`--id <box> --at`,
+`--places`, `--auto`), as `recipe <obj> move` moves a recipe's nodes.
+An object's step map is drawn as its build's graph is (the engine's
+combined-modelling.md D43): `detail`'s `steps_graph` (`combine.StepsGraph`)
+tells each step but the breakdown, what it makes (`makes`, each file's port
+and kind: values, image or mesh) and what it reads of another step's
+(`reads`, the port, the step it comes from and the kind; the build reads
+the breakdown's too), and `at`, where a box was put. `recipe <obj> move
+--steps` moves its boxes as `move` does a recipe's, into the object's
+`steps-map.json`; the breakdown is refused, since it has no box.
 A set's build is a graph too ("A set's recipe", below; the engine's
 combined-modelling.md D37, D38), and its step map is the two rows every
 object has: its build's node says how many of its parts are built and
@@ -337,7 +352,7 @@ part's own map lays them, the model's wired into the box. A node moved
 there is moved on the part's own map (its `recipe-map.json`,
 `move_graph_node` with `<part's node>/<its node>`), and the part's box
 takes them with it. The part's card says where its work stands and has
-two buttons, "its steps" (the part's own step map) and "its graph". The
+no buttons since the engine's D44: its box's `enter` leads to the part. The
 reading asks for an open part's recipe with `recipe <set> --json
 --inside <part's node>,...`, told under the part's `graph`.
 

@@ -1,10 +1,8 @@
 # Intelligence Combined Modelling
 
-**Status:** active (2026-12-12): G1 to G12 are on master (the build graph in the editor, read only: zoomed,
-moved, its nodes placed by hand and chosen together; last merge 93f9d811, version 1266). Next, on
-`combined-set-graph`, started on the user's "Evet, S1'den başla": a set's build as a graph of its parts (D37 to
-D39), S1 to S4 built and verified, committed there and waiting on the user's word to merge. The head's own
-next step stays set aside by the user.
+**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D42 are on master (last merge d2fc862,
+version 1274). D43 and D45, the step map and the objects' map drawn as the build's graph, D44, a graph card without buttons, and D46, the objects' map on the project map's ground, are built and verified on
+`claude/step-map-graph` and wait on the user's word to merge; the head's own next step stays set aside by the user.
 
 ## Problem
 
@@ -316,6 +314,44 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   card, picture or choice open) comes back to the set's graph as it was zoomed and moved (`{"leave":
   true}`); choosing anything else forgets the way back, and Escape climbs as before. `open` stays: it
   shows a recipe's nodes in place, beside the part's box.
+- **D43 The step map is drawn as the build's graph is.** (The user, 2026-12-13: "burdaki node sistemi de
+  build'in içindeki node sistemi gibi olsun, görünümü de"; asked, they chose all of the graph's ways, the
+  wires by what each step makes, and the graph's small pictures.) An object's eleven steps are boxes of
+  the graph, laid in columns by what they read: each step's inputs at its left and what it makes at its
+  right, the files of `STEPS` (brief → `brief`, sheet → `sheet_full` and `sheet`, build →
+  `check_model` and `check_stats`), wired from the step that makes a file to every step that reads it,
+  in the kind's colour (values, image, mesh: `combine.STEP_FILE_KINDS`). The breakdown has no box: the
+  build's box reads what both read and says the breakdown's state while it waits, fails or is stale,
+  as its card does (D41). A box shows its step's picture, small, under its head; its line of text is
+  the card's. The graph's ways are all the step map's: the wheel and the zoom's buttons, the right or
+  middle drag, a box dragged onto the grid (`move_graph_node` with `steps`, kept in the object's
+  `steps-map.json`, its `recipe-map.json` left alone), the band and Shift choice, `tidy`. A box's click
+  opens the step's card beside it as before (`{"step"}`), the build's holding the breakdown's; the
+  build's box has `graph` when its build is a recipe, opening the recipe's graph, and Escape comes back.
+  The tools tell the map as `detail`'s `steps_graph` (`combine.StepsGraph`), and the two-row map
+  (`DrawModellingStepMap`) is gone.
+- **D44 A graph's card has no buttons.** (The user, 2026-12-13: "esc ve its steps tuşlarını kaldıralım",
+  of a part's card in the set's graph.) A box's card on the graph is its dot, its id and its lines:
+  Esc is gone from its head, and a part's "its steps" and "its graph" with it, since `enter` (D42)
+  leads to the part and the bar's path back to its steps. Escape, a click on the box again or on the
+  bare map shut it (`layout.graph` keeps `card` and `cardRect`, and no `cardEscape` or `cardButtons`).
+- **D45 The objects' map is drawn as the build's graph is.** (The user, 2026-12-13: "burdaki node sistemi de
+  build'in içindeki node sistemi gibi olsun, görünümü de", of a Modelling node's map of its objects, after D43;
+  D43's answers, all of the graph's ways and its small pictures, taken for it too.) Each object that is no
+  listed set's part is a box: its title, "object" or "set of N parts" and its word in its state's colour,
+  its steps as dots, its model drawn (its look until it has one) and a `model` output. Assets is a box
+  with `placed` and `on your yes` inputs: a placed object's model is wired into the first, one under way
+  into the second, dashed (the legend's "on your yes"). + New object is a box whose click opens the new
+  object's form beside it. An object's click opens its own map, Assets' its node on the project's map. The
+  graph's ways are all the map's: zoom, pan, a box dragged (`move_graph_node` with `objects`, kept in
+  `objects-map.json` in the node's objects folder, `pipeline.py objects-map`, and told by `list --json`'s
+  `map`), the band and Shift choice (Escape lets go of it), `tidy`. The heading and its counts and the two
+  groups' labels are gone, as the graph has none; the old map (`DrawModellingObjectsMap`) is removed.
+- **D46 The objects' map stands on the project map's ground.** (The user, 2026-12-13: "bu sayfanın grid
+  görünümü de ana sayfadaki grid görünümü gibi olsun", of the objects' map beside the project's map.) No
+  card around it: the viewport's colour from edge to edge under the bar, and the project map's dots, 22
+  points apart at 100 % and in its colour (the viewport's mixed 13 % towards the text's), zoomed and
+  moved with the boxes. The step map and the recipe's graph keep their card and their grid's dots.
 
 ## The design
 
@@ -1502,3 +1538,28 @@ Of the plan as first written:
   and keeping the graph, a click on a part's box swapping the cards, and its Approve reaching the pipeline
   as the breakdown's press (refused there for the set's sheet drafts, left out of the copy).
 - 2026-12-13: D42, on `claude/tab-marks-off`: a set's part is entered from the set's graph, by its box's `enter` or its double click. Verified in the worktree's editor (1274) on the Sand Officer copied in: the chips drawn on the four parts' boxes, head's `enter` clicked into its own graph (the path naming it; this copy's head recipe names a node type its pipeline lacks, so its graph says so), Escape back to the set's graph, body's double click into its step map, Escape back to the set's graph at the zoom (1.3) and place it was left at, and `leave` and `enter` on a non-part refused with why.
+- 2026-12-13: D43, on `claude/step-map-graph`: the step map drawn as the build's graph. In the tools
+  `core.py` names `{object}/steps-map.json` (`steps_map`), `combine.StepsGraph` tells each step's files
+  read and made, `detail` gives it as `steps_graph`, and `recipe <obj> move --steps` moves its boxes
+  (`test_the_step_map_is_told_as_a_graph_and_its_boxes_are_moved`; 114 tests pass). Verified in the
+  worktree's editor (1274) on the Sand Officer copied in: eleven boxes and sixteen wires, no overlap,
+  the look, ideas, split, sheet and measure pictures in their boxes, measure red and build amber with
+  "step, its breakdown"; measure's click opened its card beside it and Escape shut it; bake dragged
+  down 400 units was written to `steps-map.json` and `tidy` (`move_graph_node {"auto": true}`) put it
+  back and removed the file; the build's `graph` chip opened the recipe's graph and Escape came back;
+  the wheel zoomed it to 244 %. The first build's tab fell when the map was shown: the steps were
+  pointed at inside a copy `value()` made, and an unread detail was read as an object.
+- 2026-12-13: D44, on `claude/step-map-graph`: the graph card's Esc and a part's "its steps" and "its graph"
+  taken off. Verified in the worktree's editor (1274): eyes' card in the Sand Officer's graph drawn with its
+  head alone and its lines under it, and Escape shut it (`layout.graph.card` empty after).
+- 2026-12-13: D45, on `claude/step-map-graph`: the objects' map drawn as the build's graph. In the tools
+  `spaces.py` keeps the boxes' places in the objects folder's `objects-map.json` (`MoveOnObjectsMap`), `list --json`
+  tells them as `map`, and `pipeline.py objects-map` moves them (`test_the_objects_map_keeps_its_boxes_places`;
+  115 tests pass). Verified in the worktree's editor (1274) on the Sand Officer node: three object boxes (the set
+  red with its look and 4 parts, the two trials amber), + New and Assets, three dashed wires into `on your yes`,
+  no overlap; Assets dragged and written to `objects-map.json`, `tidy` gave it back and removed the file; + New's
+  click opened the form beside its box; the set's click opened its own map and Escape came back. Clicks sent
+  while the project's map was in front went to it: `open_node modelling:<id>` first.
+- 2026-12-13: D46, on `claude/step-map-graph`: the objects' map drawn with no card on the project map's
+  ground. Verified in the worktree's editor (1274) by pictures of the two maps: the same ground colour
+  (33, 31, 30), dots 22 points apart and as bright at their peak (141 against 141, the RGB summed).

@@ -414,6 +414,41 @@ class SetTests(unittest.TestCase):
     def Part(self, cut=(100, 0, 200, 100)):
         return Object.CreatePart("yard", "yard_shed", "the yard's shed", cut, (3.0, 2.0, 2.5), 4000, root=self.root)
 
+    def test_the_objects_map_keeps_its_boxes_places(self):
+        # The Modelling node's map of its objects is drawn as a graph (combined-modelling.md D45): a box an object,
+        # a set's parts folded into it, + New and Assets; its places in objects-map.json beside the objects, told
+        # with the list.
+        import contextlib
+        import io
+        import pipeline
+        import spaces
+        self.Part()
+        where = spaces.Spaces(self.root)
+        self.assertEqual(spaces.ObjectsMapNames(where), ["yard", "new", "assets"])
+        moved = spaces.MoveOnObjectsMap(where, name="yard", at=[48, 16])
+        self.assertEqual(moved, {"map": "modelling/objects/objects-map.json", "moved": ["yard"],
+                                 "at": {"yard": [48.0, 16.0]}})
+        with self.assertRaises(PipelineError):
+            spaces.MoveOnObjectsMap(where, name="yard_shed", at=[0, 0])
+        with self.assertRaises(PipelineError):
+            spaces.MoveOnObjectsMap(where, places={"assets": [0, 0], "nothing": [16, 16]})
+        self.assertEqual(spaces.ReadObjectsMap(self.root), {"yard": [48.0, 16.0]})
+
+        def Answer(*arguments):
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed):
+                pipeline.Main(["--project", self.root] + list(arguments))
+            return json.loads(printed.getvalue())
+
+        self.assertEqual(Answer("objects-map", "--places", '{"assets": [400, 32], "new": [0, 160]}', "--json")["at"],
+                         {"yard": [48.0, 16.0], "new": [0.0, 160.0], "assets": [400.0, 32.0]})
+        self.assertEqual(Answer("list", "--json")["map"], {"yard": [48.0, 16.0], "new": [0.0, 160.0],
+                                                           "assets": [400.0, 32.0]})
+        self.assertEqual(Answer("objects-map", "--id", "new", "--auto", "--json")["moved"], ["new"])
+        Answer("objects-map", "--auto", "--json")
+        self.assertFalse(os.path.exists(spaces.ObjectsMapPath(self.root)))
+        self.assertEqual(Answer("list", "--json")["map"], {})
+
     def test_a_part_is_cut_from_the_sets_look(self):
         from PIL import Image
         self.Part()
@@ -2587,6 +2622,42 @@ class RecipeTests(unittest.TestCase):
         os.utime(os.path.join(self.root, folder, "tube", "picture.png"), (old, old))
         self.Chain()
         self.assertEqual([[job["node"] for job in asked["pictures"]] for asked in self.pictured], [["body"], ["tube"]])
+
+    def test_the_step_map_is_told_as_a_graph_and_its_boxes_are_moved(self):
+        # The step map is drawn as the build's graph is (combined-modelling.md D43): a box a step, the breakdown
+        # inside the build, each wire what a step reads that another makes, its places in steps-map.json.
+        import combine
+        import contextlib
+        import io
+        import pipeline
+        thing = Object.Load("crate", self.root)
+        rows = {row["id"]: row for row in combine.StepsGraph(thing)}
+        self.assertNotIn("breakdown", rows)
+        self.assertEqual(list(rows)[:3], ["brief", "ideas", "look"])
+        self.assertEqual(rows["sheet"]["makes"], [{"port": "sheet_full", "kind": "image"},
+                                                  {"port": "sheet", "kind": "image"}])
+        self.assertEqual([(read["port"], read["from"], read["kind"]) for read in rows["build"]["reads"]],
+                         [("sheet", "sheet", "image"), ("closeups", "closeups", "image")])
+        self.assertEqual([(read["port"], read["from"]) for read in rows["measure"]["reads"]],
+                         [("check_model", "build"), ("sheet_full", "sheet")])
+        self.assertIsNone(rows["build"]["at"])
+        moved = combine.Move(thing, "measure", [64, 32], steps=True)
+        self.assertEqual(moved, {"object": "crate", "map": "modelling/objects/crate/steps-map.json",
+                                 "moved": ["measure"], "at": {"measure": [64.0, 32.0]}})
+        self.assertEqual(combine.StepsGraph(thing)[[row["id"] for row in combine.StepsGraph(thing)].index("measure")]
+                         ["at"], [64.0, 32.0])
+        self.assertFalse(os.path.exists(thing.PathOf("recipe_map")))
+        with self.assertRaises(PipelineError):
+            combine.Move(thing, "breakdown", [0, 0], steps=True)
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            pipeline.Main(["--project", self.root, "recipe", "crate", "move", "--steps", "--places",
+                           '{"brief": [0, 0], "look": [320, 16]}', "--json"])
+        self.assertEqual(json.loads(printed.getvalue())["at"],
+                         {"brief": [0.0, 0.0], "look": [320.0, 16.0], "measure": [64.0, 32.0]})
+        combine.Move(thing, None, None, steps=True)
+        self.assertFalse(os.path.exists(thing.PathOf("steps_map")))
+        self.assertEqual(Object.Load("crate", self.root).Condition("brief"), thing.Condition("brief"))
 
     def test_a_node_is_put_on_the_map_and_given_back(self):
         # Where a node stands on the editor's map (combined-modelling.md G6) is kept beside the recipe, told with
