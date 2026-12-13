@@ -37,7 +37,7 @@ stateDiagram-v2
     Home --> Home : delete button on a hovered row\nDeleteProject(directory), to the Trash
 
     Project --> Home : Home button\nGoHome(): StopPlayMode(); StashActiveProject(); ApplyActiveProjectScene(); SetScene(Home)
-    Project --> Project : Export button\nOpenExportPopup(): which platform, macOS or Windows
+    Project --> Project : the map's Export node\nOpenExportPopup(): which platform, macOS or Windows
     Project --> Export : the popup's macOS or Windows\nStartExport(): SetScene(Export); StartProjectBuild()
 
     Export --> Project : export finished or Cancel\n(g_isExporting false → SetScene(Project) from DrawScene)
@@ -75,7 +75,7 @@ on every prompt; with neither, the reply says so, and the key is saved with the
   parks the active project back into `savedProjects` via `StashActiveProject()`,
   then `SetScene(Home)`. Nothing clears the entity store: with no game active
   nothing draws it, and the next `Load()` replaces it.
-- **Export**: the Export button opens the Export popup first (`OpenExportPopup`,
+- **Export**: the project map's Export node (no button of the top bar's since 2026-12-13) opens the Export popup first (`OpenExportPopup`,
   `DrawExportPopup`, the `show_export_popup` command): over a dimmed window, in a
   layer of its own as the build popup is, the project's title, "Which platform is
   it for?", macOS and Windows side by side with what each makes under it, and
@@ -212,7 +212,7 @@ no Settings button of its own.
 | Mute | `(win_w − 116, 20)`, the speaker left of Adjust (`(win_w − 253.5, 20)` on Windows), filled and crossed while muted, as the editor opens (`AudioService::SetMuted`, `set_audio_muted`, Cmd+Shift+M); the log prints `Mute button toggled: ON|OFF`. Like Play, it takes no click while the game holds the pointer (`game.pointerCaptured`): Escape gives it back |
 | Window controls (Windows) | `(win_w − 115, 17)` minimise, `(win_w − 69, 17)` maximise or restore, `(win_w − 23, 17)` close — the system's own design, drawn by `EditorUI::DrawWindowControls` on every screen over any popup: 46 wide, square, flush with the window's top and right edges, 34 tall (to the bar's card's bottom), Windows' own glyphs (Segoe Fluent Icons through GDI, `BendGUI::LoadSystemIconGlyph`), a 6 % wash under the pointer and the close button #C42B1C. The system's title bar is gone (`BendGUI::UseOwnTitleBar`): the bar's empty part, and the band around its card, answer the window's hit test as its caption, so a press there is the system's drag (and never reaches the editor), and the strip along the window's top, the frame's width (8 points at 100 %), resizes it while it is not maximised |
 | Chat | `(win_w - 72, 20)`, filled while the Architect's chat card is up (the user's Cmd+L, which works with its field focused and while an agent drives, Escape to close, `toggle_chat`): a popup centred across the window and resting on its bottom edge, below the top bar (at most 560 points wide and 70 % of the window tall), drawn last in its own layer (`editor.chat`) so it is over everything, a build's popup and the palette included, and not modal — the editor around it still answers. It holds a Close button, a running turn's steps and its answer as it streams, and the prompt field with Send, which is Stop while a turn runs (`stop_architect`) |
-| Project → Export | `(win_w - 28, 20)` — Export button (its right edge `PanelGap` + `WindowInset` + `PanelGap` + `StrokeRegular` from the window's), drawn for every project; `(win_w - 165.5, 20)` on Windows, where the bar's card ends 138 sooner, short of the window's own buttons. It opens the Export popup the frame after the click, 540 points wide and centred in the window, as tall as the notes under its two buttons need: macOS and Windows, each 240 × 40, side by side 12 apart and 136 below the popup's top, Cancel at its bottom right. In a 1280 × 752 window with two lines of note that is `(514, 389)` macOS, `(766, 389)` Windows and `(850, 482)` Cancel (`get_state`'s `editor.popup` is `"export"` and `editor.exportPlatforms` says which can be chosen). Escape (GLFW 256) or a click outside closes it, a dimmed platform ignores the click, and a choice really exports |
+| Project → Export | The project map's Export node, or `show_export_popup` (the top bar's Export button, at `(win_w - 28, 20)`, is gone since 2026-12-13, Adjust standing at the bar's right end in its place). It opens the Export popup the frame after the click, 540 points wide and centred in the window, as tall as the notes under its two buttons need: macOS and Windows, each 240 × 40, side by side 12 apart and 136 below the popup's top, Cancel at its bottom right. In a 1280 × 752 window with two lines of note that is `(514, 389)` macOS, `(766, 389)` Windows and `(850, 482)` Cancel (`get_state`'s `editor.popup` is `"export"` and `editor.exportPlatforms` says which can be chosen). Escape (GLFW 256) or a click outside closes it, a dimmed platform ignores the click, and a choice really exports |
 
 Apply a scene (`/exec`, opening a project) only while Play is off, and expect
 the screenshot to trail an apply by one frame.

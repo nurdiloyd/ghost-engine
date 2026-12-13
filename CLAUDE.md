@@ -27,7 +27,8 @@ makes is a `Game : SceneGame` (`Contexts/Game/SceneGame.h`, the runtime's world:
 SceneService, physics, SceneRenderer) in `src/Game.cpp`, built by the editor from
 `src/` into the project's module, `game` (`game.dylib` on macOS, `game.dll` on
 Windows; `ProjectBuilder`). The editor draws the same bar around whichever it holds — Home, the
-Scene/Game toggle, the title, Play/Stop, the speaker that mutes the game, Export — and asks it only what shape to
+Scene/Game toggle, the title, Play/Stop, the speaker that mutes the game (Export is the project map's
+Export node's) — and asks it only what shape to
 give the viewport for the view being shown (`IGame::Shape`). Which game
 a project opens with is whatever its manifest names: `GameLoader` opens that module
 and runs what it makes, and does nothing else. There is no catalog and there are

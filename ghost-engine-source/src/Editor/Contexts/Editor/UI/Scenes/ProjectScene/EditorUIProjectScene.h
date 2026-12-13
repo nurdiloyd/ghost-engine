@@ -1972,6 +1972,5 @@ private:
     AIService::UndoableTurn chatUndoable;
     int chatUndoableAge = 1000;
     bool isChatUndoArmed = false;
-    bool isExportBtnHovered = false;
     bool isTrustPromptHovered = false;
 };

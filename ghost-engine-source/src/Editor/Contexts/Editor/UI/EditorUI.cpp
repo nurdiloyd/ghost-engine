@@ -928,21 +928,18 @@ void EditorUI::DrawTabStrip(int windowWidth)
         BendGUI::DrawPanel(tabX, tabTop, tabWidth, tabHeight, fill, Theme::RadiusButton, Theme::StrokeRegular, border);
 
         // Its marks, as dots at its left, in the map's colours (project-flow.md
-        // D5, M3 b): red something of its project failed, or the tab ended or
-        // does not answer; amber something waits for the user; the app's sign,
-        // pulsing, the Architect writing or a build running; green a turn
-        // finished unseen.
+        // D5, M3 b): red the tab ended, does not answer or its build failed;
+        // the app's sign, pulsing, the Architect writing or a build running;
+        // green a turn finished unseen. What its project's map sums up, a step
+        // failed or something waiting for the user, is the map's own and no
+        // mark of the tab's (the user, 2026-12-13: "bu iki boncuğu artık
+        // göstermeyelim").
         float contentX = tabX + 10.0f;
         float centreY = tabTop + tabHeight / 2.0f;
-        std::string flowRing = tab.flow.value("ring", std::string());
         std::vector<glm::vec4> dots;
-        if (tab.isEnded || tab.isNotResponding || tab.isBuildFailed || flowRing == "failed")
+        if (tab.isEnded || tab.isNotResponding || tab.isBuildFailed)
         {
             dots.push_back(Theme::StatusDown);
-        }
-        if (tab.flow.value("waiting", 0) > 0)
-        {
-            dots.push_back(Theme::StatusWaiting);
         }
         if (tab.isArchitectWriting || tab.isBuilding)
         {

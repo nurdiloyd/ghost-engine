@@ -452,7 +452,7 @@ or two when nothing changed; `GHOST_WINDOWS_PLAYER` (`AUTO`, `ON`, `OFF`)
 decides whether, and `GHOST_LLVM_DIR`, `GHOST_LLD_DIR` name other tools than
 Homebrew's.
 
-The Export button's popup offers Windows beside macOS once the editor carries
+The Export popup (the project map's Export node) offers Windows beside macOS once the editor carries
 the Windows player and finds those tools; until then Windows is dimmed there,
 with what is missing under it. Its Windows choice, or
 `export_project {"platform": "windows"}` (the palette lists it), exports

@@ -1249,7 +1249,7 @@ void EditorUIProjectScene::RegisterCommands()
 
     CommandSpec exportProject;
     exportProject.name = "export_project";
-    exportProject.description = "Export the open project, as a choice in the Export button's popup does "
+    exportProject.description = "Export the open project, as a choice in the Export popup does "
                                 "(show_export_popup), and answer once it is over: "
                                 "a project the editor builds becomes <project>/export/<title>.app (a folder on "
                                 "Windows; \"<title> <version>\" when the manifest has a \"version\", \" - Dev\" "
@@ -1341,7 +1341,7 @@ void EditorUIProjectScene::RegisterCommands()
 
     CommandSpec showExportPopup;
     showExportPopup.name = "show_export_popup";
-    showExportPopup.description = "Open the Export popup, as the top bar's Export button does: it asks which "
+    showExportPopup.description = "Open the Export popup, as the project map's Export node does: it asks which "
                                   "platform to export the open project for, macOS or Windows, and a choice starts "
                                   "export_project's export for it (shown in Finder when it is done, unless an agent "
                                   "is driving). A platform this editor cannot export for is dimmed and says why: "
