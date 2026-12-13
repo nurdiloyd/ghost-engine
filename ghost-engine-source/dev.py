@@ -1029,6 +1029,24 @@ def builds_master_editor():
     return CHECKOUT_TAG == "" and git_output("rev-parse", "--abbrev-ref", "HEAD") == "master"
 
 
+def tell_shell(event, path):
+    """Tells Explorer that a file of the Desktop came or went (SHChangeNotify).
+    A file a program deletes or makes is not always noticed by the Desktop's
+    view, which then goes on showing a shortcut long deleted until it is
+    refreshed by hand (the user saw GE 1274 to 1277 still there, 2026-12-13).
+    `event` is "create", "delete" or "folder" (the folder's whole contents)."""
+    if sys.platform != "win32":
+        return
+    events = {"create": 0x00000002, "delete": 0x00000004, "folder": 0x00001000}
+    pathKind = 0x0005  # SHCNF_PATHW: the item is a wide-character path
+    flush = 0x1000  # SHCNF_FLUSH: answered before it returns
+    try:
+        import ctypes
+        ctypes.windll.shell32.SHChangeNotify(events[event], pathKind | flush, ctypes.c_wchar_p(path), None)
+    except (OSError, AttributeError):
+        pass
+
+
 def place_desktop_shortcut(executable):
     """Deletes every "GE <n> - Dev.lnk" on the Desktop and makes one for the
     given build, named for its folder. Returns the new shortcut's path, or None
@@ -1042,6 +1060,7 @@ def place_desktop_shortcut(executable):
         if DESKTOP_SHORTCUT_PATTERN.match(name):
             try:
                 os.remove(os.path.join(DESKTOP_DIRECTORY, name))
+                tell_shell("delete", os.path.join(DESKTOP_DIRECTORY, name))
                 print("Removed the Desktop shortcut " + name + ".")
             except OSError as error:
                 print("Could not remove the Desktop shortcut " + name + ": " + str(error))
@@ -1059,7 +1078,13 @@ def place_desktop_shortcut(executable):
     environment["GHOST_SHORTCUT_DIRECTORY"] = os.path.dirname(executable)
     answer = run_captured(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
                           environment=environment)
-    if answer is None or answer.returncode != 0 or not os.path.isfile(shortcutPath):
+    shortcutMade = answer is not None and answer.returncode == 0 and os.path.isfile(shortcutPath)
+    if shortcutMade:
+        tell_shell("create", shortcutPath)
+    # And the folder as a whole, so the view drops whatever it still shows of
+    # a shortcut deleted before this was told.
+    tell_shell("folder", DESKTOP_DIRECTORY)
+    if not shortcutMade:
         print("Could not make the Desktop shortcut " + shortcutPath + ": " + output_of(answer))
         return None
     print("Desktop shortcut: " + shortcutPath)
