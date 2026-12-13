@@ -2164,8 +2164,8 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                                              "its inner nodes, or to shut with groupOpen false (a set's part is "
                                              "entered, not opened). Shows the graph.")},
                 {"groupOpen", Property("boolean", "With group: open it (true, the default) or shut it (false).")},
-                {"enter", Property("string", "A set's part's node of the graph shown, to go into: the part chosen, "
-                                             "its graph shown when its build is a recipe, its step map when not.")},
+                {"enter", Property("string", "A set's part's node of the graph shown, to go into, as its box's "
+                                             "double click does: the part chosen, its step map shown.")},
                 {"leave", Property("boolean", "true: out of the part entered, back to its set's graph as it was "
                                               "zoomed and moved.")},
                 {"graphZoom", Property("number", "How large the graph is drawn over the size that fits its map: 1 "
@@ -2229,8 +2229,9 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         }
         if (args.contains("enter"))
         {
-            // Into a set's part (D42): the set's graph's view kept for the
-            // way back.
+            // Into a set's part (D42), its inside: its step map, never its
+            // build's graph, which its build box's double click opens (D62).
+            // The set's graph's view kept for the way back.
             std::string id = args["enter"].get<std::string>();
             const nlohmann::json* part = nullptr;
             if (modelling.isGraphShown && modelling.graph.contains("nodes") && modelling.graph["nodes"].is_array())
@@ -2251,7 +2252,6 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                 return;
             }
             std::string partObject = StringOf(*part, "object");
-            bool hasRecipe = part->contains("recipe") && (*part)["recipe"].is_string();
             std::string set = modelling.chosenObject;
             float zoom = modelling.graphZoom;
             float pan = modelling.graphPan;
@@ -2262,9 +2262,9 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
             modelling.enteredZoom = zoom;
             modelling.enteredPan = pan;
             modelling.enteredScroll = scroll;
-            modelling.isGraphAsked = hasRecipe;
-            reply.Succeed("Entered " + partObject + " from " + set + "'s graph: " +
-                              (hasRecipe ? "its graph" : "its steps") + ", Escape or leave comes back.",
+            modelling.isGraphAsked = false;
+            reply.Succeed("Entered " + partObject + " from " + set + "'s graph: its steps, Escape or leave comes "
+                          "back.",
                           ModellingPanelState());
             return;
         }
@@ -3571,9 +3571,12 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
         Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"graphSelected", nlohmann::json::array()}},
                                                   "key Escape");
     }
-    else if (pressedEscape && !modelling.enteredPart.empty() && modelling.enteredPart == modelling.chosenObject)
+    else if (pressedEscape && !isGraph && !modelling.enteredPart.empty() &&
+             modelling.enteredPart == modelling.chosenObject)
     {
-        // Out of a part entered from its set's graph, back to that graph (D42).
+        // Out of a part entered from its set's graph, back to that graph
+        // (D42), from its steps: from its own build's graph Escape is back
+        // to its steps first (D62).
         Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"leave", true}}, "key Escape");
     }
     else if (pressedEscape && isGraph)
