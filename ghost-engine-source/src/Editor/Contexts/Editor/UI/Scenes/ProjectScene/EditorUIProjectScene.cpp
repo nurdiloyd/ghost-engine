@@ -380,7 +380,7 @@ bool EditorUIProjectScene::CanDragWindow(int win_w)
     }
 
     return !(isHomeBtnHovered || isAdjustButtonHovered || isViewToggleHovered ||
-             isGizmosToggleHovered || isPhysicsToggleHovered || isModellingButtonHovered || isPlayBtnHovered || isMuteButtonHovered || isTitleHovered ||
+             isGizmosToggleHovered || isPhysicsToggleHovered || isModellingButtonHovered || isPlayBtnHovered || isPauseBtnHovered || isMuteButtonHovered || isTitleHovered ||
              isFlowBarHovered);
 }
 
@@ -3177,6 +3177,7 @@ void EditorUIProjectScene::DrawTopToolbar(int win_w)
     isTitleHovered = isMapShown && isTitleHovered;
     isViewToggleHovered = false;
     isPlayBtnHovered = false;
+    isPauseBtnHovered = false;
     isFlowBarHovered = false;
     flow.barButtons.clear();
     flow.barName.clear();
@@ -3223,6 +3224,32 @@ void EditorUIProjectScene::DrawTopToolbar(int win_w)
         if (clickedPlay && !isGameLoading)
         {
             PlayClicked();
+        }
+
+        // Pause, right of Stop while the game runs (the user, 2026-12-14:
+        // "oyun play'de iken, stop tuşunun sağına pause tuşunu da koyalım"):
+        // filled while the game is held, as Play is while it runs; a press
+        // holds it or lets it go on, the pause and resume commands.
+        if (isRunning)
+        {
+            bool isPaused = Contexts::Get<GameHost>()->IsPaused();
+            float pauseX = playX + btnW + 4.0f;
+            glm::vec4 pauseColor = isPaused ? glm::vec4(Theme::Button) : btnColor;
+            glm::vec4 pauseHoverColor = isPaused ? glm::vec4(Theme::ButtonHover) : btnHoverColor;
+            bool clickedPause = BendGUI::DrawButton(pauseX, btnY, btnW, btnH, pauseColor, pauseHoverColor, btnRoundness,
+                                                    btnBorder, btnBorderColor, &isPauseBtnHovered);
+            static unsigned int pauseIcon = 0;
+            if (pauseIcon == 0)
+            {
+                pauseIcon = BendGUI::LoadIcon(Constants::IconPause);
+            }
+            BendGUI::DrawIcon(pauseIcon, pauseX + (btnW - iconW) / 2.0f, btnY + (btnH - iconH) / 2.0f, iconW, iconH,
+                              Theme::TextLightGray);
+            if (clickedPause)
+            {
+                Contexts::Get<CommandRegistry>()->Execute(isPaused ? "resume" : "pause", nlohmann::json::object(),
+                                                          "click");
+            }
         }
     }
 

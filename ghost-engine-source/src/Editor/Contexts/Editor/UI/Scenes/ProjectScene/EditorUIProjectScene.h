@@ -1870,6 +1870,7 @@ private:
     bool isGizmosToggleHovered = false;
     bool isPhysicsToggleHovered = false;
     bool isPlayBtnHovered = false;
+    bool isPauseBtnHovered = false;
     bool isMuteButtonHovered = false;
 
 };
