@@ -1814,6 +1814,10 @@ private:
     void OpenWorkspaceFor(const CommandSpec& spec, const nlohmann::json& args);
     std::string FlowNodeInFront() const;
     void DrawProjectFlow(int win_w, int win_h);
+    // The maps' ground (the project's and the Game's, project-flow.md D25):
+    // the viewport's colour and its rows of dots from the window's top, under
+    // the bar too.
+    void DrawMapGround(float width, float height, float top);
     // Each node's card, at its rectangle; true when it was clicked anywhere
     // but on a button of its own.
     bool DrawFlowCard(const ProjectFlow::Node& node, const glm::vec4& rect);
