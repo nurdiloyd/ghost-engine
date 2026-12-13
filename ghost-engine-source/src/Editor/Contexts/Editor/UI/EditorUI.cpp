@@ -1224,7 +1224,12 @@ void EditorUI::Render()
     s_wasUserLeftDownForLook = isUserLeftDown;
     bool wasLookEscapePressed = s_wasLookEscapePressed;
     s_wasLookEscapePressed = false;
-    if (!canLook || isAgentDriving || wasLookEscapePressed || !windowBridge->IsWindowFocused())
+    // A held run (Pause, or a viewport left, project-flow.md D27, D28) is not
+    // stepped, so the user's cursor is not handed to it: held, it would look
+    // at nothing while the game's screens said it could. An agent's look
+    // stays, spent only on the frames step_frames hands the game.
+    bool isRunHeld = gameHost->IsPaused();
+    if (!canLook || isRunHeld || isAgentDriving || wasLookEscapePressed || !windowBridge->IsWindowFocused())
     {
         s_isLookHandedOver = false;
     }

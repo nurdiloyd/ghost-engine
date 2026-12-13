@@ -1087,3 +1087,13 @@ nodes fit with their title rows alone.
   same copy, played, by `get_state` after each move: to the Game's map, to the project's map and to
   Modelling each logged `pause (leaving the viewport): Paused.` with `game.paused` true and the run
   kept; back in the viewport it was still held, Pause filled, until `resume`.
+- 2026-12-14: the user saw the HUD change on a held game when the Game view was clicked ("oyun
+  paused olduğu halde, mouse ile GameView'a focus olduğumda oyunun içeriği değişiyor"). A held run
+  is not updated but is drawn, and Sands lays its HUD out while drawing, reading
+  `Input::IsPointerCaptured`; the editor handed the user's cursor to a held run on a click, so the
+  HUD said the mouse looked while nothing could. Now a held run is never handed the user's cursor,
+  and one handed it lets it go when held (`EditorUI.cpp`, `isRunHeld`); an agent's look through
+  `step_frames` is as it was. Verified on `claude/no-look-while-paused` (build 1299) in a window of
+  the worktree's own, focused, with a project whose game asks for the cursor every update and
+  clicks sent as the user's hand (`X-Ghost-As-User`): running, a click captured it; held, a click
+  did not; resumed, a click captured it; captured, then paused, it was let go.
