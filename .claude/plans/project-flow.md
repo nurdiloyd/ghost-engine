@@ -1,7 +1,7 @@
 # The project as a flow
 
-**Status:** active (2026-12-13): D19, the map's heading without the project's title, D20, no keys at its
-bottom right, and D21, no legend at its bottom left, are on master; nothing of the map waits.
+**Status:** active (2026-12-13): D19 to D22 are on master; D23, no wire from a Modelling node into the
+Game, is on `claude/modelling-unwired`.
 
 ## Problem
 
@@ -778,6 +778,11 @@ rectangle, so each stage is checked by commands and numbers.
   from the editor). The project's map has three nodes, Modelling into the Game and the Game into
   Export; the Architect's card, its field and its edge are gone, and `flow.architectField` with
   them.
+- **D23 No wire from a Modelling node into the Game** (the user, 2026-12-13: "modelling node'ları
+  ile game arasındaki bağlantıyı da kaldırabiliriz", after combined-modelling.md D64 left putting a
+  model in the scene to the AI). A Modelling node finishes models into the project's models and is
+  wired to nothing: D18's edge "models" into the Game is gone from the map and from `flow.edges`;
+  the Game into Export is the map's one wire.
 
 Each stage is checked on Sands in this branch's editor (its campus a set of seven, its water tank,
 its air tanks and the rest placed) and on the test project's `flow_crate`, with nothing shortened
@@ -1024,3 +1029,7 @@ nodes fit with their title rows alone.
 - 2026-12-13: D22, on `claude/architect-removal-discussion-57e18e`: the Architect's node taken off
   the map with the Architect itself; verified by a picture of a new project's map in the
   worktree's editor (1285): Modelling, Game and Export, no overlap.
+- 2026-12-13: D23, on `claude/modelling-unwired`: the models wires taken off the project's map; verified in the
+  worktree's editor (1290) on a copy of the Sand Officer's project: `flow.edges` holds the Game into
+  Export and the Game map's three, no `models`, and a picture of the map shows the two Modelling
+  nodes wired to nothing.
