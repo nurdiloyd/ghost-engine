@@ -156,6 +156,7 @@ python -I ghost-engine-source/tools/modelling/pipeline.py combine head          
 python -I ghost-engine-source/tools/modelling/pipeline.py combine head --node tube   # one node of its recipe, and what it reads
 python -I ghost-engine-source/tools/modelling/pipeline.py recipe head adopt          # the places moved in its .blend, into the recipe
 python -I ghost-engine-source/tools/modelling/pipeline.py recipe head move --steps --places '{"measure": [64, 32]}'  # a box of its step map, in steps-map.json
+python -I ghost-engine-source/tools/modelling/pipeline.py objects-map --id assets --at 416 160   # a box of the objects' map, in objects-map.json
 python -I ghost-engine-source/tools/modelling/test_pipeline.py                      # the rules, no Blender
 ```
 
@@ -324,6 +325,11 @@ graph. The top bar's path ends `<object> / build: <its state> / graph`
 while the graph is shown: the build step there goes back to that step's
 own card and the object to its steps' map (`flow.bar.buttons.step` and
 `.object`).
+The node's map of its objects is drawn as a graph too (the engine's D45):
+a box each object that is no set's part, + New and Assets. Where the user
+put them is kept in `objects-map.json` in the objects' folder, told by
+`list --json` as `map` and moved by `objects-map` (`--id <box> --at`,
+`--places`, `--auto`), as `recipe <obj> move` moves a recipe's nodes.
 An object's step map is drawn as its build's graph is (the engine's
 combined-modelling.md D43): `detail`'s `steps_graph` (`combine.StepsGraph`)
 tells each step but the breakdown, what it makes (`makes`, each file's port

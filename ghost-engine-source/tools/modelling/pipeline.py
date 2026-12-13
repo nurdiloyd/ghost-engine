@@ -227,6 +227,16 @@ def Main(argv):
                          help="each object, its title, its set, its next step, its steps' conditions and its look, "
                               "as JSON")
     Retired(listing)
+    objects_map = commands.add_parser("objects-map", help="move boxes of the editor's map of the node's objects, "
+                                                           "kept in objects-map.json beside them")
+    objects_map.add_argument("--id", dest="moved", help="the box: an object's name, new or assets")
+    objects_map.add_argument("--at", dest="place", type=float, nargs=2, metavar=("ACROSS", "DOWN"),
+                             help="its box's corner, in the map's units (points at the boxes' own size)")
+    objects_map.add_argument("--auto", action="store_true", help="the box stands where the layout puts it again "
+                                                                 "(with no --id, every box)")
+    objects_map.add_argument("--places", help="several boxes at once, as JSON, each box's name and its "
+                                              "[across, down]")
+    objects_map.add_argument("--json", action="store_true")
     detail = commands.add_parser("detail", help="everything the editor's modelling panel shows of one object, as "
                                                 "JSON")
     detail.add_argument("name")
@@ -443,11 +453,33 @@ def Main(argv):
     if options.command == "list":
         found = spaces.Listing(spaces.Spaces(project.Root()))
         if options.json:
-            print(json.dumps({"project": project.Root(), "node": project.Node(), "objects": found},
-                             ensure_ascii=False))
+            print(json.dumps({"project": project.Root(), "node": project.Node(), "objects": found,
+                              "map": spaces.ReadObjectsMap(project.Root())}, ensure_ascii=False))
         else:
             for row in found:
                 print("{0:<16} {1:<28} next: {2}".format(row["name"], row["title"], row["next"] or "done"))
+        return
+    if options.command == "objects-map":
+        ways = (options.place is not None) + bool(options.auto) + (options.places is not None)
+        if ways != 1 or (options.places is not None and options.moved is not None) or \
+                (options.place is not None and options.moved is None):
+            raise PipelineError("objects-map takes --id <box> --at <across> <down>, or --auto (with no --id, every "
+                                "box) to give it back to the layout, or --places <json> for several boxes at once")
+        where = spaces.Spaces(project.Root())
+        if options.places is not None:
+            try:
+                places = json.loads(options.places)
+            except ValueError:
+                raise PipelineError("--places is JSON, each box's name and its [across, down]: {0!r} does not "
+                                    "read".format(options.places))
+            moved = spaces.MoveOnObjectsMap(where, places=places)
+        else:
+            moved = spaces.MoveOnObjectsMap(where, name=options.moved, at=None if options.auto else options.place)
+        if options.json:
+            print(json.dumps(moved, ensure_ascii=False))
+        else:
+            print("{0}: {1}".format(moved["map"], "nothing was moved" if not moved["moved"] else
+                                    ", ".join(moved["moved"]) + " moved"))
         return
     if options.command == "types":
         import nodetypes

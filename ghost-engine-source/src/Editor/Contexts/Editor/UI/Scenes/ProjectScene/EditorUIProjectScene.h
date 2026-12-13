@@ -731,8 +731,6 @@ private:
         std::string node;
         std::string chosenObject;
         std::string chosenStep;
-        // How far the objects' map is scrolled (M6 a).
-        float objectsScroll = 0.0f;
         float detailScroll = 0.0f;
         // The chosen object's card laid out: its lines, dots and step pills,
         // each from the card's content top, made again only when what they
@@ -970,6 +968,9 @@ private:
         std::shared_ptr<ModellingReadings> readings;
         // The main thread's copies of the latest readings.
         nlohmann::json objects = nlohmann::json::array();
+        // Where the user put the objects' map's boxes (objects-map.json,
+        // combined-modelling.md D45), as the list tells them.
+        nlohmann::json objectsPlaces = nlohmann::json::object();
         bool hasList = false;
         std::string listProblem;
         double listSeconds = 0.0;
@@ -1163,8 +1164,12 @@ private:
     // says of both.
     // With isSteps, the chosen object's step map, drawn as its build's
     // graph is (combined-modelling.md D43): a box a step, from the detail.
-    void DrawModellingGraph(float x, float width, float top, float bottom, bool isSteps = false);
+    // The build's graph, the step map drawn as it is (D43) or the objects'
+    // map drawn as it is (D45).
+    void DrawModellingGraph(float x, float width, float top, float bottom, bool isSteps = false,
+                            bool isObjects = false);
     nlohmann::json ModellingStepsGraph() const;
+    nlohmann::json ModellingObjectsGraph();
     void ResetModellingGraphView();
     void DrawModellingGraphCard(float leftX, float rightX, float top, float bottom);
     nlohmann::json ModellingGraphState() const;
@@ -1196,9 +1201,6 @@ private:
     // objects' map while no object is chosen; the chosen object's step map,
     // the chosen step's card beside its node (M6 c).
     void DrawModellingWorkspace(int win_w, int win_h, int topOffset);
-    // The objects' map (M6 a): every object a node, under way and placed
-    // apart, a set's parts folded into it, Assets at the right.
-    void DrawModellingObjectsMap(float x, float width, float top, float bottom);
     // What is being changed now, by a command or a press, and an object's word
     // with its colour and state (changing, failed, waiting, placed, next).
     std::vector<std::string> ModellingChangingNow() const;

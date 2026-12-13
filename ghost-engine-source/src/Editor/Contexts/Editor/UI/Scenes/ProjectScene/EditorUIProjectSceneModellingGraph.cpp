@@ -36,6 +36,7 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -135,6 +136,11 @@ namespace
         {
             return Theme::StatusDown;
         }
+        if (state == "working")
+        {
+            // An object of the objects' map with a step running (D45).
+            return Theme::AppSign;
+        }
         return Theme::TextGray;
     }
 
@@ -231,6 +237,13 @@ namespace
         // The build step's box on the step map (D43), when its build is a
         // recipe: its graph chip opens that graph.
         bool hasGraphChip = false;
+        // A box of the objects' map (D45): an object, + New or Assets, the
+        // name it shows when it is not its id, its state as the map says it
+        // (waiting, working, failed, placed, next) and its word.
+        bool isObject = false;
+        std::string label;
+        std::string objectState;
+        std::string objectWord;
         float dotsHeight = 0.0f;
         // The object's breakdown STEP, the first box of the build's inside
         // (combined-modelling.md D41): its state is the step's condition,
@@ -347,11 +360,32 @@ namespace
     // own recipe its id there, the part's ground saying whose it is.
     std::string BoxLabel(const GraphBox& box)
     {
+        if (!box.label.empty())
+        {
+            return box.label;
+        }
         return box.canvas.empty() ? box.id : box.id.substr(box.canvas.size() + 1);
     }
 
     std::string BoxWord(const GraphBox& box)
     {
+        if (box.isObject)
+        {
+            // An object's state, in the words the boxes are coloured by (D45).
+            if (box.objectState == "waiting")
+            {
+                return "waits for you";
+            }
+            if (box.objectState == "failed" || box.objectState == "working")
+            {
+                return box.objectState;
+            }
+            if (box.objectState == "placed")
+            {
+                return "passed";
+            }
+            return "pending";
+        }
         if (box.isStep)
         {
             // A step's words, as the step map says them (D41).
@@ -384,6 +418,11 @@ namespace
     // state's word.
     std::string BoxSubtitle(const GraphBox& box, size_t insideCount)
     {
+        if (box.isObject)
+        {
+            // An object's kind and its word, as the objects' map said them.
+            return box.objectWord.empty() ? box.type : box.type + "  -  " + box.objectWord;
+        }
         std::string type = box.type;
         if (box.kind == "group")
         {
@@ -648,7 +687,150 @@ nlohmann::json EditorUIProjectScene::ModellingStepsGraph() const
     return told;
 }
 
-void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, float bottom, bool isSteps)
+nlohmann::json EditorUIProjectScene::ModellingObjectsGraph()
+{
+    // The Modelling node's map of its objects told as the build's graph is
+    // (combined-modelling.md D45): an object a box, a set's parts folded into
+    // it, its model drawn (its look until it has one), its steps as dots and
+    // its word; + New, where an object is begun; and Assets, where a placed
+    // model goes, each object's model wired into it, dashed while it is
+    // still under way and goes there only on the user's word.
+    nlohmann::json told = {{"object", ""},
+                           {"recipe", "objects"},
+                           {"nodes", nlohmann::json::array()},
+                           {"wires", nlohmann::json::array()}};
+    const nlohmann::json& places = modelling.objectsPlaces;
+    auto placeOf = [&places](const std::string& name)
+    {
+        return places.is_object() && places.contains(name) ? places[name] : nlohmann::json();
+    };
+    std::vector<std::string> changing = ModellingChangingNow();
+    const nlohmann::json& objects = modelling.objects;
+    std::set<std::string> names;
+    for (const nlohmann::json& object : objects)
+    {
+        names.insert(TextAt(object, "name"));
+    }
+    size_t placedCount = 0;
+    bool hasGoing = false;
+    for (const nlohmann::json& object : objects)
+    {
+        std::string parent = TextAt(object, "parent");
+        if (!parent.empty() && names.count(parent) > 0)
+        {
+            continue;
+        }
+        // Its state and word: a set's are its first part's under way while
+        // the set itself is placed.
+        std::string name = TextAt(object, "name");
+        glm::vec4 color;
+        std::string state;
+        std::string word = ModellingObjectWord(object, changing, color, state);
+        size_t parts = 0;
+        for (const nlohmann::json& part : objects)
+        {
+            if (TextAt(part, "parent") != name)
+            {
+                continue;
+            }
+            parts++;
+            glm::vec4 partColor;
+            std::string partState;
+            std::string partWord = ModellingObjectWord(part, changing, partColor, partState);
+            if (state == "placed" && partState != "placed")
+            {
+                std::string partTitle = TextAt(part, "title");
+                word = (partTitle.empty() ? TextAt(part, "name") : partTitle) + ": " + partWord;
+                state = partState.empty() ? "next" : partState;
+            }
+        }
+        bool isPlaced = state == "placed";
+        placedCount += isPlaced ? 1 : 0;
+        hasGoing = hasGoing || !isPlaced;
+        nlohmann::json steps = nlohmann::json::array();
+        if (object.contains("steps") && object["steps"].is_array())
+        {
+            for (const nlohmann::json& step : object["steps"])
+            {
+                steps.push_back(TextAt(step, "condition"));
+            }
+        }
+        std::string title = TextAt(object, "title");
+        nlohmann::json said = {{"label", title.empty() ? name : title},
+                               {"state", state},
+                               {"word", word},
+                               {"steps", steps},
+                               {"parts", parts}};
+        // Its model as it is now, drawn by the engine, else its look.
+        std::string render = ModellingRenderFor(name);
+        if (!render.empty())
+        {
+            const nlohmann::json model = object.value("model", nlohmann::json());
+            said["picture"] = render;
+            said["pictureVersion"] = model.is_object() && model.contains("version") ? model["version"].dump() : "0";
+        }
+        else if (object.contains("look") && object["look"].is_object() && object.contains("where") &&
+                 object["where"].is_object())
+        {
+            const nlohmann::json& look = object["look"];
+            said["picture"] = TextAt(object["where"], "root") + "/" + TextAt(look, "path");
+            said["pictureVersion"] = look.contains("version") ? look["version"].dump() : "0";
+        }
+        told["nodes"].push_back({{"id", name},
+                                 {"type", parts > 0 ? "set of " + std::to_string(parts) + " parts" : "object"},
+                                 {"runs", "object"},
+                                 {"condition", state},
+                                 {"object", said},
+                                 {"outputs", {{"model", "mesh"}}},
+                                 {"ports", {{"in", nlohmann::json::array()}, {"out", {"model"}}}},
+                                 {"in", nlohmann::json::object()},
+                                 {"plain", nlohmann::json::array()},
+                                 {"at", placeOf(name)}});
+        told["wires"].push_back({{"from", name},
+                                 {"output", "model"},
+                                 {"port", "model"},
+                                 {"to", "assets"},
+                                 {"input", isPlaced ? "placed" : "on your yes"}});
+    }
+    told["nodes"].push_back({{"id", "new"},
+                             {"type", "a brief first"},
+                             {"runs", "object"},
+                             {"object", {{"label", "+ New object"}}},
+                             {"ports", {{"in", nlohmann::json::array()}, {"out", nlohmann::json::array()}}},
+                             {"in", nlohmann::json::object()},
+                             {"plain", nlohmann::json::array()},
+                             {"at", placeOf("new")}});
+    // Assets: the placed come in solid, the work under way dashed, as a
+    // setting's wire is.
+    nlohmann::json assetsIn = nlohmann::json::object();
+    nlohmann::json assetsOrder = {"placed"};
+    if (placedCount > 0)
+    {
+        assetsIn["placed"] = "models";
+    }
+    if (hasGoing)
+    {
+        assetsIn["on your yes"] = "models";
+        assetsOrder.push_back("on your yes");
+    }
+    told["nodes"].push_back(
+        {{"id", "assets"},
+         {"type", "the project's assets"},
+         {"runs", "object"},
+         {"object",
+          {{"label", "Assets"},
+           {"state", placedCount > 0 ? "placed" : ""},
+           {"word", std::to_string(placedCount) + (placedCount == 1 ? " model placed" : " models placed")}}},
+         {"inputs", {{"placed", "mesh"}, {"on your yes", "on your word"}}},
+         {"ports", {{"in", assetsOrder}, {"out", nlohmann::json::array()}}},
+         {"in", assetsIn},
+         {"plain", nlohmann::json::array()},
+         {"at", placeOf("assets")}});
+    return told;
+}
+
+void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, float bottom, bool isSteps,
+                                              bool isObjects)
 {
     // Last frame's boxes: a press is on the one that was drawn under it.
     const nlohmann::json boxesBefore = std::move(modelling.graphBoxes);
@@ -683,18 +865,27 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     BeginSidePanelCard(x, top, width, height);
     modelling.graphRect = glm::vec4(x, top, width, height);
 
-    const nlohmann::json stepsTold = isSteps ? ModellingStepsGraph() : nlohmann::json();
-    const nlohmann::json& graph = isSteps ? stepsTold : modelling.graph;
-    bool isRead = isSteps ? modelling.hasDetail && TextAt(modelling.detail, "name") == modelling.chosenObject &&
-                                modelling.detail.contains("steps_graph")
-                          : modelling.hasGraph && TextAt(graph, "object") == modelling.chosenObject;
+    const nlohmann::json told = isSteps     ? ModellingStepsGraph()
+                                : isObjects ? ModellingObjectsGraph()
+                                            : nlohmann::json();
+    const nlohmann::json& graph = isSteps || isObjects ? told : modelling.graph;
+    bool isRead = isObjects ? modelling.hasList
+                  : isSteps ? modelling.hasDetail && TextAt(modelling.detail, "name") == modelling.chosenObject &&
+                                  modelling.detail.contains("steps_graph")
+                            : modelling.hasGraph && TextAt(graph, "object") == modelling.chosenObject;
     bool hasRecipe = isRead && graph.contains("recipe") && graph["recipe"].is_string();
     if (!isRead || !hasRecipe)
     {
         DrawGraphGround(x, top, width, height, 22.0f, glm::vec2(x + 11.0f, top + 22.0f), 0.09f);
-        std::string said = "Reading " + modelling.chosenObject + (isSteps ? "'s steps..." : "'s recipe...");
+        std::string said = isObjects ? std::string("Reading the objects...")
+                                     : "Reading " + modelling.chosenObject + (isSteps ? "'s steps..." : "'s recipe...");
         glm::vec4 color = Theme::TextGray;
-        if (isSteps && !modelling.detailProblem.empty())
+        if (isObjects && !modelling.listProblem.empty())
+        {
+            said = modelling.listProblem;
+            color = Theme::StatusDown;
+        }
+        else if (isSteps && !modelling.detailProblem.empty())
         {
             said = modelling.detailProblem;
             color = Theme::StatusDown;
@@ -802,6 +993,30 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         PortsOf(node, wired, box);
         PictureOf(node, pictureRoot, box);
         PlaceOf(node, ModellingPanel::GraphGrid, box);
+        if (node.contains("object") && node["object"].is_object())
+        {
+            // A BOX OF THE OBJECTS' MAP (D45): its words, its steps as dots,
+            // and its model drawn, else its look.
+            const nlohmann::json& object = node["object"];
+            box.isObject = true;
+            box.label = TextAt(object, "label");
+            box.objectState = TextAt(object, "state");
+            box.objectWord = TextAt(object, "word");
+            if (object.contains("steps") && object["steps"].is_array())
+            {
+                for (const nlohmann::json& step : object["steps"])
+                {
+                    box.dots.push_back(step.is_string() ? step.get<std::string>() : std::string());
+                }
+            }
+            std::string picture = TextAt(object, "picture");
+            if (!picture.empty())
+            {
+                box.picturePath = picture;
+                box.pictureVersion = TextAt(object, "pictureVersion");
+                box.pictureOf = "image";
+            }
+        }
         if (node.contains("part") && node["part"].is_object())
         {
             // A SET'S PART (D38): its steps as dots, its look until its
@@ -1235,8 +1450,21 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         }
         if (outcome == 1 && !move->second.isReadAgain)
         {
+            // Read again at once: the list tells the objects' map's places,
+            // the detail the step map's, the graph the recipe's.
             move->second.isReadAgain = true;
-            modelling.graphStarted = std::chrono::steady_clock::time_point();
+            if (isObjects)
+            {
+                modelling.listStarted = std::chrono::steady_clock::time_point();
+            }
+            else if (isSteps)
+            {
+                modelling.detailStarted = std::chrono::steady_clock::time_point();
+            }
+            else
+            {
+                modelling.graphStarted = std::chrono::steady_clock::time_point();
+            }
         }
         if (isShown)
         {
@@ -1781,7 +2009,9 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         color.a *= 0.85f;
         BendGUI::DrawCurve(start, start + glm::vec2(reach, 0.0f), end - glm::vec2(reach, 0.0f), end, 1.5f, color,
                            wire.isSetting ? 4.0f : 0.0f, wire.isSetting ? 4.0f : 0.0f);
-        std::string kindName = wire.isSetting ? "a setting" : wire.kind;
+        // On the objects' map a dashed wire is a model that goes to the
+        // assets on the user's word (D45), not a setting.
+        std::string kindName = !wire.isSetting ? wire.kind : isObjects ? "on your yes" : "a setting";
         if (std::find(kindsShown.begin(), kindsShown.end(), kindName) == kindsShown.end())
         {
             kindsShown.push_back(kindName);
@@ -1892,7 +2122,8 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         bool isChosen = box.isStep ? (modelling.chosenStep == box.id ||
                                       (isSteps && box.id == "build" && modelling.chosenStep == "breakdown")) &&
                                          modelling.isStepCardOpen
-                                   : box.id == modelling.graphCard;
+                        : isObjects ? box.id == "new" && modelling.form == ModellingPanel::Form::Object
+                                    : box.id == modelling.graphCard;
         glm::vec4 stroke = Theme::Border;
         float strokeWidth = Theme::StrokeRegular;
         std::string word = BoxWord(box);
@@ -1904,6 +2135,11 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         else if (word == "missing" || word == "refused" || word == "failed" || word == "to mend")
         {
             stroke = Theme::StatusDown;
+            strokeWidth = 1.5f;
+        }
+        else if (word == "working")
+        {
+            stroke = Theme::AppSign;
             strokeWidth = 1.5f;
         }
         bool isBoxSelected = isAmong(selectedNow, box.id);
@@ -2106,6 +2342,17 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         {
             shown["graph"] = graphChip;
         }
+        if (box.isObject)
+        {
+            // A box of the objects' map (D45): the name it shows, its state
+            // and word as the map says them, and its steps' dots.
+            shown["object"] = {{"label", BoxLabel(box)},
+                               {"state", box.objectState},
+                               {"word", box.objectWord},
+                               {"subtitle", BoxSubtitle(box, 0)},
+                               {"steps", box.dots},
+                               {"dots", dotsShown}};
+        }
         if (box.isPart)
         {
             // A set's part: the object, the step it is at, its steps'
@@ -2282,12 +2529,12 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     for (size_t index = 0; index < legendCount; index++)
     {
         const std::string& kind = kindsShown[index];
-        glm::vec4 color = KindColor(kind == "a setting" ? std::string() : kind);
+        bool isDashed = kind == "a setting" || kind == "on your yes";
+        glm::vec4 color = KindColor(kind == "on your yes" ? std::string("mesh") : isDashed ? std::string() : kind);
         float kindWidth = BendGUI::GetTextWidth(kind, smallScale);
         glm::vec2 start(legendX, legendY);
         glm::vec2 end(legendX + legendLine, legendY);
-        BendGUI::DrawCurve(start, start, end, end, 1.5f, color, kind == "a setting" ? 4.0f : 0.0f,
-                           kind == "a setting" ? 3.0f : 0.0f);
+        BendGUI::DrawCurve(start, start, end, end, 1.5f, color, isDashed ? 4.0f : 0.0f, isDashed ? 3.0f : 0.0f);
         text(kind, legendX + legendLine + 5.0f, legendY, smallScale, Theme::TextGray, kindWidth + 1.0f);
         legend.push_back(kind);
         legendX += legendLine + 5.0f + kindWidth + legendGap;
@@ -2385,18 +2632,23 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     if (!droppedPlaces.empty())
     {
         // The chosen let go after a drag: each stands where it was taken.
-        commands->Execute("move_graph_node", {{"places", droppedPlaces}, {"steps", isSteps}}, "drag");
+        commands->Execute("move_graph_node", {{"places", droppedPlaces}, {"steps", isSteps}, {"objects", isObjects}},
+                          "drag");
     }
     else if (!droppedBox.empty())
     {
         // A box let go after a drag: its node stands there, and the let go
         // is no click on it.
         commands->Execute("move_graph_node",
-                          {{"graphNode", droppedBox}, {"at", {droppedAt.x, droppedAt.y}}, {"steps", isSteps}}, "drag");
+                          {{"graphNode", droppedBox},
+                           {"at", {droppedAt.x, droppedAt.y}},
+                           {"steps", isSteps},
+                           {"objects", isObjects}},
+                          "drag");
     }
     else if (isTidyPressed)
     {
-        commands->Execute("move_graph_node", {{"auto", true}, {"steps", isSteps}}, "click");
+        commands->Execute("move_graph_node", {{"auto", true}, {"steps", isSteps}, {"objects", isObjects}}, "click");
     }
     else if (isGraphChipPressed)
     {
@@ -2438,6 +2690,23 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
             chosen.push_back(clickedBox);
         }
         commands->Execute("show_modelling_panel", {{"graphSelected", chosen}}, "click");
+    }
+    else if (!clickedBox.empty() && !isDragLetGo && isObjects)
+    {
+        // A box of the objects' map (D45): an object's opens its own map,
+        // Assets its node's card on the project's map, + New its form.
+        if (clickedBox == "assets")
+        {
+            commands->Execute("open_node", {{"node", "assets"}}, "click");
+        }
+        else if (clickedBox == "new")
+        {
+            PressModelling({{"kind", modelling.form == ModellingPanel::Form::Object ? "cancel" : "new"}});
+        }
+        else
+        {
+            commands->Execute("show_modelling_panel", {{"object", clickedBox}}, "click");
+        }
     }
     else if (!clickedBox.empty() && !isDragLetGo && isStepBox(clickedBox))
     {

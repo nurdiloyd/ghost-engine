@@ -1,7 +1,7 @@
 # Intelligence Combined Modelling
 
 **Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D42 are on master (last merge d2fc862,
-version 1274). D43, the step map drawn as the build's graph, and D44, a graph card without buttons, are built and verified on
+version 1274). D43 and D45, the step map and the objects' map drawn as the build's graph, and D44, a graph card without buttons, are built and verified on
 `claude/step-map-graph` and wait on the user's word to merge; the head's own next step stays set aside by the user.
 
 ## Problem
@@ -335,6 +335,18 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   Esc is gone from its head, and a part's "its steps" and "its graph" with it, since `enter` (D42)
   leads to the part and the bar's path back to its steps. Escape, a click on the box again or on the
   bare map shut it (`layout.graph` keeps `card` and `cardRect`, and no `cardEscape` or `cardButtons`).
+- **D45 The objects' map is drawn as the build's graph is.** (The user, 2026-12-13: "burdaki node sistemi de
+  build'in içindeki node sistemi gibi olsun, görünümü de", of a Modelling node's map of its objects, after D43;
+  D43's answers, all of the graph's ways and its small pictures, taken for it too.) Each object that is no
+  listed set's part is a box: its title, "object" or "set of N parts" and its word in its state's colour,
+  its steps as dots, its model drawn (its look until it has one) and a `model` output. Assets is a box
+  with `placed` and `on your yes` inputs: a placed object's model is wired into the first, one under way
+  into the second, dashed (the legend's "on your yes"). + New object is a box whose click opens the new
+  object's form beside it. An object's click opens its own map, Assets' its node on the project's map. The
+  graph's ways are all the map's: zoom, pan, a box dragged (`move_graph_node` with `objects`, kept in
+  `objects-map.json` in the node's objects folder, `pipeline.py objects-map`, and told by `list --json`'s
+  `map`), the band and Shift choice (Escape lets go of it), `tidy`. The heading and its counts and the two
+  groups' labels are gone, as the graph has none; the old map (`DrawModellingObjectsMap`) is removed.
 
 ## The design
 
@@ -1535,3 +1547,11 @@ Of the plan as first written:
 - 2026-12-13: D44, on `claude/step-map-graph`: the graph card's Esc and a part's "its steps" and "its graph"
   taken off. Verified in the worktree's editor (1274): eyes' card in the Sand Officer's graph drawn with its
   head alone and its lines under it, and Escape shut it (`layout.graph.card` empty after).
+- 2026-12-13: D45, on `claude/step-map-graph`: the objects' map drawn as the build's graph. In the tools
+  `spaces.py` keeps the boxes' places in the objects folder's `objects-map.json` (`MoveOnObjectsMap`), `list --json`
+  tells them as `map`, and `pipeline.py objects-map` moves them (`test_the_objects_map_keeps_its_boxes_places`;
+  115 tests pass). Verified in the worktree's editor (1274) on the Sand Officer node: three object boxes (the set
+  red with its look and 4 parts, the two trials amber), + New and Assets, three dashed wires into `on your yes`,
+  no overlap; Assets dragged and written to `objects-map.json`, `tidy` gave it back and removed the file; + New's
+  click opened the form beside its box; the set's click opened its own map and Escape came back. Clicks sent
+  while the project's map was in front went to it: `open_node modelling:<id>` first.

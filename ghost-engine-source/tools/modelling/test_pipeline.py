@@ -414,6 +414,41 @@ class SetTests(unittest.TestCase):
     def Part(self, cut=(100, 0, 200, 100)):
         return Object.CreatePart("yard", "yard_shed", "the yard's shed", cut, (3.0, 2.0, 2.5), 4000, root=self.root)
 
+    def test_the_objects_map_keeps_its_boxes_places(self):
+        # The Modelling node's map of its objects is drawn as a graph (combined-modelling.md D45): a box an object,
+        # a set's parts folded into it, + New and Assets; its places in objects-map.json beside the objects, told
+        # with the list.
+        import contextlib
+        import io
+        import pipeline
+        import spaces
+        self.Part()
+        where = spaces.Spaces(self.root)
+        self.assertEqual(spaces.ObjectsMapNames(where), ["yard", "new", "assets"])
+        moved = spaces.MoveOnObjectsMap(where, name="yard", at=[48, 16])
+        self.assertEqual(moved, {"map": "modelling/objects/objects-map.json", "moved": ["yard"],
+                                 "at": {"yard": [48.0, 16.0]}})
+        with self.assertRaises(PipelineError):
+            spaces.MoveOnObjectsMap(where, name="yard_shed", at=[0, 0])
+        with self.assertRaises(PipelineError):
+            spaces.MoveOnObjectsMap(where, places={"assets": [0, 0], "nothing": [16, 16]})
+        self.assertEqual(spaces.ReadObjectsMap(self.root), {"yard": [48.0, 16.0]})
+
+        def Answer(*arguments):
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed):
+                pipeline.Main(["--project", self.root] + list(arguments))
+            return json.loads(printed.getvalue())
+
+        self.assertEqual(Answer("objects-map", "--places", '{"assets": [400, 32], "new": [0, 160]}', "--json")["at"],
+                         {"yard": [48.0, 16.0], "new": [0.0, 160.0], "assets": [400.0, 32.0]})
+        self.assertEqual(Answer("list", "--json")["map"], {"yard": [48.0, 16.0], "new": [0.0, 160.0],
+                                                           "assets": [400.0, 32.0]})
+        self.assertEqual(Answer("objects-map", "--id", "new", "--auto", "--json")["moved"], ["new"])
+        Answer("objects-map", "--auto", "--json")
+        self.assertFalse(os.path.exists(spaces.ObjectsMapPath(self.root)))
+        self.assertEqual(Answer("list", "--json")["map"], {})
+
     def test_a_part_is_cut_from_the_sets_look(self):
         from PIL import Image
         self.Part()
