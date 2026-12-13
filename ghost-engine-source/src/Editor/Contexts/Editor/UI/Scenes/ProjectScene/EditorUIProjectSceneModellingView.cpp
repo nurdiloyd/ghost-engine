@@ -1198,7 +1198,7 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
                            !detail.value("part_rows", nlohmann::json::array()).empty();
         if (isSetsPlace)
         {
-            wrapped("A set is placed as its parts, each its own model in the game, where its assembly puts them: "
+            wrapped("A set is finished as its parts, each its own model, standing where its assembly puts them: "
                     "no model of one piece.",
                     textX, textWidth, dim);
             if (!modelling.viewProblem.empty())
@@ -1232,15 +1232,12 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
         }
         if (stepName == "place")
         {
+            // The model is finished here; putting it in the game's scene is
+            // the AI session's (combined-modelling.md D62).
             y += 6.0f;
-            wrapped(isSetsPlace ? "Place puts its parts into the game's scene where its Scene camera looks, "
-                                  "under one object, one undo step, saved at once, and shows the game; then "
-                                  "its step waits for your word. Parts already in the scene are not taken away: "
-                                  "Approve alone passes it."
-                                : "Place puts it into the game's scene where its Scene camera looks, one undo "
-                                  "step, saved at once, and shows the game; then its step waits for your word.",
+            wrapped("Approve finishes the model: it is the project's to use. Putting it in the game's scene is "
+                    "the AI's, in the chat.",
                     textX, textWidth, Theme::TextGray);
-            buttons({{"Place it in the scene", {{"kind", "place"}, {"step", "place"}}}});
         }
     }
     else
@@ -1654,7 +1651,7 @@ void EditorUIProjectScene::DrawModellingButtonLine(const ModellingPanel::Line& l
     // and Run says how long it has run.
     // The log's fold (M6 c) is the card's own, never resting.
     bool isPress = kind == "run" || kind == "approve" || kind == "pick" || kind == "split" || kind == "note" ||
-                   kind == "make" || kind == "make_part" || kind == "cancel" || kind == "place" || kind == "log";
+                   kind == "make" || kind == "make_part" || kind == "cancel" || kind == "log";
     bool isPrimary = laid.action.is_object() && laid.action.value("primary", false);
     bool isResting = false;
     std::string label = laid.text;

@@ -99,7 +99,7 @@ its place step (Sands' G88 f).
 | measure | the model's outlines over the sheet's five orthographic views (`measure.py`) | its numbers: no band off by more than `outline_mm` |
 | bake | the build with the wear baked to colour, normal, ORM, exported | its numbers and its maps |
 | review | the baked model beside the sheet and each close-up (`review-sheet.py`) | the user's words |
-| place | the model copied into the project's models (the scene by hand, in an editor, until M2) | the user's words |
+| place | the model copied into the project's models, finished: putting it in the scene is the AI's, in the chat (`place_model`; the engine's D62) | the user's words |
 
 - A step runs or passes only when every step before it has passed and is
   fresh. A step is fresh while the files it read and wrote are as they
@@ -250,8 +250,9 @@ stage's own camera, put on it once for a new object and moved so it stands
 in the middle of what the panel leaves. The game, its objects and its
 Scene camera come back as they were when another step, object or form is
 shown or the panel shuts; `get_state`'s `editor.modelling.view` says what
-is shown. The place step's "Place it in the scene" takes the stage away and
-runs `place_model` where the game's Scene camera looks.
+is shown. The place step puts nothing in the game's scene since the
+engine's D62: its card has no "Place it in the scene", and the AI does it
+in the chat (`place_model`).
 
 An object built by a recipe has its build's graph (the engine's
 `.claude/plans/combined-modelling.md` G3, D15): a double click on its
