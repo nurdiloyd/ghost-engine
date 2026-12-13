@@ -1611,11 +1611,14 @@ float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float 
     // object is the way back to its steps' map, and the path ends in the name
     // of the node entered, build, as its box on the step map says it.
     bool isGraph = isModelling && modelling.isGraphShown && !object.empty();
-    flow.barName = name + (setTitle.empty() ? std::string() : " / " + setTitle) +
+    // A set's part lives in its set's build (D42, D59): the set's build
+    // stands between them, the way back to the set's graph.
+    flow.barName = name + (setTitle.empty() ? std::string() : " / " + setTitle + " / build") +
                    (object.empty() ? std::string() : " / " + object) + (isGraph ? " / build" : "");
     flow.barButtons.erase("object");
     flow.barButtons.erase("step");
     flow.barButtons.erase("set");
+    flow.barButtons.erase("setBuild");
     flow.barButtons.erase("modelling");
     flow.barButtons.erase("game");
 
@@ -1674,6 +1677,7 @@ float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float 
     }
     x += nameWidth;
     bool isSetClicked = false;
+    bool isSetBuildClicked = false;
     if (!setTitle.empty())
     {
         float setX = x + padding + slashWidth + padding * 0.5f;
@@ -1688,6 +1692,21 @@ float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float 
         flow.barButtons["set"] = {setX, buttonY, setWidth, buttonHeight};
         isFlowBarHovered = isFlowBarHovered || isSetHovered;
         x = setX + setWidth - padding * 0.5f;
+
+        // The set's build, which the part is one box of (D59).
+        const std::string setBuild = "build";
+        float setBuildX = x + padding + slashWidth + padding * 0.5f;
+        float setBuildWidth = BendGUI::GetTextWidth(setBuild, scale) + padding;
+        bool isSetBuildHovered = false;
+        BendGUI::DrawText(slash, x + padding, baseline, scale, slashColor);
+        isSetBuildClicked = BendGUI::DrawButton(setBuildX, buttonY, setBuildWidth, buttonHeight, Theme::Background,
+                                                Theme::Button, Theme::RadiusButton, 0.0f, Theme::Border,
+                                                &isSetBuildHovered);
+        BendGUI::DrawText(setBuild, setBuildX + padding * 0.5f, baseline, scale,
+                          isSetBuildHovered ? glm::vec4(Theme::TextLightGray) : glm::vec4(Theme::TextGray));
+        flow.barButtons["setBuild"] = {setBuildX, buttonY, setBuildWidth, buttonHeight};
+        isFlowBarHovered = isFlowBarHovered || isSetBuildHovered;
+        x = setBuildX + setBuildWidth - padding * 0.5f;
     }
     bool isObjectClicked = false;
     if (!object.empty())
@@ -1738,6 +1757,16 @@ float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float 
     if (isSetClicked)
     {
         Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"object", setName}}, "button");
+    }
+    if (isSetBuildClicked && !modelling.enteredPart.empty() && modelling.enteredPart == modelling.chosenObject)
+    {
+        // Back to the set's graph as it was left, as Escape does.
+        Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"leave", true}}, "button");
+    }
+    else if (isSetBuildClicked)
+    {
+        Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"object", setName}, {"graph", true}},
+                                                  "button");
     }
     if (isModellingClicked)
     {

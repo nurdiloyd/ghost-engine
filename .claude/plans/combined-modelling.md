@@ -1,6 +1,6 @@
 # Intelligence Combined Modelling
 
-**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D58 are on master (version 1279);
+**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D59 are on master (version 1282);
 the head's own next step stays set aside by the user.
 
 ## Problem
@@ -431,6 +431,13 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   and `move_graph_node` snaps every map to it. A node's card and the breakdown's stay where they
   were. Boxes placed by hand on the old grid snap to the new one and may touch; `tidy` lays them out
   again.
+- **D59 A set's part's path goes through its set's build.** (The user, 2026-12-13: "burdaki path'te
+  neden build node'u gözükmüyor?", of a part's step map entered from its set's graph, then "Evet,
+  düzelt".) A part is one box of its set's build graph (D42), but the path read `<set> / <part>`,
+  as if the part stood beside the set's steps. It reads `<set> / build / <part>` now, and
+  `… / <part> / build` with the part's own graph shown; the set's build is a button
+  (`flow.bar.buttons.setBuild`) back to the set's graph, as Escape is (`leave`) for a part entered
+  from it, the set's graph opened anew otherwise.
 
 ## The design
 
@@ -1682,3 +1689,7 @@ Of the plan as first written:
   the bar and under it the ground's (33, 31, 30), the bar's card (40, 38, 37); its boxes placed on the
   16 grid touched once snapped to 22 (one overlap), and `move_graph_node {"auto": true}` laid them out
   with none.
+- 2026-12-13: D59 on `claude/friendly-gauss-41bbd9`. Verified in the worktree's editor (1278) on a copy
+  of the Sand Officer's project: the eyes entered from the set's graph read "Sand Officer / the Sand
+  Officer / build / the Sand Officer's eyes" (pictured); a click on that build went back to the set's
+  graph, and so did one with the eyes chosen without entering.
