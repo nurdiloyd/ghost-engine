@@ -1,8 +1,7 @@
 // The project's map drawn (project-flow.md M1 c): in place of the viewport
 // and the column while it is shown, the project's title and a line that sums
 // the flow up, its nodes' cards laid out for the window's size (Modelling,
-// the Architect, the Game, Export), the edges between them, and the
-// keys. A card is a button that opens its node; Export and the Game carry an
+// the Architect, the Game, Export) and the edges between them. A card is a button that opens its node; Export and the Game carry an
 // action of their own, and the Architect's a line to type to it. The engine
 // lays the map out (D1): nothing is dragged, panned or zoomed.
 //
@@ -434,17 +433,11 @@ void EditorUIProjectScene::DrawProjectFlow(int win_w, int win_h)
         BendGUI::DrawCurve(start, start, end, end, dot, dotColor, dot, spacing - dot);
     }
 
-    // The heading: the project's title and the line that sums the map up.
-    std::string title;
-    {
-        ProjectService* projectService = Contexts::Get<ProjectService>();
-        std::lock_guard<std::mutex> lock(projectService->projectMutex);
-        title = projectService->activeProjectTitle;
-    }
+    // The heading: only the line that sums the map up. The project's title
+    // is the bar's, its first crumb (project-flow.md D19: the user's
+    // "sol üstteki Desert Sweepers başlığını kaldıralım").
     float headingTop = top + 18.0f;
-    // The title is renamed here, as it was in the bar before the bar became
-    // the workspaces' (M2 a): its field's text where the heading's stands.
-    DrawProjectTitle(Margin - Theme::TextInset, width - Margin * 2.0f, headingTop + 12.0f, TitleScale, 30.0f, 420.0f);
+    isTitleHovered = false;
     glm::vec4 summaryColor = StateColor(flow.waiting > 0 ? "waiting" : flow.failed > 0 ? "failed" : "ready");
     for (const ProjectFlow::Node& node : flow.nodes)
     {
@@ -453,15 +446,15 @@ void EditorUIProjectScene::DrawProjectFlow(int win_w, int win_h)
             summaryColor = Theme::AppSign;
         }
     }
-    DrawDot(Margin + 3.5f, headingTop + 36.0f, 7.0f, summaryColor);
-    DrawFlowText(flow.summary, Margin + 14.0f, headingTop + 36.0f, FactScale, Theme::TextGray,
+    DrawDot(Margin + 3.5f, headingTop + 12.0f, 7.0f, summaryColor);
+    DrawFlowText(flow.summary, Margin + 14.0f, headingTop + 12.0f, FactScale, Theme::TextGray,
                  width - Margin * 2.0f - 14.0f);
 
     // The columns across, their gaps stretched with the window; narrowed
     // where it is too small, the Game's first. A window with room to spare
     // once the gaps are at their widest gives it to the Game's picture, as
     // far as the height lets it.
-    float contentTop = headingTop + HeadingHeight;
+    float contentTop = headingTop + HeadingHeight - 24.0f;
     float contentBottom = height - LegendHeight;
     // The project's own nodes (M4 d): a row of narrow cards under the map's,
     // which have the room above it.
@@ -653,21 +646,9 @@ void EditorUIProjectScene::DrawProjectFlow(int win_w, int win_h)
     }
     DrawNewModellingCard(flow.newModellingRect);
 
-    // The keys, bottom right. No legend of the states' colours beside them
-    // (project-flow.md D19): each card says its state in words.
-    float legendY = height - 24.0f;
-    float x = Margin;
-#ifdef __APPLE__
-    std::string keys = "M  the map      Cmd+K  commands";
-#else
-    std::string keys = "M  the map      Ctrl+K  commands";
-#endif
-    float keysWidth = BendGUI::GetTextWidth(keys, WordScale);
-    if (width - Margin - keysWidth > x + 24.0f)
-    {
-        BendGUI::DrawText(keys, width - Margin - keysWidth, BendGUI::GetCenteredTextBaseline(legendY, WordScale),
-                          WordScale, WithAlpha(Theme::TextGray, 0.8f));
-    }
+    // Nothing at the map's foot: no legend of the states' colours, since
+    // each card says its state in words (project-flow.md D21), and no keys,
+    // which the palette tells (D20).
 }
 
 void EditorUIProjectScene::DrawGameMap(int win_w, int win_h, float top)
@@ -1619,11 +1600,14 @@ float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float 
     // object is the way back to its steps' map, and the path ends in the name
     // of the node entered, build, as its box on the step map says it.
     bool isGraph = isModelling && modelling.isGraphShown && !object.empty();
-    flow.barName = name + (setTitle.empty() ? std::string() : " / " + setTitle) +
+    // A set's part lives in its set's build (D42, D59): the set's build
+    // stands between them, the way back to the set's graph.
+    flow.barName = name + (setTitle.empty() ? std::string() : " / " + setTitle + " / build") +
                    (object.empty() ? std::string() : " / " + object) + (isGraph ? " / build" : "");
     flow.barButtons.erase("object");
     flow.barButtons.erase("step");
     flow.barButtons.erase("set");
+    flow.barButtons.erase("setBuild");
     flow.barButtons.erase("modelling");
     flow.barButtons.erase("game");
 
@@ -1682,6 +1666,7 @@ float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float 
     }
     x += nameWidth;
     bool isSetClicked = false;
+    bool isSetBuildClicked = false;
     if (!setTitle.empty())
     {
         float setX = x + padding + slashWidth + padding * 0.5f;
@@ -1696,6 +1681,21 @@ float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float 
         flow.barButtons["set"] = {setX, buttonY, setWidth, buttonHeight};
         isFlowBarHovered = isFlowBarHovered || isSetHovered;
         x = setX + setWidth - padding * 0.5f;
+
+        // The set's build, which the part is one box of (D59).
+        const std::string setBuild = "build";
+        float setBuildX = x + padding + slashWidth + padding * 0.5f;
+        float setBuildWidth = BendGUI::GetTextWidth(setBuild, scale) + padding;
+        bool isSetBuildHovered = false;
+        BendGUI::DrawText(slash, x + padding, baseline, scale, slashColor);
+        isSetBuildClicked = BendGUI::DrawButton(setBuildX, buttonY, setBuildWidth, buttonHeight, Theme::Background,
+                                                Theme::Button, Theme::RadiusButton, 0.0f, Theme::Border,
+                                                &isSetBuildHovered);
+        BendGUI::DrawText(setBuild, setBuildX + padding * 0.5f, baseline, scale,
+                          isSetBuildHovered ? glm::vec4(Theme::TextLightGray) : glm::vec4(Theme::TextGray));
+        flow.barButtons["setBuild"] = {setBuildX, buttonY, setBuildWidth, buttonHeight};
+        isFlowBarHovered = isFlowBarHovered || isSetBuildHovered;
+        x = setBuildX + setBuildWidth - padding * 0.5f;
     }
     bool isObjectClicked = false;
     if (!object.empty())
@@ -1746,6 +1746,16 @@ float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float 
     if (isSetClicked)
     {
         Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"object", setName}}, "button");
+    }
+    if (isSetBuildClicked && !modelling.enteredPart.empty() && modelling.enteredPart == modelling.chosenObject)
+    {
+        // Back to the set's graph as it was left, as Escape does.
+        Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"leave", true}}, "button");
+    }
+    else if (isSetBuildClicked)
+    {
+        Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"object", setName}, {"graph", true}},
+                                                  "button");
     }
     if (isModellingClicked)
     {
