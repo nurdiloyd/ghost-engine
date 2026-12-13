@@ -3538,8 +3538,13 @@ void EditorUIProjectScene::DrawTopToolbar(int win_w)
         unsigned int activePlayIcon = isRunning ? stopIcon : playIcon;
         float pIconX = playX + (btnW - iconW) / 2.0f;
         float pIconY = btnY + (btnH - iconH) / 2.0f;
-        BendGUI::DrawIcon(activePlayIcon, pIconX, pIconY, iconW, iconH, Theme::TextLightGray);
-        if (clickedPlay)
+        // Not while the game is still loading (game-loads-aside.md D1): a
+        // run meets a loaded game, and starting one would wait for the rest
+        // of the load in this frame.
+        bool isGameLoading = !isRunning && Contexts::Get<GameHost>()->IsGameLoading();
+        BendGUI::DrawIcon(activePlayIcon, pIconX, pIconY, iconW, iconH,
+                          isGameLoading ? Theme::TextGray : Theme::TextLightGray);
+        if (clickedPlay && !isGameLoading)
         {
             PlayClicked();
         }

@@ -244,7 +244,11 @@ Long-form comments: SceneSpec.h, SceneService.h, AIService.h, SceneRenderer.h, I
   colour, until it is in; a rig (`RigForName`) is read at once, the Scene
   view is framed again once the meshes are in unless it was moved, a
   `capture_frames` or `render_frames` picture waits for every one, and a
-  player holds its splash until they are in. A `PathTracer` waits for its last command buffer before it frees the
+  player holds its splash until they are in. A game may go on loading over
+  frames after `Load` (`IGame::ContinueLoading`, game-loads-aside.md D1):
+  its own threads make what takes seconds, and the main thread only asks
+  each frame whether they are done, never waiting; meanwhile it is neither
+  updated nor drawn and its views say "No view". A `PathTracer` waits for its last command buffer before it frees the
   surfaces Metal writes. A command buffer holds about 50 ms of GPU work at most
   (a still picture's later samples are traced a band of rows a frame), and one
   the GPU stops turns the tracer off until the app restarts

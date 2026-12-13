@@ -633,6 +633,20 @@ public:
     // its city.json.
     virtual void Load(const std::string& projectDirectory) {}
 
+    // The rest of a load that does not fit in one frame (game-loads-aside.md
+    // D1): asked right after Load and then once a frame, before anything else
+    // of the game's, until it answers true. Until then the game is LOADING:
+    // GameHost neither updates nor draws it, the editor's views say "No
+    // view", its commands are not registered, and the editor goes on drawing
+    // its own frames. So a game whose world takes seconds to make starts that
+    // work on threads of its own in Load, and here checks whether it is done
+    // without waiting (`wait_for(0)`), doing what is left on the main thread
+    // a piece a frame. Leaving the project, Play and a player's run finish a
+    // load at once, calling this until it answers true, so Save, Snapshot
+    // and Unload only ever meet a game that has loaded. A game made in one
+    // frame answers true, which the default does.
+    virtual bool ContinueLoading() { return true; }
+
     // Where this game keeps its saves (sands-engine.md E7): a folder of its
     // own, made before this is called, which GameHost hands over just before
     // Load. A player's is in the game's own data folder, named for its title;

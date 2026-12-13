@@ -5,6 +5,7 @@
 #include "Contexts/Game/IGame.h"
 #include "Contexts/Game/SceneViewColors.h"
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <string>
@@ -185,6 +186,11 @@ public:
     // answers to, and what the editor draws its Play button from.
     bool IsRunning() const { return isRunning; }
 
+    // Whether the active game is still making its world over frames
+    // (IGame::ContinueLoading, game-loads-aside.md D1): neither updated nor
+    // drawn meanwhile, its views saying "No view".
+    bool IsGameLoading() const { return activeGame != nullptr && isGameLoading; }
+
     // Where the game was last drawn in the window: the Game view's 16:9 frame
     // while it is shown, the whole column in the Scene view. What an agent
     // turns a point of the game into window points with (get_state's
@@ -274,7 +280,10 @@ public:
     // (Input::RequestPointerCapture), which a game that is not stepped cannot
     // ask again (sands-engine.md E1a).
     bool DidUpdateGameLastFrame() const { return didUpdateGame; }
-    bool WillUpdateGame() const { return activeGame != nullptr && !(isRunning && isPaused && stepsOwed == 0); }
+    bool WillUpdateGame() const
+    {
+        return activeGame != nullptr && !isGameLoading && !(isRunning && isPaused && stepsOwed == 0);
+    }
     // Game time the run has been handed since it started, held time not
     // counted: what a stepped run is measured against. 0 with no run.
     double SimulatedSeconds() const { return simulatedSeconds; }
@@ -299,6 +308,7 @@ public:
 
     // What the Game view says in words where it has no picture to show
     // (IGame::GameViewNotice, "No camera"), for the editor to draw over it;
+    // "No view" in either view while the game is still loading; otherwise
     // empty in the Scene view and when there is a picture. A game draws
     // nothing over its own picture: its screens are objects (game-ui.md D1).
     std::string ActiveGameViewNotice() const;
@@ -440,6 +450,17 @@ private:
 
     // Both starts, which differ only in what they keep.
     void BeginRun(bool canBeUndone);
+
+    // The load the game goes on with over frames (IGame::ContinueLoading):
+    // its next piece asked for, and what follows once it is done (its
+    // commands registered). FinishLoading asks until it is, for what must
+    // meet a loaded game now: Clear, a run.
+    void ContinueLoading();
+    void FinishLoading();
+    void OnGameLoaded();
+    bool isGameLoading = false;
+    int loadAsks = 0;
+    std::chrono::steady_clock::time_point loadStartedAt;
 
     // The run. `runCanBeUndone` is what a stop owes the world, remembered from
     // the start rather than asked of the game, so a game whose Restore does not
