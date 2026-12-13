@@ -1363,7 +1363,9 @@ void EditorUIProjectScene::TakeFlowGamePicture(const glm::vec4& rect)
     GLint presentedFramebuffer = 0;
     GLint readFramebuffer = 0;
     glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFramebuffer);
-    gameHost->RenderActiveGame(viewport, Theme::SceneBackground);
+    // The game's picture, never the model stage's, which Modelling may have
+    // up in the Scene view while the map is shown.
+    gameHost->RenderProjectGame(viewport, Theme::SceneBackground);
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &presentedFramebuffer);
     GLint samples = 0;
     glGetIntegerv(GL_SAMPLES, &samples);

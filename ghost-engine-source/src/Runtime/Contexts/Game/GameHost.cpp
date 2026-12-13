@@ -109,6 +109,9 @@ namespace
         return true;
     }
     ModelStage modelStage;
+    // Set for the length of a RenderProjectGame: the project's game is drawn
+    // though the stage is shown in the Scene view.
+    bool isProjectGameForced = false;
 
     // The Scene camera a frame is handed, as the camera it is looked through.
     void UseSceneCamera(GameFrame& frame, const EditorCamera& camera)
@@ -1555,7 +1558,10 @@ void GameHost::RenderActiveGame(const GameViewport& viewport, const glm::vec4& b
     // panel's own colour shows, the editor says "No view" over it, and
     // whoever waits for a whole picture (a player's splash, wait_for_assets,
     // capture_frames) goes on waiting.
-    if (isGameLoading && !IsModelStageDrawn())
+    // The stage in the game's place while it is shown in the Scene view,
+    // unless the project's own game is asked for (RenderProjectGame).
+    bool isStageDrawn = IsModelStageDrawn() && !isProjectGameForced;
+    if (isGameLoading && !isStageDrawn)
     {
         PictureCompleteness::BeginFrame();
         PictureCompleteness::NoteMissing();
@@ -1579,10 +1585,9 @@ void GameHost::RenderActiveGame(const GameViewport& viewport, const glm::vec4& b
     // panel's edge is as sharp as the window can show it and not the
     // picture's pixels stretched (graphics-quality.md M2).
     GameFrame frame = CurrentFrame();
-    // The stage in the game's place while it is shown in the Scene view,
-    // never running and with none of the editor's overlay over it: the grid,
-    // the selection and the gizmos are the game's world's.
-    bool isStageDrawn = IsModelStageDrawn();
+    // The stage, when it is drawn, never running and with none of the
+    // editor's overlay over it: the grid, the selection and the gizmos are
+    // the game's world's.
     IGame* drawnGame = isStageDrawn ? static_cast<IGame*>(modelStage.game.get()) : activeGame.get();
     if (isStageDrawn)
     {
@@ -1687,6 +1692,23 @@ void GameHost::SetEditorOverlayShown(bool shown)
 bool GameHost::IsEditorOverlayShown()
 {
     return editorOverlayShown.load();
+}
+
+void GameHost::RenderProjectGame(const GameViewport& viewport, const glm::vec4& backgroundColor)
+{
+    if (!modelStage.isShown)
+    {
+        RenderActiveGame(viewport, backgroundColor);
+        return;
+    }
+    // Through the game's own Scene camera, which the stage's holds while it
+    // is shown, so the game, its overlay and its gizmos are looked at from
+    // where its world is; the stage's camera put back after.
+    std::swap(editorCamera, modelStage.otherCamera);
+    isProjectGameForced = true;
+    RenderActiveGame(viewport, backgroundColor);
+    isProjectGameForced = false;
+    std::swap(editorCamera, modelStage.otherCamera);
 }
 
 IGame* GameHost::OpenModelStage(const std::string& directory)
