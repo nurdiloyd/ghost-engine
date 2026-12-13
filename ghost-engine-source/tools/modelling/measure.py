@@ -340,14 +340,16 @@ def ObjectRows(counts, thin_counts, gap=24, tallest_thin=20):
 
 def Span(counts, across):
     """The object's run of columns: those drawn over more than 3 % of the view, the run round the fullest,
-    gaps under 40 pixels bridged (a sheet's shaded edge or a speck is no part of it)."""
+    gaps under 40 pixels bridged (a sheet's shaded edge or a speck is no part of it), and gaps under an eighth of
+    the view's height on a sheet drawn large (Sands' Sand Officer's two eyes, 70 to 90 pixels apart on a 5440-wide
+    sheet, one view: read as two, the model was laid over one eye)."""
     import numpy
     full = numpy.where(counts > 0.03 * across)[0]
     if not len(full):
         raise SystemExit("no object found in a view")
     runs, start, previous = [], full[0], full[0]
     for column in full[1:]:
-        if column - previous > 40:
+        if column - previous > max(40, across // 8):
             runs.append((start, previous + 1))
             start = column
         previous = column
