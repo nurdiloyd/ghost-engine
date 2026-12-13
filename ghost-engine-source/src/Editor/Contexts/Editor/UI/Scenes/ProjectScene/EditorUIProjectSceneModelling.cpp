@@ -3349,7 +3349,8 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
     bool isStepsGraph = !isObjectsMap && !isGraph && !isLaidOver;
     if (isObjectsMap)
     {
-        DrawModellingGraph(leftX, rightX - leftX, top, bottom, false, true);
+        // On the project map's ground, edge to edge under the bar (D46).
+        DrawModellingGraph(0.0f, window, (float)topOffset, (float)win_h, false, true);
         modelling.graphCardRect = glm::vec4(0.0f);
         modelling.objectsMapRect = modelling.graphRect;
         modelling.objectsShortened = modelling.graphShortened;

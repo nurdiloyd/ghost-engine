@@ -1,7 +1,7 @@
 # Intelligence Combined Modelling
 
 **Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D42 are on master (last merge d2fc862,
-version 1274). D43 and D45, the step map and the objects' map drawn as the build's graph, and D44, a graph card without buttons, are built and verified on
+version 1274). D43 and D45, the step map and the objects' map drawn as the build's graph, D44, a graph card without buttons, and D46, the objects' map on the project map's ground, are built and verified on
 `claude/step-map-graph` and wait on the user's word to merge; the head's own next step stays set aside by the user.
 
 ## Problem
@@ -347,6 +347,11 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   `objects-map.json` in the node's objects folder, `pipeline.py objects-map`, and told by `list --json`'s
   `map`), the band and Shift choice (Escape lets go of it), `tidy`. The heading and its counts and the two
   groups' labels are gone, as the graph has none; the old map (`DrawModellingObjectsMap`) is removed.
+- **D46 The objects' map stands on the project map's ground.** (The user, 2026-12-13: "bu sayfanın grid
+  görünümü de ana sayfadaki grid görünümü gibi olsun", of the objects' map beside the project's map.) No
+  card around it: the viewport's colour from edge to edge under the bar, and the project map's dots, 22
+  points apart at 100 % and in its colour (the viewport's mixed 13 % towards the text's), zoomed and
+  moved with the boxes. The step map and the recipe's graph keep their card and their grid's dots.
 
 ## The design
 
@@ -1555,3 +1560,6 @@ Of the plan as first written:
   no overlap; Assets dragged and written to `objects-map.json`, `tidy` gave it back and removed the file; + New's
   click opened the form beside its box; the set's click opened its own map and Escape came back. Clicks sent
   while the project's map was in front went to it: `open_node modelling:<id>` first.
+- 2026-12-13: D46, on `claude/step-map-graph`: the objects' map drawn with no card on the project map's
+  ground. Verified in the worktree's editor (1274) by pictures of the two maps: the same ground colour
+  (33, 31, 30), dots 22 points apart and as bright at their peak (141 against 141, the RGB summed).

@@ -166,9 +166,21 @@ namespace
         return color;
     }
 
+    // The project map's dots (D46): the viewport's colour mixed a little
+    // towards the text's, drawn on the viewport's colour.
+    glm::vec4 ProjectMapDotColor()
+    {
+        glm::vec4 ground = Theme::SceneBackground;
+        glm::vec4 textColor = Theme::TextGray;
+        return ground + (textColor - ground) * 0.13f;
+    }
+
     // The ground's dots, a spacing apart, one of them at `through`: the
-    // graph's are its grid's, so a box's corner stands on one.
-    void DrawGraphGround(float x, float top, float width, float height, float spacing, glm::vec2 through, float alpha)
+    // graph's are its grid's, so a box's corner stands on one. They are the
+    // text's colour at alpha, or, on the project map's ground (D46), its
+    // dots' colour, alpha fading them.
+    void DrawGraphGround(float x, float top, float width, float height, float spacing, glm::vec2 through, float alpha,
+                         bool isProjectGround = false)
     {
         const float dot = 1.2f;
         const float edge = 4.0f;
@@ -178,6 +190,11 @@ namespace
         }
         glm::vec4 dotColor = Theme::TextGray;
         dotColor.a = alpha;
+        if (isProjectGround)
+        {
+            dotColor = ProjectMapDotColor();
+            dotColor.a *= std::min(alpha / 0.09f, 1.0f);
+        }
         float firstX = through.x - std::floor((through.x - x - edge) / spacing) * spacing;
         float firstY = through.y - std::floor((through.y - top - edge) / spacing) * spacing;
         for (float y = firstY; y < top + height - edge; y += spacing)
@@ -862,7 +879,18 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         BendGUI::DrawText(shown, at, BendGUI::GetCenteredTextBaseline(centreY, scale), scale, color);
     };
 
-    BeginSidePanelCard(x, top, width, height);
+    if (isObjects)
+    {
+        // The objects' map stands on the project map's ground (D46): no
+        // card, the viewport's colour edge to edge under the bar.
+        BendGUI::DrawPanel(x, top, width, height, Theme::SceneBackground);
+        BendGUI::BeginRoundedClip(x, top, width, height, 0.0f);
+        sidePanelCards.push_back({x, top, width, height});
+    }
+    else
+    {
+        BeginSidePanelCard(x, top, width, height);
+    }
     modelling.graphRect = glm::vec4(x, top, width, height);
 
     const nlohmann::json told = isSteps     ? ModellingStepsGraph()
@@ -876,7 +904,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     bool hasRecipe = isRead && graph.contains("recipe") && graph["recipe"].is_string();
     if (!isRead || !hasRecipe)
     {
-        DrawGraphGround(x, top, width, height, 22.0f, glm::vec2(x + 11.0f, top + 22.0f), 0.09f);
+        DrawGraphGround(x, top, width, height, 22.0f, glm::vec2(x + 11.0f, top + 22.0f), 0.09f, isObjects);
         std::string said = isObjects ? std::string("Reading the objects...")
                                      : "Reading " + modelling.chosenObject + (isSteps ? "'s steps..." : "'s recipe...");
         glm::vec4 color = Theme::TextGray;
@@ -1940,15 +1968,17 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     // drawn: the next grid up, whose points are among these.
     {
         const float ground = 0.09f;
-        float spacing = ModellingPanel::GraphGrid * scale;
+        // The objects' map's dots are the project map's, 22 points apart at
+        // its own size (D46); the graph's are its grid's.
+        float spacing = (isObjects ? 22.0f : ModellingPanel::GraphGrid) * scale;
         while (spacing < 10.0f)
         {
             spacing *= 2.0f;
         }
         float fine = std::clamp((spacing - 10.0f) / 10.0f, 0.0f, 1.0f);
         glm::vec2 through(originX - layoutLeast.x * scale, originY - layoutLeast.y * scale);
-        DrawGraphGround(x, top, width, height, spacing, through, ground * fine);
-        DrawGraphGround(x, top, width, height, spacing * 2.0f, through, ground * (1.0f - fine));
+        DrawGraphGround(x, top, width, height, spacing, through, ground * fine, isObjects);
+        DrawGraphGround(x, top, width, height, spacing * 2.0f, through, ground * (1.0f - fine), isObjects);
     }
 
     float pointerX = (float)BendGUI::PointerX();
@@ -2397,7 +2427,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     if (modelling.graphHeadingRect.z > 0.0f)
     {
         BendGUI::DrawPanel(modelling.graphHeadingRect.x, modelling.graphHeadingRect.y, modelling.graphHeadingRect.z,
-                           modelling.graphHeadingRect.w, WithAlphaOf(Theme::Background, 0.88f), Theme::RadiusButton);
+                           modelling.graphHeadingRect.w, WithAlphaOf(isObjects ? Theme::SceneBackground : Theme::Background, 0.88f), Theme::RadiusButton);
     }
     float headingY = top + inset;
     float aboutY = headingY + headingLine * 0.5f;
@@ -2523,7 +2553,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         // One ground under the legend and the buttons, so a box drawn under
         // them does not read through.
         BendGUI::DrawPanel(legendLeft, legendTop, x + width - 2.0f - legendLeft, bottom - 2.0f - legendTop,
-                           WithAlphaOf(Theme::Background, 0.88f), Theme::RadiusButton);
+                           WithAlphaOf(isObjects ? Theme::SceneBackground : Theme::Background, 0.88f), Theme::RadiusButton);
     }
     nlohmann::json legend = nlohmann::json::array();
     for (size_t index = 0; index < legendCount; index++)
