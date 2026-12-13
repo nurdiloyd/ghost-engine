@@ -782,8 +782,11 @@ installed but the developer tools behaviours already need.
   information beside the module, and the objects are deleted. The log gives the
   three times: `[Build] Compiled in 4.03 s, linked in 0.04 s, debug information
   in 0.26 s.` (Cities, 35 files, 9 at once; 18.9 s as one invocation,
-  parallel-project-builds.md M1). A build of the open project that runs past
-  0.3 s puts up the build popup — the Adjust popup's frame over a dimmed,
+  parallel-project-builds.md M1). A build of the open project that has been
+  compiling, linking or running the project's own build for 0.3 s puts up the
+  build popup (parallel-project-builds.md D5: never while it only finds the
+  compiler and hashes to learn its module is kept, which an editor also does
+  once at start, `ProjectBuilder::WarmUp`) — the Adjust popup's frame over a dimmed,
   inert editor: the project, `Compiling 12 of 35 files` and a bar, then
   `Linking...` — which goes when the build ends. Its Cancel goes Home, which
   stops the build (`ProjectBuilder::ForgetProject`: no more compiles start, a

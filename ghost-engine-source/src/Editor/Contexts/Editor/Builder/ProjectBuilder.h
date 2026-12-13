@@ -175,6 +175,20 @@ public:
     // for any build but the newest request's (parallel-project-builds.md M3).
     bool CompileProgress(size_t& outFinished, size_t& outNeeded);
 
+    // Whether the newest request has begun work that takes its time: its
+    // compiles (or the link after kept objects), or the project's own build
+    // command. False while it only asks whether the module it would make is
+    // kept already (finding the compiler, hashing the SDK and the sources),
+    // which is all a project whose module is kept ever does: the build popup
+    // waits for this, so such a project never shows it.
+    bool IsWorking();
+
+    // Has the worker find this machine's compiler and hash the SDK before
+    // any build asks for them, so a project opened first answers sooner.
+    // Called once at start by an editor that opens projects (not a window's
+    // shell); a build already waiting is not held up by it.
+    void WarmUp();
+
     // The newest request's module, once it built, handed over once.
     bool TakeBuiltModule(Result& outResult);
 
@@ -251,6 +265,11 @@ private:
                      const std::vector<std::pair<std::string, std::string>>& environment,
                      std::uint64_t generation);
     std::string SdkHash(const std::string& includeDirectory);
+    // This machine's compiler found and the SDK hashed into hashOfSdk, each
+    // once a run; the caller holds `toolsMutex`.
+    void FindHostTools(const std::string& sdkInclude, const std::string& sdkLibrary, std::string& hashOfSdk);
+    // WarmUp's work, on the worker.
+    void WarmHostTools();
     void PruneCache();
     void QueueLog(const std::string& line);
 
@@ -270,6 +289,10 @@ private:
     std::uint64_t progressGeneration = 0;
     size_t progressNeeded = 0;
     size_t progressFinished = 0;
+    // The request whose build has begun its work (IsWorking).
+    std::uint64_t workGeneration = 0;
+    // WarmUp asked for and not yet done.
+    bool isWarmUpWanted = false;
 
     // Found on the first build that needs them, by the worker or by
     // BuildNow on another thread, under `toolsMutex`.

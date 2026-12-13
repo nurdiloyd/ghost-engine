@@ -186,9 +186,6 @@ public:
     // panel's first card stands as far below it as its cards stand apart.
     static float TopBarCardTop();
     static float TopBarCardBottom();
-    // The top bar's card's fill and its buttons' at rest: the bar's colour,
-    // or none over the objects' map, whose dots show through it (D47).
-    glm::vec4 BarFill() const;
     static inline float s_windowTopBorder = 0.0f;
     static inline float s_tabStripHeight = 0.0f;
     static inline bool s_isUnderStrip = false;
@@ -356,9 +353,11 @@ private:
 
     // The build popup: the Adjust popup's frame, saying what the open
     // project's build is doing — its title, "Compiling 12 of 35 files" and a
-    // bar, or the link after them. It comes up on its own once a build has run
-    // for kBuildPopupDelay, so a project whose module is kept never flashes
-    // it, and goes when the build ends. Cancel leaves the project for Home,
+    // bar, or the link after them. It comes up on its own once a build has
+    // been at its work (ProjectBuilder::IsWorking: compiling, linking, or the
+    // project's own build command) for kBuildPopupDelay, so a project whose
+    // module is kept never shows it, however long finding the compiler and
+    // hashing take, and it goes when the build ends. Cancel leaves the project for Home,
     // which stops the build; Escape only puts the popup away for the rest of
     // that build, and the top bar's "Building 12/35..." says it instead. A
     // click outside it does nothing. The way out of the project and the
@@ -1954,7 +1953,8 @@ private:
     bool isBuildPopupOpen = false;
     bool isBuildPopupHidden = false;
     bool wasBuildBusy = false;
-    std::chrono::steady_clock::time_point buildBusySince;
+    bool wasBuildWorking = false;
+    std::chrono::steady_clock::time_point buildWorkingSince;
 
     bool isHomeBtnHovered = false;
     bool isAdjustButtonHovered = false;
@@ -1996,6 +1996,4 @@ private:
     int chatUndoableAge = 1000;
     bool isChatUndoArmed = false;
     bool isTrustPromptHovered = false;
-    // The top bar stands on the objects' map's ground this frame (D47).
-    bool isBarOnGround = false;
 };

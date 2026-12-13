@@ -79,6 +79,9 @@ ApplicationContextController::ApplicationContextController()
     if (windowService->HasWindow() && !Contexts::Get<TabService>()->IsShell())
     {
         GLProgram::BeginWarmUp(Constants::WorkDir() + "/gl-programs", windowService->GetBridge());
+        // And the compiler found and the SDK hashed, which the first project's
+        // build would otherwise do first while its module is looked up.
+        Contexts::Get<ProjectBuilder>()->WarmUp();
     }
 }
 

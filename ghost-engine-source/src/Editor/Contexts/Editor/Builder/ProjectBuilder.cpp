@@ -941,18 +941,38 @@ void ProjectBuilder::RunWorker()
     while (true)
     {
         Job job;
+        bool isWarmUp = false;
         {
             std::unique_lock<std::mutex> lock(mutex);
             wakeUp.wait(lock, [this]()
             {
-                return isStopping.load() || pendingJob.has_value();
+                return isStopping.load() || pendingJob.has_value() || isWarmUpWanted;
             });
             if (isStopping.load())
             {
                 return;
             }
-            job = std::move(*pendingJob);
-            pendingJob.reset();
+            isWarmUp = isWarmUpWanted && !pendingJob.has_value();
+            isWarmUpWanted = false;
+            if (!isWarmUp)
+            {
+                job = std::move(*pendingJob);
+                pendingJob.reset();
+            }
+        }
+        if (isWarmUp)
+        {
+            // What the first build would find first (WarmUp): a build
+            // already waiting finds them itself, so it is not held up.
+            try
+            {
+                WarmHostTools();
+            }
+            catch (const std::exception& exception)
+            {
+                QueueLog(std::string("[Build] Could not look for the compiler ahead: ") + exception.what());
+            }
+            continue;
         }
 
         // Nothing may escape this thread: an exception leaving it would end the
@@ -1075,21 +1095,11 @@ ProjectBuilder::Result ProjectBuilder::BuildWithEditor(const Job& job, const std
     else
     {
         std::lock_guard<std::mutex> lock(toolsMutex);
-        if (!developerTools.has_value())
-        {
-            developerTools = DeveloperTools::Find();
-        }
-        tools = *developerTools;
         // The carried player's import library is another runtime's, so its
         // hash is kept apart from the editor's own.
         std::string& hashOfSdk = isForWindowsKit ? windowsSdkHash : sdkHash;
-        if (tools.isAvailable && hashOfSdk.empty() && fs::is_directory(sdkInclude, error))
-        {
-            hashOfSdk = SdkHash(sdkInclude.string());
-#ifdef _WIN32
-            hashOfSdk += " lib " + SdkHash(sdkLibrary.string());
-#endif
-        }
+        FindHostTools(sdkInclude.string(), sdkLibrary.string(), hashOfSdk);
+        tools = *developerTools;
         sdkContentHash = hashOfSdk;
     }
     if (!tools.isAvailable)
@@ -1667,6 +1677,11 @@ ProjectBuilder::Result ProjectBuilder::BuildWithCommand(const Job& job, const st
         commandLine += (commandLine.empty() ? "" : " ") + argument;
     }
     QueueLog("[Build] Running " + commandLine + " in " + job.project.directory + ".");
+    if (job.generation != 0)
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        workGeneration = job.generation;
+    }
 
     auto startTime = std::chrono::steady_clock::now();
     std::vector<std::string> outputLines;
@@ -1724,6 +1739,7 @@ void ProjectBuilder::RunCompiles(std::vector<Compile>& compiles, const std::stri
         progressGeneration = generation;
         progressNeeded = compiles.size();
         progressFinished = 0;
+        workGeneration = generation;
     }
 
     // The largest sources first, so the longest compile is not the one left
@@ -1803,6 +1819,55 @@ void ProjectBuilder::RunCompiles(std::vector<Compile>& compiles, const std::stri
     {
         thread.join();
     }
+}
+
+void ProjectBuilder::FindHostTools(const std::string& sdkInclude, const std::string& sdkLibrary, std::string& hashOfSdk)
+{
+    if (!developerTools.has_value())
+    {
+        developerTools = DeveloperTools::Find();
+    }
+    std::error_code error;
+    if (developerTools->isAvailable && hashOfSdk.empty() && fs::is_directory(sdkInclude, error))
+    {
+        hashOfSdk = SdkHash(sdkInclude);
+#ifdef _WIN32
+        hashOfSdk += " lib " + SdkHash(sdkLibrary);
+#endif
+    }
+}
+
+void ProjectBuilder::WarmHostTools()
+{
+    // The editor's own build's: what BuildWithEditor finds for Target::Host.
+    auto startTime = std::chrono::steady_clock::now();
+    std::error_code error;
+    fs::path sdkInclude = fs::absolute(fs::path(Constants::ProjectSdkDir) / "include", error);
+    fs::path sdkLibrary = fs::absolute(fs::path(Constants::ProjectSdkDir + "/lib"), error);
+    bool isAvailable = false;
+    {
+        std::lock_guard<std::mutex> lock(toolsMutex);
+        FindHostTools(sdkInclude.string(), sdkLibrary.string(), sdkHash);
+        isAvailable = developerTools->isAvailable;
+    }
+    double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - startTime).count();
+    QueueLog(std::string("[Build] ") + (isAvailable ? "Found the compiler and hashed the SDK" : "Looked for the compiler") +
+             " ahead of the first build, in " + std::to_string((int)std::lround(seconds * 1000.0)) + " ms.");
+}
+
+bool ProjectBuilder::IsWorking()
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    return IsBusy() && workGeneration == requestedGeneration;
+}
+
+void ProjectBuilder::WarmUp()
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        isWarmUpWanted = true;
+    }
+    wakeUp.notify_all();
 }
 
 bool ProjectBuilder::CompileProgress(size_t& outFinished, size_t& outNeeded)
