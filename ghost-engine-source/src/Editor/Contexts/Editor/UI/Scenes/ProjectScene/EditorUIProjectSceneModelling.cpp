@@ -3297,7 +3297,10 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
     // The build's graph in the step map's place (combined-modelling.md G3),
     // its node's card its own; no step's card stands over it but the
     // breakdown's, beside its box (D41).
-    bool isGraph = !isObjectsMap && modelling.isGraphShown && !hasForm;
+    // One asked for and not yet shown (a part entered, D42) is the graph
+    // already, read as it is, so the map does not show the steps' reading
+    // first and the recipe's after (D60).
+    bool isGraph = !isObjectsMap && (modelling.isGraphShown || modelling.isGraphAsked) && !hasForm;
     bool hasCard = hasForm || (!isObjectsMap && (!isGraph || modelling.chosenStep == "breakdown") &&
                                modelling.isStepCardOpen);
 

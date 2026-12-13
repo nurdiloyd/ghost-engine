@@ -1573,20 +1573,30 @@ float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float 
     }
     // In the Game's viewport its name is the way back to its own map (D16).
     bool isGameViewport = !isModelling && !IsGameMapDrawn();
-    // The chosen object by its title, as the panel names it, its id until
-    // its detail is read.
+    // The chosen object by its title, as the panel names it, and its set:
+    // its detail's once read, its row's in the objects' list before, so the
+    // path is the same from the frame it is chosen on (combined-modelling.md
+    // D60); its id only while neither has it.
     std::string object = isModelling ? modelling.chosenObject : std::string();
-    std::string objectTitle = TextOf(modelling.detail, "title");
+    bool isDetailOfIt = TextOf(modelling.detail, "name") == modelling.chosenObject;
+    std::string objectTitle = isDetailOfIt ? TextOf(modelling.detail, "title") : std::string();
+    std::string setName = isDetailOfIt ? TextOf(modelling.detail, "parent") : std::string();
+    for (const nlohmann::json& row : modelling.objects)
+    {
+        if (!isDetailOfIt && !object.empty() && TextOf(row, "name") == modelling.chosenObject)
+        {
+            objectTitle = TextOf(row, "title");
+            setName = TextOf(row, "parent");
+        }
+    }
     if (!object.empty() && !objectTitle.empty())
     {
         object = objectTitle;
     }
     // A part's set between them, a click on it choosing the set (M5 d).
-    std::string setName;
     std::string setTitle;
-    if (!object.empty() && TextOf(modelling.detail, "name") == modelling.chosenObject)
+    if (!object.empty())
     {
-        setName = TextOf(modelling.detail, "parent");
         setTitle = setName;
         for (const nlohmann::json& row : modelling.objects)
         {
@@ -1598,8 +1608,9 @@ float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float 
     }
     // The object's build graph shown (combined-modelling.md G10, D55): the
     // object is the way back to its steps' map, and the path ends in the name
-    // of the node entered, build, as its box on the step map says it.
-    bool isGraph = isModelling && modelling.isGraphShown && !object.empty();
+    // of the node entered, build, as its box on the step map says it. One
+    // asked for is as good as shown (D60).
+    bool isGraph = isModelling && (modelling.isGraphShown || modelling.isGraphAsked) && !object.empty();
     // A set's part lives in its set's build (D42, D59): the set's build
     // stands between them, the way back to the set's graph.
     flow.barName = name + (setTitle.empty() ? std::string() : " / " + setTitle + " / build") +

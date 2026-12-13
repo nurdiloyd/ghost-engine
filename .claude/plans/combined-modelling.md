@@ -1,6 +1,7 @@
 # Intelligence Combined Modelling
 
-**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D59 are on master (version 1282);
+**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D59 are on master (version 1282), D60
+on `claude/enter-without-flicker` waiting on the user's word to merge;
 the head's own next step stays set aside by the user.
 
 ## Problem
@@ -438,6 +439,13 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   `… / <part> / build` with the part's own graph shown; the set's build is a button
   (`flow.bar.buttons.setBuild`) back to the set's graph, as Escape is (`leave`) for a part entered
   from it, the set's graph opened anew otherwise.
+- **D60 Entering a part keeps the bar still.** (The user, 2026-12-13: "bu sayfadan enter'a basıp
+  bir node'un içine girdiğimizde tobBand flick'liyor", of a set's build graph.) The bar's path was
+  built from the part's detail, which is read on a thread: for its first frames it read `<node> /
+  <part's id>`, with no set and no `build`, then the whole path, and the map showed the part's steps
+  being read and then its recipe. The path takes the part's title and set from its row in the
+  objects' list until its detail is read, and a graph asked for is drawn as the graph, read as it
+  is; so the path is whole and the map in one waiting state from the frame the part is entered on.
 
 ## The design
 
@@ -1693,3 +1701,7 @@ Of the plan as first written:
   of the Sand Officer's project: the eyes entered from the set's graph read "Sand Officer / the Sand
   Officer / build / the Sand Officer's eyes" (pictured); a click on that build went back to the set's
   graph, and so did one with the eyes chosen without entering.
+- 2026-12-13: D60 on `claude/enter-without-flicker`. Verified in the worktree's editor (1283) on
+  the Sand Officer: screenshots taken back to back as `enter` ran for head (its graph) and body (its
+  steps) showed the path whole from the first changed frame to the last, where before it went
+  through `Sand Officer / sand_officer_head` first, and the map in one reading state.
