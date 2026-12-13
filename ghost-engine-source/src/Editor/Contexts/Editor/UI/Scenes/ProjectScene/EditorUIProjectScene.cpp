@@ -3155,10 +3155,16 @@ void EditorUIProjectScene::DrawTopToolbar(int win_w)
     // project's (Home, the code's question): the map's heading carries the
     // title, where it is renamed, and the map is the flow. Which project is
     // open never changes what is there.
-    bool isMapShown = IsMapDrawn();
+    // The bar is the screen's being gone to, from the frame it is asked for,
+    // not the one a card grows out of or shrinks back into: it changes once,
+    // at the click, and stands still through the 0.2 s between
+    // (project-flow.md D26, the user, 2026-12-14: "bu sayfadayken scene
+    // node'una girdiğimde, topBand flick'liyor"). It was the map's for the
+    // growing and the viewport's after it, its buttons coming at the end.
+    bool isMapShown = flow.isShown;
     // The Game's own map (D16) has the bar's way back and nothing else, as
     // Modelling's has: what it would say of the code its Build node says.
-    bool isGameMapShown = !isMapShown && IsGameMapDrawn();
+    bool isGameMapShown = !isMapShown && IsGameMapShown();
     bool isGameWorkspace = !isMapShown && !isGameMapShown && flow.workspace == "game";
     // Modelling's bar has none of the game's buttons on its right, the
     // gizmos, the sound, Adjust and Export (the user, 2026-12-08: "model'ing
