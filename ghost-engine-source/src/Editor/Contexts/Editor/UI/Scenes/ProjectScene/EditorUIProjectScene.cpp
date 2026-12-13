@@ -72,6 +72,20 @@ void EditorUIProjectScene::DrawScene(int win_w, int win_h)
 {
     int topPanelHeight = (int)std::round(TopPanelHeight());
 
+    // Leaving the Game's viewport for a map or Modelling, however it is left,
+    // holds a running game (project-flow.md D28, the user, 2026-12-14:
+    // "editor'de bu node'un dışına çıkarsak oyun pause olsun"): it waits
+    // where it was, Pause filled when the viewport is opened again, and goes
+    // on with Pause or resume.
+    bool isGameViewportShown =
+        !flow.isShown && flow.workspace == "game" && flow.gameLevel == "view" && !modelling.isOpen;
+    GameHost* runHost = Contexts::Get<GameHost>();
+    if (wasGameViewportShown && !isGameViewportShown && runHost->IsRunning() && !runHost->IsPaused())
+    {
+        Contexts::Get<CommandRegistry>()->Execute("pause", nlohmann::json::object(), "leaving the viewport");
+    }
+    wasGameViewportShown = isGameViewportShown;
+
     // The Scene view is worked in, so it gets the side panel, floating over the
     // right of the viewport rather than taking a column from it. The Game view
     // is looked at, and keeps the whole window.
@@ -380,7 +394,7 @@ bool EditorUIProjectScene::CanDragWindow(int win_w)
     }
 
     return !(isHomeBtnHovered || isAdjustButtonHovered || isViewToggleHovered ||
-             isGizmosToggleHovered || isPhysicsToggleHovered || isModellingButtonHovered || isPlayBtnHovered || isMuteButtonHovered || isTitleHovered ||
+             isGizmosToggleHovered || isPhysicsToggleHovered || isModellingButtonHovered || isPlayBtnHovered || isPauseBtnHovered || isMuteButtonHovered || isTitleHovered ||
              isFlowBarHovered);
 }
 
@@ -3187,6 +3201,7 @@ void EditorUIProjectScene::DrawTopToolbar(int win_w)
     isTitleHovered = isMapShown && isTitleHovered;
     isViewToggleHovered = false;
     isPlayBtnHovered = false;
+    isPauseBtnHovered = false;
     isFlowBarHovered = false;
     flow.barButtons.clear();
     flow.barName.clear();
@@ -3233,6 +3248,32 @@ void EditorUIProjectScene::DrawTopToolbar(int win_w)
         if (clickedPlay && !isGameLoading)
         {
             PlayClicked();
+        }
+
+        // Pause, right of Stop while the game runs (the user, 2026-12-14:
+        // "oyun play'de iken, stop tuşunun sağına pause tuşunu da koyalım"):
+        // filled while the game is held, as Play is while it runs; a press
+        // holds it or lets it go on, the pause and resume commands.
+        if (isRunning)
+        {
+            bool isPaused = Contexts::Get<GameHost>()->IsPaused();
+            float pauseX = playX + btnW + 4.0f;
+            glm::vec4 pauseColor = isPaused ? glm::vec4(Theme::Button) : btnColor;
+            glm::vec4 pauseHoverColor = isPaused ? glm::vec4(Theme::ButtonHover) : btnHoverColor;
+            bool clickedPause = BendGUI::DrawButton(pauseX, btnY, btnW, btnH, pauseColor, pauseHoverColor, btnRoundness,
+                                                    btnBorder, btnBorderColor, &isPauseBtnHovered);
+            static unsigned int pauseIcon = 0;
+            if (pauseIcon == 0)
+            {
+                pauseIcon = BendGUI::LoadIcon(Constants::IconPause);
+            }
+            BendGUI::DrawIcon(pauseIcon, pauseX + (btnW - iconW) / 2.0f, btnY + (btnH - iconH) / 2.0f, iconW, iconH,
+                              Theme::TextLightGray);
+            if (clickedPause)
+            {
+                Contexts::Get<CommandRegistry>()->Execute(isPaused ? "resume" : "pause", nlohmann::json::object(),
+                                                          "click");
+            }
         }
     }
 

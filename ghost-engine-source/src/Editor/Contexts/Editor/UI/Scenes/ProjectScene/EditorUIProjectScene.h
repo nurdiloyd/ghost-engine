@@ -1873,6 +1873,10 @@ private:
     bool isGizmosToggleHovered = false;
     bool isPhysicsToggleHovered = false;
     bool isPlayBtnHovered = false;
+    bool isPauseBtnHovered = false;
+    // Whether the Game's viewport was the screen shown last frame: leaving it
+    // holds a running game (project-flow.md D28).
+    bool wasGameViewportShown = false;
     bool isMuteButtonHovered = false;
 
 };

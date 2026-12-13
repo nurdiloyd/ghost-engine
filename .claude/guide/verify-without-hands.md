@@ -369,7 +369,10 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   `limit`; `total` says how many matched before the limit.
 - Play/Stop button centre is `(win_w / 2, 20)` in an editor's own points, a tab's included, which
   begin under its window's tab strip (an `/input` to the window's shell counts from the window's
-  top, the strip's 35 points more); the log prints `Play button toggled: ON|OFF`.
+  top, the strip's 35 points more); the log prints `Play button toggled: ON|OFF`. While the game
+  runs, Pause stands right of it, one button and 4 points on (project-flow.md D27), and its press
+  logs `pause (click)` or `resume (click)`. Leaving the viewport while the game runs (a map,
+  Modelling) holds it (D28, `pause (leaving the viewport)`): `resume` before input to a game you left.
   Every project has one. It calls `GameHost::StartUndoableRun` and `StopRun`,
   which snapshot and restore the game, so Stop puts the world back where Play
   found it — including a road drawn during the run. Pause and Step have no

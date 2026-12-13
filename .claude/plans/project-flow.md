@@ -1,7 +1,7 @@
 # The project as a flow
 
-**Status:** active (2026-12-14): D19 to D25 are on master; D26, the bar still while a card grows into
-its screen, is on `claude/scene-enter-still-bar`.
+**Status:** active (2026-12-14): D19 to D26 are on master; D27, Pause right of Stop while the game runs,
+and D28, a running game held when its viewport is left, are on `claude/pause-beside-stop`.
 
 ## Problem
 
@@ -804,6 +804,16 @@ rectangle, so each stage is checked by commands and numbers.
   frame it is asked for (`flow.isShown`, `IsGameMapShown`, not the maps drawn under the growing card),
   going in and coming back alike; the card still grows over the whole window, under the bar, which
   is drawn after it.
+- **D27 Pause right of Stop while the game runs** (the user, 2026-12-14: "oyun play'de iken, stop
+  tuşunun sağına pause tuşunu da koyalım"). While the game runs, the Game viewport's bar has a Pause
+  button right of Play/Stop (which keeps the bar's middle), filled while the game is held, as Play is
+  while it runs; a press runs `pause`, or `resume` when it is held. It is gone when the game stops.
+- **D28 Leaving the viewport holds the game** (the user, 2026-12-14: "editor'de bu node'un dışına
+  çıkarsak oyun pause olsun"). A running game whose viewport is left, for the Game's map, the
+  project's map or Modelling, however it is left, is held there (`pause`, logged as from "leaving the
+  viewport"): it waits where it was, and opened again the viewport shows Pause filled, and the game
+  goes on with Pause or `resume`. Nothing lets it go on by itself; Stop and leaving the project stop
+  it as before.
 
 Each stage is checked on Sands in this branch's editor (its campus a set of seven, its water tank,
 its air tanks and the rest placed) and on the test project's `flow_crate`, with nothing shortened
@@ -1069,3 +1079,11 @@ nodes fit with their title rows alone.
   Sand Officer's project: pictures taken as fast as the agent server gives them from the Scene's
   click show the viewport's bar (path, Scene and Game, Play, the four buttons) from the first frame,
   over the card still growing on the Game's map, and going back the map's bar from the first frame.
+- 2026-12-14: D27, on `claude/pause-beside-stop`. Verified in the worktree's editor (1295) on a copy
+  of the Sand Officer's project, played: the bar pictured with Pause right of Stop; a press on it by
+  `/input` logged `pause (click): Paused.` and pictured it filled, `game.paused` true; a second
+  logged `resume (click): Resumed.`; stopped, the bar pictured with Play alone.
+- 2026-12-14: D28, on `claude/pause-beside-stop`. Verified in the worktree's editor (1295) on the
+  same copy, played, by `get_state` after each move: to the Game's map, to the project's map and to
+  Modelling each logged `pause (leaving the viewport): Paused.` with `game.paused` true and the run
+  kept; back in the viewport it was still held, Pause filled, until `resume`.
