@@ -440,8 +440,8 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   (any frame-answered request between, `/state` say): a button takes a press
   only where the pointer already was. `get_state`'s `game.viewport` is where
   the game is drawn, in window points.
-- The Export button is drawn for every project, and opens the Export popup
-  (`show_export_popup`), which asks which platform, macOS or Windows: one this
+- The project map's Export node opens the Export popup (`show_export_popup`;
+  the top bar has no Export button since 2026-12-13), which asks which platform, macOS or Windows: one this
   editor cannot export for is dimmed with why (`get_state`'s
   `editor.exportPlatforms`), and Cancel, Escape or a click outside closes it. A
   choice is the `export_project` command (`cancel_export` its Cancel), which answers once the export is over: the path, its size and whether `codesign --verify` passed, or why not. One whose manifest names a `build`

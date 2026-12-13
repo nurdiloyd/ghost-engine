@@ -476,7 +476,7 @@ bool EditorUIProjectScene::CanDragWindow(int win_w)
     }
 
     return !(isHomeBtnHovered || isAdjustButtonHovered || isViewToggleHovered ||
-             isGizmosToggleHovered || isPhysicsToggleHovered || isModellingButtonHovered || isPlayBtnHovered || isMuteButtonHovered || isExportBtnHovered || isTitleHovered || isTrustPromptHovered ||
+             isGizmosToggleHovered || isPhysicsToggleHovered || isModellingButtonHovered || isPlayBtnHovered || isMuteButtonHovered || isTitleHovered || isTrustPromptHovered ||
              isFlowBarHovered);
 }
 
@@ -3446,7 +3446,6 @@ void EditorUIProjectScene::DrawTopToolbar(int win_w, int topPanelHeight, bool is
         isGizmosToggleHovered = false;
         isPhysicsToggleHovered = false;
         isModellingButtonHovered = false;
-        isExportBtnHovered = false;
         isTrustPromptHovered = false;
         flow.barButtons.clear();
         flow.barName.clear();
@@ -3576,9 +3575,12 @@ void EditorUIProjectScene::DrawTopToolbar(int win_w, int topPanelHeight, bool is
         }
     }
 
-    // Export the card's padding in from its right edge. The chat has no
-    // button: Cmd+L and toggle_chat open it.
-    float exportX = TopBarRightEnd((float)win_w) - btnW;
+    // The right end is Adjust's, the card's padding in from its right edge.
+    // The chat has no button: Cmd+L and toggle_chat open it. Nor has Export
+    // (the user, 2026-12-13: "bu görünümde, top band'de export tuşunu
+    // kaldıralım"): the project's map's Export node opens it, and
+    // show_export_popup and export_project reach it.
+    float rightEndX = TopBarRightEnd((float)win_w);
     if (isModellingWorkspace || isMapShown || isGameMapShown)
     {
         isAdjustButtonHovered = false;
@@ -3586,7 +3588,6 @@ void EditorUIProjectScene::DrawTopToolbar(int win_w, int topPanelHeight, bool is
         isGizmosToggleHovered = false;
         isPhysicsToggleHovered = false;
         isModellingButtonHovered = false;
-        isExportBtnHovered = false;
         // Nor does Modelling's ask the code's question (the user,
         // 2026-12-09: "bu görünümde, sağ üstteki tuşlar olmasın"), nor the
         // Game's map's, whose Build node asks it: the project's map's bar
@@ -3595,9 +3596,8 @@ void EditorUIProjectScene::DrawTopToolbar(int win_w, int topPanelHeight, bool is
         DrawCodeStatus(statusStartX, TopBarRightEnd((float)win_w), btnY, btnH, isMapShown);
         return;
     }
-    // Adjust, left of Export: the scene's light and sky, set beside where
-    // the game is shipped from.
-    float adjustButtonX = exportX - btnW - 4.0f;
+    // Adjust: the scene's light and sky.
+    float adjustButtonX = rightEndX - btnW;
     bool clickedAdjustButton = BendGUI::DrawButton(adjustButtonX, btnY, btnW, btnH, btnColor, btnHoverColor, btnRoundness, btnBorder, btnBorderColor, &isAdjustButtonHovered);
     static unsigned int adjustIcon = 0;
     if (adjustIcon == 0)
@@ -3661,27 +3661,6 @@ void EditorUIProjectScene::DrawTopToolbar(int win_w, int topPanelHeight, bool is
 
     float statusStartX = isGameWorkspace ? playX + btnW + 14.0f : leftEndX + 24.0f;
     DrawCodeStatus(statusStartX, rightStartX - 16.0f, btnY, btnH, true);
-
-    // Drawn for every project. What it does differs — a project that names a
-    // game runs the build its manifest gives, one that names none is an engine
-    // scene and is shipped by copying the player — but which of those it is, is
-    // not something the top bar rearranges itself around. A project that can do
-    // neither says so on the Export screen rather than by having no button.
-    {
-        bool clickedExport = BendGUI::DrawButton(exportX, btnY, btnW, btnH, btnColor, btnHoverColor, btnRoundness, btnBorder, btnBorderColor, &isExportBtnHovered);
-        static unsigned int exportIcon = 0;
-        if (exportIcon == 0)
-        {
-            exportIcon = BendGUI::LoadIcon(Constants::IconExport);
-        }
-        float eIconX = exportX + (btnW - iconW) / 2.0f;
-        float eIconY = btnY + (btnH - iconH) / 2.0f;
-        BendGUI::DrawIcon(exportIcon, eIconX, eIconY, iconW, iconH, Theme::TextLightGray);
-        if (clickedExport)
-        {
-            OpenExportPopup();
-        }
-    }
 }
 
 bool EditorUIProjectScene::DrawHomeButton(bool* outHovered)

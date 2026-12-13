@@ -489,6 +489,10 @@ namespace
         {
             title += 6.0f * scale + ChipWidth(box.isOpenPart ? "shut" : "open", measure.smallScale, 5.0f * scale);
         }
+        if (box.isPart)
+        {
+            title += 6.0f * scale + ChipWidth("enter", measure.smallScale, 5.0f * scale);
+        }
         float subtitle = BendGUI::GetTextWidth(BoxSubtitle(box, insideCount), measure.smallScale);
         float widestIn = 0.0f;
         float widestOut = 0.0f;
@@ -1760,6 +1764,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     }
     // The boxes.
     std::string clickedBox;
+    std::string enteredBox;
     std::string toggledGroup;
     bool isToggledOpen = true;
     for (GraphBox& box : boxes)
@@ -1808,7 +1813,31 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         DrawStateDot(box.x + padding, lineOne - 3.5f * scale, 7.0f * scale, word);
         float idX = box.x + padding + 12.0f * scale;
         float titleRight = box.x + box.width - padding;
-        // Its chips at the right of its first line: model, and a group's open.
+        // Its chips at the right of its first line: a part's enter, a
+        // group's open, and model.
+        nlohmann::json enterChip;
+        if (box.isPart)
+        {
+            // A set's part is entered (D42): the part itself shown, its graph
+            // when its build is a recipe, its steps when it is not, as its
+            // box's double click does; Escape comes back to this graph.
+            const std::string enterWord = "enter";
+            float enterWidth = ChipWidth(enterWord, measure.smallScale, 5.0f * scale);
+            float enterHeight = std::round(14.0f * scale);
+            float enterX = titleRight - enterWidth;
+            float enterY = lineOne - enterHeight * 0.5f;
+            if (BendGUI::DrawButton(enterX, enterY, enterWidth, enterHeight, Theme::Background, Theme::ButtonHover,
+                                    Theme::RadiusButtonSmall, Theme::StrokeRegular, Theme::BorderLight) &&
+                isPointerOverArea)
+            {
+                enteredBox = box.id;
+            }
+            BendGUI::DrawText(enterWord, enterX + 5.0f * scale,
+                              BendGUI::GetCenteredTextBaseline(lineOne, measure.smallScale), measure.smallScale,
+                              Theme::TextLightGray);
+            enterChip = RectJson(enterX, enterY, enterWidth, enterHeight);
+            titleRight = enterX - 6.0f * scale;
+        }
         nlohmann::json groupChip;
         if (box.kind == "group" || box.canOpen)
         {
@@ -1939,6 +1968,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
             // open.
             shown["part"] = {{"object", box.partObject}, {"next", box.partNext},   {"steps", box.dots},
                              {"dots", dotsShown},        {"recipe", box.canOpen},  {"isOpen", box.isOpenPart}};
+            shown["enter"] = enterChip;
             if (box.canOpen)
             {
                 shown["open"] = groupChip;
@@ -2210,6 +2240,10 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     {
         commands->Execute("move_graph_node", {{"auto", true}}, "click");
     }
+    else if (!enteredBox.empty())
+    {
+        commands->Execute("show_modelling_panel", {{"enter", enteredBox}}, "click");
+    }
     else if (!toggledGroup.empty())
     {
         commands->Execute("show_modelling_panel", {{"group", toggledGroup}, {"groupOpen", isToggledOpen}}, "click");
@@ -2252,8 +2286,30 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     }
     else if (!clickedBox.empty() && !isDragLetGo)
     {
-        commands->Execute("show_modelling_panel", {{"graphCard", clickedBox == modelling.graphCard ? "" : clickedBox}},
-                          "click");
+        // A part's box pressed twice in a short while is entered (D42); the
+        // first press opened its card, as any box's does.
+        bool isPart = false;
+        for (const GraphBox& box : boxes)
+        {
+            if (box.id == clickedBox && box.isPart)
+            {
+                isPart = true;
+            }
+        }
+        auto now = std::chrono::steady_clock::now();
+        bool isSecondPress = isPart && modelling.lastPressedPart == clickedBox &&
+                             now - modelling.lastPressedPartAt < std::chrono::milliseconds(400);
+        modelling.lastPressedPart = isPart && !isSecondPress ? clickedBox : std::string();
+        modelling.lastPressedPartAt = now;
+        if (isSecondPress)
+        {
+            commands->Execute("show_modelling_panel", {{"enter", clickedBox}}, "double click");
+        }
+        else
+        {
+            commands->Execute("show_modelling_panel",
+                              {{"graphCard", clickedBox == modelling.graphCard ? "" : clickedBox}}, "click");
+        }
     }
     else if (isPointerOverMap && BendGUI::WasLeftMousePressed())
     {

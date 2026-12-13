@@ -324,7 +324,10 @@ only on the user's word.
   that project is open. The strip draws its dots in the map's colours: red something failed (or the
   tab ended or does not answer), amber something waits, the app's sign pulsing while the Architect
   writes or a build runs (amber before, now the map's working colour), green a turn finished unseen;
-  `list_tabs` gives each tab's `flow`. Home's rows ask `TabService::FlowOfProject` for a project
+  `list_tabs` gives each tab's `flow`. Since 2026-12-13 the strip draws neither of the map's two (the
+  user: "bu iki boncuğu artık göstermeyelim"): its red is the tab's own again (ended, not answering, a
+  build failed), and what the map sums up is said on the map and in Home's rows alone; `list_tabs`
+  still gives `flow`. Home's rows ask `TabService::FlowOfProject` for a project
   open in a tab of this window (the records read at most twice a second) and draw the ring's dot
   and the heading's line at the row's right; `get_state`'s `editor.home.rows` gives each row drawn,
   with its `flow` and the tab's `pid`. A project open in another window, or in none, shows nothing:
@@ -983,3 +986,10 @@ nodes fit with their title rows alone.
 - 2026-12-09: at the user's next word, D18 and M9: Modelling a kind of node, made from the map's
   + Modelling or `new_modelling_node`, each with its own folders under `modelling/<id>/` and its
   edge into the Game. Built (1253) and checked in this branch's editor.
+- 2026-12-13, on `claude/tab-marks-off`: at the user's word ("bu iki boncuğu artık göstermeyelim", of
+  the red and amber dots on a project's tab), the shell's strip no longer draws the map's failed and
+  waiting as the tab's marks (`EditorUI::DrawTabStrip`); the tab's own red (ended, not answering, a build
+  failed), the working pulse and the green of a turn unseen stay, and so do Home's rows and `list_tabs`'
+  `flow`. On the same branch, at the user's next word ("bu görünümde, top band'de export tuşunu
+  kaldıralım", of the Game's viewport): the top bar has no Export button, Adjust standing at its right
+  end; the map's Export node and `show_export_popup` open the popup.

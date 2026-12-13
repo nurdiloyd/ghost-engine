@@ -306,6 +306,16 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   graph, and `graphCard` refuses it. A part's graph inside its set's has none. A build's card on the step
   map lays the breakdown out too, at its top while it waits and under the build's own once passed. No node
   of a recipe may be named `breakdown` (`recipe.BREAKDOWN`). The `recipe` step of M3 is left for later.
+- **D42 A set's part is entered from the set's graph.** (The user, 2026-12-13: "burdaki model node'larının
+  içine de girebilmeliyiz"; asked whether entering opens it in place or goes to the part, they chose the
+  part itself.) Every part's box has `enter` at the right of its first line, and its double click (two
+  presses within 400 ms; the first opens its card, as any box's) does the same: the part is chosen, its
+  graph shown when its build is a recipe and its step map when it is a build script alone
+  (`show_modelling_panel {"enter": "<part's node>"}`; `layout.graph`'s part box gives `enter`, the
+  chip's rectangle). The bar's path is the part's, under its set. Escape at the part's top level (no
+  card, picture or choice open) comes back to the set's graph as it was zoomed and moved (`{"leave":
+  true}`); choosing anything else forgets the way back, and Escape climbs as before. `open` stays: it
+  shows a recipe's nodes in place, beside the part's box.
 
 ## The design
 
@@ -1491,3 +1501,4 @@ Of the plan as first written:
   stands outside the columns), a click on it opening its card over the graph, Escape shutting the card
   and keeping the graph, a click on a part's box swapping the cards, and its Approve reaching the pipeline
   as the breakdown's press (refused there for the set's sheet drafts, left out of the copy).
+- 2026-12-13: D42, on `claude/tab-marks-off`: a set's part is entered from the set's graph, by its box's `enter` or its double click. Verified in the worktree's editor (1274) on the Sand Officer copied in: the chips drawn on the four parts' boxes, head's `enter` clicked into its own graph (the path naming it; this copy's head recipe names a node type its pipeline lacks, so its graph says so), Escape back to the set's graph, body's double click into its step map, Escape back to the set's graph at the zoom (1.3) and place it was left at, and `leave` and `enter` on a non-part refused with why.

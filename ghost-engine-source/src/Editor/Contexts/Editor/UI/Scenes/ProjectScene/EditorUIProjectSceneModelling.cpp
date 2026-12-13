@@ -2099,7 +2099,9 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         "recipe of its own into that recipe's nodes, left of its box on a ground of their own, each standing as "
         "the part's own map has it (its box's own); its card's buttons lead to the part's steps and graph. "
         "The graph's first box, breakdown, is the object's breakdown step (D41), unwired, its card the step's "
-        "(step breakdown). graphCard opens a node's "
+        "(step breakdown). enter goes into a part (D42), as its box's enter or its double click does: the part "
+        "chosen, its graph shown when its build is a recipe, its steps when it is not; leave, as Escape there "
+        "does, comes back to the set's graph as it was zoomed and moved. graphCard opens a node's "
         "card beside its box, what is set and wired, its note, what it last told and its log, as a click on the box "
         "does (\"\" shuts it, as Escape, its Esc or a click outside do); graphSelected chooses nodes together, as a "
         "rectangle drawn on the map does, for move_graph_node's places. Nothing in it edits the recipe or runs a node. "
@@ -2133,6 +2135,10 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                                              "own, opened into that recipe's nodes (<part's node>/<its node>), or "
                                              "to shut with groupOpen false. Shows the graph.")},
                 {"groupOpen", Property("boolean", "With group: open it (true, the default) or shut it (false).")},
+                {"enter", Property("string", "A set's part's node of the graph shown, to go into: the part chosen, "
+                                             "its graph shown when its build is a recipe, its step map when not.")},
+                {"leave", Property("boolean", "true: out of the part entered, back to its set's graph as it was "
+                                              "zoomed and moved.")},
                 {"graphZoom", Property("number", "How large the graph is drawn over the size that fits its map: 1 "
                                                  "fits, 0.4 to 4, about the map's middle or the point graphAt names. "
                                                  "1 with no graphAt is the whole graph in the map's middle again, "
@@ -2161,7 +2167,8 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         if (args.contains("object") || args.contains("step") || args.contains("picture") || args.contains("grid") ||
             args.contains("review") || args.contains("wipe") || args.contains("stage") || args.contains("node") ||
             args.contains("graph") || args.contains("graphCard") || args.contains("group") ||
-            args.contains("graphZoom") || args.contains("graphAt") || args.contains("graphSelected"))
+            args.contains("graphZoom") || args.contains("graphAt") || args.contains("graphSelected") ||
+            args.contains("enter") || args.contains("leave"))
         {
             shown = args.contains("show") ? shown : true;
         }
@@ -2180,7 +2187,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         SetModellingPanelShown(shown);
         // An object or a step chosen (a row's click, a step's) puts a form
         // being filled away: the card shows what was chosen.
-        if (args.contains("object") || args.contains("step"))
+        if (args.contains("object") || args.contains("step") || args.contains("enter") || args.contains("leave"))
         {
             if (modelling.form != ModellingPanel::Form::None)
             {
@@ -2190,6 +2197,69 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
             modelling.form = ModellingPanel::Form::None;
             modelling.isDraggingCut = false;
             modelling.isStageLaidOver = false;
+        }
+        if (args.contains("enter"))
+        {
+            // Into a set's part (D42): the set's graph's view kept for the
+            // way back.
+            std::string id = args["enter"].get<std::string>();
+            const nlohmann::json* part = nullptr;
+            if (modelling.isGraphShown && modelling.graph.contains("nodes") && modelling.graph["nodes"].is_array())
+            {
+                for (const nlohmann::json& node : modelling.graph["nodes"])
+                {
+                    if (StringOf(node, "id") == id && node.contains("part") && node["part"].is_object())
+                    {
+                        part = &node["part"];
+                    }
+                }
+            }
+            if (part == nullptr || StringOf(*part, "object").empty())
+            {
+                reply.Fail("\"" + id + "\" is no part of the graph shown: enter takes a set's part's node while "
+                           "the set's graph is shown.",
+                           ModellingPanelState());
+                return;
+            }
+            std::string partObject = StringOf(*part, "object");
+            bool hasRecipe = part->contains("recipe") && (*part)["recipe"].is_string();
+            std::string set = modelling.chosenObject;
+            float zoom = modelling.graphZoom;
+            float pan = modelling.graphPan;
+            float scroll = modelling.graphScroll;
+            ChooseModellingObject(partObject);
+            modelling.enteredPart = partObject;
+            modelling.enteredFromSet = set;
+            modelling.enteredZoom = zoom;
+            modelling.enteredPan = pan;
+            modelling.enteredScroll = scroll;
+            modelling.isGraphAsked = hasRecipe;
+            reply.Succeed("Entered " + partObject + " from " + set + "'s graph: " +
+                              (hasRecipe ? "its graph" : "its steps") + ", Escape or leave comes back.",
+                          ModellingPanelState());
+            return;
+        }
+        if (args.contains("leave") && args["leave"].get<bool>())
+        {
+            if (modelling.enteredPart.empty() || modelling.enteredPart != modelling.chosenObject)
+            {
+                reply.Fail("No part was entered from a set's graph (enter).", ModellingPanelState());
+                return;
+            }
+            std::string part = modelling.enteredPart;
+            std::string set = modelling.enteredFromSet;
+            float zoom = modelling.enteredZoom;
+            float pan = modelling.enteredPan;
+            float scroll = modelling.enteredScroll;
+            ChooseModellingObject(set);
+            modelling.isGraphAsked = true;
+            // Put back once the set's graph is read and shown.
+            modelling.enteredZoom = zoom;
+            modelling.enteredPan = pan;
+            modelling.enteredScroll = scroll;
+            modelling.isEnteredViewKept = true;
+            reply.Succeed("Left " + part + ": " + set + "'s graph again.", ModellingPanelState());
+            return;
         }
         if (args.contains("stage"))
         {
@@ -2765,6 +2835,9 @@ void EditorUIProjectScene::ChooseModellingObject(const std::string& name)
     }
     modelling.chosenObject = name;
     modelling.chosenStep.clear();
+    // A part entered is left by choosing anything else (D42).
+    modelling.enteredPart.clear();
+    modelling.isEnteredViewKept = false;
     // An object opens on its step map across the window (M6 b), its log
     // folded (M6 c).
     modelling.isStepCardOpen = false;
@@ -2916,6 +2989,13 @@ void EditorUIProjectScene::UpdateModellingReadings()
                 {
                     modelling.isGraphShown = true;
                     ResetModellingGraphView();
+                    if (modelling.isEnteredViewKept)
+                    {
+                        // Back from a part (D42): the set's graph as it was.
+                        modelling.graphZoom = modelling.enteredZoom;
+                        modelling.graphPan = modelling.enteredPan;
+                        modelling.graphScroll = modelling.enteredScroll;
+                    }
                 }
                 else if (!hasRecipe)
                 {
@@ -2923,6 +3003,7 @@ void EditorUIProjectScene::UpdateModellingReadings()
                     modelling.graphCard.clear();
                 }
                 modelling.isGraphAsked = false;
+                modelling.isEnteredViewKept = false;
             }
         }
     }
@@ -3440,6 +3521,11 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
     {
         Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"graphSelected", nlohmann::json::array()}},
                                                   "key Escape");
+    }
+    else if (pressedEscape && !modelling.enteredPart.empty() && modelling.enteredPart == modelling.chosenObject)
+    {
+        // Out of a part entered from its set's graph, back to that graph (D42).
+        Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"leave", true}}, "key Escape");
     }
     else if (pressedEscape && isGraph)
     {
