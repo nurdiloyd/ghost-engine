@@ -1,7 +1,7 @@
 # Intelligence Combined Modelling
 
-**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D56 are on master (version 1278);
-D57, the build's box opening its graph by a double click, and D58, the build's graph on the maps' ground, are on `claude/build-box-double-click`, waiting on the user's word to merge; the head's own next step stays set aside by the user.
+**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D58 are on master (version 1279);
+the head's own next step stays set aside by the user.
 
 ## Problem
 
