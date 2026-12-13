@@ -782,19 +782,18 @@ installed but the developer tools behaviours already need.
   information beside the module, and the objects are deleted. The log gives the
   three times: `[Build] Compiled in 4.03 s, linked in 0.04 s, debug information
   in 0.26 s.` (Cities, 35 files, 9 at once; 18.9 s as one invocation,
-  parallel-project-builds.md M1). A build of the open project that has been
-  compiling, linking or running the project's own build for 0.3 s puts up the
-  build popup (parallel-project-builds.md D5: never while it only finds the
-  compiler and hashes to learn its module is kept, which an editor also does
-  once at start, `ProjectBuilder::WarmUp`) — the Adjust popup's frame over a dimmed,
-  inert editor: the project, `Compiling 12 of 35 files` and a bar, then
-  `Linking...` — which goes when the build ends. Its Cancel goes Home, which
-  stops the build (`ProjectBuilder::ForgetProject`: no more compiles start, a
-  compiler that prints is ended, one that does not finishes its file, and the
-  objects already compiled stay in the store; the log says `Stopped building`).
-  Escape only puts the popup away for that build (a click outside it does
-  nothing), and the top bar counts it instead, `Building 12/35...` (`Building...` while it hashes,
-  links or runs a project's own `build`; M3). A failed build keeps its good
+  parallel-project-builds.md M1). A build of the open project at its work
+  (compiling, linking or running the project's own build; never while it only
+  finds the compiler and hashes to learn its module is kept, which an editor
+  also does once at start, `ProjectBuilder::WarmUp`, D5) has no popup
+  (D6): the Build card on the Game's map says `compiling 12 of 35`, then
+  `linking`, with a bar where its Build button stands, and the game's picture
+  on the Game and Scene cards is dimmed under the same; the top bar counts it,
+  `Building 12/35...` (`Building...` while it hashes, links or runs a
+  project's own `build`; M3). Home, or `stop_build`, stops it
+  (`ProjectBuilder::ForgetProject`: no more compiles start, a compiler that
+  prints is ended, one that does not finishes its file, and the objects
+  already compiled stay in the store; the log says `Stopped building`). A failed build keeps its good
   objects too.
 - **The build on Windows.** The same shape with cl.exe, one `/c` per file and
   then one cl call with `/LD` and the objects, of the toolset vswhere's

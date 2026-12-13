@@ -142,7 +142,7 @@ namespace Theme {
 
     // The corner radius of the editor's panels: the viewport's frame, the
     // side panel's Hierarchy and Inspector cards, and every popup (Home's
-    // settings, Adjust, the build popup and the command palette), and the
+    // settings, Adjust, Export and the command palette), and the
     // top bar's card.
     extern float RadiusPanel;
 

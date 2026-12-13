@@ -95,6 +95,20 @@ and the sources — it stays down, however long that takes, and the top bar's
 has the worker find the compiler and hash the SDK at start (`WarmUp`), which the
 first project's build did first before.
 
+**D6 — No build popup: the build is on the Build and Game cards.** (The user,
+2026-12-13: "build gerekiyorsa bu sayfada olsun, build kartında olsun, ve
+basılırsa, build kartı ve game kartının üstünde gözüksün", of the popup over
+Desert Sweepers' map, then "Kendisi derlesin, kartlarda" for opening a project
+whose module is not kept.) The popup is gone. Opening a project still builds
+by itself, and Build still builds; a build at its work (D5's
+`IsWorking`, and no trust waiting) shows on the cards: the Build card on the
+Game's map its word ("compiling 15 of 40", "linking", "building") and a bar
+where its Build button stands, and the game's picture on the project map's Game
+card and the Game's map's Scene card dimmed under the same word and bar. The
+top bar's "Building 15/40..." stays where the bar is drawn. Nothing is modal:
+the editor answers while it builds, Home and the map with it. `get_state`'s
+`editor.popup` is never `build` now.
+
 Windows is part of the standard, not a later port: the same code drives cl.exe
 one file per process (`/c`, `/Fo`, `/Z7` keeps the debug information in each
 object), then links. It is written in M1–M2 beside the macOS half and verified
@@ -333,3 +347,8 @@ another session's editor (build 284, other SDK headers) on the same port.
   opened with `build.working` false and no popup; a changed `src/Game.cpp` trusted and built
   (1 file, 0.55 s compile, 1.6 s link) was busy and not working for 0.1 s, working from then,
   the popup up at 0.40 s and down with the build at 0.57 s of watching.
+- 2026-12-13: D6, on `claude/build-on-its-cards`. Verified in the worktree's editor (1275) on a
+  test project with 40 sources of `<regex>` added: opening it (trusted) pictured the project map's
+  Game card dimmed under "compiling 0 of 41" and its bar, no popup (`editor.popup` none every
+  sample); on the Game's map a rebuild of the 40 pictured the Build card's "compiling 15 of 40"
+  and bar where Build stands, and the Scene card's picture under the same; built in 5.6 s.

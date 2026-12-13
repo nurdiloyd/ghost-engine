@@ -351,23 +351,8 @@ private:
     // `bottom`.
     void DrawComponentColorCard(float top, float bottom);
 
-    // The build popup: the Adjust popup's frame, saying what the open
-    // project's build is doing — its title, "Compiling 12 of 35 files" and a
-    // bar, or the link after them. It comes up on its own once a build has
-    // been at its work (ProjectBuilder::IsWorking: compiling, linking, or the
-    // project's own build command) for kBuildPopupDelay, so a project whose
-    // module is kept never shows it, however long finding the compiler and
-    // hashing take, and it goes when the build ends. Cancel leaves the project for Home,
-    // which stops the build; Escape only puts the popup away for the rest of
-    // that build, and the top bar's "Building 12/35..." says it instead. A
-    // click outside it does nothing. The way out of the project and the
-    // window stay the user's: Home is drawn again over the dim, and does what
-    // Cancel does; the window's own buttons are in a layer above it, and the
-    // bar's empty part still drags the window.
-    void UpdateBuildPopup();
-    void DrawBuildPopup(int win_w, int win_h);
     // The top bar's Home button where the bar last placed it, which the bar
-    // draws and the build popup draws again over its dim. Whether it was
+    // draws. Whether it was
     // clicked; the hover goes to `outHovered`.
     bool DrawHomeButton(bool* outHovered);
     float homeButtonX = 0.0f;
@@ -375,7 +360,7 @@ private:
     float homeButtonWidth = 0.0f;
     float homeButtonHeight = 0.0f;
 
-    // The Export popup, opened by the Export button: the build popup's frame,
+    // The Export popup, opened by the Export button: the Adjust popup's frame,
     // its dim a button as the Adjust popup's is, the project's title, and
     // macOS and Windows as two buttons with what each makes under it. A platform
     // this editor cannot export for is dimmed, takes no click, and says why
@@ -1946,14 +1931,6 @@ private:
     std::string macExportWhyNot;
     std::string windowsExportWhyNot;
     bool isExportByOwnBuild = false;
-
-    // The build popup's state, read once a frame by UpdateBuildPopup: whether
-    // it is up, whether this build's was hidden, and how long the build has run.
-    bool isBuildPopupOpen = false;
-    bool isBuildPopupHidden = false;
-    bool wasBuildBusy = false;
-    bool wasBuildWorking = false;
-    std::chrono::steady_clock::time_point buildWorkingSince;
 
     bool isHomeBtnHovered = false;
     bool isAdjustButtonHovered = false;
