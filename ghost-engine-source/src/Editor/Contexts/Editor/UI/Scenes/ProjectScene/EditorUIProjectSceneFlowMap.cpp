@@ -422,7 +422,6 @@ void EditorUIProjectScene::DrawProjectFlow(int win_w, int win_h)
     const float spacing = 22.0f;
     const float dot = 1.2f;
     glm::vec4 dotColor = Mixed(Theme::SceneBackground, Theme::TextGray, 0.13f);
-    modelling.isGroundUnderBar = true;
     float firstRow = top + spacing;
     while (firstRow - spacing > 4.0f)
     {

@@ -886,8 +886,9 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     {
         // The objects' map and the step map stand on the project map's
         // ground (D46, D53): no card, the viewport's colour edge to edge
-        // under the bar.
-        BendGUI::DrawPanel(x, top, width, height, Theme::SceneBackground);
+        // from the window's top, under the bar too, on every frame, the
+        // ones before the map is read included (D56).
+        BendGUI::DrawPanel(x, 0.0f, width, top + height, Theme::SceneBackground);
         BendGUI::BeginRoundedClip(x, top, width, height, 0.0f);
         sidePanelCards.push_back({x, top, width, height});
     }
@@ -908,7 +909,18 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     bool hasRecipe = isRead && graph.contains("recipe") && graph["recipe"].is_string();
     if (!isRead || !hasRecipe)
     {
-        DrawGraphGround(x, top, width, height, 22.0f, glm::vec2(x + 11.0f, top + 22.0f), 0.09f, isOnGround);
+        if (isOnGround)
+        {
+            // Its dots up to the window's top while it is read, as after,
+            // out of the map's clip, which begins under the bar.
+            BendGUI::EndRoundedClip();
+            DrawGraphGround(x, 0.0f, width, top + height, 22.0f, glm::vec2(x + 11.0f, top + 22.0f), 0.09f, true, 0.0f);
+            BendGUI::BeginRoundedClip(x, top, width, height, 0.0f);
+        }
+        else
+        {
+            DrawGraphGround(x, top, width, height, 22.0f, glm::vec2(x + 11.0f, top + 22.0f), 0.09f);
+        }
         std::string said = isObjects ? std::string("Reading the objects...")
                                      : "Reading " + modelling.chosenObject + (isSteps ? "'s steps..." : "'s recipe...");
         glm::vec4 color = Theme::TextGray;
@@ -2009,7 +2021,6 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
             DrawGraphGround(x, 0.0f, width, top + 8.0f, spacing, through, ground * fine, true, 0.0f);
             DrawGraphGround(x, 0.0f, width, top + 8.0f, spacing * 2.0f, through, ground * (1.0f - fine), true, 0.0f);
             BendGUI::BeginRoundedClip(x, 0.0f, width, top + height, 0.0f);
-            modelling.isGroundUnderBar = true;
         }
     }
 

@@ -141,6 +141,11 @@ void EditorUIProjectScene::DrawScene(int win_w, int win_h)
     // top bar's card, as it reaches under the side panel's; the Game view's
     // frame stays below the bar.
     bool isViewportUnderBar = (ActiveViewportShape() != ViewportShape::Frame);
+    // The window's own ground, under everything, every frame: what a screen
+    // leaves under the top bar is this, so the bar has no band of its own
+    // to draw or leave out (combined-modelling.md D56). A screen on the
+    // project map's ground draws that from the window's top over it.
+    BendGUI::DrawPanel(0.0f, 0.0f, (float)win_w, (float)win_h, Theme::Background);
     if (IsMapDrawn())
     {
         // The project's map in place of the viewport and the column
@@ -276,7 +281,7 @@ void EditorUIProjectScene::DrawScene(int win_w, int win_h)
 
     {
         FrameTiming::Section topBarSection("project: top bar");
-        DrawTopToolbar(win_w, topPanelHeight, isViewportUnderBar, gamePanelWidth);
+        DrawTopToolbar(win_w);
         DrawSeperators(win_w, win_h, topPanelHeight, gamePanelWidth);
     }
 
@@ -3414,22 +3419,13 @@ float EditorUIProjectScene::TopBarCardBottom()
     return TopBarCardTop() + TopBarCardHeight();
 }
 
-void EditorUIProjectScene::DrawTopToolbar(int win_w, int topPanelHeight, bool isViewportUnderBar, int viewportRight)
+void EditorUIProjectScene::DrawTopToolbar(int win_w)
 {
-    // Read once a frame and put back, whatever is drawn (D47).
-    bool isGroundUnderBar = modelling.isGroundUnderBar;
-    modelling.isGroundUnderBar = false;
-
-    // The band around the card is the background wherever the viewport does
-    // not reach under it: all of it above the Game view's frame, and above
-    // the chat column beside a viewport that does. Over the objects' map,
-    // whose ground goes on under the bar (combined-modelling.md D47, D49),
-    // there is no band: the card floats on its dots, which show around it.
-    int bandLeft = isViewportUnderBar ? viewportRight : 0;
-    if (bandLeft < win_w && !isGroundUnderBar)
-    {
-        BendGUI::DrawPanel(bandLeft, 0, win_w - bandLeft, topPanelHeight, Theme::Background);
-    }
+    // The bar is its card alone, on every screen (combined-modelling.md
+    // D56): no band around it. What shows there is the screen under it,
+    // drawn up to the window's top: the window's ground, a viewport that
+    // fills its column, or a map's dots, the same on its first frame as on
+    // every other.
 
     // The card: the side panel's colour, border and corners, ending short of
     // the window's own buttons where the editor draws them (Windows).

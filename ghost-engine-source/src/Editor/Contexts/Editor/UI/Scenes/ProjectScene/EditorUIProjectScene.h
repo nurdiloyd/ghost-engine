@@ -177,11 +177,9 @@ public:
     void DrawTopBarOnMainWorkspace(int offsetX, int width, int headerHeight, int topOffset);
     void DrawChatOnMainWorkspace(int offsetX, int width, int win_h, int topOffset);
     // The top bar is a card like the side panel's, inset from the window's
-    // edges and centred on TopBarCentre(). Where the viewport fills its column
-    // it reaches the window's top and the bar floats over it; elsewhere the
-    // band around the card is the background. `viewportRight` is where the
-    // viewport ends when it reaches under the bar.
-    void DrawTopToolbar(int win_w, int topPanelHeight, bool isViewportUnderBar, int viewportRight);
+    // edges and centred on TopBarCentre(), floating over whatever the screen
+    // draws up to the window's top: it has no band of its own (D56).
+    void DrawTopToolbar(int win_w);
     // Where the top bar's card starts, and where it ends, so the side
     // panel's first card stands as far below it as its cards stand apart.
     static float TopBarCardTop();
@@ -913,10 +911,6 @@ private:
         nlohmann::json objectsNodes = nlohmann::json::array();
         nlohmann::json objectsExtras = nlohmann::json::object();
         int objectsShortened = 0;
-        // Whether the objects' map drew its ground under the top bar this
-        // frame (D47), so the bar leaves out its band; the bar reads it and
-        // puts it back to false.
-        bool isGroundUnderBar = false;
         glm::vec4 mapRect = glm::vec4(0.0f);
         glm::vec4 stepCardRect = glm::vec4(0.0f);
         nlohmann::json mapCards = nlohmann::json::array();
