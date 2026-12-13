@@ -3420,8 +3420,10 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
     glm::vec4 stage(0.0f);
     if (hasCard && isLaidOver)
     {
-        card = glm::vec4(rightX - cardWidth, top, cardWidth, bottom - top);
-        stage = glm::vec4(leftX, top, card.x - Theme::PanelGap - leftX, bottom - top);
+        // Laid over the map, the stage is the whole page, with no card
+        // beside it (combined-modelling.md D66) and no Back (D67): Escape
+        // gives the card back.
+        stage = glm::vec4(leftX, top, rightX - leftX, bottom - top);
     }
     else if (hasCard)
     {
@@ -3452,7 +3454,14 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
     modelling.stageButtonRect = glm::vec4(0.0f);
     modelling.cardHeadRect = glm::vec4(0.0f);
     modelling.cardDetailRect = glm::vec4(0.0f);
-    if (hasCard)
+    if (hasCard && isLaidOver)
+    {
+        BendGUI::BeginLayer("editor.modelling-card");
+        BendGUI::OccupyRect(stage.x, stage.y, stage.z, stage.w);
+        DrawModellingStage(stage);
+        BendGUI::EndLayer();
+    }
+    else if (hasCard)
     {
         std::string title = modelling.chosenStep;
         if (modelling.form == ModellingPanel::Form::Object)
@@ -4296,19 +4305,26 @@ void EditorUIProjectScene::DrawModellingStage(const glm::vec4& rect)
         saidColor = Theme::StatusDown;
     }
 
-    // Its button, at its top right: over the map, or back into the card.
-    std::string label = modelling.isStageLaidOver ? "Back  Esc" : "Over the map";
-    float buttonWidth = std::round(BendGUI::GetTextWidth(label, Theme::LabelScale) + Theme::TextInset * 2.0f);
-    float buttonX = rect.x + rect.z - inset - buttonWidth;
+    // Its button, at its top right, in the card: over the map. Laid over
+    // the map it has none (combined-modelling.md D67): Escape gives the
+    // card back.
+    float buttonX = rect.x + rect.z - inset;
     float buttonY = rect.y + inset;
-    modelling.stageButtonRect = glm::vec4(buttonX, buttonY, buttonWidth, chipHeight);
-    // The button keeps a press from turning the stage.
-    sidePanelCards.push_back({buttonX, buttonY, buttonWidth, chipHeight});
-    bool isPressed = BendGUI::DrawButton(buttonX, buttonY, buttonWidth, chipHeight, Theme::Button, Theme::ButtonHover,
-                                         Theme::RadiusButtonSmall, 0.0f, Theme::Border);
-    BendGUI::DrawText(label, buttonX + Theme::TextInset,
-                      BendGUI::GetCenteredTextBaseline(buttonY + chipHeight * 0.5f, Theme::LabelScale),
-                      Theme::LabelScale, Theme::TextLightGray);
+    bool isPressed = false;
+    if (!modelling.isStageLaidOver)
+    {
+        std::string label = "Over the map";
+        float buttonWidth = std::round(BendGUI::GetTextWidth(label, Theme::LabelScale) + Theme::TextInset * 2.0f);
+        buttonX -= buttonWidth;
+        modelling.stageButtonRect = glm::vec4(buttonX, buttonY, buttonWidth, chipHeight);
+        // The button keeps a press from turning the stage.
+        sidePanelCards.push_back({buttonX, buttonY, buttonWidth, chipHeight});
+        isPressed = BendGUI::DrawButton(buttonX, buttonY, buttonWidth, chipHeight, Theme::Button, Theme::ButtonHover,
+                                        Theme::RadiusButtonSmall, 0.0f, Theme::Border);
+        BendGUI::DrawText(label, buttonX + Theme::TextInset,
+                          BendGUI::GetCenteredTextBaseline(buttonY + chipHeight * 0.5f, Theme::LabelScale),
+                          Theme::LabelScale, Theme::TextLightGray);
+    }
 
     float saidRoom = buttonX - Theme::PanelGap - (rect.x + inset) - Theme::TextInset * 2.0f;
     if (saidRoom > 24.0f && !said.empty())
@@ -4328,8 +4344,7 @@ void EditorUIProjectScene::DrawModellingStage(const glm::vec4& rect)
     }
     if (isPressed)
     {
-        Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel",
-                                                  {{"stage", modelling.isStageLaidOver ? "card" : "map"}}, "click");
+        Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"stage", "map"}}, "click");
     }
 }
 

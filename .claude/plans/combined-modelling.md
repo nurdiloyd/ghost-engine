@@ -1,7 +1,7 @@
 # Intelligence Combined Modelling
 
-**Status:** active (2026-12-14): G1 to G12, S1 to S4 and D40 to D64 are on master; D65, no Assets on the
-objects' map, is on `claude/objects-map-without-assets`; the head's own next step stays set aside by the user.
+**Status:** active (2026-12-14): G1 to G12, S1 to S4 and D40 to D65 are on master; D66 and D67, the stage laid
+over the map with no card beside it and no Back, are on `claude/stage-without-card`; the head's own next step stays set aside.
 
 ## Problem
 
@@ -482,6 +482,16 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   of the Assets box D45 and D48 put at the objects' map's right.) Following D64, the objects' map has
   no Assets box, no column for it and no wires, and an object's box no `model` output: its boxes are the objects and + New. The Game's map
   keeps its Assets node; `objects-map --id assets` and `layout.objectsMap.assets` are gone.
+- **D66 The stage laid over the map has no card beside it.** (The user, 2026-12-14: "bu sayfada,
+  sağdaki panel'i kaldıralım", of a part's review laid over the map, the step's card at the right.)
+  Laid over the map (its "Over the map" button, `show_modelling_panel {"stage": "map"}`), the model
+  stage is the whole page under the bar, with its file and its "Back  Esc" at its top, and the step's
+  card is not drawn; Back, Escape or `{"stage": "card"}` gives the card back with the stage at its top
+  (project-flow.md M6 c's layout, its card at the window's right, is gone).
+- **D67 The stage laid over the map has no Back.** (The user, 2026-12-14: "sağ üstteki back tuşunu da
+  kaldıralım", of the stage laid over by D66.) Laid over, the stage shows only its file at its top
+  left; Escape or `show_modelling_panel {"stage": "card"}` gives the card back, and `layout`'s
+  `stageButton` is none. In the card the stage keeps its "Over the map".
 
 ## The design
 
@@ -1759,3 +1769,11 @@ Of the plan as first written:
   column, its wires, its click and each object's `model` output taken out. Verified in the worktree's
   editor (1293) on a test project with two new objects: the map pictured with their boxes and + New
   only, `layout.graph` three boxes and no wire.
+- 2026-12-14: D66 on `claude/stage-without-card`: the stage laid over the map drawn alone across
+  the page, the step's card not drawn. Verified in the worktree's editor (1295) on a test object with
+  a cube as its bake: laid over, the page pictured with the model, its file and Back only, `layout`
+  saying the stage 1272 points wide and the card none; a click on Back gave the card back with the
+  stage at its top.
+- 2026-12-14: D67 on the same branch: no Back on the stage laid over. Verified in the worktree's
+  editor (1295) on the same cube: laid over, the page pictured with the model and its file only,
+  `layout.stageButton` none; Escape gave the card back, its stage with "Over the map".
