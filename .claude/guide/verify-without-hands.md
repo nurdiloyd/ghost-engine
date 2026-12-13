@@ -25,7 +25,10 @@ folder (`%LOCALAPPDATA%\Ghost Engine Dev[ (<name>)]`). So whichever editor
 opened first has 9090: reach another by the port `dev.py run`, `list_targets` or
 `attach` names. On a Mac it is 9090 in the main checkout and in a worktree the one
 in `ghost-engine-workspace/work/agent-port` (see "Build and run"); the scripts
-read that file. `GHOST_AGENT_PORT` points them at another editor. A player takes whatever port the system gives it (or
+read that file. `GHOST_AGENT_PORT` points them at another editor. With tabs
+(CLAUDE.md, "TABS") that port is the window's shell, which draws Home; a
+project opened there is a tab of its own on another port, which
+`open_project`'s answer names (`followAgentPort`) and the MCP tools follow. A player takes whatever port the system gives it (or
 `GHOST_AGENT_PORT` in its environment), never the editor's, and every
 application whose server listens says where in `<pid>.json` in
 `~/Library/Application Support/Ghost Engine/agents/`
@@ -369,7 +372,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   `limit`; `total` says how many matched before the limit.
 - Play/Stop button centre is `(win_w / 2, 20)` in an editor's own points, a tab's included, which
   begin under its window's tab strip (an `/input` to the window's shell counts from the window's
-  top, the strip's 35 points more); the log prints `Play button toggled: ON|OFF`.
+  top, the strip's 34 points more); the log prints `Play button toggled: ON|OFF`.
   Every project has one. It calls `GameHost::StartUndoableRun` and `StopRun`,
   which snapshot and restore the game, so Stop puts the world back where Play
   found it — including a road drawn during the run. Pause and Step have no

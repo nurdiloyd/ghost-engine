@@ -14,6 +14,7 @@
 #include "Contexts/Editor/Tabs/TabService.h"
 #include "Contexts/Game/GameHost.h"
 #include "Infrastructure/Audio/AudioService.h"
+#include "Infrastructure/BootTrace.h"
 #include "Infrastructure/Constants.h"
 #include "Infrastructure/GLProgram.h"
 #include "Infrastructure/Time.h"
@@ -63,6 +64,7 @@ ApplicationContextController::ApplicationContextController()
     appServices.AddService<TabService>();
 
     Contexts::ActivateContexts();
+    BootTrace::Note("Every service bound");
 
     // The editor opens muted: a game played in it makes no sound until the top
     // bar's speaker, set_audio_muted or Cmd+Shift+M turns it on. A player opens
@@ -81,6 +83,7 @@ ApplicationContextController::ApplicationContextController()
         // build would otherwise do first while its module is looked up.
         Contexts::Get<ProjectBuilder>()->WarmUp();
     }
+    BootTrace::Note("The warm-ups started; the first frame next");
 }
 
 void ApplicationContextController::Run()
@@ -104,6 +107,7 @@ void ApplicationContextController::Run()
     while (!bridge->ShouldClose()) 
     {
         RenderFrame();
+        BootTrace::Note("A frame drawn, to be swapped");
         bridge->SwapBuffers();
         // An editor with nothing changing sleeps between frames
         // (SecondsToWait), woken at once by the user's hand, the agent server,

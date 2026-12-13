@@ -5,6 +5,7 @@
 #include "Contexts/Services/TimeService.h"
 #include "Contexts/Services/WindowService.h"
 #include "Infrastructure/Bridges/NativeWindow.h"
+#include "Infrastructure/BootTrace.h"
 #include "Infrastructure/GLStateShadow.h"
 #include "Infrastructure/Input.h"
 #include <algorithm>
@@ -443,6 +444,7 @@ void GLBridge::SwapBuffers()
                 std::snprintf(text, sizeof(text), "%.0f", milliseconds);
                 LogService::Log(std::string("[GLBridge] First frame swapped, ") + text +
                                 " ms after the process was created.");
+                BootTrace::Finish();
             }
         }
 #endif

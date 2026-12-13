@@ -5,6 +5,7 @@
 #include <typeinfo>
 #include <memory>
 
+#include "Infrastructure/BootTrace.h"
 #include "Infrastructure/GhostApi.h"
 #include "Infrastructure/IContextUnit.h"
 
@@ -34,6 +35,7 @@ public:
     void BindAll() {
         for (auto& service : services) {
             service->Bind();
+            BootTrace::NoteBound(typeid(*service).name());
         }
     }
 

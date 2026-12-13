@@ -58,6 +58,25 @@ EditorUIHomeScene::EditorUIHomeScene(EditorUI& in_ui) : AEditorUIScene(in_ui)
     uiSvc = Contexts::Get<UIService>();
 }
 
+float EditorUIHomeScene::ContentTop()
+{
+    // In a window's shell Home is drawn under the tab strip (editor-tabs-shell.md
+    // D10); in a tab or an editor of its own, from the top of what it draws.
+    float stripHeight = EditorUIProjectScene::TabStripHeight();
+    return stripHeight > 0.0f ? EditorUIProjectScene::TabStripTop() + stripHeight : 0.0f;
+}
+
+bool EditorUIHomeScene::IsOverWindowDragArea(double pointerX, double pointerY, int windowWidth, float stripHeight)
+{
+    // Under a shell's strip the strip is what drags the window, as it does
+    // over a tab's picture.
+    if (ContentTop() > 0.0f)
+    {
+        return pointerY >= 0.0 && pointerY <= ContentTop();
+    }
+    return AEditorUIScene::IsOverWindowDragArea(pointerX, pointerY, windowWidth, stripHeight);
+}
+
 void EditorUIHomeScene::DrawScene(int windowWidth, int windowHeight)
 {
     // GLFW's K. Input.h keeps GLFW out of the headers, as the editor's keys do.
@@ -80,10 +99,11 @@ void EditorUIHomeScene::DrawScene(int windowWidth, int windowHeight)
     // Behind a popup Home is drawn as it is but answers to nothing: the
     // popup's layer covers the window.
     DrawHome(windowWidth, windowHeight);
-    // In a tab of a shell's window the Settings button is the tab strip's,
-    // which is the shell's (EditorUI::DrawTabStrip, show_tab_settings): Home
-    // draws none. An editor with a window of its own keeps it here.
-    if (EditorUIProjectScene::IsUnderStrip())
+    // In a shell's window the Settings button is the tab strip's
+    // (EditorUI::DrawTabStrip, show_tab_settings): Home draws none, whether
+    // the shell draws it or a tab does. An editor with a window of its own
+    // keeps it here.
+    if (EditorUIProjectScene::IsUnderStrip() || ContentTop() > 0.0f)
     {
         isSettingsButtonHovered = false;
     }
@@ -94,14 +114,14 @@ void EditorUIHomeScene::DrawScene(int windowWidth, int windowHeight)
     if (isSettingsShown)
     {
         BendGUI::BeginLayer("home.settings");
-        BendGUI::OccupyRect(0.0f, 0.0f, (float)windowWidth, (float)windowHeight);
+        BendGUI::OccupyRect(0.0f, ContentTop(), (float)windowWidth, (float)windowHeight - ContentTop());
         DrawSettingsPopup(windowWidth, windowHeight);
         BendGUI::EndLayer();
     }
     else if (isDeleteCardShown)
     {
         BendGUI::BeginLayer("home.delete");
-        BendGUI::OccupyRect(0.0f, 0.0f, (float)windowWidth, (float)windowHeight);
+        BendGUI::OccupyRect(0.0f, ContentTop(), (float)windowWidth, (float)windowHeight - ContentTop());
         DrawDeleteCard(windowWidth, windowHeight);
         BendGUI::EndLayer();
     }
@@ -176,12 +196,13 @@ void EditorUIHomeScene::DrawDeleteCard(int windowWidth, int windowHeight)
         cardY = ((float)windowHeight - cardHeight) / 2.0f;
     }
     cardX = std::clamp(cardX, 8.0f, std::max((float)windowWidth - cardWidth - 8.0f, 8.0f));
-    cardY = std::clamp(cardY, 8.0f, std::max((float)windowHeight - cardHeight - 8.0f, 8.0f));
+    float lowestTop = ContentTop() + 8.0f;
+    cardY = std::clamp(cardY, lowestTop, std::max((float)windowHeight - cardHeight - 8.0f, lowestTop));
 
     // An invisible button over the window: a click outside the card is a
     // Cancel, and Home under it takes none.
     glm::vec4 clearColor(0.0f);
-    bool clickedOutside = BendGUI::DrawButton(0.0f, 0.0f, (float)windowWidth, (float)windowHeight, clearColor,
+    bool clickedOutside = BendGUI::DrawButton(0.0f, ContentTop(), (float)windowWidth, (float)windowHeight - ContentTop(), clearColor,
                                               clearColor, 0.0f, 0.0f, clearColor, nullptr, false);
     bool isPointerInCard = (uiSvc->currentMouseX >= cardX && uiSvc->currentMouseX <= cardX + cardWidth &&
                             uiSvc->currentMouseY >= cardY && uiSvc->currentMouseY <= cardY + cardHeight);
@@ -319,7 +340,7 @@ void EditorUIHomeScene::DrawSettingsPopup(int windowWidth, int windowHeight)
     // The dim over the whole window is itself a button: a click that lands on
     // it outside the popup closes it, as the editor's settings popup does.
     glm::vec4 dimColor = Theme::Dim;
-    bool clickedDim = BendGUI::DrawButton(0.0f, 0.0f, (float)windowWidth, (float)windowHeight, dimColor, dimColor, 0.0f,
+    bool clickedDim = BendGUI::DrawButton(0.0f, ContentTop(), (float)windowWidth, (float)windowHeight - ContentTop(), dimColor, dimColor, 0.0f,
                                           0.0f, glm::vec4(0.0f), nullptr, false);
     bool isPointerInPopup = (uiSvc->currentMouseX >= popupX && uiSvc->currentMouseX <= popupX + popupWidth &&
                              uiSvc->currentMouseY >= popupY && uiSvc->currentMouseY <= popupY + popupHeight);
@@ -857,9 +878,12 @@ void EditorUIHomeScene::DrawHome(int windowWidth, int windowHeight)
 
     float columnWidth = std::min(460.0f, (float)windowWidth - 80.0f);
     float columnX = ((float)windowWidth - columnWidth) / 2.0f;
-    float titleY = 130.0f; // Clear the 52px window drag strip
+    float titleY = ContentTop() + 130.0f; // Clear the 52px window drag strip
 
-    std::string title = "Ghost Engine";
+    // While the shell's tab on Home starts the project it opens, that tab's
+    // own process, Home says so (editor-tabs-shell.md D10).
+    std::string openingTitle = Contexts::Get<TabService>()->HomeOpeningTitle();
+    std::string title = openingTitle.empty() ? std::string("Ghost Engine") : "Opening " + openingTitle + "\xE2\x80\xA6";
     float titleWidth = BendGUI::GetTextWidth(title, 0.8f);
     BendGUI::DrawText(title, columnX + (columnWidth - titleWidth) / 2.0f, titleY, 0.8f, Theme::TextLightGray);
 
@@ -962,6 +986,19 @@ void EditorUIHomeScene::DrawHome(int windowWidth, int windowHeight)
     }
     bool openClicked = drawHomeButton(openX, openProjectIcon, openLabel, openLabelColor);
 
+    TabService* tabs = Contexts::Get<TabService>();
+    if (createClicked && tabs->IsShell())
+    {
+        // In the shell a tab on Home is no process: the project is made, and
+        // opened in that tab's own process, started in its place (D10).
+        long started = 0;
+        std::string error;
+        if (!tabs->OpenFromHome(std::string(), createLabel, started, error))
+        {
+            LogService::Log("[Home] New Project: " + error);
+        }
+        return;
+    }
     if (createClicked)
     {
         projectService.CreateProject(createLabel);
@@ -986,6 +1023,16 @@ void EditorUIHomeScene::DrawHome(int windowWidth, int windowHeight)
         IsOpenElsewhere(projectService.savedProjects[(size_t)projectToOpen].directory))
     {
         projectToOpen = -1;
+    }
+    if (projectToOpen >= 0 && tabs->IsShell() && (size_t)projectToOpen < projectService.savedProjects.size())
+    {
+        long started = 0;
+        std::string error;
+        if (!tabs->OpenFromHome(projectService.savedProjects[(size_t)projectToOpen].directory, std::string(), started, error))
+        {
+            LogService::Log("[Home] " + error);
+        }
+        return;
     }
     if (projectToOpen >= 0 && projectService.OpenProject((size_t)projectToOpen))
     {
@@ -1182,6 +1229,27 @@ bool EditorUIHomeScene::OpenChosenFolder()
     if (IsOpenElsewhere(folder))
     {
         return false;
+    }
+    TabService* tabs = Contexts::Get<TabService>();
+    if (tabs->IsShell())
+    {
+        // Opened in the tab on Home's own process (D10).
+        long started = 0;
+        std::string error;
+        if (!std::filesystem::exists(std::filesystem::u8path(folder) / "project.json"))
+        {
+            LogService::Log("[Home] Open Project: " + folder + " holds no project.json, so it is not a project.");
+            openFailure = "No project.json there";
+            openFailureUntil = Time::TotalTime() + 4.0f;
+            return false;
+        }
+        if (!tabs->OpenFromHome(folder, std::string(), started, error))
+        {
+            LogService::Log("[Home] Open Project: " + error);
+            return false;
+        }
+        LogService::Log("[Home] Open Project: " + folder + ", in a tab of its own.");
+        return true;
     }
     if (!Contexts::Get<ProjectService>()->OpenProjectAt(folder))
     {

@@ -20,6 +20,11 @@
 // has not drawn: no window is shown or hidden by a switch, ever. A tab that
 // has ended leaves its last picture until another takes its place.
 //
+// A tab on Home is no process (editor-tabs-shell.md D10): its id is below
+// zero, and its picture is the shell's own Home, drawn by the shell itself,
+// so it is shown the moment it is chosen. A tab that leaves Home for a
+// project keeps Home drawn until that project's process has drawn.
+//
 // Main thread only, with the OpenGL context current.
 class ShellView
 {
@@ -62,11 +67,20 @@ public:
     void ForwardCharacter(unsigned int codepoint);
     void ForwardScroll(double x, double y);
 
+    // Whether an id is a tab on Home, which has no process.
+    static bool IsHomeTab(long tabId) { return tabId < 0; }
+
+    // The switch, if one is due: the tab in front becomes the shown one once
+    // it has a picture of the window's size (`width` by `height` pixels, the
+    // tab's part of the window), at once when it is a tab on Home. Called
+    // every frame before anything is drawn, so what the frame draws is known.
+    void Advance(int width, int height);
+
     // Draws the shown tab's latest frame into the rectangle of the bound
     // framebuffer that is a tab's, in pixels from its bottom-left corner: its
     // top-left corner at the rectangle's, a texel a pixel, so a window being
     // resized shows the frame it has unstretched. False when there is no
-    // picture to draw yet.
+    // picture to draw yet, and for a tab on Home, which the shell draws.
     bool Draw(int x, int y, int width, int height);
 
     // The tab whose picture is drawn, which trails the one in front by the

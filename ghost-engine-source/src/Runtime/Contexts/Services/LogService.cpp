@@ -1,4 +1,5 @@
 #include "LogService.h"
+#include "Infrastructure/BootTrace.h"
 #include "Infrastructure/Constants.h"
 #include "Infrastructure/ExecutablePath.h"
 #include "Infrastructure/FileLock.h"
@@ -199,7 +200,7 @@ std::vector<LogService::Line> LogService::ReadLines(uint64_t afterLine, size_t c
 void LogService::Log(const std::string& message)
 {
     std::lock_guard<std::mutex> lock(LineMutex());
-    std::cout << message << std::endl;
+    std::cout << BootTrace::Prefix() << message << std::endl;
 }
 
 void LogService::Error(const std::string& message)

@@ -22,7 +22,11 @@ public:
     // Home itself, and the editor's command palette over it while it is open.
     void DrawScene(int windowWidth, int windowHeight) override;
     bool CanDragWindow(int windowWidth) override;
+    bool IsOverWindowDragArea(double pointerX, double pointerY, int windowWidth, float stripHeight) override;
     bool IsModalOpen() const override;
+    // Where Home begins: under the tab strip when a window's shell draws it
+    // (editor-tabs-shell.md D10), else at the top of what it draws.
+    static float ContentTop();
 
     // What the settings button in Home's top-right corner and the
     // show_home_settings command do: open the settings popup, from the next

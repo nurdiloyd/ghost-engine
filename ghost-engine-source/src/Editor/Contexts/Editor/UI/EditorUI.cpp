@@ -159,7 +159,9 @@ namespace
             return;
         }
         Contexts::Get<AgentServer>()->KeepUserHold();
-        if (Contexts::Get<TabService>()->IsShell())
+        // Home, which the shell draws itself (editor-tabs-shell.md D10), types
+        // as any screen of its own does.
+        if (Contexts::Get<TabService>()->IsShell() && !Contexts::Get<TabService>()->IsHomeShown())
         {
             ShellView* tabs = TabsToForwardTo();
             if (tabs != nullptr)
@@ -240,7 +242,7 @@ namespace
             return;
         }
         Contexts::Get<AgentServer>()->KeepUserHold();
-        if (Contexts::Get<TabService>()->IsShell())
+        if (Contexts::Get<TabService>()->IsShell() && !Contexts::Get<TabService>()->IsHomeShown())
         {
             // Over a tab's picture the wheel is that tab's.
             ShellView* tabs = TabsToForwardTo();
@@ -701,6 +703,10 @@ void EditorUI::TellTabsTheWindow(int windowWidth, int windowHeight, int framebuf
     int contentTopPixels = (int)std::lround(contentTop * scale);
     int pointHeight = std::max((int)std::lround((float)windowHeight - contentTop), 1);
     int pixelHeight = std::max(framebufferHeight - contentTopPixels, 1);
+    // The switch first, so the frame knows whose picture it draws: a tab's,
+    // or Home, which is the shell's own (editor-tabs-shell.md D10).
+    tabs->Advance(framebufferWidth, pixelHeight);
+    bool isHomeShown = tabService->IsHomeShown();
 
     // The cursor held for the front tab's game (mouse look), and given back
     // the moment that tab no longer asks, or the window loses the keyboard.
@@ -723,7 +729,7 @@ void EditorUI::TellTabsTheWindow(int windowWidth, int windowHeight, int framebuf
         bridge->GetCursorPos(&pointerX, &pointerY);
     }
     bool isAnyButtonDown = leftDown || middleDown || rightDown;
-    bool isOverContent = pointerX >= 0.0 && pointerY >= contentTop && pointerX <= (double)windowWidth &&
+    bool isOverContent = !isHomeShown && pointerX >= 0.0 && pointerY >= contentTop && pointerX <= (double)windowWidth &&
                          pointerY <= (double)windowHeight && tabService->CloseQuestion().empty();
     if (isAnyButtonDown && !wasAnyButtonDown)
     {
@@ -1306,6 +1312,13 @@ void EditorUI::Render()
     if (tabService->IsShell())
     {
         TellTabsTheWindow(win_w, win_h, fb_w, fb_h, leftDown, middleDown, rightDown);
+        // The shell draws Home itself while a tab on Home is shown, and a
+        // tab's picture otherwise (editor-tabs-shell.md D10).
+        EditorScene shellScreen = tabService->IsHomeShown() ? EditorScene::Home : EditorScene::Shell;
+        if (activeSceneType != shellScreen)
+        {
+            SetScene(shellScreen);
+        }
     }
 
     // BendGUI includes no engine header, so it is handed the theme's text
