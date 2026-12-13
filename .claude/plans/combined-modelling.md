@@ -1,7 +1,7 @@
 # Intelligence Combined Modelling
 
-**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D54 are on master (last merge da13760,
-version 1276). D55, the graph's path ending in the node's name, is on `claude/graph-path-node-name`, waiting on the user's word to merge; the head's own next step stays set aside by the user.
+**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D56 are on master (version 1278);
+the head's own next step stays set aside by the user.
 
 ## Problem
 
@@ -407,6 +407,16 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   the graph from the step map's build box with no card between. It ends `<object> / build` now, the
   node entered by its name as its box says it; the object is still the way back to the step map, and
   `flow.bar.buttons.step` is gone. The build's state is on its box and the breakdown's in the graph.
+- **D56 The top bar has no band on any screen.** (The user, 2026-12-13: "modelling sayfasından, bir
+  node'un içine girdiğimizde, topBand'de flick oluyor, arkasında, gri bir alan beliriyor. neden?
+  topBand daha yapısal, genel bir band olmalı".) The bar drew a band of the panels' grey around its
+  card unless the screen under it had said, that frame, that its ground went on under the bar
+  (`isGroundUnderBar`, D47); a step map still being read said nothing, so entering an object showed
+  the grey band for its first frames. The bar is now its card alone everywhere (`DrawTopToolbar`
+  takes only the window's width): the frame draws the window's own ground first, the panels' grey,
+  and every screen draws over it what stands under the bar, a viewport that fills its column, the
+  maps' ground and dots from the window's top, the frames before a map is read included. The flag is
+  gone, and no screen's look under the bar depends on the frame.
 
 ## The design
 
@@ -1645,3 +1655,7 @@ Of the plan as first written:
 - 2026-12-13: D55 on `claude/graph-path-node-name`, verified in the worktree's editor (1277) on the copy
   of the Sand Officer's project: with the build graph shown, `flow.bar.name` read "Sand Officer / the Sand
   Officer / build", its buttons `map`, `modelling` and `object`, and the picture's path ended in build.
+- 2026-12-13: D56 on `claude/bar-band-by-screen`, verified in the worktree's editor (1277) on the copy of
+  the Sand Officer's project: entering the object from the objects' map pictured 24 times in 1.5 s; the
+  three frames reading its steps and every one after showed the map's ground, (33, 31, 30), left of the
+  bar's card and under it, and the card its own grey, (40, 38, 37).
