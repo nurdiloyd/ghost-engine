@@ -572,11 +572,18 @@ namespace
         {
             // As tall as the grid's cells that hold it (G12), reckoned at the
             // boxes' own size, so it is the same number of cells at every
-            // scale: what is over is left under its ports.
-            float ownHeight = 7.0f + 16.0f + 14.0f + 4.0f + (box.dots.empty() ? 0.0f : DotsRow) +
-                              (box.picturePath.empty() ? 0.0f : PictureSide + 5.0f) + 15.0f * (float)rows + 7.0f;
-            box.cellsHigh = (int)std::ceil(ownHeight / measure.grid);
-            box.height = std::round((float)box.cellsHigh * measure.grid * scale);
+            // scale. Its head is whole cells and each port a cell of its own,
+            // so a port's dot is half a cell between two rows of the grid's
+            // points (combined-modelling.md D63): the head's room over its
+            // lines, its dots and its picture is left above the ports.
+            float ownHead = 7.0f + 16.0f + 14.0f + 4.0f + (box.dots.empty() ? 0.0f : DotsRow) +
+                            (box.picturePath.empty() ? 0.0f : PictureSide + 5.0f);
+            int headCells = (int)std::ceil(ownHead / measure.grid);
+            float cell = measure.grid * scale;
+            box.headerHeight = (float)headCells * cell;
+            box.rowHeight = cell;
+            box.cellsHigh = rows > 0 ? headCells + (int)rows : (int)std::ceil((ownHead + 7.0f) / measure.grid);
+            box.height = std::round((float)box.cellsHigh * cell);
         }
     }
 }
