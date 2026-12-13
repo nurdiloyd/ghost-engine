@@ -1,9 +1,9 @@
 // The project's map drawn (project-flow.md M1 c): in place of the viewport
 // and the column while it is shown, the project's title and a line that sums
 // the flow up, its nodes' cards laid out for the window's size (Modelling,
-// the Architect, the Game, Export) and the edges between them. A card is a button that opens its node; Export and the Game carry an
-// action of their own, and the Architect's a line to type to it. The engine
-// lays the map out (D1): nothing is dragged, panned or zoomed.
+// the Game, Export) and the edges between them. A card is a button that opens
+// its node; Export and the Game carry an action of their own. The engine lays
+// the map out (D1): nothing is dragged, panned or zoomed.
 //
 // Here too the Game's own map (D16): in the Game workspace, in the
 // viewport's place, Assets and Codes at its left going into Build, and Build
@@ -26,7 +26,6 @@
 #include "Contexts/Game/GameHost.h"
 #include "Contexts/Services/CommandRegistry.h"
 #include "Contexts/Services/WindowService.h"
-#include "Contexts/Editor/AI/AIService.h"
 #include "Infrastructure/Constants.h"
 #include "Infrastructure/Input.h"
 #include "Infrastructure/Bridges/IGLBridge.h"
@@ -68,7 +67,7 @@ namespace
     const float HeadingHeight = 58.0f;
     const float LegendHeight = 48.0f;
 
-    // The columns: Modelling over the Architect, the Game, Export; the gaps
+    // The columns: Modelling, the Game, Export; the gaps
     // between them stretch with the window, within these. On the Game's map
     // Assets and Codes are a narrow column of their own, and Build another.
     const float WideColumn = 300.0f;
@@ -129,7 +128,7 @@ namespace
         static const std::map<std::string, std::string> paths = {
             {"modelling", Constants::IconModelling}, {"assets", Constants::IconCopy},
             {"codes", Constants::IconOpenProject},
-            {"architect", Constants::IconChat},      {"build", Constants::IconSettings},
+            {"build", Constants::IconSettings},
             {"game", Constants::IconPlay},           {"scene", Constants::IconMove},
             {"export", Constants::IconExport},
             {"own run", Constants::IconAdjust},      {"own open", Constants::IconOpenProject}};
@@ -497,9 +496,8 @@ void EditorUIProjectScene::DrawProjectFlow(int win_w, int win_h)
 
     // Down: each card as tall as what it holds, the Game and Export in the
     // middle, the Modelling nodes (D18) one over another and + Modelling
-    // under them, over the Architect, with room between for the edges into
-    // the Game. Each Modelling node shows its objects under way while the
-    // column has room for them, else its count alone.
+    // under them, in the middle too. Each Modelling node shows its objects
+    // under way while the column has room for them, else its count alone.
     std::vector<const ProjectFlow::Node*> modellingCards;
     for (const ProjectFlow::Node& node : flow.nodes)
     {
@@ -508,7 +506,6 @@ void EditorUIProjectScene::DrawProjectFlow(int win_w, int win_h)
             modellingCards.push_back(&node);
         }
     }
-    float architectHeight = Padding + HeadHeight + HeadGap + 44.0f + 8.0f + 26.0f + Padding;
     float pictureHeight = (game - Padding * 2.0f) * 9.0f / 16.0f;
     float gameHeight = Padding + HeadHeight + 9.0f + pictureHeight + 8.0f + LineHeight + Padding;
     float exportHeight = Padding + HeadHeight + 6.0f + 30.0f + LineHeight + 8.0f + ActionHeight + Padding;
@@ -533,13 +530,12 @@ void EditorUIProjectScene::DrawProjectFlow(int win_w, int win_h)
         return total;
     };
     size_t rowsEach = RowsShown;
-    while (rowsEach > 0 &&
-           stackHeight(modellingHeights(rowsEach)) + 36.0f + architectHeight > contentBottom - contentTop)
+    while (rowsEach > 0 && stackHeight(modellingHeights(rowsEach)) > contentBottom - contentTop)
     {
         rowsEach--;
     }
     std::vector<float> heights = modellingHeights(rowsEach);
-    if (stackHeight(heights) + 36.0f + architectHeight > contentBottom - contentTop)
+    if (stackHeight(heights) > contentBottom - contentTop)
     {
         // Still too many: each its title row alone, its state and word.
         for (float& height : heights)
@@ -550,10 +546,7 @@ void EditorUIProjectScene::DrawProjectFlow(int win_w, int win_h)
     float modellingHeight = stackHeight(heights);
 
     float middle = (contentTop + contentBottom) * 0.5f;
-    float between = std::clamp(contentBottom - contentTop - modellingHeight - architectHeight - 40.0f, 36.0f, 150.0f);
-    float columnHeight = modellingHeight + between + architectHeight;
-    float modellingY = std::max(contentTop, middle - columnHeight * 0.5f);
-    float architectY = modellingY + modellingHeight + between;
+    float modellingY = std::max(contentTop, middle - modellingHeight * 0.5f);
     float gameY = std::max(contentTop, middle - gameHeight * 0.5f);
 
     std::map<std::string, glm::vec4> cards;
@@ -564,7 +557,6 @@ void EditorUIProjectScene::DrawProjectFlow(int win_w, int win_h)
         stackY += heights[index] + ModellingGap;
     }
     flow.newModellingRect = {wideX, stackY, wide, newModellingHeight};
-    cards["architect"] = {wideX, architectY, wide, architectHeight};
     cards["game"] = {gameX, gameY, game, gameHeight};
     cards["export"] = {exportX, gameY + (gameHeight - exportHeight) * 0.5f, ExportColumn, exportHeight};
     if (!ownNodes.empty())
@@ -618,10 +610,6 @@ void EditorUIProjectScene::DrawProjectFlow(int win_w, int win_h)
             float into = modellingCards.size() < 2 ? 0.3f
                                                    : 0.14f + 0.36f * (float)index / (float)(modellingCards.size() - 1);
             DrawFlowEdge(edge, rightAt(edge.from, 0.5f), leftAt("game", into), false, flow.drawnEdges);
-        }
-        else if (edge.from == "architect" && edge.to == "game")
-        {
-            DrawFlowEdge(edge, rightAt("architect", 0.5f), leftAt("game", 0.72f), false, flow.drawnEdges);
         }
         else if (edge.from == "game" && edge.to == "export")
         {
@@ -772,12 +760,12 @@ void EditorUIProjectScene::DrawGameMap(int win_w, int win_h, float top)
     EndSidePanelCard();
 
     // Escape goes up to the project's map, as it does from Modelling's
-    // objects' map; an open card takes it first, and a field, the chat or a
-    // popup keep it.
+    // objects' map; an open card takes it first, and a field or a popup keep
+    // it.
     const int escapeKey = 256;
     bool isEscapeDown = Input::Editor::IsKeyDown(escapeKey);
-    bool pressedEscape = isEscapeDown && !flow.wasGameMapEscapeDown && flow.card.empty() && !isChatCardShown &&
-                         !IsModalOpen() && !BendGUI::IsAnyInputActive() && !flow.transition.isRunning;
+    bool pressedEscape = isEscapeDown && !flow.wasGameMapEscapeDown && flow.card.empty() && !IsModalOpen() &&
+                         !BendGUI::IsAnyInputActive() && !flow.transition.isRunning;
     flow.wasGameMapEscapeDown = isEscapeDown;
     if (pressedEscape)
     {
@@ -1113,62 +1101,6 @@ bool EditorUIProjectScene::DrawFlowCard(const ProjectFlow::Node& node, const glm
         }
         DrawFlowText(first, bodyX, bodyY + HeadGap + LineHeight * 0.5f, FactScale, Theme::TextLightGray, bodyWidth);
         DrawFlowText(second, bodyX, bodyY + HeadGap + LineHeight * 1.5f, FactScale, Theme::TextGray, bodyWidth);
-    }
-    else if (node.id == "architect")
-    {
-        float sayY = bodyY + HeadGap;
-        BendGUI::DrawPanel(bodyX, sayY, bodyWidth, 44.0f, Theme::Button, 8.0f);
-        std::string said = TextOf(facts, "lastMessage");
-        if (facts.value("writing", false))
-        {
-            said = node.word;
-        }
-        if (said.empty())
-        {
-            said = "No messages yet.";
-        }
-        // Two lines of it, the second ending in an ellipsis when there is
-        // more: a cut meant, not one the layout forced (not counted).
-        std::vector<std::string> lines = BendGUI::WrapText(said, bodyWidth - 18.0f, FactScale, BendGUI::TextWrapMode::Wrap);
-        for (size_t index = 0; index < std::min<size_t>(2, lines.size()); index++)
-        {
-            std::string text = lines[index];
-            if (index == 1 && lines.size() > 2)
-            {
-                std::vector<std::string> cut =
-                    BendGUI::WrapText(text + "...", bodyWidth - 18.0f, FactScale, BendGUI::TextWrapMode::Ellipsis);
-                text = cut.empty() ? std::string() : cut.front();
-            }
-            float lineY = sayY + 14.0f + (float)index * 15.0f;
-            BendGUI::DrawText(text, bodyX + 9.0f, BendGUI::GetCenteredTextBaseline(lineY, FactScale), FactScale,
-                              Theme::TextGray);
-        }
-        // The line to type to it: Enter opens the chat with the words sent
-        // (M2 b). Its key, while it is empty and not typed into.
-        float askY = sayY + 44.0f + 8.0f;
-        flow.architectField = {bodyX, askY, bodyWidth, 26.0f};
-        bool isTyping = BendGUI::IsInputActive(flow.architectWords);
-        bool isSubmitted = BendGUI::DrawInput(bodyX, askY, bodyWidth, 26.0f, flow.architectWords, Theme::SceneBackground,
-                                              Theme::TextLightGray, Theme::RadiusButtonSmall, 1.0f,
-                                              isTyping ? glm::vec4(Theme::BorderLight) : glm::vec4(Theme::Border),
-                                              "Ask the Architect...", FactScale);
-        if (flow.architectWords.empty() && !isTyping)
-        {
-#ifdef __APPLE__
-            std::string chord = "Cmd+L";
-#else
-            std::string chord = "Ctrl+L";
-#endif
-            float chordWidth = BendGUI::GetTextWidth(chord, WordScale);
-            BendGUI::DrawText(chord, bodyX + bodyWidth - 10.0f - chordWidth,
-                              BendGUI::GetCenteredTextBaseline(askY + 13.0f, WordScale), WordScale,
-                              WithAlpha(Theme::TextGray, 0.6f));
-        }
-        isActionHovered = BendGUI::IsPointerOver(bodyX, askY, bodyWidth, 26.0f);
-        if (isSubmitted)
-        {
-            SendFlowArchitectWords();
-        }
     }
     else if (node.id == "build")
     {
@@ -1781,22 +1713,6 @@ float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float 
         Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"graph", false}}, "button");
     }
     return x;
-}
-
-void EditorUIProjectScene::SendFlowArchitectWords()
-{
-    std::string words = flow.architectWords;
-    words.erase(0, words.find_first_not_of(" \t\r\n"));
-    words.erase(words.find_last_not_of(" \t\r\n") + 1);
-    // The chat opens either way: on the words sent, or on the turn running
-    // that keeps them waiting in the field.
-    OpenFlowNode("architect");
-    if (words.empty() || Contexts::Get<AIService>()->isAIGenerating.load())
-    {
-        return;
-    }
-    SendChatPrompt(words);
-    flow.architectWords.clear();
 }
 
 namespace

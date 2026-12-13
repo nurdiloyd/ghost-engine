@@ -590,8 +590,7 @@ python ghost-engine-source/dev.py run --release   # open it as a downloaded one 
 `run --release` opens the newest `Ghost Engine <n>` of this checkout's
 `archive/releases` as a downloaded one runs, on the shipping data folder,
 `%LOCALAPPDATA%\Ghost Engine` (the user's choice, 2026-12-13), taking 9090
-when it is free; it gives that folder this checkout's API key (else the main
-checkout's) when it has none, stops this checkout's shipping editor first, and
+when it is free; it stops this checkout's shipping editor first, and
 refuses while any other editor is open on that folder, an installed one of the
 user's, since a second launch there would become a tab of its window. `open
 <name> --release` opens a window from a copy of it with its own data folder,
@@ -624,7 +623,7 @@ every export it makes lays beside the game as the development editor's do
 (sands-engine.md E11; the user's word, 2026-12-13), and zips it as `archive/releases/GhostEngine-<n>-Windows.zip`,
 which unzips to `Ghost Engine\Ghost Engine.exe`. Like a Mac export, it
 needs what a project's build needs on the user's PC: the Build Tools
-("Windows" above), and the user's own Anthropic API key.
+("Windows" above).
 
 It is unsigned, so SmartScreen asks before a downloaded copy runs, and it
 does not update itself (Sparkle is the Mac's; auto-update.md "Not in this
@@ -700,7 +699,7 @@ the running executable, so no path is ever compiled in:
   that, walks up to one above the bundle) and keeps its data there. Either
   way the data is `projects/`, and in
   `work/` what the editor makes and keeps for itself (`projects.json`,
-  `anthropic_api_key.txt`, `theme.json`, `logs/` (`engine_execution.log`, and
+  `theme.json`, `logs/` (`engine_execution.log`, and
   `engine_execution-<pid>.log` for each other editor sharing the folder), `module-cache/`, `agent-port`, `tabs/`
   (the window's tabs: one record each, the shell's `shell.json` and `window.json`, editor-tabs-shell.md), `game-saves/`
   (only in a worktree's build or one started with `GHOST_DATA_DIR`), `export-runs/`, `requests/`, `screenshots/`; `Constants::WorkDir()`). The first
@@ -718,9 +717,8 @@ the running executable, so no path is ever compiled in:
   `GHOST_DATA_DIR`, which keeps them in `work/game-saves/<project id>/`). A
   player never uses the workspace, even one named ` - Dev` that sits in it.
 
-Two consequences worth remembering: an export starts with an empty project list
-and no saved API key (it reads `ANTHROPIC_API_KEY`, which wins over the file, or
-takes one from the `/apikey` chat command), and nothing is written inside the bundle — a signed bundle is read only,
+Two consequences worth remembering: an export starts with an empty project list,
+and nothing is written inside the bundle — a signed bundle is read only,
 and writing into it invalidates the signature.
 
 ## Behaviours
@@ -744,12 +742,10 @@ Behaviour component names it: `{"type": "Behaviour", "name": "Name"}`.
   behaviour through a table of function pointers the engine hands the module.
   The registry and that table are hidden symbols, so a rebuilt module loaded
   beside the old one keeps its own.
-- **The AI.** The Architect writes behaviour files with its tools and calls
-  `build` (`ProjectBuilder::BuildNow`, which compiles the whole project and checks
+- **The agent.** An agent outside the editor writes behaviour files and runs
+  the `build` command, which compiles the whole project and checks
   `scene.json`, including that every behaviour a scene names is registered by a
-  file); when it stops, the editor runs the same check, and what is still wrong
-  goes back as a follow-up message, at most twice per user message (`repair turn
-  1 of 2`).
+  file, and answers with what is wrong.
 - **Export.** A behaviour is code in the module, so an exported player carries
   it in `Contents/PlugIns/<module>` and needs no compiler (see "Projects the
   editor builds").
@@ -914,7 +910,7 @@ curl -s --max-time 3 -H "X-Ghost-Agent: me" -o /tmp/shot.png http://127.0.0.1:90
 ```
 
 Every request names its agent in an `X-Ghost-Agent` header, or is refused. The
-agent that sends `/input` or `/exec` locks the app to itself until it sends
+agent that sends `/input` locks the app to itself until it sends
 `POST /release` or goes 120 s without a request. Meanwhile other agents may
 only read, and the user's own input is ignored (AgentServer.h has the rules).
 
@@ -924,7 +920,7 @@ arguments as a JSON Schema, and answers whether it did it, a sentence and data
 to check. A command never takes the lock, so driving the editor by commands
 shuts no other agent out; one that changes anything is refused (423) while
 another agent holds the lock. The user is shut out all the same while an agent
-drives (`AgentServer::IsDriving`: the lock, or an `/input`, an `/exec` or a
+drives (`AgentServer::IsDriving`: the lock, or an `/input` or a
 command that changes something in the last 1.5 s; a read is not driving):
 their keys, wheel, clicks and hover are ignored.
 
@@ -1099,7 +1095,7 @@ verification script can import its functions (`decode_png`, `fetch_screenshot`,
 `Image.average`) by path.
 
 The PNG is the framebuffer (Retina pixels). `POST /input` injects mouse and
-keyboard events in window points, `POST /exec` injects a chat prompt, and
+keyboard events in window points, and
 `GET /objects` lists every object's name, position, rotation and scale as JSON
 (the `list_objects` command's data); CLAUDE.md lists the JSON bodies. `.claude/launch.json` has a `ghost-engine` configuration pointing at the
 development bundle.
@@ -1115,7 +1111,7 @@ development bundle.
 | `ghost-engine-workspace/` | Nothing tracked: both bundles plus the development build's own data. | ignored |
 | `ghost-engine-workspace/export/` | `GE <n> - Dev.app` from the Debug tree, numbered and moved there by `bump-version.sh` (since 2026-12-06; Desktop/project-engine/exports before). | ignored |
 | `archive/releases/` | `Ghost Engine <n>.app` (and its `.zip`) from `export.sh`; on Windows the shipping editor's `Ghost Engine <n>\` from `dev.py release` and the development one's `GE <n> - Dev\` from `dev.py build`, each with its `-symbols\` and its zip. | ignored |
-| `ghost-engine-workspace/projects/`, `ghost-engine-workspace/work/` (project list, API key, theme, logs, module cache, agent port, saves) | Runtime data of the Mac's development build; on Windows it is in `%LOCALAPPDATA%\Ghost Engine Dev[ (<worktree>)]`, and the workspace keeps `export/`, `editors/` and `work/screenshots/`. | ignored |
+| `ghost-engine-workspace/projects/`, `ghost-engine-workspace/work/` (project list, theme, logs, module cache, agent port, saves) | Runtime data of the Mac's development build; on Windows it is in `%LOCALAPPDATA%\Ghost Engine Dev[ (<worktree>)]`, and the workspace keeps `export/`, `editors/` and `work/screenshots/`. | ignored |
 
 The release tree reuses the dependency *sources* already downloaded by the Debug
 tree when it finds them, so an export does not re-clone anything.

@@ -10,7 +10,6 @@
 
 class ProjectService : public IAppContextUnit {
 public:
-    using ChatMessage = LocalDataService::ChatMessage;
     using SavedProject = LocalDataService::SavedProject;
 
     ProjectService();
@@ -20,7 +19,6 @@ public:
     void Update() override;
     void Shutdown() override;
 
-    std::vector<ChatMessage> chatHistory;
     std::string activeProjectId = "";
     std::string activeProjectTitle = "";
     // Where the active project's files are. Every project has a directory;
@@ -116,9 +114,9 @@ public:
     void TrustActiveCode(const std::vector<std::string>& sourceHashes);
 
     // The same two for a project named by its directory (ActiveProjectDirectory
-    // as it was): what the AI's reply worker asks about the project its message
-    // was sent in, which need not be the active one by the time it answers.
-    // Safe from any thread; the project list is read and written under a lock
+    // as it was): what the builder's worker asks about the project it builds,
+    // which need not be the active one by the time it asks. Safe from any
+    // thread; the project list is read and written under a lock
     // of its own, taken before projectMutex wherever both are held.
     static bool IsCodeTrusted(const std::string& projectDirectory, const std::vector<std::string>& sourceHashes);
     static void TrustCode(const std::string& projectDirectory, const std::vector<std::string>& sourceHashes);

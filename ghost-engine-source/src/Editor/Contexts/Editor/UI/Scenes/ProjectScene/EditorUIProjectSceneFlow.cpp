@@ -1,10 +1,10 @@
-// The project as a flow (project-flow.md, M1 b). Four nodes on the
-// project's map (Modelling, the Architect, the Game, Export) and four on the
+// The project as a flow (project-flow.md, M1 b). Three nodes on the
+// project's map (Modelling, the Game, Export) and four on the
 // Game's own (D16, D17: Assets and Codes into Build, Build into the Scene,
 // the Game summing them up),
 // and the edges between them, worked out from what the editor already knows (D10): the
 // builder, the game host, the modelling panel's list of objects and the
-// commands changing one, the Architect's turn and the chat, the export's
+// commands changing one, the export's
 // outcome and the manifest's version. Each node is ready, waiting (on the
 // user), working or failed, with a few words and its facts; an edge runs
 // while what it carries is on its way. The map is drawn from it
@@ -14,7 +14,6 @@
 
 #include "Contexts/Editor/UI/Scenes/ProjectScene/EditorUIProjectScene.h"
 #include "Contexts/Contexts.h"
-#include "Contexts/Editor/AI/AIService.h"
 #include "Contexts/Editor/Builder/ProjectBuilder.h"
 #include "Contexts/Editor/Services/LocalDataService.h"
 #include "Contexts/Editor/Services/ProjectNodes.h"
@@ -600,8 +599,8 @@ namespace
 
 const std::vector<std::string>& EditorUIProjectScene::FlowNodeIds()
 {
-    static const std::vector<std::string> ids = {"modelling", "assets", "codes",  "architect",
-                                                 "build",     "game",   "scene",  "export"};
+    static const std::vector<std::string> ids = {"modelling", "assets", "codes", "build",
+                                                 "game",      "scene",  "export"};
     return ids;
 }
 
@@ -692,8 +691,6 @@ std::string EditorUIProjectScene::ProjectFlowKey() const
         ProjectService* projectService = Contexts::Get<ProjectService>();
         std::lock_guard<std::mutex> lock(projectService->projectMutex);
         add(projectService->activeProjectDirectory);
-        number((long long)projectService->chatHistory.size());
-        number(projectService->chatHistory.empty() ? 0 : (long long)projectService->chatHistory.back().text.size());
     }
     add(flow.workspace);
     add(flow.card);
@@ -732,8 +729,7 @@ std::string EditorUIProjectScene::ProjectFlowKey() const
     {
         number(0);
     }
-    // The Architect, the builder, the game, the export.
-    number(Contexts::Get<AIService>()->isAIGenerating.load() ? 1 : 0);
+    // The builder, the game, the export.
     ProjectBuilder* builder = Contexts::Get<ProjectBuilder>();
     number(builder->IsBusy() ? 1 : 0);
     number(builder->PendingTrust().has_value() ? 1 : 0);
@@ -757,7 +753,6 @@ void EditorUIProjectScene::UpdateProjectFlow(bool isForced)
 {
     flow.factsAsked++;
     ProjectFlow::Node assetsNode{"assets", "Assets"};
-    ProjectFlow::Node architectNode{"architect", "Architect"};
     ProjectFlow::Node buildNode{"build", "Build"};
     ProjectFlow::Node gameNode{"game", "Game"};
     ProjectFlow::Node sceneNode{"scene", "Scene"};
@@ -772,7 +767,7 @@ void EditorUIProjectScene::UpdateProjectFlow(bool isForced)
     int waitingOnUser = 0;
 
     // What is in front follows what the editor shows: the modelling panel
-    // opened or shut by its own button, an export popup or the chat closed.
+    // opened or shut by its own button, or an export popup closed.
     if (!flow.isShown)
     {
         if (modelling.isOpen)
@@ -785,11 +780,9 @@ void EditorUIProjectScene::UpdateProjectFlow(bool isForced)
         }
     }
     // A small node's card is in front while it is open; Export stays in
-    // front while the popup its card opened is, the Architect while the chat
-    // is shown.
-    bool isOverlayGone = flow.overlay == "architect" ? !isChatCardShown
-                         : flow.overlay == "export"  ? flow.card != "export" && !isExportPopupOpen
-                                                     : flow.card != flow.overlay;
+    // front while the popup its card opened is.
+    bool isOverlayGone = flow.overlay == "export" ? flow.card != "export" && !isExportPopupOpen
+                                                  : flow.card != flow.overlay;
     if (!flow.overlay.empty() && isOverlayGone)
     {
         flow.overlay.clear();
@@ -819,20 +812,10 @@ void EditorUIProjectScene::UpdateProjectFlow(bool isForced)
     flow.factsBuilt++;
 
     std::string projectDirectory;
-    size_t messageCount = 0;
-    std::string lastSender;
-    std::string lastMessage;
     {
-        // The reply worker writes these under projectMutex.
         ProjectService* projectService = Contexts::Get<ProjectService>();
         std::lock_guard<std::mutex> lock(projectService->projectMutex);
         projectDirectory = projectService->activeProjectDirectory;
-        messageCount = projectService->chatHistory.size();
-        if (!projectService->chatHistory.empty())
-        {
-            lastSender = projectService->chatHistory.back().sender;
-            lastMessage = projectService->chatHistory.back().text;
-        }
     }
 
     // --- Modelling: each of its nodes (D18), by the panel's list for the
@@ -1086,30 +1069,6 @@ void EditorUIProjectScene::UpdateProjectFlow(bool isForced)
             }
             codesNode.word = files > 0 ? Counted(files, "file", "files")
                            : counts.value("folder", false) ? "empty" : "no code";
-        }
-    }
-
-    // --- Architect: its turn, and the chat's last word ---
-    {
-        AIService* aiService = Contexts::Get<AIService>();
-        AIService::TurnProgress turn = aiService->ReadTurnProgress();
-        bool isWriting = aiService->isAIGenerating.load();
-        architectNode.facts = {{"writing", isWriting},
-                               {"stopping", turn.isStopping},
-                               {"requests", turn.requests},
-                               {"steps", turn.steps.size()},
-                               {"messages", messageCount},
-                               {"lastSender", lastSender},
-                               {"lastMessage", Shortened(lastMessage, MessageFactLength)}};
-        architectNode.isBusy = isWriting;
-        if (isWriting)
-        {
-            architectNode.state = "working";
-            architectNode.word = turn.isStopping ? "stopping" : (turn.steps.empty() ? "writing" : turn.steps.back());
-        }
-        else
-        {
-            architectNode.word = messageCount == 0 ? "no messages" : Counted(messageCount, "message", "messages");
         }
     }
 
@@ -1411,7 +1370,7 @@ void EditorUIProjectScene::UpdateProjectFlow(bool isForced)
     // The project's map's first, then the Game's own.
     flow.nodes = modellingNodes;
     for (const ProjectFlow::Node& node :
-         {architectNode, gameNode, exportNode, assetsNode, codesNode, buildNode, sceneNode})
+         {gameNode, exportNode, assetsNode, codesNode, buildNode, sceneNode})
     {
         flow.nodes.push_back(node);
     }
@@ -1553,14 +1512,13 @@ void EditorUIProjectScene::UpdateProjectFlow(bool isForced)
         edge.state = source.state == "waiting" || source.state == "failed" ? source.state : "ready";
         return edge;
     };
-    // The project's map: Modelling's models and the Architect's code and
-    // scene go into the Game, and the Game to Export.
+    // The project's map: Modelling's models go into the Game, and the Game
+    // to Export.
     ProjectFlow::Edge gameToExport = edgeFrom(gameNode, "export", "");
     // The game's run, or a build waiting inside it, carries nothing to the
     // export; an export running does.
     gameToExport.state = "ready";
     gameToExport.runs = exportNode.isBusy;
-    ProjectFlow::Edge architectToGame = edgeFrom(architectNode, "game", "code, scene");
     // The Game's map (D17, the user, 2026-12-09: "Assets ve Codes, Build
     // node'una bağlansa, ve Build node'u da tek başına game node'una
     // bağlansa"): the assets and the code go into Build, and Build alone
@@ -1577,7 +1535,7 @@ void EditorUIProjectScene::UpdateProjectFlow(bool isForced)
     {
         flow.edges.push_back(edgeFrom(modellingNode, "game", "models"));
     }
-    for (const ProjectFlow::Edge& edge : {architectToGame, gameToExport, assetsToBuild, codesToBuild, buildToScene})
+    for (const ProjectFlow::Edge& edge : {gameToExport, assetsToBuild, codesToBuild, buildToScene})
     {
         flow.edges.push_back(edge);
     }
@@ -1816,7 +1774,6 @@ nlohmann::json EditorUIProjectScene::ProjectFlowState() const
                                                          {"rect", rectOf(flow.cardRect)},
                                                          {"action", flow.cardActionLabel},
                                                          {"actionRect", rectOf(flow.cardAction)}})},
-            {"architectField", {{"rect", rectOf(flow.architectField)}, {"words", flow.architectWords}}},
             {"newModelling", {{"rect", rectOf(flow.newModellingRect)},
                               {"naming", flow.isNamingModelling},
                               {"making", flow.isMakingModelling},
@@ -1922,18 +1879,9 @@ void EditorUIProjectScene::OpenFlowNode(const std::string& node)
     {
         OpenFlowNode("game");
     }
-    // A small node opens over whatever is shown (D6): the Architect the
-    // chat, the others a card of their own beside the node (M2 b).
+    // A small node opens over whatever is shown (D6): a card of its own
+    // beside the node (M2 b).
     flow.overlay = node;
-    if (node == "architect")
-    {
-        flow.card.clear();
-        if (!isChatCardShown)
-        {
-            registry->Execute("toggle_chat", {{"show", true}}, "map");
-        }
-        return;
-    }
     if (flow.card != node)
     {
         // Another node's card is not this one's: none drawn until the next
@@ -1950,10 +1898,6 @@ bool EditorUIProjectScene::CloseFlowNode(const std::string& node)
     if (node == "game" || node == "scene" || IsModellingFlowNode(node))
     {
         return false;
-    }
-    if (node == "architect" && isChatCardShown)
-    {
-        Contexts::Get<CommandRegistry>()->Execute("toggle_chat", {{"show", false}}, "map");
     }
     if (flow.card == node)
     {
@@ -1976,7 +1920,6 @@ void EditorUIProjectScene::ResetProjectFlow()
     flow.transition.isRunning = false;
     flow.gameCards.clear();
     flow.gameDrawnFrames = 0;
-    flow.architectWords.clear();
     flow.drawnFrames = 0;
     // Another project's picture is not this one's.
     for (unsigned int* texture : {&flow.pictureTexture, &flow.resolveTexture})

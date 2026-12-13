@@ -466,8 +466,7 @@ shade, grain, stones, marks' shade, lip, road paint, wetness and flow), and the
 layout a game's own data decides (its grid, what is resident, what lies past
 it, `rippleWind`, `depthMetres`, `sidesFromMetres`, `pressedMarkMetres` and the
 road's line). The component names only the look, each field by its name in
-`GroundLayerLookFields` (the parser's, the Inspector's and the Architect's one
-list), written only where it is not the default, a colour as `"#rrggbb"` when
+`GroundLayerLookFields` (the parser's and the Inspector's one list), written only where it is not the default, a colour as `"#rrggbb"` when
 its channels are bytes and as `[r, g, b]` when not. An object with it has its
 layer in that look whatever look a game's `SetGroundLayer` spec carries; with
 no layer a game laid, the engine lays one with a default layout, whole

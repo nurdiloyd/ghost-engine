@@ -1,5 +1,4 @@
 #pragma once
-#include "Contexts/Editor/AI/AIService.h"
 #include "Contexts/Editor/Builder/ProjectBuilder.h"
 #include "Contexts/Editor/Services/ProjectNodes.h"
 
@@ -174,8 +173,6 @@ public:
     // What is selected: the gizmo's tools, its transform and its components,
     // between `top` and `bottom`, on the card DrawSidePanel draws for it.
     void DrawInspector(int offsetX, int width, float top, float bottom);
-    void DrawTopBarOnMainWorkspace(int offsetX, int width, int headerHeight, int topOffset);
-    void DrawChatOnMainWorkspace(int offsetX, int width, int win_h, int topOffset);
     // The top bar is a card like the side panel's, inset from the window's
     // edges and centred on TopBarCentre(), floating over whatever the screen
     // draws up to the window's top: it has no band of its own (D56).
@@ -242,38 +239,12 @@ public:
     // for, and why not, is read here as it opens rather than every frame.
     void OpenExportPopup();
 
-    // The Architect's chat, a card of the side panel's kind left of it
-    // (architect-agent.md M2, D6 a): the conversation, the turn's steps as they
-    // happen and its answer as it streams, and the prompt field with Send, or
-    // Stop while a turn runs. toggle_chat (Cmd+L) shows and hides it.
-    void DrawChatCard(float cardX, float top, float cardWidth, float bottom);
-    // Where the chat popup goes: the middle of the window, below the top bar.
-    struct ChatPopupRect
-    {
-        float x = 0.0f;
-        float y = 0.0f;
-        float width = 0.0f;
-        float height = 0.0f;
-    };
-    ChatPopupRect PlaceChatPopup(int win_w, int win_h) const;
-    void SetChatShown(bool shown);
-    bool IsChatShown() const { return isChatCardShown; }
     // The project's map is drawn in place of the viewport (project-flow.md
     // M1 c), or under a workspace growing out of it (M2 c): the game is not
     // played and its view takes no pointer.
     // A map in the viewport's place, the project's or the Game's own: the
     // game is drawn only into a card now and then, and not played there.
     bool IsFlowShown() const { return IsMapDrawn() || IsGameMapDrawn(); }
-    // Send and Enter in its field: what ask_architect does. False when a turn
-    // is running already or there is nothing to send.
-    bool SendChatPrompt(const std::string& prompt);
-    // Stop and stop_architect.
-    bool StopArchitect();
-    // The chat's "Undo this turn" and undo_architect_turn: the project's files
-    // as they were before the Architect's latest turn, rebuilt
-    // (AIService::UndoLastTurn). False with why; a turn whose files changed
-    // since is undone only with `evenIfChanged`.
-    bool UndoArchitectTurn(bool evenIfChanged, std::string& outMessage);
     bool CanDragWindow(int win_w) override;
     // The top bar's card, and not the band around it: what is under the band
     // is the viewport or the background, and the card is the bar.
@@ -295,11 +266,11 @@ public:
     void OpenProjectGame();
 
     // Answers the commands that waited for something to take its time — a
-    // build, an AI turn, a project's first build — once it is over. Every
+    // build, an export, a project's first build — once it is over. Every
     // frame, on whichever screen is up (EditorUI::Render).
     void UpdatePendingCommands();
 
-    // Leave Play mode (if active) and sync the native toolbar icon. Chat
+    // Leave Play mode (if active) and sync the native toolbar icon. Project
     // switches must not keep a stale simulation running. The edit history goes
     // back to where Play found it, as the world does.
     void StopPlayMode();
@@ -310,7 +281,7 @@ private:
 
     // The window's layout, shared by the drawing and by SnapWindowSize: the
     // top bar's height, the viewport column's width for a window width (the
-    // whole window, or what the chat column leaves of it), and the shape the
+    // whole window), and the shape the
     // active view takes. The Game view's frame stands Theme::WindowPadding()
     // in from its column's sides, and FrameBottomMargin() from its bottom.
     static constexpr float kWindowSnapDistance = 10.0f;
@@ -424,12 +395,7 @@ private:
     {
         enum class Waits
         {
-            // The Architect's turn is still being written.
-            ArchitectWriting,
-            // It ended this frame; the next one hands its files to the build,
-            // if it changed any (AIService::ProcessRequests).
-            ArchitectHandingOver,
-            // A build: the one the command asked for, or the turn's.
+            // A build: the one the command asked for.
             Build,
             // An export: the one numbered exportRun (EditorUIExportScene::Outcome).
             Export,
@@ -443,7 +409,7 @@ private:
         // When the command began, for a wait with a limit of its own.
         std::chrono::steady_clock::time_point startedAt = std::chrono::steady_clock::now();
         CommandReply reply;
-        // What it was for — "build", "trust", "open", "new", "architect" —
+        // What it was for — "build", "trust", "open", "new" —
         // which is what the answer says.
         std::string purpose;
         // collectedBuildCount when the command began: a higher one since is a
@@ -452,8 +418,6 @@ private:
         // stoppedBuildCount then: a higher one since is the build stopped
         // (stop_build) under it.
         size_t stoppedBuildsAtStart = 0;
-        // What the Architect said, once it has.
-        std::string architectReply;
     };
     std::vector<PendingCommand> pendingCommands;
 
@@ -471,7 +435,7 @@ private:
 
     // Answers `reply` once the build the builder is on is over, or at once
     // when it is on none.
-    void WaitForBuild(CommandReply reply, const std::string& purpose, const std::string& architectReply = "");
+    void WaitForBuild(CommandReply reply, const std::string& purpose);
     // Whether that build is over, and if so, gives the answer.
     bool AnswerIfBuildIsOver(PendingCommand& pending);
     // Whether a run_export or stop_export can answer yet, and if so, answers.
@@ -546,7 +510,7 @@ private:
 
     // Push one step, and write the scene out. Persisting here rather than on the
     // way Home is what makes an edit survive a crash or a quit, and what puts it
-    // in front of the AI before its next turn. Not while a run is on: Stop puts
+    // in front of an agent that reads the files next. Not while a run is on: Stop puts
     // back the scene Play found, so an edit made during a run is the world's
     // for as long as the run lasts and never the project's.
     void CommitTransformEdit(const std::string& objectName, const ObjectTransform& before, const ObjectTransform& after);
@@ -685,10 +649,6 @@ private:
     // screenshot is saved (SaveGameScreenshot), and until when.
     std::string savedScreenshotText;
     std::chrono::steady_clock::time_point savedScreenshotShownUntil;
-
-    // The chat column is parked for now: the viewport takes the whole window and
-    // the project title moved into the top bar. Flip this back on to restore it.
-    bool isChatPanelVisible = false;
 
     // THE MODELLING PANEL (modelling-pipeline.md M4, D7; drawn in
     // EditorUIProjectSceneModelling.cpp): the modelling pipeline's objects and
@@ -1562,8 +1522,8 @@ private:
         // column. The Game node opens its map, the Scene node the viewport.
         std::string gameLevel = "map";
         // A small node opened over the map or the workspace: build, export,
-        // architect or assets; empty for none. Export and the Architect let
-        // go when their popup and the chat close.
+        // codes or assets; empty for none. Export lets go when its popup
+        // closes.
         std::string overlay;
         // The small node whose card is open beside it (M2 b): build, export
         // or assets; empty for none. While it is, the overlay is the same
@@ -1607,10 +1567,6 @@ private:
             int mapFramesAtEnd = 0;
         };
         Transition transition;
-        // What is typed on the map's Architect card, and where its field
-        // stood: Enter opens the chat with the words sent.
-        std::string architectWords;
-        glm::vec4 architectField = glm::vec4(0.0f);
         // Where each card stood when the map was last drawn, in window
         // points, by node, and what the drawing had to shorten to fit.
         std::map<std::string, glm::vec4> cards;
@@ -1810,15 +1766,12 @@ private:
     // and the Scene the viewport (D16); Assets, Codes and Build, opened from
     // the project's map, open the Game's map with their card.
     void OpenFlowNode(const std::string& node);
-    // What open_node with open false does: the small node's card or the chat
-    // closed; false for a workspace, which only the map takes the place of.
+    // What open_node with open false does: the small node's card closed; false for a workspace, which only the map takes the place of.
     bool CloseFlowNode(const std::string& node);
     // The small node's card beside its node (D6, M2 b): on the map beside its
     // card, in a workspace under its dot in the bar. In a layer of its own;
     // Escape or a press outside it closes it.
     void DrawFlowNodeCard(int win_w, int win_h);
-    // The map's Architect line: Enter opens the chat with the words sent.
-    void SendFlowArchitectWords();
     // A workspace grows out of its node on the map, or goes back into it
     // (M2 c), over Theme::WorkspaceOpeningSeconds on its curve; the map is
     // drawn under it meanwhile.
@@ -1925,36 +1878,5 @@ private:
     bool isPlayBtnHovered = false;
     bool isMuteButtonHovered = false;
 
-    // The chat card: whether it is up, its scroll, what was typed, and what it
-    // showed last frame, so new lines scroll it to the bottom.
-    bool isChatCardShown = false;
-    float chatScroll = 0.0f;
-    size_t chatShownSignature = 0;
-    // Each item's text wrapped, kept until its text or width changes
-    // (editor-performance.md M4 (3)): by the item's id, with the text it
-    // was wrapped from, the widest line, and the frame it was last used,
-    // so an item gone (a chat cleared) goes too. chatWrapsMade counts the
-    // wraps since the start, for get_state.
-    struct ChatWrap
-    {
-        std::string text;
-        float width = 0.0f;
-        float scale = 0.0f;
-        std::vector<std::string> lines;
-        float widest = 0.0f;
-        long long usedAt = 0;
-    };
-    std::map<std::string, ChatWrap> chatWraps;
-    long long chatFrames = 0;
-    long long chatWrapsMade = 0;
-    int chatItemsDrawn = 0;
-    std::string chatPromptBuffer;
-    // Where it stood this frame: the unbuilt notice keeps clear of it.
-    // Whether the latest turn can be undone, read from disk now and then
-    // rather than every frame, and whether a refused undo is waiting for its
-    // second click.
-    AIService::UndoableTurn chatUndoable;
-    int chatUndoableAge = 1000;
-    bool isChatUndoArmed = false;
     bool isTrustPromptHovered = false;
 };

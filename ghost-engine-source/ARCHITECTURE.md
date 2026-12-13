@@ -66,12 +66,11 @@ Until then the accurate sources are:
   fixed step),
   `src/Runtime/Text/Font.h`, `GlyphAtlas.h`, `TextLayout.h` (the world's text:
   a TTF, its glyphs baked on demand as distance fields, one line laid out),
-  `src/Editor/Contexts/Editor/AI/AIService.h` (reply worker, agent server),
+  `src/Runtime/Contexts/Services/AgentServer.h` (the agent server),
   `src/Runtime/Behaviour/GhostBehaviour.h` (all a behaviour sees of the engine),
   `src/Runtime/Contexts/Game/SceneGame.h` (the world a project's game can be),
   `src/Editor/Contexts/Editor/Builder/ProjectBuilder.h`, `ProjectFiles.h` (how a
-  project becomes its module), `src/Editor/Contexts/Editor/AI/ProjectTools.h`
-  (the Architect's tools), `src/Runtime/Infrastructure/Process.h`
+  project becomes its module), `src/Runtime/Infrastructure/Process.h`
   (every program the editor starts),
   `src/Infrastructure/Input.h`, `Constants.h` (input latching, data paths),
   `src/Runtime/Contexts/Services/CommandRegistry.h` and `AgentServer.h` (every

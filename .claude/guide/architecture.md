@@ -26,7 +26,7 @@ what this file says, change it here, in the same commit.
   has it in a window with the keyboard. The agent server, the
   tabs' channel and worker, and threads that finish work wake it
   (`WakeMainLoop`); the shell and a tab wake each other through `TabLink`.
-- Frame order: `AIService::ProcessRequests` → `BendGUI::BeginFrame` → editor scenes
+- Frame order: `AgentServer::ProcessEvents` → `BendGUI::BeginFrame` → editor scenes
   (Home, Project, Export) → the 3D pass at the end of
   `EditorUIProjectScene::DrawGamePanel` (always `GameHost::RenderActiveGame`: the game
   and the editor overlay draw into GameHost's 4x multisampled `GameRenderTarget`
@@ -90,11 +90,9 @@ what this file says, change it here, in the same commit.
   derives in `OnAuthoredSceneChanged`, which every editor edit, undo, load and Stop
   calls (cities-on-scene-game.md M3). `SceneGame::Framing` opens the Scene view on
   what the scene draws, or the default stage when it fits inside that.
-- Data flow: chat → AIService reply worker (the tool loop: the model's tool calls run
-  by `ProjectTools` against the project's files, `build` through
-  `ProjectBuilder::BuildNow`, then the editor's own build-and-scene check, whose
-  problems go back as repair turns) → `pendingBuilds` → `AIService::ProcessRequests` →
-  `ProjectBuilder` → `GameHost::Reload` → the game's SceneService (EnTT registry;
+- Data flow: an agent outside the editor (a Claude Code session through
+  `ghost-mcp.py`) writes the project's files, `scene.json` and `src/`, and runs
+  the `build` command over the agent server → `ProjectBuilder` → `GameHost::Reload` → the game's SceneService (EnTT registry;
   behaviours by name from the game's own module, `GHOST_BEHAVIOUR`, through
   `BehaviourModule`) → its SceneRenderer (MeshLibrary;
   the scene's first Camera object in the Game view, the editor's camera in the Scene view; one sun, lit
@@ -332,8 +330,7 @@ what this file says, change it here, in the same commit.
   platform's) — a manifest naming none is no project's — and optionally a `build`
   argv plus the `product` it leaves — the paths relative to the directory — and
   a `"version"`, a whole number from 1 the project raises itself, which names
-  its export), the
-  chat (`project_log.txt`), plus whatever its game keeps beside that and reads and
+  its export), plus whatever its game keeps beside that and reads and
   writes itself (`IGame::Load`/`Save`; the editor never does) — `src/` and
   `scene.json` for a SceneGame, Cities included. The manifest is what makes the
   directory a project: without a readable one it is not listed and does not open,

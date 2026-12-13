@@ -135,7 +135,7 @@ namespace
     // The "environment" object of a full scene. Its JSON names are the ones the
     // prompt teaches ("sunDirection", "sunColor", ...), not the member names. A
     // "lighting" the engine does not know is said into `outProblems`, for the
-    // scene check to tell the Architect, and read as raster.
+    // build's scene check to tell, and read as raster.
     void ReadEnvironment(const json& environmentJson, EnvironmentSpec& environment,
                          std::vector<std::string>& outProblems)
     {

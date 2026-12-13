@@ -7,16 +7,19 @@ is the one of that name here or the guide file it points to. When a doc gives `f
 
 ## What this is
 
-An AI-powered macOS game editor. The user describes a game in chat, and the Claude
-"Architect" builds it by editing the project's files with tools (`ProjectTools`:
-list/read/write/edit/delete and `build`, every-project-native.md M3): the scene in
+An AI-powered game editor for macOS and Windows. The user describes a game to an
+agent outside the editor — a Claude Code session, through the MCP tools `.mcp.json`
+gives it (`ghost-mcp.py`, the editor's commands over its agent server) — and the
+agent builds it by editing the project's files and driving the editor: the scene in
 `scene.json`, each object a Transform plus the MeshRenderer, SpriteRenderer, TextRenderer,
 ParticleSystem, Animator, GroundLayer, Collider, Rigidbody, Camera, Light and Behaviour components it has
 (components.md, ui-objects.md, scene-objects.md, skeletal-animation.md), and each behaviour a
 C++ file under
 `src/behaviours/`. Every project is C++ in its own directory that the editor builds
 into its module; the scene becomes EnTT entities rendered in 3D with physics and those
-behaviours, and a turn ends with a rebuild and a reload. See [README.md](README.md).
+behaviours. The editor carries no AI of its own: its Architect, a Claude chat
+inside it, was removed on 2026-12-13 (the user's word; architect-agent.md).
+See [README.md](README.md).
 
 Everything in the viewport is an `IGame`, and `GameHost` runs exactly one, loading
 it from and saving it into the project's own directory. Every game is a C++
@@ -113,7 +116,7 @@ longer does.
   9090 when it is free and whatever port the system gives when it is not (the user's word,
   2026-12-13), and says which in its endpoint file, where `dev.py` and the MCP tools find it;
   on a Mac the first `run-debug.sh` there gives it one of its own (`work/agent-port`, from
-  9091). `dev.py run` copies it the main checkout's API key. `run-debug.sh` only ever stops its own
+  9091). `run-debug.sh` only ever stops its own
   checkout's editor. The first build of a worktree is a full one.
 - ALWAYS AN EDITOR OF YOUR OWN (the user's rule, 2026-11-15): an editor already
   open is never driven, whoever's it is — the user's, another session's, the
@@ -194,7 +197,7 @@ How to look at the editor or a game without a person: the agent server
 loopback, the checkout's editor's port: 9090 when it was free,
 another when not, as its endpoint file says; on a Mac `work/agent-port`
 in a worktree), the MCP tools `.mcp.json` gives this session, the routes
-(`/input`, `/exec`, `/objects`, `/screenshot`), screenshots, pixels and
+(`/input`, `/command`, `/objects`, `/screenshot`), screenshots, pixels and
 videos, the lock, Play and Export. Read it before driving an editor. Its
 rules, kept here: EVERY request names its agent (`X-Ghost-Agent`); COMMANDS
 FIRST, clicks only for what has none; read the log by command
@@ -206,13 +209,13 @@ project is closed.
 
 **In [.claude/guide/architecture.md](.claude/guide/architecture.md).**
 How the editor and the runtime are put together: `main.cpp` and the
-contexts, the services, the frame order, authoring, the data flow from chat
-to a rebuilt module, saves and persistence. Read it before changing a
-service, the frame, the AI's tool loop or how a project is stored.
+contexts, the services, the frame order, authoring, the data flow from a
+project's files to a rebuilt module, saves and persistence. Read it before
+changing a service, the frame or how a project is stored.
 
 ## Threading contract (hard rules)
 
-Long-form comments: SceneSpec.h, SceneService.h, AIService.h, SceneRenderer.h, Input.h.
+Long-form comments: SceneSpec.h, SceneService.h, SceneRenderer.h, Input.h, AgentServer.h.
 
 - The EnTT registry, behaviour modules and their instances, and every OpenGL call are
   MAIN THREAD ONLY. So is every Metal object of the path tracer
@@ -279,21 +282,13 @@ Long-form comments: SceneSpec.h, SceneService.h, AIService.h, SceneRenderer.h, I
   speaker left of Adjust, `set_audio_muted`, Cmd+Shift+M), so the volumes a game
   sets and the meter are untouched by it. The editor opens muted
   (`ApplicationContextController`), a player with its sound.
-- The reply worker touches files, never the registry: its tools read and write the
-  project's directory, it builds with `ProjectBuilder::BuildNow` (any thread, no main-
-  thread state) and reads scenes with SceneParser (SceneSpec.h must never include entt),
-  and it hands the project's directory over under `pendingMutex`;
-  `AIService::ProcessRequests` requests the rebuild on the main thread. It never logs:
-  its lines are queued (`AIService::QueueLog`) and written by `ProcessRequests`.
-  What its tools ask of the editor — a command (build-and-load, play, step, the
-  objects, the log) or a look at the game's last frame — goes through
-  `AIService::CallEditor`, a queue `ProcessRequests` serves at the start of a
-  frame (`ServeEditorCalls`) while the worker waits; the worker itself still
-  touches no registry and makes no GL call.
-- `replyThread` and the agent-server thread are joinable members joined in
-  `AIService::Shutdown`, and `ProjectBuilder`'s worker in its own `Shutdown`.
-  Never `detach()`. The worker never logs: it queues lines that its `Update`
-  logs on the main thread.
+- The agent server's threads touch no registry: a route queues its request,
+  and the main thread answers it at the start of a frame
+  (`AgentServer::ProcessEvents`); SceneSpec.h must never include entt, since
+  SceneParser reads scenes off the main thread too (the builder's worker).
+- The agent-server thread is a joinable member joined in `AgentServer::Shutdown`,
+  and `ProjectBuilder`'s worker in its own `Shutdown`. Never `detach()`. A
+  worker never logs: it queues lines that its `Update` logs on the main thread.
 - Never cache `entt::entity` across `ApplyScene`; entities are re-created.
   Nothing may hold a behaviour instance across `ApplyScene` or past its game either:
   `SceneService` destroys every instance through the registration that made it before
@@ -340,8 +335,8 @@ Long-form comments: SceneSpec.h, SceneService.h, AIService.h, SceneRenderer.h, I
   the ENTITY, which is what is drawn, and to the authored `SceneSpec`, which is what is
   saved. The editor asks the game to save after every edit (`GameHost::SaveActiveGame`
   → `SceneGame::Save` writes scene.json), so a hand edit is on disk and is what the
-  next AI turn reads; a `Save` with no unsaved edit writes nothing, so a reload after
-  an AI turn never puts back the scene the old game loaded (decided 2026-10-11). The
+  next agent reads; a `Save` with no unsaved edit writes nothing, so a reload after
+  a rebuild never puts back the scene the old game loaded (decided 2026-10-11). The
   run's own changes (`SpawnEntity`, a `SceneObjectHandle`'s `SpawnObject`/
   `WriteTransform`) are the world's only, and so is an editor edit made during a run
   (the run decision above).
@@ -388,8 +383,9 @@ Long-form comments: SceneSpec.h, SceneService.h, AIService.h, SceneRenderer.h, I
   `~/Library/Application Support/Ghost Engine/` or `%LOCALAPPDATA%\Ghost Engine`, but a
   shipped game's player uses a folder named for its title (E7, E7a), and never the
   workspace, wherever it sits and whatever its name.
-- The saved container is a PROJECT (ProjectService, SavedProject); the conversation inside
-  it is a CHAT (chatHistory, ChatMessage).
+- The saved container is a PROJECT (ProjectService, SavedProject). A project
+  from before 2026-12-13 may hold `project_log.txt`, the Architect's chat: the
+  editor no longer reads or writes it, and an export leaves it out.
 - Behaviour is C++ (native-behaviours.md, D1–D7 decided 2026-09-27), and a
   FILE of the project's (every-project-native.md D6, decided 2026-10-11): a struct
   deriving from `ghost::Behaviour` in `src/behaviours/`, registered with
@@ -431,8 +427,8 @@ Long-form comments: SceneSpec.h, SceneService.h, AIService.h, SceneRenderer.h, I
 
 @rules.md
 
-`SceneParser.cpp` is the style exemplar. Do not copy the K&R braces in `AIService.cpp` or
-`BendGUI.cpp` into new code.
+`SceneParser.cpp` is the style exemplar. Do not copy the K&R braces in `BendGUI.cpp`
+into new code.
 
 ## Conventions
 
@@ -497,8 +493,8 @@ Long-form comments: SceneSpec.h, SceneService.h, AIService.h, SceneRenderer.h, I
   `.claude/guide/` with a short stub here. A branch cut before 2026-11-29
   that changed "Repo map", "Verify without hands" or "Architecture in ten
   lines" carries that change into the guide file when it is merged.
-- Changed the scene contract (`kArchitectSystemPrompt`, SceneSpec.h, SceneParser,
-  `ProjectTools`' scene check, the template under `ghost-engine-source/templates/`,
+- Changed the scene contract (SceneSpec.h, SceneParser, SCENE-OBJECTS.md, the
+  template under `ghost-engine-source/templates/`,
   `GhostBehaviour.h` and the behaviour dispatch in SceneService)? Update every other
   sync point in the same commit. Changed the shape of anything in `GhostBehaviour.h`?
   Bump `GHOST_BEHAVIOUR_ABI_VERSION` too.

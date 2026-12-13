@@ -5,7 +5,6 @@
 #include "Contexts/Editor/Tabs/TabService.h"
 
 #include "Contexts/Contexts.h"
-#include "Contexts/Editor/AI/AIService.h"
 #include "Contexts/Editor/Builder/ExportRunner.h"
 #include "Contexts/Editor/Builder/ProjectBuilder.h"
 #include "Contexts/Editor/Services/LocalDataService.h"
@@ -509,13 +508,6 @@ void TabService::Update()
         // before the shell has told it so.
         tabFrame.SetWanted(window.front == ownProcessId);
         FollowFront();
-        // A turn that ended while this tab was not in front is marked unseen.
-        bool isWriting = Contexts::Get<AIService>()->isAIGenerating.load();
-        if (wasArchitectWriting && !isWriting && isHidden)
-        {
-            isTurnUnseen = true;
-        }
-        wasArchitectWriting = isWriting;
     }
 
     // The window's own close (Alt+F4, a WM_CLOSE from outside; its button asks
@@ -600,10 +592,6 @@ const char* TabService::WorkingReason() const
     if (Contexts::Get<GameHost>()->IsRunning())
     {
         return "run";
-    }
-    if (Contexts::Get<AIService>()->isAIGenerating.load())
-    {
-        return "AI turn";
     }
     if (Contexts::Get<ProjectBuilder>()->IsBusy())
     {
@@ -852,9 +840,7 @@ nlohmann::json TabService::OwnMarks() const
         }
     }
     ProjectBuilder* builder = Contexts::Get<ProjectBuilder>();
-    nlohmann::json marks = {{"architect", Contexts::Get<AIService>()->isAIGenerating.load()},
-                            {"turnUnseen", isTurnUnseen},
-                            {"building", builder->IsBusy()},
+    nlohmann::json marks = {{"building", builder->IsBusy()},
                             {"buildFailed", !builder->LastFailure().empty()},
                             {"playing", Contexts::Get<GameHost>()->IsRunning()},
                             {"agent", agent}};
@@ -1292,10 +1278,9 @@ void TabService::FollowFront()
     AudioService* audio = Contexts::Get<AudioService>();
     if (isFront && isHidden)
     {
-        // The sound it had is its again, and a turn finished behind is seen.
+        // The sound it had is its again.
         audio->SetMuted(wasMutedBeforeHiding);
         isHidden = false;
-        isTurnUnseen = false;
         WriteOwnRecord();
         LogService::Log("[Tabs] In front.");
     }
@@ -1539,8 +1524,6 @@ void TabService::RefreshStrip()
         tab.isNotResponding = !tab.isEnded && !tab.isSelf &&
                               (now - record->heartbeat) > static_cast<long long>(kNotRespondingSeconds * 1000.0);
         nlohmann::json marks = tab.isSelf ? OwnMarks() : record->marks;
-        tab.isArchitectWriting = marks.value("architect", false);
-        tab.isTurnUnseen = marks.value("turnUnseen", false);
         tab.isBuilding = marks.value("building", false);
         tab.isBuildFailed = marks.value("buildFailed", false);
         tab.isPlaying = marks.value("playing", false);
@@ -1983,10 +1966,6 @@ bool TabService::IsBusy(const Record& record) const
 std::string TabService::BusyReason(const Record& record) const
 {
     nlohmann::json marks = record.processId == ownProcessId ? OwnMarks() : record.marks;
-    if (marks.value("architect", false))
-    {
-        return "the Architect is writing";
-    }
     if (marks.value("building", false))
     {
         return "building";
@@ -2079,8 +2058,6 @@ nlohmann::json TabService::ReadState()
                         {"ended", tab.isEnded},
                         {"notResponding", tab.isNotResponding},
                         {"agentPort", record.agentPort},
-                        {"architect", tab.isArchitectWriting},
-                        {"turnUnseen", tab.isTurnUnseen},
                         {"building", tab.isBuilding},
                         {"buildFailed", tab.isBuildFailed},
                         {"playing", tab.isPlaying},
@@ -2439,7 +2416,7 @@ void TabService::RegisterCommands()
     closeWindow.name = "close_window";
     closeWindow.description =
         "Close the window and every tab in it, as its close button does: each tab's game is saved as leaving a "
-        "project does. While a tab is busy (the Architect writing, a build, an agent driving it) the window asks "
+        "project does. While a tab is busy (a build, an agent driving it) the window asks "
         "first, naming them, unless `force` is true; the answer then says so and get_state's tabs.closeQuestion "
         "has the names.";
     closeWindow.category = "editor";

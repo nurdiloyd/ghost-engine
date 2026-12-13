@@ -12,7 +12,7 @@
 
 // Paths the editor uses at runtime.
 //
-// Everything the user creates (projects, the API key, the execution log) lives
+// Everything the user creates (projects, the execution log) lives
 // under one user data directory that is resolved from the running executable, so
 // a copied or exported bundle never depends on the machine it was built on.
 // Asset paths stay relative on purpose: PlatformService chdirs into
@@ -219,7 +219,7 @@ public:
     }
 
     // What the editor writes for itself beside the user's own files — its
-    // log, its builds, the API key, the theme, the project list, its agent
+    // log, its builds, the theme, the project list, its agent
     // port, the saves of a Play that keeps them apart (KeepsGameSavesApart),
     // the requests it hands curl, run_export's folders and the scripts'
     // screenshots — so that the top of UserDataDir holds only the projects
@@ -270,11 +270,6 @@ public:
     static std::string ModelViewDir()
     {
         return WorkDir() + "/model-view";
-    }
-
-    static std::string AnthropicApiKeyFile()
-    {
-        return WorkDir() + "/anthropic_api_key.txt";
     }
 
     // The agent server's port for this workspace: one number in a text file.

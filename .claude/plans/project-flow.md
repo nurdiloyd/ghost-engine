@@ -774,6 +774,10 @@ rectangle, so each stage is checked by commands and numbers.
   kısmını kaldıralım", of the project map's ready, waits for you, working and failed under its
   cards). The map draws no legend: every card says its state in words beside its dot. With D20
   nothing stands at the map's foot.
+- **D22 No Architect node** (the user, 2026-12-13, architect-agent.md D7: the Architect removed
+  from the editor). The project's map has three nodes, Modelling into the Game and the Game into
+  Export; the Architect's card, its field and its edge are gone, and `flow.architectField` with
+  them.
 
 Each stage is checked on Sands in this branch's editor (its campus a set of seven, its water tank,
 its air tanks and the rest placed) and on the test project's `flow_crate`, with nothing shortened
@@ -1017,3 +1021,6 @@ nodes fit with their title rows alone.
 - 2026-12-13: D21 (first written as D19, renumbered at the merge beside the title's D19 and the
   keys' D20), on `claude/vigilant-elion-d4b22d`: the map's legend of the four states taken away;
   verified by a picture of a new project's map in the worktree's editor (1278), its bottom left empty.
+- 2026-12-13: D22, on `claude/architect-removal-discussion-57e18e`: the Architect's node taken off
+  the map with the Architect itself; verified by a picture of a new project's map in the
+  worktree's editor (1285): Modelling, Game and Export, no overlap.

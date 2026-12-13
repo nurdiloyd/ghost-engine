@@ -1,6 +1,6 @@
 # Input layers: the editor's base, and the chat that stays the user's
 
-**Status:** done (2026-10-23); its rule that the chat layer stays the user's while an agent drives is superseded by agent-input-blocking.md (2026-12-09).
+**Status:** closed (2026-12-13): the chat layer went with the Architect (architect-agent.md D7); the editor uses BendGUI's base input source alone.
 
 ## Problem
 
@@ -116,3 +116,4 @@ until release or 120 s; commands alone, 1.5 s after the last request).
 > the `ai-chat` worktree. File:line references are snapshots — grep the symbol.
 
 - 2026-12-09: the user's word made every input of the user's refused while an agent drives, the chat layer's included, but a double Escape that takes the app over (agent-input-blocking.md D1, D2).
+- 2026-12-13: the Architect removed (architect-agent.md D7), and with it the chat, its layer (BendGUI's `SecondInputSource`) and the Architect's hands on the editor (`AgentServer::InjectInput`, `RequestWindowImage`).

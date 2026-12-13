@@ -3235,11 +3235,10 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
     // Escape shuts what is open, the last opened first: a picture, the stage
     // laid over the map, a form, the step's card; else it goes up a level (M6
     // a): a part to its set, an object to the objects' map, the objects' map
-    // to the project's. Not while a field takes the key, the chat is up or a
-    // modal is open.
+    // to the project's. Not while a field takes the key or a modal is open.
     const int escapeKey = 256;
     bool isEscapeDown = Input::Editor::IsKeyDown(escapeKey);
-    bool pressedEscapeAnywhere = isEscapeDown && !modelling.wasEscapeDown && !isChatCardShown && !IsModalOpen();
+    bool pressedEscapeAnywhere = isEscapeDown && !modelling.wasEscapeDown && !IsModalOpen();
     bool pressedEscape = pressedEscapeAnywhere && !BendGUI::IsAnyInputActive();
     modelling.wasEscapeDown = isEscapeDown;
 

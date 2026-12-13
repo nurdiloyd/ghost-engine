@@ -13,9 +13,8 @@ class EditorUI;
 class UIService;
 
 // The home screen: start a new project of any kind this build can open, or
-// reopen or delete a saved one. The API key scene hands over here once a key
-// validates, and the editor's Home button returns here after parking the active
-// project in the list.
+// reopen or delete a saved one. The editor's Home button returns here after
+// parking the active project in the list.
 class EditorUIHomeScene : public AEditorUIScene
 {
 public:

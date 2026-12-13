@@ -13,7 +13,7 @@
 //   line again, %, ! and newlines inside quotes included.
 // - Only the pipe's write end and the NUL device are inherited, listed one by
 //   one (PROC_THREAD_ATTRIBUTE_HANDLE_LIST). Two threads start programs at once —
-//   the builder's worker and the AI's reply thread — and a child that inherited
+//   the builder's worker and the main thread — and a child that inherited
 //   the other's pipe would keep that pipe open past its own program's end.
 // - The child runs in a Job Object made before it is resumed, so stopping it
 //   ends everything it started (cl's link.exe too) and the pipe reaches its end;

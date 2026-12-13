@@ -35,8 +35,7 @@ namespace
     // oldest are forgotten, and asked about again if they come back.
     const size_t kLargestTrustedCodeList = 256;
 
-    // The project list is read and rewritten by the main thread and, since the
-    // AI records the code it writes, by the reply worker too, and by every
+    // The project list is read and rewritten by the main thread, and by every
     // other editor sharing this data folder (editor-tabs.md M1): every
     // read-modify-write of it holds ProjectListLock, this process's mutex and
     // then the folder's file lock. Taken BEFORE projectMutex wherever both
@@ -187,8 +186,8 @@ namespace
     // projects opened by path, or no file at all — made whole. Every project
     // directly inside ProjectsDir() is added, its code not yet trusted. Its result
     // is written back in the current shape, so this runs once — at Bind, on
-    // the main thread, before any reply worker can ask. It does not log,
-    // because a worker reading the list must not.
+    // the main thread, before any worker can ask. It does not log, because a
+    // worker reading the list must not.
     std::vector<ListedProject> ConvertFormerList(const nlohmann::json& stored)
     {
         std::vector<ListedProject> projects;
@@ -442,12 +441,9 @@ void ProjectService::Shutdown() {
 void ProjectService::SaveCurrentProject()
 {
     std::string title = activeProjectTitle;
-    if (title.empty() || title == "New Project") {
-        if (!chatHistory.empty()) {
-            title = LimitTitle(chatHistory[0].text);
-        } else {
-            title = "New Project";
-        }
+    if (title.empty())
+    {
+        title = "New Project";
     }
 
     activeProjectTitle = title;
@@ -614,7 +610,6 @@ void ProjectService::StashActiveProjectLocked()
 
 void ProjectService::ActivateLocked(const SavedProject& project)
 {
-    chatHistory = project.history;
     activeProjectId = project.id;
     activeProjectTitle = project.title;
     activeProjectDirectory = project.directory;
@@ -626,7 +621,6 @@ void ProjectService::ActivateLocked(const SavedProject& project)
 
 void ProjectService::ClearActiveLocked()
 {
-    chatHistory.clear();
     activeProjectId.clear();
     activeProjectTitle.clear();
     activeProjectDirectory.clear();
@@ -648,28 +642,17 @@ ProjectService::SavedProject ProjectService::ActiveProjectLocked(const std::stri
     project.build = activeProjectBuild;
     project.product = activeProjectProduct;
     project.optimization = activeProjectOptimization;
-    project.history = chatHistory;
     return project;
 }
 
 std::string ProjectService::ResolveActiveTitleLocked() const
 {
-    if (!activeProjectTitle.empty() && activeProjectTitle != "New Project")
+    if (!activeProjectTitle.empty())
     {
         return activeProjectTitle;
     }
 
-    std::string resolvedTitle = "New Project";
-    for (const auto& message : chatHistory)
-    {
-        if (message.sender == "User")
-        {
-            resolvedTitle = message.text;
-            break;
-        }
-    }
-
-    return LimitTitle(resolvedTitle);
+    return "New Project";
 }
 
 std::string ProjectService::LimitTitle(const std::string& title)

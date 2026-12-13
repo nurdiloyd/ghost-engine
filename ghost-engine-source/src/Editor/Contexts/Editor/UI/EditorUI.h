@@ -2,7 +2,6 @@
 
 
 #include "Contexts/Editor/UI/CommandPalette.h"
-#include "Contexts/Editor/UI/Scenes/ApiKeyScene/EditorUIApiKeyScene.h"
 #include "Contexts/Editor/UI/Scenes/ExportScene/EditorUIExportScene.h"
 #include "Contexts/Editor/UI/Scenes/HomeScene/EditorUIHomeScene.h"
 #include "Contexts/Editor/UI/Scenes/ProjectScene/EditorUIProjectScene.h"
@@ -11,7 +10,6 @@
 #include "Contexts/Services/AgentOverlay.h"
 
 enum class EditorScene {
-    ApiKey,  // the key gate; nothing opens it now
     Home,    // new project / saved projects; the app opens on it
     Project, // the editor, with a project open
     Export,  // the active project's build command, while it runs
@@ -26,7 +24,6 @@ enum class EditorScene {
 
 class EditorUI {
     friend class EditorUIProjectScene;
-    friend class EditorUIApiKeyScene;
     friend class EditorUIHomeScene;
     friend class EditorUIExportScene;
 public:
@@ -34,29 +31,18 @@ public:
     ~EditorUI();
     void Render();
     // The layer drawn over a finished frame, after any screenshot has been
-    // read from it: the glow along the window's edges while an AI is at work,
+    // read from it: the glow along the window's edges while an agent drives,
     // the status dot and the agent's pointer.
     void DrawOverlay();
     void* GetWindow() const { return window; }
     EditorUIProjectScene& GetProjectScene() { return projectScene; }
     EditorUIHomeScene& GetHomeScene() { return homeScene; }
     EditorUIExportScene& GetExportScene() { return exportScene; }
-    // The chat popup's keys, read off the USER's own key events rather than
-    // the editor's shortcuts: Cmd+L (Ctrl+L on Windows) opens and closes it,
-    // Escape closes it. Those reach it with its field focused, which mutes
-    // every shortcut, and while an agent drives, when the user's keys are the
-    // chat layer's alone — and an agent's keys never do (input-layers.md).
-    // Whether each was pressed since the last call, which clears it.
-    bool TakeChatToggleKey();
-    bool TakeChatCloseKey();
     void SetScene(EditorScene scene)
     { 
         activeSceneType = scene;
         switch (scene)
         {
-        case EditorScene::ApiKey:
-            activeScene = &apiKeyScene;
-            break;
         case EditorScene::Home:
             activeScene = &homeScene;
             break;
@@ -79,7 +65,6 @@ private:
     // bindings as it is made.
     CommandPalette commandPalette;
     EditorUIProjectScene projectScene;
-    EditorUIApiKeyScene apiKeyScene;
     EditorUIHomeScene homeScene;
     EditorUIExportScene exportScene;
     EditorUIShellScene shellScene;
@@ -135,9 +120,9 @@ private:
     // where the system draws them.
     void DrawWindowControls(int windowWidth);
     // THE TAB STRIP (editor-tabs.md M4): a row of its own above the top bar
-    // on every screen, each tab's title and marks (the Architect writing, a
-    // turn finished unseen, a build running or failed, playing, an agent
-    // driving, ended, not responding), its close button, drag to reorder,
+    // on every screen, each tab's title and marks (a build running or
+    // failed, playing, an agent driving, ended, not responding), its close
+    // button, drag to reorder,
     // and + at the end. Every action is a command (TabService's), run as a
     // click or a key runs one. In a layer of its own, as the window's buttons.
     void DrawTabStrip(int windowWidth);

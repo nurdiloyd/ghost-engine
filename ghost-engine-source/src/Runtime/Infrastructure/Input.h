@@ -3,7 +3,7 @@
 // Main-thread-only static facade over keyboard and mouse state, in the style of
 // Time.h.
 // EVERYTHING here runs on the main thread: the producers (the GLFW key callback
-// in EditorUI and the agent-server key replay in AIService::ProcessRequests,
+// in EditorUI and the agent server's key replay in AgentServer::ProcessEvents,
 // both drained in the editor phase) and the consumers (a hosted game's Update,
 // and the behaviours SceneService dispatches, both in the game phase) never
 // overlap, so no locking is needed.

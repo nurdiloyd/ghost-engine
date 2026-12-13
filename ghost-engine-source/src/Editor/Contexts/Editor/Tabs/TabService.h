@@ -115,8 +115,6 @@ public:
         bool isEnded = false;
         // Its heartbeat stopped for kNotRespondingSeconds while it runs.
         bool isNotResponding = false;
-        bool isArchitectWriting = false;
-        bool isTurnUnseen = false;
         bool isBuilding = false;
         bool isBuildFailed = false;
         bool isPlaying = false;
@@ -182,7 +180,7 @@ public:
     // Whether something works in this editor that is drawn as it goes, so
     // its main loop draws every frame whatever the user does
     // (editor-performance.md M4 (2)): its first seconds, an agent at work
-    // (a request in the last few seconds, or the lock), a run, an AI turn, a
+    // (a request in the last few seconds, or the lock), a run, a
     // build, an export, a recording, a mesh or a texture still loading, a
     // command waiting on a later frame, a reply or a request of the tabs'.
     bool IsWorking() const;
@@ -369,9 +367,6 @@ private:
     bool wasMutedBeforeHiding = true;
     bool isHidden = true;
     std::string lastWrittenRecord;
-    std::string seenTurnAnswer;
-    bool wasArchitectWriting = false;
-    bool isTurnUnseen = false;
     std::vector<std::string> closeQuestion;
     std::string notice;
     std::chrono::steady_clock::time_point noticeUntil;

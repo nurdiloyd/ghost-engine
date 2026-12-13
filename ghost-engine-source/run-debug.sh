@@ -116,7 +116,6 @@ for formerPortFile in "${FORMER_PORT_FILES[@]}"; do
 done
 GIT_DIR_PATH="$(cd "$(git rev-parse --git-dir)" && pwd -P)"
 GIT_COMMON_PATH="$(cd "$(git rev-parse --git-common-dir)" && pwd -P)"
-MAIN_CHECKOUT="$(git worktree list --porcelain | sed -n 's/^worktree //p' | head -n 1)"
 if [ ! -s "$PORT_FILE" ]; then
     if [ "$GIT_DIR_PATH" = "$GIT_COMMON_PATH" ]; then
         echo 9090 > "$PORT_FILE"
@@ -142,28 +141,6 @@ if [ ! -s "$PORT_FILE" ]; then
     fi
 fi
 AGENT_PORT="$(tr -d '[:space:]' < "$PORT_FILE")"
-
-# A new worktree has an empty workspace, so its editor has no API key and its
-# chat, /exec included, cannot reach Claude. Its key is the main checkout's, so
-# a worktree without one of its own is given a copy.
-# Either may still keep it where a workspace from before did, in debug-data/.
-KEY_FILE="$DATA_DIR/work/anthropic_api_key.txt"
-KEY_FILES=("$KEY_FILE" "$DATA_DIR/debug-data/work/anthropic_api_key.txt" "$DATA_DIR/debug-data/anthropic_api_key.txt")
-HAS_KEY=0
-MAIN_KEY_FILE=""
-for candidateKeyFile in "${KEY_FILES[@]}"; do
-    if [ -s "$candidateKeyFile" ]; then
-        HAS_KEY=1
-    fi
-    if [ -z "$MAIN_KEY_FILE" ] && [ -s "$MAIN_CHECKOUT/$candidateKeyFile" ]; then
-        MAIN_KEY_FILE="$MAIN_CHECKOUT/$candidateKeyFile"
-    fi
-done
-if [ "$GIT_DIR_PATH" != "$GIT_COMMON_PATH" ] && [ "$HAS_KEY" = 0 ] && [ -n "$MAIN_KEY_FILE" ]; then
-    cp "$MAIN_KEY_FILE" "$KEY_FILE"
-    chmod 600 "$KEY_FILE"
-    echo "Copied the API key from the main checkout into $KEY_FILE."
-fi
 
 # -n: another checkout's editor is the same application to LaunchServices, and
 # a plain open would bring that one to the front instead of starting this one.

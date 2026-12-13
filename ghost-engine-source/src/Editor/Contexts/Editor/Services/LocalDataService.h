@@ -4,11 +4,6 @@
 
 class LocalDataService {
 public:
-    struct ChatMessage {
-        std::string sender;
-        std::string text;
-    };
-
     struct SavedProject {
         std::string id;
         std::string title;
@@ -39,10 +34,8 @@ public:
         // are hot (sands-engine.md E2b); empty for the editor's default, -O1
         // (/O1), which builds sooner and debugs better. A save writes it back.
         std::string optimization;
-        // The chat, kept beside the manifest as project_log.txt. What the game
-        // keeps — a scene.json, a city.json — is the game's to read and write
-        // (IGame::Load, IGame::Save), never the editor's.
-        std::vector<ChatMessage> history;
+        // What the game keeps — a scene.json, a city.json — is the game's to
+        // read and write (IGame::Load, IGame::Save), never the editor's.
     };
 
     // A new, empty directory for a project inside Constants::ProjectsDir(),

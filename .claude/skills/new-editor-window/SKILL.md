@@ -61,8 +61,6 @@ python ghost-engine-source/dev.py open [<name>] [--project <directory>]
 - **Shared:** the build. `dev.py build`, `run` and `stop` close every editor of
   this checkout, windows included, since a running program's files cannot be
   replaced on Windows.
-- **The Architect:** `open` copies this checkout's API key into the window's
-  workspace (readable by this user only), as `run` does for a new worktree.
 - **The first build** of a project in a new window compiles what its own object
   store lacks; later ones are as quick as anywhere.
 

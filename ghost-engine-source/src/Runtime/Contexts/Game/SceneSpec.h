@@ -10,8 +10,8 @@
 #include <optional>
 
 // Plain-old-data description of a scene: what a project's scene.json holds,
-// read and written by SceneParser — on the main thread, and on the AI's
-// reply worker, which checks the scene a turn wrote.
+// read and written by SceneParser — on the main thread, and on the
+// builder's worker.
 //
 // Deliberately free of any <entt/...> include: the worker reads it, and the
 // entt::registry lives on the main thread ONLY. Keeping it POD (strings +

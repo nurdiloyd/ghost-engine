@@ -109,7 +109,7 @@ public:
     // The components of components.md, as inspector fields: MeshRenderer (its
     // mesh, colour, texture and material), Collider (its shape and bounce),
     // Rigidbody (mass, velocity, kinematic) and Behaviour (its source, shown and
-    // not edited — C++ is the Architect's to write). A Behaviour cannot be
+    // not edited — C++ is written in the project's files). A Behaviour cannot be
     // added from the menu for that reason, only removed, and put back by an undo.
     bool ReadComponents(const std::string& name, std::vector<ObjectComponent>& outComponents) const override;
     std::vector<std::string> AddableComponents(const std::string& name) const override;

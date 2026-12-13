@@ -357,14 +357,13 @@ void AgentServer::Bind()
         }
 
         std::string agentName = req.get_header_value("X-Ghost-Agent");
-        if (agentName.empty() || agentName.size() > MaximumAgentNameLength || agentName == ArchitectDriver ||
-            agentName == UserHolder)
+        if (agentName.empty() || agentName.size() > MaximumAgentNameLength || agentName == UserHolder)
         {
             AllowAnyOrigin(res);
             res.status = 400;
             nlohmann::json refusal = {
                 {"error", "no agent name"},
-                {"hint", "name this agent in an X-Ghost-Agent header, at most 64 characters, not \"architect\" or \"user\""}
+                {"hint", "name this agent in an X-Ghost-Agent header, at most 64 characters, not \"user\""}
             };
             res.set_content(refusal.dump(), "application/json");
             return httplib::Server::HandlerResponse::Handled;
@@ -412,8 +411,8 @@ void AgentServer::Bind()
             }
         }
 
-        bool drives = (req.path == "/input" || req.path == "/exec");
-        // Driving is changing something: input, a prompt, or a command that
+        bool drives = (req.path == "/input");
+        // Driving is changing something: input, or a command that
         // does not only read (stamped by the frame that runs it,
         // AnswerFrameRequest). A read — a picture, the state, the objects —
         // shuts the user out of nothing (IsDriving).
@@ -562,37 +561,6 @@ void AgentServer::Bind()
             events.push_back(event);
         }
         res.set_content("{\"status\":\"ok\"}", "application/json");
-    });
-
-    server->Post("/exec", [this](const httplib::Request& req, httplib::Response& res)
-    {
-        AllowAnyOrigin(res);
-
-        {
-            std::lock_guard<std::mutex> lock(promptMutex);
-            if (!promptHandler)
-            {
-                res.status = 501;
-                res.set_content("{\"status\":\"no prompt handler\"}", "application/json");
-                return;
-            }
-        }
-
-        try
-        {
-            AgentEvent event;
-            event.type = "exec";
-            event.text = nlohmann::json::parse(req.body).value("cmd", "");
-
-            std::lock_guard<std::mutex> lock(eventsMutex);
-            events.push_back(event);
-
-            res.set_content("{\"status\":\"queued\"}", "application/json");
-        }
-        catch (...)
-        {
-            res.status = 400;
-        }
     });
 
     server->Get("/commands", [this](const httplib::Request&, httplib::Response& res)
@@ -992,7 +960,7 @@ void AgentServer::ProcessEvents()
             {
                 std::function<void(const UserInputEvent&)> handler;
                 {
-                    std::lock_guard<std::mutex> promptLock(promptMutex);
+                    std::lock_guard<std::mutex> handlerLock(handlerMutex);
                     handler = userInputHandler;
                 }
                 if (handler)
@@ -1051,9 +1019,8 @@ void AgentServer::ProcessEvents()
             }
             else if (event.type == "key")
             {
-                // To the application's interface (the editor's base layer: an
-                // agent never types into the chat layer, input-layers.md), and
-                // into the input facade as well, recorded rather than polled: a
+                // To the application's interface, and into the input facade
+                // as well, recorded rather than polled: a
                 // key nobody pressed on a real keyboard is what lets an agent
                 // play the game it just authored.
                 HandToInterface(event);
@@ -1101,18 +1068,6 @@ void AgentServer::ProcessEvents()
                 for (const std::pair<int, float>& axis : event.padAxes)
                 {
                     agentGamepad.axes[axis.first] = axis.second;
-                }
-            }
-            else if (event.type == "exec")
-            {
-                std::function<void(const std::string&)> handler;
-                {
-                    std::lock_guard<std::mutex> promptLock(promptMutex);
-                    handler = promptHandler;
-                }
-                if (handler)
-                {
-                    handler(event.text);
                 }
             }
             else if (event.type == "frame" && event.request != nullptr)
@@ -1397,7 +1352,7 @@ bool AgentServer::DoubleEscape::IsDoublePress(int key, int action)
 
 void AgentServer::SetUserInputHandler(std::function<void(const UserInputEvent&)> handler)
 {
-    std::lock_guard<std::mutex> lock(promptMutex);
+    std::lock_guard<std::mutex> lock(handlerMutex);
     userInputHandler = std::move(handler);
 }
 
@@ -1420,12 +1375,6 @@ void AgentServer::HandToInterface(const AgentEvent& event)
     interfaceEvent.scrollX = event.scrollX;
     interfaceEvent.scrollY = event.scrollY;
     interfaceInputHandler(interfaceEvent);
-}
-
-void AgentServer::SetPromptHandler(std::function<void(const std::string&)> handler)
-{
-    std::lock_guard<std::mutex> lock(promptMutex);
-    promptHandler = std::move(handler);
 }
 
 bool AgentServer::ParseInputEvent(const std::string& body, AgentEvent& outEvent)
@@ -1532,78 +1481,6 @@ bool AgentServer::ParseInputEvent(const std::string& body, AgentEvent& outEvent)
     return true;
 }
 
-bool AgentServer::InjectInput(const std::string& driver, const std::string& eventJson, std::string& outHolder)
-{
-    AgentEvent event;
-    if (!ParseInputEvent(eventJson, event))
-    {
-        return false;
-    }
-
-    long long now = SteadyNowNanoseconds();
-    {
-        // What the pre-routing handler decides for an /input, for a driver
-        // with no request to decide it on.
-        std::lock_guard<std::mutex> lock(lockMutex);
-        if (IsLeaseLive(now) && lockHolder != driver)
-        {
-            outHolder = lockHolder;
-            return false;
-        }
-        if (lockHolder != driver)
-        {
-            LogService::Log("[AgentServer] Lock taken by " + driver);
-        }
-        lockHolder = driver;
-        lockHolderLastRequestNanoseconds = now;
-    }
-    lastRequestNanoseconds.store(now);
-    lastDrivingNanoseconds.store(now);
-    {
-        std::lock_guard<std::mutex> presenceLock(presenceMutex);
-        PresenceRecord& record = presence[driver];
-        record.client = "in-app";
-        record.lastRequestNanoseconds = now;
-    }
-
-    std::lock_guard<std::mutex> lock(eventsMutex);
-    events.push_back(event);
-    return true;
-}
-
-void AgentServer::ReleaseLock(const std::string& driver)
-{
-    std::lock_guard<std::mutex> lock(lockMutex);
-    if (lockHolder == driver)
-    {
-        if (IsLeaseLive(SteadyNowNanoseconds()))
-        {
-            LogService::Log("[AgentServer] Lock released by " + driver);
-        }
-        lockHolder.clear();
-    }
-}
-
-void AgentServer::RequestWindowImage(int maxWidth)
-{
-    windowImageMaxWidth = std::max(1, maxWidth);
-    isWindowImageReady = false;
-}
-
-bool AgentServer::TakeWindowImage(std::vector<unsigned char>& outPng, int& outWidth, int& outHeight)
-{
-    if (!isWindowImageReady)
-    {
-        return false;
-    }
-    outPng = std::move(windowImagePng);
-    outWidth = windowImageWidth;
-    outHeight = windowImageHeight;
-    windowImagePng.clear();
-    isWindowImageReady = false;
-    return true;
-}
-
 bool AgentServer::AskFrame(const std::shared_ptr<FrameRequest>& request)
 {
     {
@@ -1691,26 +1568,6 @@ void AgentServer::AnswerFrameRequest(FrameRequest& request)
 
 void AgentServer::ServePendingScreenshot(bool afterOverlay)
 {
-    if (!afterOverlay && windowImageMaxWidth > 0)
-    {
-        WindowService* windowService = Contexts::Get<WindowService>();
-        int width = 0;
-        int height = 0;
-        if (windowService->HasWindow())
-        {
-            windowService->GetFramebufferSize(&width, &height);
-        }
-        if (width > 0 && height > 0)
-        {
-            std::vector<unsigned char> pixels(static_cast<size_t>(width) * height * 3);
-            windowService->GetBridge()->ReadPixels(width, height, pixels.data());
-            EncodeShrunkPng(pixels, width, height, windowImageMaxWidth, windowImagePng, windowImageWidth,
-                            windowImageHeight);
-        }
-        isWindowImageReady = true;
-        windowImageMaxWidth = 0;
-    }
-
     if (!afterOverlay && viewScreenshotRequested.load())
     {
         CaptureViewScreenshot();

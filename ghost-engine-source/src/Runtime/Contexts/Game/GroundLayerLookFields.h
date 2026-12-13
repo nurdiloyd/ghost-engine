@@ -9,8 +9,8 @@
 #include <vector>
 
 // Every field of a GroundLayerLook by the name a scene file and the Inspector
-// give it, in the group the Inspector shows it in, so the parser, the
-// Inspector and the Architect read one list and none of them can miss a field
+// give it, in the group the Inspector shows it in, so the parser and the
+// Inspector read one list and neither of them can miss a field
 // (ground-layer-component.md D3, D9). A new field of GroundLayerLook is a
 // line here.
 struct GroundLayerLookField

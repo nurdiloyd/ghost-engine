@@ -19,7 +19,6 @@
 #include <memory>
 #include <sstream>
 #include "Contexts/Contexts.h"
-#include "Contexts/Editor/AI/AIService.h"
 #include "Contexts/Editor/Builder/ProjectBuilder.h"
 #include "Contexts/Editor/Builder/UnbuiltGame.h"
 #include "Contexts/Services/WindowService.h"
@@ -75,8 +74,7 @@ void EditorUIProjectScene::DrawScene(int win_w, int win_h)
 
     // The Scene view is worked in, so it gets the side panel, floating over the
     // right of the viewport rather than taking a column from it. The Game view
-    // is looked at, and keeps the whole window until the chat column comes back
-    // to claim it.
+    // is looked at, and keeps the whole window.
     int sidePanelWidth = 0;
     if (Contexts::Get<GameHost>()->ActiveView() == GameView::Scene)
     {
@@ -104,25 +102,6 @@ void EditorUIProjectScene::DrawScene(int win_w, int win_h)
     {
         ReadEditorShortcuts();
     }
-    // The chat's own keys, the user's alone (EditorUI::TakeChatToggleKey).
-    // Cmd+L goes through toggle_chat, so it is logged as any key's command
-    // is; Escape closes the chat only when no popup it would close is up.
-    bool isChatTogglePressed = ui.TakeChatToggleKey();
-    bool isChatClosePressed = ui.TakeChatCloseKey();
-    if (isChatTogglePressed && !isChatPanelVisible)
-    {
-#ifdef __APPLE__
-        const char* chatKeyLabel = "key Cmd+L";
-#else
-        const char* chatKeyLabel = "key Ctrl+L";
-#endif
-        Contexts::Get<CommandRegistry>()->Execute("toggle_chat", nlohmann::json::object(), chatKeyLabel);
-    }
-    else if (isChatClosePressed && isChatCardShown && !IsModalOpen())
-    {
-        Contexts::Get<CommandRegistry>()->Execute("toggle_chat", nlohmann::json{{"show", false}}, "key Escape");
-    }
-
     // A module built since the last frame takes the viewport before anything
     // is drawn of the one it replaces.
     CollectProjectBuild();
@@ -170,7 +149,7 @@ void EditorUIProjectScene::DrawScene(int win_w, int win_h)
         DrawFlowTransition(win_w, win_h);
         sidePanelCards.push_back({0.0f, 0.0f, (float)win_w, (float)win_h});
     }
-    else if (!isChatPanelVisible && sidePanelWidth > 0 && modelling.isOpen)
+    else if (sidePanelWidth > 0 && modelling.isOpen)
     {
         // The Modelling workspace draws the game only on its model stage,
         // at the step card's top or over the map (project-flow.md M5 c, M6 c).
@@ -184,12 +163,6 @@ void EditorUIProjectScene::DrawScene(int win_w, int win_h)
 
     if (IsMapDrawn() || IsGameMapDrawn())
     {
-    }
-    else if (isChatPanelVisible)
-    {
-        int mainPanelWidth = std::max(win_w - gamePanelWidth, 0); // Chat space
-        FrameTiming::Section workspaceSection("project: chat column");
-        DrawMainWorkspace(gamePanelWidth, mainPanelWidth, win_h, topPanelHeight);
     }
     else if (sidePanelWidth > 0 && modelling.isOpen)
     {
@@ -217,14 +190,9 @@ void EditorUIProjectScene::DrawScene(int win_w, int win_h)
         MeasureGameRun();
         UpdateProjectFlow();
     }
-    // The chat is a popup at the bottom middle of the window, over everything —
-    // drawn last, below — and not a modal: the editor around it still
-    // answers.
-    bool isChatPopupShown = isChatCardShown && !isChatPanelVisible;
-    ChatPopupRect chatPopup = PlaceChatPopup(win_w, win_h);
     // With no Hierarchy there is no row for the menu to be about, and a popup
     // or the palette over the window takes the keys and the pointer from it.
-    if (isChatPanelVisible || sidePanelWidth == 0 || modelling.isOpen || IsModalOpen() || IsFlowShown())
+    if (sidePanelWidth == 0 || modelling.isOpen || IsModalOpen() || IsFlowShown())
     {
         isObjectMenuOpen = false;
     }
@@ -235,15 +203,15 @@ void EditorUIProjectScene::DrawScene(int win_w, int win_h)
 
     // Over the viewport, beside the side panel rather than under it; not
     // over a modelling picture opened there.
-    bool isModellingPictureOpen = modelling.isOpen && modelling.hasOpenPicture && !isChatPanelVisible;
+    bool isModellingPictureOpen = modelling.isOpen && modelling.hasOpenPicture;
     // Not in the Modelling workspace either, whose cards cover the stage
     // (project-flow.md M5 a).
-    bool isModellingWorkspace = modelling.isOpen && sidePanelWidth > 0 && !isChatPanelVisible;
+    bool isModellingWorkspace = modelling.isOpen && sidePanelWidth > 0;
     if (dynamic_cast<UnbuiltGame*>(Contexts::Get<GameHost>()->ActiveGame()) != nullptr && !isModellingPictureOpen &&
         !IsFlowShown() && !isModellingWorkspace)
     {
         float noticeRight = gameViewport.panelX + gameViewport.panelWidth;
-        if (!isChatPanelVisible && sidePanelWidth > 0)
+        if (sidePanelWidth > 0)
         {
             noticeRight = std::min(noticeRight, static_cast<float>(win_w - sidePanelWidth));
         }
@@ -264,11 +232,6 @@ void EditorUIProjectScene::DrawScene(int win_w, int win_h)
     if (WindowControlsWidth() > 0.0f)
     {
         sidePanelCards.push_back({(float)win_w - WindowControlsWidth(), 0.0f, WindowControlsWidth(), WindowControlsHeight()});
-    }
-    // And the chat's, drawn last but over the viewport like the rest.
-    if (isChatPopupShown)
-    {
-        sidePanelCards.push_back({chatPopup.x, chatPopup.y, chatPopup.width, chatPopup.height});
     }
     // And a small node's card where it stood last frame (project-flow.md M2 b).
     bool isFlowCardShown = !flow.card.empty() && !IsModalOpen() && !flow.transition.isRunning;
@@ -323,42 +286,8 @@ void EditorUIProjectScene::DrawScene(int win_w, int win_h)
     }
     FrameTiming::EndSection();
 
-    // Last, so it is above everything, a build's popup and the palette
-    // included: the chat is where the developer watches the Architect's turn,
-    // and its turn builds. Its own layer covers only its rectangle. Inside it,
-    // the chat layer's input: the user's pointer and keys, whoever drives the
-    // rest (input-layers.md), and no agent's.
-    if (isChatPopupShown)
-    {
-        FrameTiming::Section chatSection("project: chat");
-        BendGUI::BeginLayer("editor.chat");
-        BendGUI::OccupyRect(chatPopup.x, chatPopup.y, chatPopup.width, chatPopup.height);
-        BendGUI::BeginInputSource(BendGUI::SecondInputSource);
-        DrawChatCard(chatPopup.x, chatPopup.y, chatPopup.width, chatPopup.y + chatPopup.height);
-        BendGUI::EndInputSource();
-        BendGUI::EndLayer();
-        // Its card is already among the covers above; not again next frame.
-        sidePanelCards.clear();
-    }
-
     // A debug card over everything, while show_curve_test has it shown.
     DrawCurveTest();
-}
-
-EditorUIProjectScene::ChatPopupRect EditorUIProjectScene::PlaceChatPopup(int win_w, int win_h) const
-{
-    // Wide enough to read, never wider or taller than the window leaves,
-    // centred across it and resting on its bottom edge, a margin above it —
-    // and below the top bar.
-    ChatPopupRect rect;
-    float margin = Theme::WindowPadding();
-    rect.width = std::min(560.0f, std::max((float)win_w - margin * 2.0f, 0.0f));
-    float lowestTop = TopBarCardBottom() + Theme::PanelGap;
-    rect.height = std::min(std::max(420.0f, (float)win_h * 0.7f), (float)win_h - lowestTop - margin);
-    rect.height = std::max(rect.height, 0.0f);
-    rect.x = ((float)win_w - rect.width) * 0.5f;
-    rect.y = std::max((float)win_h - margin - rect.height, lowestTop);
-    return rect;
 }
 
 bool EditorUIProjectScene::IsModalOpen() const
@@ -368,16 +297,9 @@ bool EditorUIProjectScene::IsModalOpen() const
 
 int EditorUIProjectScene::GamePanelWidth(int win_w) const
 {
-    // With the chat column hidden the viewport is the whole window, the side
-    // panel's cards over it. With it shown the chat keeps a column of its own
-    // and the viewport takes the rest; the 16:9 frame fits itself into
-    // whatever that is.
-    if (!isChatPanelVisible)
-    {
-        return win_w;
-    }
-    int chatColumnWidth = std::min(360, win_w / 2);
-    return std::max(win_w - chatColumnWidth, 0);
+    // The viewport is the whole window, the side panel's cards over it; the
+    // 16:9 frame fits itself into that.
+    return win_w;
 }
 
 ViewportShape EditorUIProjectScene::ActiveViewportShape() const
@@ -429,16 +351,9 @@ void EditorUIProjectScene::SnapWindowSize(float& width, float& height, bool widt
     else if (widthMoved)
     {
         float frameWidth = (height - TopPanelHeight() - bottomMargin) * GameViewAspectWidth / GameViewAspectHeight;
+        // GamePanelWidth turned back: the column is the whole window.
         int columnWidth = static_cast<int>(std::lround(frameWidth + frameInset));
-        // GamePanelWidth turned back: the chat column is half a window
-        // narrower than 720 points and 360 points of a wider one, so a column
-        // under 360 is half its window and one over it is 360 short of it.
-        int windowWidth = columnWidth;
-        if (isChatPanelVisible)
-        {
-            windowWidth = (columnWidth < 360) ? columnWidth * 2 : columnWidth + 360;
-        }
-        snappedWidth = static_cast<float>(windowWidth);
+        snappedWidth = static_cast<float>(columnWidth);
     }
 
     if (std::fabs(snappedWidth - width) <= kWindowSnapDistance && std::fabs(snappedHeight - height) <= kWindowSnapDistance)
@@ -643,7 +558,7 @@ void EditorUIProjectScene::DrawGameFramesPerSecond()
     // it, its right edge as far from the window's right edge as the dot's
     // left edge is from the left, centred on the dot's height, in the branch
     // label's size and colour beside it. The editor's, so it is in no Game
-    // view capture (/screenshot?view=game, the Architect's look).
+    // view capture (/screenshot?view=game).
     constexpr double kRefreshSeconds = 0.25;
     using Clock = std::chrono::steady_clock;
     Clock::time_point now = Clock::now();
@@ -2744,8 +2659,8 @@ std::vector<std::string> EditorUIProjectScene::ObjectPresets()
 
 std::string EditorUIProjectScene::PresetObjectJson(const std::string& preset)
 {
-    // Each stands on y = 0 where it has a size, and has what the Architect's
-    // recipes give that kind of thing (kArchitectSystemPrompt): a cube or a
+    // Each stands on y = 0 where it has a size, and has what such a thing
+    // usually has: a cube or a
     // sphere is seen and touched but not moved by physics until given a
     // Rigidbody, a camera has nothing drawn around its lens.
     nlohmann::json object;
@@ -3051,242 +2966,6 @@ void EditorUIProjectScene::CollectProjectBuild()
     }
 }
 
-void EditorUIProjectScene::DrawMainWorkspace(int offsetX, int width, int win_h, int topOffset)
-{
-    // 2. Right Side Panel (Chat View Base)
-    BendGUI::DrawPanel(offsetX, topOffset, width, win_h - topOffset, Theme::Background);
-    
-    int headerHeight = 60;
-
-    DrawChatOnMainWorkspace(offsetX, width, win_h, topOffset + headerHeight);
-    DrawTopBarOnMainWorkspace(offsetX, width, headerHeight, topOffset);
-}
-
-void EditorUIProjectScene::DrawChatOnMainWorkspace(int offsetX, int width, int win_h, int topOffset)
-{
-    // 3. Draw the Floating Main Prompt Panel (on the right)
-    float promptW = std::min((float)width * 0.74f, 800.0f);
-    float promptH = 46.0f;
-    float promptX = offsetX + (width - promptW) / 2.0f;
-    float promptY = win_h - promptH - 40.0f; // 40px from bottom
-
-    float scrollViewBottomOffset = 23.0f;
-    // Enlarge the scroll view slightly so buttons drawn on outer sides are not clipped
-    float scrollViewX = std::max((float)offsetX, promptX - 60.0f);
-    float scrollViewY = topOffset;
-    float scrollViewH = promptY - scrollViewY + scrollViewBottomOffset;
-    // Calculate the right bound offset and ensure it doesn\'t exceed the layout
-    float rightBound = std::min(offsetX + (float)width, promptX + promptW + 60.0f);
-    float scrollViewW = rightBound - scrollViewX;
-
-    // Define the chat history scroll state at static scope
-    static float s_chatScrollY = 0.0f;
-    static float s_targetChatScrollY = 0.0f;
-    static float s_userBubbleHeight = 32.0f;
-    static float s_agentBubbleHeight = 32.0f;
-    static float s_chatBottomPadding = 15.0f;
-    static float s_chatTopPadding = 15.0f;
-
-    AIService& aiService = *Contexts::Get<AIService>();
-    ProjectService& projectSvc = *Contexts::Get<ProjectService>();
-    {
-        std::lock_guard<std::mutex> lock(projectSvc.projectMutex);
-
-        float textScale = 0.5f;
-        float maxChatWidth = promptW - 60.0f; // Leaving some padding
-
-        struct RenderInfo {
-            std::vector<std::string> lines;
-            float totalHeight;
-            float bubbleW;
-        };
-
-        std::vector<RenderInfo> renderInfos;
-        renderInfos.reserve(projectSvc.chatHistory.size());
-
-        float contentHeight = 0.0f; 
-        for (const auto& msg : projectSvc.chatHistory)
-        {
-            RenderInfo info;
-            info.lines = BendGUI::WrapText(msg.text, maxChatWidth, textScale, BendGUI::TextWrapMode::Wrap);
-            float lineH = 20.0f;
-            if (msg.sender == "User") {
-                info.totalHeight = std::max(s_userBubbleHeight, info.lines.size() * lineH + 12.0f);
-                float maxLineW = 0.0f;
-                for (const auto& l : info.lines) {
-                    float w = BendGUI::GetTextWidth(l, textScale);
-                    if (w > maxLineW) maxLineW = w;
-                }
-                info.bubbleW = maxLineW + 20.0f; // 20.0f for bubble padding
-            } else {
-                info.totalHeight = std::max(s_agentBubbleHeight, info.lines.size() * lineH + 12.0f);
-                info.bubbleW = maxChatWidth; // Agent messages aren't bubbled strictly, just wrapped
-            }
-            renderInfos.push_back(info);
-            contentHeight += info.totalHeight;
-        }
-
-        if (aiService.isAIGenerating.load())
-        {
-            contentHeight += s_agentBubbleHeight;
-        }
-
-        if (projectSvc.chatHistory.size() > 0 || aiService.isAIGenerating.load())
-        {    
-            contentHeight += s_chatTopPadding;
-            contentHeight += s_chatBottomPadding + scrollViewBottomOffset; // Add bottom padding so the last item clears the input container when fully scrolled
-        }
-            
-        static size_t s_cachedMsgCount = 0;
-        static bool s_cachedGenerating = false;
-        
-        size_t currentMsgCount = projectSvc.chatHistory.size();
-        bool currentGenerating = aiService.isAIGenerating.load();
-        
-        if (currentMsgCount > s_cachedMsgCount || (currentGenerating && !s_cachedGenerating)) {
-            s_targetChatScrollY = -9999999.0f;
-        } else if (currentMsgCount == 0 && s_cachedMsgCount > 0) {
-            s_targetChatScrollY = 0.0f;
-        }
-        
-        s_cachedMsgCount = currentMsgCount;
-        s_cachedGenerating = currentGenerating;
-
-        // Draw the scroll view block on the right panel
-        BendGUI::BeginScrollView(scrollViewX, scrollViewY, scrollViewW, scrollViewH, s_targetChatScrollY, contentHeight);
-        
-        // Smooth precise Lerp interpolation using 15.0f * Time::DeltaTime()
-        float scrollSpeed = 15.0f;
-        s_chatScrollY += (s_targetChatScrollY - s_chatScrollY) * scrollSpeed * Time::DeltaTime();
-        
-        static unsigned int copyIcon = 0;
-        if (copyIcon == 0) {
-            copyIcon = BendGUI::LoadIcon(Constants::IconCopy);
-        }
-        
-        // Iterate over chat messages and place them according to the scroll view
-        float itemY = scrollViewY + s_chatTopPadding + s_chatScrollY; // Add top margin padding
-        
-        for (size_t i = 0; i < projectSvc.chatHistory.size(); ++i)
-        {
-            const auto& msg = projectSvc.chatHistory[i];
-            const auto& info = renderInfos[i];
-
-            // Expand hover horizontal bounds heavily so copying button remains visible when hovering on it
-            bool isHovered = (uiSvc->currentMouseX >= promptX - 55.0f && uiSvc->currentMouseX <= promptX + promptW + 55.0f && 
-                              uiSvc->currentMouseY >= itemY && uiSvc->currentMouseY <= itemY + info.totalHeight);
-            if (uiSvc->currentMouseX < scrollViewX || uiSvc->currentMouseX > scrollViewX + scrollViewW ||
-                uiSvc->currentMouseY < scrollViewY || uiSvc->currentMouseY > scrollViewY + scrollViewH) {
-                isHovered = false;
-            }
-
-            bool copyClicked = false;
-
-            if (msg.sender == "User")
-            {
-                float bubbleX = promptX + promptW - info.bubbleW;
-                float bubbleY = itemY;
-                BendGUI::DrawPanel(bubbleX, bubbleY, info.bubbleW, info.totalHeight, Theme::Button, 16.0f);
-                
-                float textTopY = bubbleY + 5.0f;
-                BendGUI::DrawSelectableTextMultiline("msg_" + std::to_string(i), info.lines, bubbleX + 10.0f, textTopY, info.bubbleW - 20.0f, 20.0f, textScale, Theme::TextLightGray);
-                
-                if (isHovered) {
-                    float btnW = 25.0f;
-                    float btnH = Theme::HeightButton;
-                    float btnX = bubbleX + info.bubbleW + 10.0f; // Right of the bubble
-                    float btnY = bubbleY + (info.totalHeight - btnH) / 2.0f;
-                    copyClicked = BendGUI::DrawButton(btnX, btnY, btnW, btnH, Theme::ButtonHover, Theme::Background, Theme::RadiusButton, 0.0f, Theme::Background);
-                    
-                    float iconW = 14.0f;
-                    float iconH = 14.0f;
-                    float iconX = btnX + (btnW - iconW) / 2.0f;
-                    float iconY = btnY + (btnH - iconH) / 2.0f;
-                    BendGUI::DrawIcon(copyIcon, iconX, iconY, iconW, iconH, Theme::TextLightGray);
-                }
-
-                itemY += info.totalHeight;
-            }
-            else
-            {
-                float bubbleX = promptX;
-                float textTopY = itemY + 3.0f;
-                BendGUI::DrawSelectableTextMultiline("msg_" + std::to_string(i), info.lines, bubbleX, textTopY, info.bubbleW, 20.0f, textScale, Theme::TextLightGray);
-                
-                if (isHovered) {
-                    float btnW = 25.0f;
-                    float btnH = Theme::HeightButton;
-                    float btnX = bubbleX - btnW - 10.0f; // Left of the text
-                    float btnY = itemY + (info.totalHeight - btnH) / 2.0f;
-                    copyClicked = BendGUI::DrawButton(btnX, btnY, btnW, btnH, Theme::ButtonHover, Theme::Background, Theme::RadiusButton, 0.0f, Theme::Background);
-                    
-                    float iconW = 14.0f;
-                    float iconH = 14.0f;
-                    float iconX = btnX + (btnW - iconW) / 2.0f;
-                    float iconY = btnY + (btnH - iconH) / 2.0f;
-                    BendGUI::DrawIcon(copyIcon, iconX, iconY, iconW, iconH, Theme::TextLightGray);
-                }
-
-                itemY += info.totalHeight;
-            }
-
-            if (copyClicked) {
-                Contexts::Get<WindowService>()->GetBridge()->SetClipboardString(msg.text.c_str());
-            }
-        }
-
-        if (aiService.isAIGenerating.load())
-        {
-            static float timeAccum = 0.0f;
-            timeAccum += Time::DeltaTime();
-            int dotCount = ((int)(timeAccum * 3.0f)) % 4; // 0, 1, 2, 3
-            std::string dots = "";
-            for (int i = 0; i < dotCount; ++i) dots += ".";
-
-            // Pulsing opacity
-            float alpha = 0.7f + 0.3f * std::sin(timeAccum * 4.0f);
-            
-            // Cursor-style orange text
-            glm::vec4 textColor = Theme::AppSign;
-            textColor.a = alpha;
-
-            float bubbleX = promptX;
-            float bubbleY = itemY + 18.0f;
-            
-            BendGUI::DrawText("* Thinking" + dots, bubbleX, bubbleY, textScale, textColor);
-            
-            itemY += s_agentBubbleHeight;
-        }
-        
-        BendGUI::EndScrollView();
-    }
-
-    // Main Prompt Text Field
-    static std::string mainPromptBuffer = "";
-    bool submitRight = BendGUI::DrawInput(promptX, promptY, promptW, promptH, mainPromptBuffer,
-                       Theme::Background, // Panel background color
-                       Theme::TextLightGray, // Text color
-                       Theme::RadiusButtonSmall, // Border radius
-                       Theme::StrokeRegular, Theme::BorderLight, // Border width and color
-                       "Find a small todo in the codebase and do it", 0.5f); // Placeholder and scale
-
-    if (submitRight && !mainPromptBuffer.empty())
-    {
-        aiService.ExecuteAIPrompt(mainPromptBuffer);
-        mainPromptBuffer.clear();
-    }
-}
-
-void EditorUIProjectScene::DrawTopBarOnMainWorkspace(int offsetX, int width, int headerHeight, int topOffset)
-{
-    // Top Header
-    BendGUI::DrawPanel(offsetX, topOffset, width, headerHeight, Theme::Background);
-
-    // The project title used to live here; it is drawn in the top toolbar now, so
-    // this header is just the band above the chat.
-    BendGUI::DrawSeparatorHorizontal(offsetX, topOffset + headerHeight, width, Theme::StrokeRegular, Theme::Border);
-}
-
 void EditorUIProjectScene::DrawProjectTitle(float startX, float maxWidth, float centreY, float textScale,
                                             float fieldHeight, float fieldWidth)
 {
@@ -3299,9 +2978,8 @@ void EditorUIProjectScene::DrawProjectTitle(float startX, float maxWidth, float 
         return;
     }
 
-    // The reply worker writes the active project under projectMutex, so the
-    // title and id are copied out under it and the BendGUI calls below run
-    // without it.
+    // The active project is written under projectMutex, so the title and id
+    // are copied out under it and the BendGUI calls below run without it.
     ProjectService& projectSvc = *Contexts::Get<ProjectService>();
     std::string fullTitle;
     std::string projectId;
@@ -3309,17 +2987,9 @@ void EditorUIProjectScene::DrawProjectTitle(float startX, float maxWidth, float 
         std::lock_guard<std::mutex> lock(projectSvc.projectMutex);
         fullTitle = projectSvc.activeProjectTitle;
         projectId = projectSvc.activeProjectId;
-        if (fullTitle.empty() || fullTitle == "New Project")
+        if (fullTitle.empty())
         {
             fullTitle = "New Project";
-            for (const auto& message : projectSvc.chatHistory)
-            {
-                if (message.sender == "User")
-                {
-                    fullTitle = ProjectService::LimitTitle(message.text);
-                    break;
-                }
-            }
         }
     }
 
@@ -3384,7 +3054,7 @@ void EditorUIProjectScene::CommitTitleEdit(const std::string& currentTitle)
     if (titleEditBuffer != currentTitle)
     {
         // SaveCurrentProject assumes the lock; without it this save could
-        // interleave with the reply worker's and write a torn project.
+        // interleave with another thread's and write a torn project.
         ProjectService& projectSvc = *Contexts::Get<ProjectService>();
         std::lock_guard<std::mutex> lock(projectSvc.projectMutex);
         projectSvc.activeProjectTitle = titleEditBuffer;
@@ -3399,8 +3069,8 @@ void EditorUIProjectScene::DrawSeperators(int win_w, int win_h, int topPanelHeig
 
     // No line under the top bar: its card has a border of its own.
     // Draw thin vertical separator border between the game panel and whatever
-    // column is beside it — the chat, or the Scene view's side panel.
-    if (isChatPanelVisible || gamePanelWidth < win_w)
+    // column is beside it.
+    if (gamePanelWidth < win_w)
     {
         BendGUI::DrawSeparatorVertical(gamePanelWidth, topPanelHeight, win_h - topPanelHeight, thickness, color);
     }
@@ -3546,8 +3216,7 @@ void EditorUIProjectScene::DrawTopToolbar(int win_w)
     }
 
     // The right end is Adjust's, the card's padding in from its right edge.
-    // The chat has no button: Cmd+L and toggle_chat open it. Nor has Export
-    // (the user, 2026-12-13: "bu görünümde, top band'de export tuşunu
+    // Export has no button (the user, 2026-12-13: "bu görünümde, top band'de export tuşunu
     // kaldıralım"): the project's map's Export node opens it, and
     // show_export_popup and export_project reach it.
     float rightEndX = TopBarRightEnd((float)win_w);
@@ -4412,7 +4081,7 @@ void EditorUIProjectScene::DrawExportPopup(int win_w, int win_h)
     BendGUI::DrawSeparatorHorizontal(popupX, popupY + separatorOffset, popupWidth, Theme::StrokeRegular,
                                      Theme::Border);
 
-    // Which project, copied out under the lock the reply worker writes it under.
+    // Which project, copied out under the lock it is written under.
     std::string projectTitle;
     {
         ProjectService& projectSvc = *Contexts::Get<ProjectService>();
@@ -4481,7 +4150,7 @@ void EditorUIProjectScene::DrawExportPopup(int win_w, int win_h)
 
     // A choice is export_project's export. Shown in Finder when it is done
     // only for a hand: while an agent drives, the click was the agent's, since
-    // the user's pointer is kept off everything but the chat then.
+    // the user's pointer is kept off everything then.
     if (!chosenPlatform.empty())
     {
         LogService::Log("[Action] Export popup: " + chosenPlatform + ".");
@@ -4590,312 +4259,6 @@ float EditorUIProjectScene::DrawViewModeToggle(float startX, float buttonY, floa
     }
 
     return startX + pillWidth;
-}
-
-void EditorUIProjectScene::SetChatShown(bool shown)
-{
-    isChatCardShown = shown;
-    if (shown)
-    {
-        // Opened to type into, as a palette is: the user's keys, the chat layer's.
-        BendGUI::FocusInput(chatPromptBuffer, BendGUI::SecondInputSource);
-        chatScroll = -1.0e7f;
-    }
-    else
-    {
-        BendGUI::ClearInputFocus();
-    }
-}
-
-bool EditorUIProjectScene::SendChatPrompt(const std::string& prompt)
-{
-    AIService* aiService = Contexts::Get<AIService>();
-    if (prompt.empty() || aiService->isAIGenerating.load())
-    {
-        return false;
-    }
-    aiService->ExecuteAIPrompt(prompt);
-    return aiService->isAIGenerating.load();
-}
-
-bool EditorUIProjectScene::StopArchitect()
-{
-    return Contexts::Get<AIService>()->RequestStop();
-}
-
-bool EditorUIProjectScene::UndoArchitectTurn(bool evenIfChanged, std::string& outMessage)
-{
-    std::string directory = ProjectBuilder::ActiveProject().directory;
-    if (directory.empty() || !Contexts::Get<AIService>()->UndoLastTurn(directory, evenIfChanged, outMessage))
-    {
-        return false;
-    }
-    CloseOpenEditSessions();
-    // What the editor's undo remembers is of a world that is going.
-    undoStack.clear();
-    redoStack.clear();
-    chatUndoableAge = 1000;
-    isChatUndoArmed = false;
-    RebuildProject();
-    return true;
-}
-
-void EditorUIProjectScene::DrawChatCard(float cardX, float top, float cardWidth, float bottom)
-{
-    AIService* aiService = Contexts::Get<AIService>();
-    bool isWriting = aiService->isAIGenerating.load();
-    AIService::TurnProgress turn = aiService->ReadTurnProgress();
-    chatFrames++;
-
-    float cardHeight = std::max(bottom - top, 0.0f);
-    const float borderWidth = Theme::StrokeRegular;
-    // A popup's shadow, as the menus have, wider for its size: it floats over
-    // the editor rather than sitting in it.
-    const float shadowBlur = 28.0f;
-    const float shadowOffsetY = 6.0f;
-    BendGUI::DrawDropShadow(cardX, top, cardWidth, cardHeight, Theme::MenuShadow, shadowBlur, shadowOffsetY,
-                            Theme::RadiusPanel);
-    BendGUI::DrawPanel(cardX, top, cardWidth, cardHeight, Theme::Background, Theme::RadiusPanel, borderWidth,
-                       Theme::Border);
-    BendGUI::BeginRoundedClip(cardX + borderWidth, top + borderWidth, cardWidth - (borderWidth * 2.0f),
-                              cardHeight - (borderWidth * 2.0f), Theme::RadiusPanel - borderWidth);
-
-    float inset = Theme::CardPadding();
-    float labelScale = Theme::LabelScale;
-    float lineHeight = 17.0f;
-    float contentLeft = cardX + inset;
-    float contentWidth = cardWidth - (inset * 2.0f);
-
-    // The title row: what it is, and what it is doing.
-    float titleCentre = top + inset + Theme::HeightButtonSmall * 0.5f;
-    BendGUI::DrawText("Architect", contentLeft + Theme::TextInset, BendGUI::GetCenteredTextBaseline(titleCentre, labelScale),
-                      labelScale, Theme::TextLightGray);
-    // Close on the right, as a popup has; Cmd+L opens it again.
-    std::string closeLabel = "Close";
-    float closeWidth = BendGUI::GetTextWidth(closeLabel, labelScale) + Theme::TextInset * 4.0f;
-    float closeLeft = cardX + cardWidth - inset - closeWidth;
-    if (BendGUI::DrawButtonWithText(closeLeft, top + inset, closeWidth, Theme::HeightButtonSmall, closeLabel,
-                                    Theme::Button, Theme::ButtonHover, Theme::TextLightGray, labelScale,
-                                    Theme::RadiusButtonSmall, 0.0f, Theme::Border))
-    {
-        SetChatShown(false);
-    }
-    if (isWriting)
-    {
-        std::string status = turn.isStopping ? "Stopping..." : "Working";
-        float statusWidth = BendGUI::GetTextWidth(status, labelScale);
-        BendGUI::DrawText(status, closeLeft - Theme::PanelGap - Theme::TextInset - statusWidth,
-                          BendGUI::GetCenteredTextBaseline(titleCentre, labelScale), labelScale, Theme::AppSign);
-    }
-
-    // The field and its button along the bottom.
-    float fieldHeight = Theme::HeightButton + 6.0f;
-    float buttonWidth = 58.0f;
-    float fieldTop = top + cardHeight - inset - fieldHeight;
-    float fieldWidth = contentWidth - buttonWidth - Theme::PanelGap;
-    bool isSubmitted = BendGUI::DrawInput(contentLeft, fieldTop, fieldWidth, fieldHeight, chatPromptBuffer,
-                                          Theme::Background, Theme::TextLightGray, Theme::RadiusButton,
-                                          Theme::StrokeRegular, Theme::BorderLight, "Ask the Architect", labelScale);
-    bool isButtonClicked = BendGUI::DrawButtonWithText(contentLeft + fieldWidth + Theme::PanelGap, fieldTop, buttonWidth, fieldHeight,
-                                                       isWriting ? "Stop" : "Send", Theme::Button, Theme::ButtonHover,
-                                                       Theme::TextLightGray, labelScale, Theme::RadiusButton,
-                                                       Theme::StrokeRegular, Theme::Border);
-    if (isWriting && isButtonClicked)
-    {
-        StopArchitect();
-    }
-    else if ((isSubmitted || isButtonClicked) && !isWriting && SendChatPrompt(chatPromptBuffer))
-    {
-        chatPromptBuffer.clear();
-    }
-
-    // The conversation between them: what was said, then — for the turn
-    // running or the one just over — its steps, and the answer as it streams.
-    struct ChatItem
-    {
-        const ChatWrap* wrap = nullptr;
-        bool isUser = false;
-        glm::vec4 color = glm::vec4(0.0f);
-        float height = 0.0f;
-        std::string id;
-    };
-    std::vector<ChatItem> items;
-    float bubbleInset = 8.0f;
-    float userWidth = contentWidth * 0.85f;
-    auto addItem = [&](const std::string& text, bool isUser, glm::vec4 color, const std::string& id)
-    {
-        ChatItem item;
-        item.isUser = isUser;
-        item.color = color;
-        item.id = id;
-        // An answer is drawn Theme::TextInset in from the content's edge, as
-        // every label of the side panel is: it wraps that much short of it on
-        // both sides. Wrapped again only when its text or width changed.
-        float width = isUser ? userWidth - bubbleInset * 2.0f : contentWidth - Theme::TextInset * 2.0f;
-        ChatWrap& wrap = chatWraps[id];
-        if (wrap.width != width || wrap.scale != labelScale || wrap.text.size() != text.size() || wrap.text != text)
-        {
-            wrap.text = text;
-            wrap.width = width;
-            wrap.scale = labelScale;
-            wrap.lines = BendGUI::WrapText(text, width, labelScale, BendGUI::TextWrapMode::Wrap);
-            wrap.widest = 0.0f;
-            for (const std::string& line : wrap.lines)
-            {
-                wrap.widest = std::max(wrap.widest, BendGUI::GetTextWidth(line, labelScale));
-            }
-            chatWrapsMade++;
-        }
-        wrap.usedAt = chatFrames;
-        item.wrap = &wrap;
-        item.height = (float)std::max<size_t>(wrap.lines.size(), 1) * lineHeight + (isUser ? 10.0f : 4.0f);
-        items.push_back(item);
-    };
-
-    // The history is read in place, under its lock, not copied: each
-    // message's text is only compared with what its wrap was made from.
-    size_t messageCount = 0;
-    {
-        ProjectService* projectService = Contexts::Get<ProjectService>();
-        std::lock_guard<std::mutex> lock(projectService->projectMutex);
-        const std::vector<ProjectService::ChatMessage>& messages = projectService->chatHistory;
-        messageCount = messages.size();
-        bool hasLastTurn = !turn.steps.empty() || isWriting;
-        size_t lastAnswerIndex = messages.size();
-        if (!isWriting && hasLastTurn && !messages.empty() && messages.back().sender == "AI")
-        {
-            lastAnswerIndex = messages.size() - 1;
-        }
-        for (size_t index = 0; index < messages.size(); ++index)
-        {
-            if (index == lastAnswerIndex)
-            {
-                // A finished turn's steps, folded into a line above its answer.
-                addItem("Worked through " + std::to_string(turn.steps.size()) +
-                            (turn.steps.size() == 1 ? " step" : " steps"),
-                        false, Theme::TextGray, "chat-steps");
-            }
-            const ProjectService::ChatMessage& message = messages[index];
-            bool isUser = message.sender == "User";
-            addItem(message.text, isUser, Theme::TextLightGray, "chat-" + std::to_string(index));
-        }
-    }
-    if (isWriting)
-    {
-        for (size_t index = 0; index < turn.steps.size(); ++index)
-        {
-            addItem(turn.steps[index], false, Theme::TextGray, "chat-step-" + std::to_string(index));
-        }
-        if (!turn.answer.empty())
-        {
-            addItem(turn.answer, false, Theme::TextLightGray, "chat-live");
-        }
-        else if (turn.steps.empty())
-        {
-            addItem("Thinking...", false, Theme::AppSign, "chat-thinking");
-        }
-    }
-    // The latest turn's undo, under it, read from disk once a second or so.
-    if (++chatUndoableAge > 60)
-    {
-        chatUndoableAge = 0;
-        chatUndoable = aiService->ReadUndoableTurn(ProjectBuilder::ActiveProject().directory);
-    }
-    bool isUndoShown = !isWriting && chatUndoable.exists && messageCount > 0;
-    if (!isUndoShown)
-    {
-        isChatUndoArmed = false;
-    }
-    if (messageCount == 0 && !isWriting)
-    {
-        addItem("Describe what to make or change. The Architect edits the project's files, builds them and "
-                "answers here.",
-                false, Theme::TextGray, "chat-empty");
-    }
-
-    float itemGap = 8.0f;
-    float undoButtonHeight = Theme::HeightButtonSmall;
-    float contentHeight = 0.0f;
-    for (const ChatItem& item : items)
-    {
-        contentHeight += item.height + itemGap;
-    }
-    if (isUndoShown)
-    {
-        contentHeight += undoButtonHeight + itemGap;
-    }
-
-    // New lines scroll it to the bottom; the wheel moves it otherwise.
-    size_t signature = (messageCount * 1000003u) ^ (turn.steps.size() * 7919u) ^ turn.answer.size() ^
-                       (isWriting ? 0x5bd1e995u : 0u);
-    if (signature != chatShownSignature)
-    {
-        chatShownSignature = signature;
-        chatScroll = -1.0e7f;
-    }
-
-    float listTop = top + inset + Theme::HeightButtonSmall + 6.0f;
-    float listBottom = fieldTop - 8.0f;
-    float listHeight = std::max(listBottom - listTop, 0.0f);
-    // A wrap no item used this frame is of a message gone.
-    for (auto entry = chatWraps.begin(); entry != chatWraps.end();)
-    {
-        entry = entry->second.usedAt == chatFrames ? std::next(entry) : chatWraps.erase(entry);
-    }
-
-    BendGUI::BeginScrollView(cardX, listTop, cardWidth, listHeight, chatScroll, contentHeight);
-    float itemY = listTop + chatScroll;
-    // Only what the list shows is drawn. While the left button is down every
-    // item is: a press away from a selected text clears its selection in
-    // that text's own call.
-    bool isEveryItemDrawn = Contexts::Get<WindowService>()->GetBridge()->IsLeftMouseButtonDown();
-    chatItemsDrawn = 0;
-    for (const ChatItem& item : items)
-    {
-        bool isSeen = itemY + item.height >= listTop && itemY <= listTop + listHeight;
-        if (!isSeen && !isEveryItemDrawn)
-        {
-            itemY += item.height + itemGap;
-            continue;
-        }
-        chatItemsDrawn++;
-        if (item.isUser)
-        {
-            float bubbleWidth = item.wrap->widest + bubbleInset * 2.0f;
-            float bubbleX = contentLeft + contentWidth - bubbleWidth;
-            BendGUI::DrawPanel(bubbleX, itemY, bubbleWidth, item.height, Theme::Button, Theme::RadiusButton);
-            BendGUI::DrawSelectableTextMultiline(item.id, item.wrap->lines, bubbleX + bubbleInset, itemY + 5.0f,
-                                                 bubbleWidth - bubbleInset * 2.0f, lineHeight, labelScale, item.color);
-        }
-        else
-        {
-            BendGUI::DrawSelectableTextMultiline(item.id, item.wrap->lines, contentLeft + Theme::TextInset,
-                                                 itemY + 2.0f, contentWidth - Theme::TextInset * 2.0f, lineHeight,
-                                                 labelScale, item.color);
-        }
-        itemY += item.height + itemGap;
-    }
-    if (isUndoShown)
-    {
-        std::string label = isChatUndoArmed ? "Undo anyway: your later edits go too" : "Undo this turn";
-        float labelWidth = BendGUI::GetTextWidth(label, labelScale) + Theme::TextInset * 4.0f;
-        if (BendGUI::DrawButtonWithText(contentLeft, itemY, labelWidth, undoButtonHeight, label, Theme::Button,
-                                        Theme::ButtonHover, Theme::TextLightGray, labelScale,
-                                        Theme::RadiusButtonSmall, 0.0f, Theme::Border))
-        {
-            std::string message;
-            if (!UndoArchitectTurn(isChatUndoArmed, message))
-            {
-                // Refused because the files changed since: the next click is
-                // the developer saying so.
-                isChatUndoArmed = chatUndoable.isChangedSince;
-                LogService::Log("[Editor] " + message);
-            }
-        }
-    }
-    BendGUI::EndScrollView();
-
-    EndSidePanelCard();
 }
 
 float EditorUIProjectScene::DrawPhysicsDebugToggle(float endX, float buttonY, float buttonWidth, float buttonHeight)

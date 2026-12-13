@@ -4,7 +4,7 @@
 
 #include <vector>
 
-// A picture for a model to look at (architect-agent.md M4, input-layers.md M2):
+// A picture for a model to look at (architect-agent.md M4):
 // RGB rows as OpenGL reads them, the bottom row first, shrunk by a whole factor
 // to at most `maxWidth` across and written as a PNG the right way up. Each
 // pixel kept is the average of the box it stands for, which keeps thin lines and
