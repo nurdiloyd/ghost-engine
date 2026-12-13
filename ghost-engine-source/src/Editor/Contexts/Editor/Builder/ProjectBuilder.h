@@ -158,7 +158,7 @@ public:
     // waiting is dropped, one running is stopped — its compilers ended, the
     // objects already compiled kept, the rest given up as Cancelled — and a
     // question waiting or a failure shown goes. For opening a project and
-    // leaving one, the build popup's Cancel among them.
+    // leaving one, Home during a build among them.
     void ForgetProject();
 
     // Whether the newest request is still being built.
@@ -179,8 +179,8 @@ public:
     // compiles (or the link after kept objects), or the project's own build
     // command. False while it only asks whether the module it would make is
     // kept already (finding the compiler, hashing the SDK and the sources),
-    // which is all a project whose module is kept ever does: the build popup
-    // waits for this, so such a project never shows it.
+    // which is all a project whose module is kept ever does: the Build and
+    // Game cards' bar waits for this, so such a project never shows it.
     bool IsWorking();
 
     // Has the worker find this machine's compiler and hash the SDK before

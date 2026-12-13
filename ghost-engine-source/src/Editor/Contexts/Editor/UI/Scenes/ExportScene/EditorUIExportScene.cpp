@@ -704,8 +704,7 @@ void EditorUIExportScene::DrawScene(int win_w, int win_h)
         BendGUI::DrawText("Building...", panelX + 30.0f, panelY + 40.0f, 0.6f, Theme::TextLightGray);
 
         float barW = panelW - 60.0f;
-        // A hairline track and a fill of the same thickness, as the build
-        // popup draws its bar (EditorUIProjectScene::DrawBuildPopup).
+        // A hairline track and a fill of the same thickness.
         float barH = 0.5f;
         float barX = panelX + 30.0f;
         float barY = panelY + 65.0f;

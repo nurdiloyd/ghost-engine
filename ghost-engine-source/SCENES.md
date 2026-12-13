@@ -77,7 +77,7 @@ on every prompt; with neither, the reply says so, and the key is saved with the
   nothing draws it, and the next `Load()` replaces it.
 - **Export**: the project map's Export node (no button of the top bar's since 2026-12-13) opens the Export popup first (`OpenExportPopup`,
   `DrawExportPopup`, the `show_export_popup` command): over a dimmed window, in a
-  layer of its own as the build popup is, the project's title, "Which platform is
+  layer of its own as the Adjust popup is, the project's title, "Which platform is
   it for?", macOS and Windows side by side with what each makes under it, and
   Cancel. A platform this editor cannot export for is dimmed, takes no click and
   says why under it (`EditorUIExportScene::PlatformUnavailability`, read as the

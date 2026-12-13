@@ -3281,7 +3281,6 @@ void EditorUIProjectScene::RegisterCommands()
         {
             Contexts::Get<ProjectBuilder>()->ForgetProject();
             stoppedBuildCount++;
-            isBuildPopupOpen = false;
             reply.Succeed("The build is stopped; the game that was in stays.");
         },
         [this]()
@@ -4306,7 +4305,7 @@ void EditorUIProjectScene::RegisterCommands()
         editor["popup"] = isAdjustPopupOpen ? "adjust"
                         : isExportPopupOpen ? "export"
                         : isHomeSettingsOpen ? "settings"
-                        : (ui.commandPalette.IsOpen() ? "palette" : (isBuildPopupOpen ? "build" : "none"));
+                        : (ui.commandPalette.IsOpen() ? "palette" : "none");
         // The system's folder picker Open Project shows, a window of its own.
         editor["openProjectDialog"] = Contexts::Get<TabService>()->IsChoosingFolder();
         // Home's project rows as drawn, each with its map's sum when a tab of
@@ -4376,7 +4375,7 @@ void EditorUIProjectScene::RegisterCommands()
         nlohmann::json buildState;
         buildState["busy"] = builder->IsBusy();
         // At its work, not only asking whether its module is kept: what the
-        // build popup waits for.
+        // Build and Game cards' bar waits for (parallel-project-builds.md D6).
         buildState["working"] = builder->IsWorking();
         size_t finished = 0;
         size_t needed = 0;

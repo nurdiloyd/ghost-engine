@@ -59,12 +59,6 @@ static std::string BuildingLabel(ProjectBuilder* builder)
     return "Building...";
 }
 
-// How long a build runs before the build popup says so: a module the cache
-// already has is found in a frame or two, and a popup for that would only
-// flash. Wall-clock time, not the frame clock, which counts a long frame as a
-// short one.
-static const auto kBuildPopupDelay = std::chrono::milliseconds(300);
-
 EditorUIProjectScene::EditorUIProjectScene(EditorUI& in_ui) : AEditorUIScene(in_ui) 
 { 
     WindowService* winSvc = Contexts::Get<WindowService>();
@@ -91,21 +85,18 @@ void EditorUIProjectScene::DrawScene(int win_w, int win_h)
 
     int gamePanelWidth = GamePanelWidth(win_w);
 
-    UpdateBuildPopup();
-
     // Taken once, because the Adjust button below can open the popup halfway
-    // through the frame, and it is drawn from the next one. The build popup
-    // gives way to the Adjust one, which the user asked for.
+    // through the frame, and it is drawn from the next one. A build has no
+    // popup: the Build and Game cards say it (parallel-project-builds.md D6).
     bool isAdjustPopupShown = isAdjustPopupOpen;
     bool isExportPopupShown = isExportPopupOpen && !isAdjustPopupShown;
     bool isPaletteShown = ui.commandPalette.IsOpen() && !isAdjustPopupShown && !isExportPopupShown;
-    bool isBuildPopupShown = isBuildPopupOpen && !isAdjustPopupShown && !isExportPopupShown && !isPaletteShown;
 
     // Behind the popup the editor is drawn as it is but answers to nothing: no
     // widget — each popup is drawn in a layer covering the window, at the end
     // of this function — and no shortcut either, since a W typed at the popup
     // is not the gizmo's.
-    if (isAdjustPopupShown || isExportPopupShown || isBuildPopupShown || isPaletteShown)
+    if (isAdjustPopupShown || isExportPopupShown || isPaletteShown)
     {
         ReadEditorShortcuts(false);
     }
@@ -325,13 +316,6 @@ void EditorUIProjectScene::DrawScene(int win_w, int win_h)
     {
         ui.commandPalette.Draw(win_w, win_h);
     }
-    else if (isBuildPopupShown)
-    {
-        BendGUI::BeginLayer("editor.build-popup");
-        BendGUI::OccupyRect(0.0f, 0.0f, (float)win_w, (float)win_h);
-        DrawBuildPopup(win_w, win_h);
-        BendGUI::EndLayer();
-    }
     FrameTiming::EndSection();
 
     // Last, so it is above everything, a build's popup and the palette
@@ -374,7 +358,7 @@ EditorUIProjectScene::ChatPopupRect EditorUIProjectScene::PlaceChatPopup(int win
 
 bool EditorUIProjectScene::IsModalOpen() const
 {
-    return isAdjustPopupOpen || isExportPopupOpen || isBuildPopupOpen || ui.commandPalette.IsOpen();
+    return isAdjustPopupOpen || isExportPopupOpen || ui.commandPalette.IsOpen();
 }
 
 int EditorUIProjectScene::GamePanelWidth(int win_w) const
@@ -470,7 +454,7 @@ bool EditorUIProjectScene::CanDragWindow(int win_w)
 {
     // A popup starts below the top bar, and what it dims there takes no press,
     // so the whole bar drags the window while one is up.
-    if (isAdjustPopupOpen || isExportPopupOpen || isBuildPopupOpen)
+    if (isAdjustPopupOpen || isExportPopupOpen)
     {
         return true;
     }
@@ -3676,14 +3660,10 @@ void EditorUIProjectScene::DrawCodeStatus(float startX, float endX, float button
     float textScale = 0.4f;
     float baseline = BendGUI::GetCenteredTextBaseline(buttonY + buttonHeight / 2.0f, textScale);
 
-    // The module first: nothing of the project runs until it is built. The
-    // popup says it while it is up.
+    // The module first: nothing of the project runs until it is built.
     if (builder->IsBusy())
     {
-        if (!isBuildPopupOpen)
-        {
-            BendGUI::DrawText(BuildingLabel(builder), startX, baseline, textScale, Theme::TextGray);
-        }
+        BendGUI::DrawText(BuildingLabel(builder), startX, baseline, textScale, Theme::TextGray);
         return;
     }
 
@@ -3802,11 +3782,6 @@ void EditorUIProjectScene::DrawUnbuiltNotice(float left, float right, float top,
     Answer answer = Answer::Rebuild;
     if (builder->IsBusy())
     {
-        // Under the popup, which says it, the viewport says nothing.
-        if (isBuildPopupOpen)
-        {
-            return;
-        }
         message = BuildingLabel(builder);
         answer = Answer::None;
     }
@@ -4337,160 +4312,6 @@ bool EditorUIProjectScene::SetLighting(const std::string& lighting)
     return true;
 }
 
-void EditorUIProjectScene::UpdateBuildPopup()
-{
-    // A build that has just begun is a new one: its popup comes up again even
-    // if the last one's was hidden.
-    ProjectBuilder* builder = Contexts::Get<ProjectBuilder>();
-    bool isBuildBusy = builder->IsBusy();
-    if (isBuildBusy && !wasBuildBusy)
-    {
-        isBuildPopupHidden = false;
-    }
-    wasBuildBusy = isBuildBusy;
-    // Only a build at its work shows it: one that finds its module kept never
-    // does, however long finding the compiler and hashing take.
-    bool isBuildWorking = isBuildBusy && builder->IsWorking();
-    if (isBuildWorking && !wasBuildWorking)
-    {
-        buildWorkingSince = std::chrono::steady_clock::now();
-    }
-    wasBuildWorking = isBuildWorking;
-
-    // The Build card open shows the build in its place (project-flow.md M2 b).
-    isBuildPopupOpen = isBuildWorking && !isBuildPopupHidden && flow.card != "build" &&
-                       std::chrono::steady_clock::now() - buildWorkingSince >= kBuildPopupDelay;
-}
-
-void EditorUIProjectScene::DrawBuildPopup(int win_w, int win_h)
-{
-    // GLFW's Escape, as the Adjust popup reads it.
-    const int escapeKey = 256;
-    bool isEscapeDown = Input::Editor::IsKeyDown(escapeKey);
-    bool pressedEscape = isEscapeDown && !wasEscapeDown;
-    wasEscapeDown = isEscapeDown;
-
-    // The Adjust popup's frame: the same dim, panel, title and button. The
-    // dim is only drawn: a click on it does nothing, since a build is not
-    // something to wave away by missing the popup. Its layer covers the editor,
-    // so the click reaches nothing else either, but for Home, drawn again
-    // over it below, and the window's own buttons and drag strip, which are
-    // above it.
-    float popupWidth = Theme::PopupWidth;
-    float popupHeight = std::min(220.0f, (float)win_h - 32.0f);
-    float popupX = ((float)win_w - popupWidth) / 2.0f;
-    float popupY = ((float)win_h - popupHeight) / 2.0f;
-    float padding = 24.0f;
-
-    glm::vec4 dimColor = Theme::Dim;
-    BendGUI::DrawPanel(0.0f, 0.0f, (float)win_w, (float)win_h, dimColor);
-
-    // Home, lit over the dim where the bar has it: a long build is not a
-    // reason to be kept in the project, and leaving is what Cancel does.
-    // Drawn in this layer, so it takes the click the dim would. A tab's Home
-    // is in its window's strip, which no popup of the tab's covers.
-    bool isHomeHovered = false;
-    if (homeButtonWidth > 0.0f && DrawHomeButton(&isHomeHovered))
-    {
-        isBuildPopupOpen = false;
-        GoHome();
-        return;
-    }
-
-    BendGUI::DrawPanel(popupX, popupY, popupWidth, popupHeight, Theme::Background, Theme::RadiusPanel, Theme::StrokeRegular, Theme::Border);
-
-    float titleScale = 0.55f;
-    float titleBaseline = BendGUI::GetCenteredTextBaseline(popupY + padding + 12.0f, titleScale);
-    BendGUI::DrawText("Building", popupX + padding, titleBaseline, titleScale, Theme::TextLightGray);
-
-    float separatorY = popupY + padding + 36.0f;
-    BendGUI::DrawSeparatorHorizontal(popupX, separatorY, popupWidth, Theme::StrokeRegular, Theme::Border);
-
-    // Which project, copied out under the lock the reply worker writes it under.
-    std::string projectTitle;
-    {
-        ProjectService& projectSvc = *Contexts::Get<ProjectService>();
-        std::lock_guard<std::mutex> lock(projectSvc.projectMutex);
-        projectTitle = projectSvc.activeProjectTitle;
-    }
-
-    // What the build is doing: its compiles counted, the link after them, or —
-    // before they begin, and for a project's own build — only that it runs.
-    size_t finished = 0;
-    size_t needed = 0;
-    bool hasProgress = Contexts::Get<ProjectBuilder>()->CompileProgress(finished, needed);
-    std::string status = "Getting the build ready...";
-    float fraction = 0.0f;
-    if (hasProgress && finished < needed)
-    {
-        status = "Compiling " + std::to_string(finished) + " of " + std::to_string(needed) +
-                 (needed == 1 ? " file" : " files");
-        fraction = (float)finished / (float)needed;
-    }
-    else if (hasProgress)
-    {
-        status = "Linking...";
-        fraction = 1.0f;
-    }
-
-    float bodyScale = 0.42f;
-    float textWidth = popupWidth - padding * 2.0f;
-    if (BendGUI::GetTextWidth(projectTitle, bodyScale) > textWidth)
-    {
-        while (!projectTitle.empty() && BendGUI::GetTextWidth(projectTitle + "...", bodyScale) > textWidth)
-        {
-            projectTitle.pop_back();
-        }
-        projectTitle += "...";
-    }
-    float projectY = separatorY + padding + 4.0f;
-    BendGUI::DrawText(projectTitle, popupX + padding, BendGUI::GetCenteredTextBaseline(projectY, bodyScale), bodyScale,
-                      Theme::TextLightGray);
-    float statusY = projectY + 26.0f;
-    BendGUI::DrawText(status, popupX + padding, BendGUI::GetCenteredTextBaseline(statusY, bodyScale), bodyScale,
-                      Theme::TextGray);
-
-    // The bar: a track, and as much of it filled as the compiles have come. A
-    // fill thinner than its own rounding is left out rather than drawn bent.
-    // The track is a hairline, so it is the border colour itself rather than
-    // a bordered panel, which at this height would be all border.
-    float barHeight = 0.5f;
-    float barY = statusY + 22.0f;
-    float barRadius = barHeight / 2.0f;
-    BendGUI::DrawPanel(popupX + padding, barY, textWidth, barHeight, Theme::Border, barRadius);
-    float fillWidth = textWidth * fraction;
-    if (fillWidth >= barHeight)
-    {
-        BendGUI::DrawPanel(popupX + padding, barY, fillWidth, barHeight, Theme::AppSign, barRadius);
-    }
-
-    const char* cancelLabel = "Cancel";
-    float cancelScale = 0.45f;
-    float cancelHeight = Theme::HeightButton;
-    float cancelWidth = BendGUI::GetTextWidth(cancelLabel, cancelScale) + 32.0f;
-    float cancelX = popupX + popupWidth - padding - cancelWidth;
-    float cancelY = popupY + popupHeight - padding - cancelHeight;
-    bool clickedCancel = BendGUI::DrawButtonWithText(cancelX, cancelY, cancelWidth, cancelHeight, cancelLabel,
-                                                     Theme::Button, Theme::ButtonHover, Theme::TextLightGray, cancelScale,
-                                                     Theme::RadiusButton, Theme::StrokeRegular, Theme::Border);
-
-    // Cancel gives up on the project: Home, which stops the build
-    // (ProjectBuilder::ForgetProject) and keeps what it had compiled.
-    if (clickedCancel)
-    {
-        isBuildPopupOpen = false;
-        GoHome();
-        return;
-    }
-
-    // Hidden for this build; the build goes on, and the top bar counts it.
-    if (pressedEscape)
-    {
-        isBuildPopupHidden = true;
-        isBuildPopupOpen = false;
-    }
-}
-
 int EditorUIProjectScene::StartExport(bool revealWhenDone, ProjectBuilder::Target target, bool development)
 {
     // The Export screen shows it either way; the run is the export's own. The
@@ -4548,7 +4369,7 @@ void EditorUIProjectScene::DrawExportPopup(int win_w, int win_h)
          windowsExportWhyNot.empty() ? (isExportByOwnBuild ? ownBuildMakes : windowsMakes) : windowsExportWhyNot,
          windowsExportWhyNot.empty()}};
 
-    // The build popup's frame, side by side buttons under its lines, and as
+    // The Adjust popup's frame, side by side buttons under its lines, and as
     // tall as the longer of the notes under them needs.
     float popupWidth = Theme::PopupWidth;
     float padding = 24.0f;

@@ -20,6 +20,7 @@
 #include "Contexts/Editor/UI/Scenes/ProjectScene/EditorUIProjectScene.h"
 #include "BendGUI.h"
 #include "Contexts/Contexts.h"
+#include "Contexts/Editor/Builder/ProjectBuilder.h"
 #include "Contexts/Editor/Builder/UnbuiltGame.h"
 #include "Contexts/Editor/Services/ProjectService.h"
 #include "Contexts/Editor/UI/Theme.h"
@@ -278,6 +279,44 @@ namespace
             glm::vec2 start(x + spacing * 0.5f - dot * 0.5f, y);
             glm::vec2 end(x + width, y);
             BendGUI::DrawCurve(start, start, end, end, dot, dotColor, dot, spacing - dot);
+        }
+    }
+
+    // A build at its work (ProjectBuilder::IsWorking), as the Build and Game
+    // cards show it in place of a popup (parallel-project-builds.md D6): its
+    // word, "compiling 12 of 35", "linking" or "building", and how far its
+    // compiles have come, 0 to 1, or -1 while they are not counted. False for
+    // no build, and for one that only finds its module kept.
+    bool BuildAtWork(std::string& outWord, float& outFraction)
+    {
+        ProjectBuilder* builder = Contexts::Get<ProjectBuilder>();
+        if (!builder->IsBusy() || builder->PendingTrust().has_value() || !builder->IsWorking())
+        {
+            return false;
+        }
+        size_t finished = 0;
+        size_t needed = 0;
+        outWord = "building";
+        outFraction = -1.0f;
+        if (builder->CompileProgress(finished, needed) && needed > 0)
+        {
+            outWord = finished < needed ? "compiling " + std::to_string(finished) + " of " + std::to_string(needed)
+                                        : "linking";
+            outFraction = std::min(1.0f, (float)finished / (float)needed);
+        }
+        return true;
+    }
+
+    // The build's bar: a track, and as much of it filled as its compiles have
+    // come; the track alone while they are not counted.
+    void DrawBuildBar(float x, float y, float width, float fraction)
+    {
+        const float barHeight = 2.0f;
+        BendGUI::DrawPanel(x, y, width, barHeight, Theme::Border, barHeight * 0.5f);
+        float fillWidth = width * std::max(0.0f, fraction);
+        if (fillWidth >= barHeight)
+        {
+            BendGUI::DrawPanel(x, y, fillWidth, barHeight, Theme::AppSign, barHeight * 0.5f);
         }
     }
 
@@ -1203,8 +1242,15 @@ bool EditorUIProjectScene::DrawFlowCard(const ProjectFlow::Node& node, const glm
             DrawFlowText(facts.value("busy", false) ? "the game waits for it" : "the game's code, compiled", bodyX,
                          lineY + LineHeight, FactScale, Theme::TextGray, bodyWidth);
         }
-        if (!facts.value("busy", false) && !facts.value("trustPending", false) &&
-            action("Build", x + w - Padding, y + h - Padding))
+        std::string buildWord;
+        float buildFraction = 0.0f;
+        if (BuildAtWork(buildWord, buildFraction))
+        {
+            // Where Build's button stands, the build's bar (D6).
+            DrawBuildBar(bodyX, y + h - Padding - ActionHeight * 0.5f - 1.0f, bodyWidth, buildFraction);
+        }
+        else if (!facts.value("busy", false) && !facts.value("trustPending", false) &&
+                 action("Build", x + w - Padding, y + h - Padding))
         {
             registry->Execute("build", nlohmann::json::object(), "map");
         }
@@ -1343,13 +1389,29 @@ void EditorUIProjectScene::DrawFlowGamePicture(const glm::vec4& rect)
         BendGUI::DrawImage(flow.pictureTexture, rect.x, rect.y, rect.z, rect.w);
         BendGUI::EndRoundedClip();
     }
-    else
+    // A build at its work over the picture (parallel-project-builds.md D6):
+    // the picture dimmed, the build's word and its bar in the middle, as the
+    // popup had them, and no notice under them.
+    std::string buildWord;
+    float buildFraction = 0.0f;
+    bool isBuilding = BuildAtWork(buildWord, buildFraction);
+    if (!isBuilding && (flow.pictureTexture == 0 || isUnbuilt))
     {
         std::string notice = isUnbuilt ? "not built yet" : "no picture yet";
         float noticeWidth = BendGUI::GetTextWidth(notice, FactScale);
         BendGUI::DrawText(notice, rect.x + (rect.z - noticeWidth) * 0.5f,
                           BendGUI::GetCenteredTextBaseline(rect.y + rect.w * 0.5f, FactScale), FactScale,
                           WithAlpha(Theme::TextGray, 0.7f));
+    }
+    if (isBuilding)
+    {
+        BendGUI::DrawPanel(rect.x, rect.y, rect.z, rect.w, WithAlpha(Theme::Background, 0.78f), radius);
+        float wordWidth = BendGUI::GetTextWidth(buildWord, FactScale);
+        float middleY = rect.y + rect.w * 0.5f;
+        BendGUI::DrawText(buildWord, rect.x + (rect.z - wordWidth) * 0.5f,
+                          BendGUI::GetCenteredTextBaseline(middleY - 8.0f, FactScale), FactScale, Theme::TextLightGray);
+        float barWidth = std::round(rect.z * 0.6f);
+        DrawBuildBar(rect.x + std::round((rect.z - barWidth) * 0.5f), middleY + 6.0f, barWidth, buildFraction);
     }
     BendGUI::DrawPanel(rect.x, rect.y, rect.z, rect.w, glm::vec4(0.0f), radius, 1.0f, Theme::Border);
 }

@@ -545,11 +545,10 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   is kept in `work/module-cache/objects/` and compiled again only when its source or a
   project header it read changed (BUILD.md "The object store"). Cmd+B (Ctrl+B on Windows) rebuilds the open project (or runs its
   manifest's `build`) and swaps the game in place (`GameHost::Reload`); the log says
-  `[Build] ...`. A build that has been compiling, linking or running the project's own build for 0.3 s (`get_state`'s `build.working`; a kept module never shows it) puts up a modal build popup
-  (`EditorUIProjectScene::DrawBuildPopup`) until it ends, and a click meant for the
-  editor lands on it: wait for the `[Build] Built` line, or press Escape. Only
-  the top bar's Home (drawn again over its dim, giving the build up as Cancel
-  does), the window's own buttons and its drag strip stay live under it. Code not recorded as trusted for that path — any file under `src/`
+  `[Build] ...`. A build at its work (`get_state`'s `build.working`; a kept module never is) shows on
+  the Build card and over the game's picture on the Game and Scene cards, its word and a bar
+  (parallel-project-builds.md D6); there is no build popup, and the editor answers clicks while it
+  builds: wait for the `[Build] Built` line before reading the game. Code not recorded as trusted for that path — any file under `src/`
   edited outside the editor — asks "Build and run it?" in the top bar first; its "Build
   it" button sits where "Run it" does. Until the game exists the middle of the viewport
   says the same in either view, with a button of its own ("Build it", "Ask again",
