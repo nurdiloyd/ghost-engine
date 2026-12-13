@@ -1104,7 +1104,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
          {"auto", Property("boolean", "true: the node stands where the layout puts it again.")},
          {"steps", Property("boolean", "true: a box of the step map, by its step's name (graphNode, places), not "
                                        "a node of the recipe. Default: whether the object's step map is shown.")},
-         {"objects", Property("boolean", "true: a box of the objects' map, by its object's name, new or assets "
+         {"objects", Property("boolean", "true: a box of the objects' map, by its object's name or new "
                                          "(graphNode, places). Default: whether the objects' map is shown and no "
                                          "object is named.")}});
     add(moveGraphNode, [this](const nlohmann::json& args, CommandReply reply)
@@ -3288,7 +3288,7 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
         for (const nlohmann::json& box : modelling.graphBoxes)
         {
             std::string id = StringOf(box, "id");
-            if (id == "new" || id == "assets")
+            if (id == "new")
             {
                 modelling.objectsExtras[id] = box["rect"];
                 continue;
