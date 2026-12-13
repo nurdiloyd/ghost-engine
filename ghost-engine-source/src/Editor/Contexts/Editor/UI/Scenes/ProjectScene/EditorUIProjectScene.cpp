@@ -3436,26 +3436,6 @@ void EditorUIProjectScene::DrawTopToolbar(int win_w, int topPanelHeight, bool is
     bool isGroundUnderBar = modelling.isGroundUnderBar;
     modelling.isGroundUnderBar = false;
 
-    // Over the map, in a tab, nothing of the bar is drawn (IsBarDropped):
-    // the map reaches the tab's top.
-    if (IsBarDropped())
-    {
-        homeButtonWidth = 0.0f;
-        isHomeBtnHovered = false;
-        isViewToggleHovered = false;
-        isPlayBtnHovered = false;
-        isFlowBarHovered = false;
-        isAdjustButtonHovered = false;
-        isMuteButtonHovered = false;
-        isGizmosToggleHovered = false;
-        isPhysicsToggleHovered = false;
-        isModellingButtonHovered = false;
-        isTrustPromptHovered = false;
-        flow.barButtons.clear();
-        flow.barName.clear();
-        return;
-    }
-
     // The band around the card is the background wherever the viewport does
     // not reach under it: all of it above the Game view's frame, and above
     // the chat column beside a viewport that does. Over the objects' map,
@@ -3545,7 +3525,11 @@ void EditorUIProjectScene::DrawTopToolbar(int win_w, int topPanelHeight, bool is
     flow.barButtons.clear();
     flow.barName.clear();
     float leftEndX = toggleStartX;
-    if (!isMapShown)
+    if (isMapShown)
+    {
+        leftEndX = DrawMapBarCrumb(toggleStartX, btnY, btnH, playX - 24.0f);
+    }
+    else
     {
         leftEndX = DrawFlowBarCrumb(toggleStartX, btnY, btnH, playX - 24.0f);
         if (isGameWorkspace)

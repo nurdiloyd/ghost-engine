@@ -1070,9 +1070,10 @@ private:
         // every box's corner stands on it, laid out or put there by hand,
         // and every box is as wide as the widest, taken up to it (G7).
         static constexpr float GraphGrid = 16.0f;
-        // The objects' map's cell (combined-modelling.md D48): the project
-        // map's dots' spacing, which it draws (D46), so every box of it is
-        // as wide and as tall as whole cells of the dots it stands on.
+        // The objects' map's and the step map's cell (combined-modelling.md
+        // D48, D53): the project map's dots' spacing, which they draw (D46),
+        // so every box of them is as wide and as tall as whole cells of the
+        // dots it stands on. The recipe's graph keeps GraphGrid.
         static constexpr float ObjectsGrid = 22.0f;
         static constexpr float GraphZoomLeast = 0.4f;
         static constexpr float GraphZoomMost = 4.0f;
@@ -1883,20 +1884,14 @@ private:
     // The cards of the map drawn now, for what opens beside a node: the
     // project's, the Game's, or none.
     const std::map<std::string, glm::vec4>* ShownFlowCards() const;
-    // Over the map a tab has no bar at all, band and card alike (the user,
-    // 2026-12-09: "o halde band'ı da kaldırabiliriz"): its Home is the
-    // shell's strip's, and what the bar said of the code the Build node
-    // says, its trust question included. An editor with a window of its own
-    // keeps the bar, for its Home and the band the window is dragged by.
-    bool IsBarDropped() const
-    {
-        return IsMapDrawn() && IsUnderStrip();
-    }
-    // Where what is under the bar begins: the bar's card's bottom, or where
-    // the card would have stood when the bar is dropped.
+    // Where what is under the bar begins: the bar's card's bottom. The
+    // project's map has the bar too, its card floating on the map's dots
+    // with no band (combined-modelling.md D54, the user, 2026-12-13: "bu
+    // sayfada da diğerlerindeki gibi topBand olsun"), which takes back the
+    // tab's map with no bar of 2026-12-09.
     float BarBottom() const
     {
-        return IsBarDropped() ? TopBarCardTop() : TopBarCardBottom();
+        return TopBarCardBottom();
     }
     // A project opens on its map (D2).
     void ResetProjectFlow();
@@ -1922,6 +1917,10 @@ private:
     // taken out on 2026-12-08 at the user's word ("bu göstergeyi
     // kaldırabiliriz"): a node opens from the map.
     float DrawFlowBarCrumb(float startX, float buttonY, float buttonHeight, float maxRight);
+    // The project's map's own crumb (combined-modelling.md D54): the map's
+    // glyph and the project's title, where the path starts, nothing to go
+    // back to. Returns where it ends.
+    float DrawMapBarCrumb(float startX, float buttonY, float buttonHeight, float maxRight);
     // Whether the pointer is over a button of the bar's flow, so a press
     // there does not drag the window.
     bool isFlowBarHovered = false;
