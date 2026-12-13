@@ -1,7 +1,7 @@
 # Intelligence Combined Modelling
 
-**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D46 are on master (last merge 7094a0d,
-version 1274). D47 to D49 are on master too: the objects' map's ground under the top bar, whose card floats on it solid, its boxes whole cells of its dots and only placed models wired; the head's own next step stays set aside by the user.
+**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D49 are on master (last merge 4bb3941,
+version 1274). D50, no Esc on a step's card or the new object's form, is built and verified on `claude/cards-without-esc` and waits on the user's word to merge; the head's own next step stays set aside by the user.
 
 ## Problem
 
@@ -370,6 +370,11 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   D47.) The card and its crumb's buttons have their fill again, as on every other screen; the ground
   and dots still go on under the bar with no band, so they show around the card. This takes back
   D47's unfilled card (`BarFill` is gone).
+- **D50 No Esc on a step's card or the new object's form.** (The user, 2026-12-13: "burdaki esc
+  tuşlarını kaldıralım", of a step's card on the step map, as D44 took it off the graph's card.) The
+  card the two share (`DrawModellingCard`) has no Esc button, and `layout.cardEscape` is gone: Escape,
+  a click on its node again or on the map outside it shut a step's card, and Escape or the form's
+  Cancel the form.
 
 ## The design
 
@@ -1594,3 +1599,6 @@ Of the plan as first written:
 - 2026-12-13: D47 and D48 merged into master (4192907). D49, on `claude/build-popup-compiles`: the bar's
   card solid again over the objects' map. Verified in the worktree's editor (1274) by a picture: the card
   one colour, the dots around it and under the map.
+- 2026-12-13: D47 to D49 and the build popup's D5 merged into master (4192907, 4bb3941). D50, on
+  `claude/cards-without-esc`: verified in the worktree's editor (1274) by pictures of bake's card and the
+  new object's form, neither with Esc; Escape shut each (`cardOpen` false, `form` none after it).

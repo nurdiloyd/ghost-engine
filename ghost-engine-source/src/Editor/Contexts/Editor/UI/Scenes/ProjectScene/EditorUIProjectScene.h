@@ -957,7 +957,6 @@ private:
         bool isStepCardOpen = false;
         bool isLogShown = false;
         glm::vec4 cardHeadRect = glm::vec4(0.0f);
-        glm::vec4 cardEscapeRect = glm::vec4(0.0f);
         glm::vec4 cardDetailRect = glm::vec4(0.0f);
         std::string cardAnchor;
         // Where a picture opened over the map is drawn, beside the card.

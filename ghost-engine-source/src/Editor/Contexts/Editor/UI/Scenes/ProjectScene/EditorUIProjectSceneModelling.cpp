@@ -2147,7 +2147,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         "Cmd+Shift+O (Ctrl+Shift+O on Windows) do. show says which, and it flips when left out and nothing else is "
         "given; object chooses an object, as a click on its node does (\"\" goes back to the objects' map, as the "
         "bar's Modelling and Escape do), its step map shown with no card open; step opens a step's card over the "
-        "map beside its node, as a click on the node does (\"\" shuts it, as Escape, its Esc, a click on the node "
+        "map beside its node, as a click on the node does (\"\" shuts it, as Escape, a click on the node "
         "again or on the map outside it do); the breakdown has no node of its own (combined-modelling.md D41): "
         "the build's node says its state while it waits, fails or is stale, and its card opens beside the build's "
         "node, or over the graph beside its box, the graph's first, as a click on that box does; both put away a new object's or part's form being filled, which opens "
@@ -2171,7 +2171,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         "chosen, its graph shown when its build is a recipe, its steps when it is not; leave, as Escape there "
         "does, comes back to the set's graph as it was zoomed and moved. graphCard opens a node's "
         "card beside its box, what is set and wired, its note, what it last told and its log, as a click on the box "
-        "does (\"\" shuts it, as Escape, its Esc or a click outside do); graphSelected chooses nodes together, as a "
+        "does (\"\" shuts it, as Escape or a click outside do); graphSelected chooses nodes together, as a "
         "rectangle drawn on the map does, for move_graph_node's places. Nothing in it edits the recipe or runs a node. "
         "get_state's editor.modelling says what it read and drew, its layout.graph each box, port and wire where it "
         "is drawn, and its pictures' memory.";
@@ -3519,7 +3519,6 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
     modelling.cardAnchor = hasCard ? anchorName : "";
     modelling.stageButtonRect = glm::vec4(0.0f);
     modelling.cardHeadRect = glm::vec4(0.0f);
-    modelling.cardEscapeRect = glm::vec4(0.0f);
     modelling.cardDetailRect = glm::vec4(0.0f);
     if (hasCard)
     {
@@ -4398,9 +4397,11 @@ void EditorUIProjectScene::DrawModellingCard(const glm::vec4& card, const glm::v
 {
     // The step's card (project-flow.md M6 c), over the map as the project
     // map's node card is (DrawFlowNodeCard): a layer of its own, so the
-    // nodes under it take no pointer; its head the step's dot and name, the
-    // object's title and Esc; the model stage at its top for a step with a
-    // model (M5 c); then the step's detail, scrolling inside.
+    // nodes under it take no pointer; its head the step's dot and name and
+    // the object's title, with no Esc (combined-modelling.md D50: Escape, a
+    // click on its node again or on the map outside it shut it); the model
+    // stage at its top for a step with a model (M5 c); then the step's
+    // detail, scrolling inside.
     BendGUI::BeginLayer("editor.modelling-card");
     BendGUI::OccupyRect(card.x, card.y, card.z, card.w);
     BendGUI::DrawDropShadow(card.x, card.y, card.z, card.w, Theme::MenuShadow, 18.0f, 6.0f, Theme::RadiusPanel);
@@ -4411,20 +4412,10 @@ void EditorUIProjectScene::DrawModellingCard(const glm::vec4& card, const glm::v
     float smallScale = Theme::LabelScale * 0.85f;
     float titleScale = Theme::LabelScale * 1.1f;
     float headY = card.y + ModellingCardHead * 0.5f + 2.0f;
-    const std::string escape = "Esc";
-    float escapeWidth = std::round(BendGUI::GetTextWidth(escape, smallScale) + Theme::TextInset * 2.0f);
-    float escapeX = card.x + card.z - inset - escapeWidth;
-    float escapeY = std::round(headY - Theme::HeightButtonSmall * 0.5f);
-    bool isShut = BendGUI::DrawButton(escapeX, escapeY, escapeWidth, Theme::HeightButtonSmall, Theme::Button,
-                                      Theme::ButtonHover, Theme::RadiusButtonSmall, 0.0f, Theme::Border);
-    BendGUI::DrawText(escape, escapeX + Theme::TextInset,
-                      BendGUI::GetCenteredTextBaseline(escapeY + Theme::HeightButtonSmall * 0.5f, smallScale), smallScale,
-                      Theme::TextGray);
     modelling.cardHeadRect = glm::vec4(card.x, card.y, card.z, ModellingCardHead);
-    modelling.cardEscapeRect = glm::vec4(escapeX, escapeY, escapeWidth, Theme::HeightButtonSmall);
 
     float textX = card.x + inset + Theme::TextInset;
-    float room = escapeX - Theme::PanelGap - textX;
+    float room = card.x + card.z - inset - textX;
     if (!condition.empty())
     {
         DrawConditionDot(textX, headY - 4.0f, 8.0f, condition);
@@ -4472,14 +4463,6 @@ void EditorUIProjectScene::DrawModellingCard(const glm::vec4& card, const glm::v
     modelling.cardDetailRect = glm::vec4(card.x, detailTop, card.z, card.y + card.w - detailTop);
     DrawModellingDetail(card.x, card.z, detailTop, card.y + card.w, false);
     BendGUI::EndLayer();
-    if (isShut && modelling.form != ModellingPanel::Form::None)
-    {
-        PressModelling({{"kind", "cancel"}});
-    }
-    else if (isShut)
-    {
-        Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"step", ""}}, "click");
-    }
 }
 
 nlohmann::json EditorUIProjectScene::ModellingPanelState() const
@@ -4520,7 +4503,6 @@ nlohmann::json EditorUIProjectScene::ModellingPanelState() const
                        {"cardOpen", modelling.isStepCardOpen},
                        {"cardOf", modelling.cardAnchor},
                        {"cardHead", rect(modelling.cardHeadRect)},
-                       {"cardEscape", rect(modelling.cardEscapeRect)},
                        {"cardDetail", rect(modelling.cardDetailRect)},
                        {"logShown", modelling.isLogShown},
                        {"cardScroll", modelling.detailScroll},
