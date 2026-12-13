@@ -72,6 +72,20 @@ void EditorUIProjectScene::DrawScene(int win_w, int win_h)
 {
     int topPanelHeight = (int)std::round(TopPanelHeight());
 
+    // Leaving the Game's viewport for a map or Modelling, however it is left,
+    // holds a running game (project-flow.md D28, the user, 2026-12-14:
+    // "editor'de bu node'un dışına çıkarsak oyun pause olsun"): it waits
+    // where it was, Pause filled when the viewport is opened again, and goes
+    // on with Pause or resume.
+    bool isGameViewportShown =
+        !flow.isShown && flow.workspace == "game" && flow.gameLevel == "view" && !modelling.isOpen;
+    GameHost* runHost = Contexts::Get<GameHost>();
+    if (wasGameViewportShown && !isGameViewportShown && runHost->IsRunning() && !runHost->IsPaused())
+    {
+        Contexts::Get<CommandRegistry>()->Execute("pause", nlohmann::json::object(), "leaving the viewport");
+    }
+    wasGameViewportShown = isGameViewportShown;
+
     // The Scene view is worked in, so it gets the side panel, floating over the
     // right of the viewport rather than taking a column from it. The Game view
     // is looked at, and keeps the whole window.
