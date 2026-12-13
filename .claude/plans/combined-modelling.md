@@ -1,7 +1,7 @@
 # Intelligence Combined Modelling
 
 **Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D59 are on master (version 1282);
-the head's own next step stays set aside by the user.
+D60, no `open` on a set's part, is on `claude/parts-without-open`; the head's own next step stays set aside by the user.
 
 ## Problem
 
@@ -438,6 +438,15 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   `… / <part> / build` with the part's own graph shown; the set's build is a button
   (`flow.bar.buttons.setBuild`) back to the set's graph, as Escape is (`leave`) for a part entered
   from it, the set's graph opened anew otherwise.
+- **D60 A set's part is entered, never opened in its set's graph.** (The user, 2026-12-13: "bu
+  sayfada open tuşunu kaldıralım, ve graph'ı gösterme özelliğini kaldıralım", of the Sand Officer's
+  build graph with the head opened beside its box.) D38's `open` on a part whose build is a recipe
+  of its own, and what it showed (that recipe's nodes left of the box on a ground named for the
+  part, moved on the part's own map, read with `--inside`), are gone: the part's box has only
+  `enter` (D42), which shows that recipe as the part's own graph. `show_modelling_panel`'s `group`
+  takes only a group now and says to enter a part; `layout.graph` has no `openParts` or `grounds`,
+  a part's box no `open` or `isOpen` (its `recipe` stays), and `move_graph_node` no
+  `<part's node>/<its node>`.
 
 ## The design
 
@@ -1693,3 +1702,8 @@ Of the plan as first written:
   of the Sand Officer's project: the eyes entered from the set's graph read "Sand Officer / the Sand
   Officer / build / the Sand Officer's eyes" (pictured); a click on that build went back to the set's
   graph, and so did one with the eyes chosen without entering.
+- 2026-12-13: D60 on `claude/parts-without-open`. Verified in the worktree's editor (1283) on a copy
+  of the Sand Officer's project: the set's graph pictured with each part's box carrying only
+  `enter`, the head's too (`recipe` true, no `open` in `layout.graph`); `show_modelling_panel
+  {"group": "head"}` refused, saying to enter it; `{"enter": "head"}` entered the head and read
+  its own graph (which that copy's tools could not read: its `nurbs_head` type is Sands' own).

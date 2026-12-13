@@ -1094,9 +1094,6 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
     moveGraphNode.inputSchema = Schema(
         {{"object", Property("string", "The object, as list_models names it. Default: the one the workspace shows.")},
          {"graphNode", Property("string", "The node: a recipe node's id, or an inner node's (<group>/<inner>). "
-                                          "A node of a set's open part's own recipe (<part's node>/<its node>) "
-                                          "is the part's: its place is kept in the part's own recipe-map.json, "
-                                          "and at is on the part's own map (get_state's box's own). "
                                           "Left out with auto, every node of the object's own is given back.")},
          {"at", Property("array", "[across, down]: where its box's corner stands, in the map's units, points at "
                                   "the boxes' own size from the laid-out graph's corner (get_state's "
@@ -1247,27 +1244,6 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                 }
             }
         }
-        // Whose map a node's place is kept in: the object's own, or, for a
-        // node of a set's open part's own recipe (<part's node>/<its node>,
-        // D38), that part's, under its own id there.
-        auto ownerOf = [this, &object](const std::string& id, std::string& ownObject, std::string& ownId)
-        {
-            ownObject = object;
-            ownId = id;
-            size_t slash = id.find('/');
-            if (slash == std::string::npos || object != modelling.chosenObject || !modelling.hasGraph)
-            {
-                return;
-            }
-            for (const nlohmann::json& row : modelling.graph.value("nodes", nlohmann::json::array()))
-            {
-                if (StringOf(row, "id") == id.substr(0, slash) && row.contains("part") && row["part"].is_object())
-                {
-                    ownObject = StringOf(row["part"], "object");
-                    ownId = id.substr(slash + 1);
-                }
-            }
-        };
         std::vector<std::vector<std::string>> calls;
         if (isObjects)
         {
@@ -1295,21 +1271,10 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         }
         else if (hasPlaces)
         {
-            std::map<std::string, nlohmann::json> placesOf;
-            for (auto entry = placesAsked.begin(); entry != placesAsked.end(); ++entry)
+            calls.push_back({"recipe", object, "move", "--json", "--places", placesAsked.dump()});
+            if (isSteps)
             {
-                std::string ownObject;
-                std::string ownId;
-                ownerOf(entry.key(), ownObject, ownId);
-                placesOf[ownObject][ownId] = entry.value();
-            }
-            for (const auto& entry : placesOf)
-            {
-                calls.push_back({"recipe", entry.first, "move", "--json", "--places", entry.second.dump()});
-                if (isSteps)
-                {
-                    calls.back().push_back("--steps");
-                }
+                calls.back().push_back("--steps");
             }
         }
         else
@@ -1321,9 +1286,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
             }
             if (!graphNode.empty())
             {
-                std::string ownId;
-                ownerOf(graphNode, arguments[1], ownId);
-                arguments.insert(arguments.end(), {"--id", ownId});
+                arguments.insert(arguments.end(), {"--id", graphNode});
             }
             if (isAuto)
             {
@@ -2163,9 +2126,8 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         "top bar's path go back), read only, a box a node of recipe.json with its type, state, inputs left and "
         "outputs right, a wire for each in, a group folded into one box; group opens a group's box into its inner "
         "nodes (groupOpen false shuts it, as the box's open and its shut at the top left do). A set's build is a "
-        "graph too (D37, D38): each part a box with its steps as dots, and group opens a part whose build is a "
-        "recipe of its own into that recipe's nodes, left of its box on a ground of their own, each standing as "
-        "the part's own map has it (its box's own); its card's buttons lead to the part's steps and graph. "
+        "graph too (D37, D38): each part a box with its steps as dots, opened by nothing there (D60): enter shows "
+        "its own recipe; its card's buttons lead to the part's steps and graph. "
         "The graph's first box, breakdown, is the object's breakdown step (D41), unwired, its card the step's "
         "(step breakdown). enter goes into a part (D42), as its box's enter or its double click does: the part "
         "chosen, its graph shown when its build is a recipe, its steps when it is not; leave, as Escape there "
@@ -2199,9 +2161,8 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                                                  "node's id, or an inner node's (<group>/<inner>) while its group is "
                                                  "open; \"\" shuts the card. Shows the graph.")},
                 {"group", Property("string", "A group node of the graph (a node whose type is a group) to open into "
-                                             "its inner nodes, or a set's part's node whose build is a recipe of its "
-                                             "own, opened into that recipe's nodes (<part's node>/<its node>), or "
-                                             "to shut with groupOpen false. Shows the graph.")},
+                                             "its inner nodes, or to shut with groupOpen false (a set's part is "
+                                             "entered, not opened). Shows the graph.")},
                 {"groupOpen", Property("boolean", "With group: open it (true, the default) or shut it (false).")},
                 {"enter", Property("string", "A set's part's node of the graph shown, to go into: the part chosen, "
                                              "its graph shown when its build is a recipe, its step map when not.")},
@@ -2485,11 +2446,9 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                 bool isGroup = false;
                 for (const nlohmann::json& node : modelling.graph.value("nodes", nlohmann::json::array()))
                 {
-                    // A group, or a set's part whose build is a recipe of
-                    // its own (D38).
-                    bool isPartWithRecipe = node.contains("part") && node["part"].is_object() &&
-                                            node["part"].contains("recipe") && node["part"]["recipe"].is_string();
-                    if (StringOf(node, "runs") == "group" || isPartWithRecipe)
+                    // A group; a set's part is not opened here, but entered
+                    // (combined-modelling.md D60).
+                    if (StringOf(node, "runs") == "group")
                     {
                         groups += (groups.empty() ? "" : ", ") + StringOf(node, "id");
                         isGroup = isGroup || StringOf(node, "id") == group;
@@ -2497,8 +2456,8 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                 }
                 if (!isGroup)
                 {
-                    reply.Fail("The graph has no group " + group + ", nor a part of that name whose build is a "
-                               "recipe of its own; those it has are " +
+                    reply.Fail("The graph has no group " + group + " (a set's part is entered, not opened: enter " +
+                                   group + "); the groups it has are " +
                                    (groups.empty() ? std::string("none") : groups) + ".",
                                ModellingPanelState());
                     return;
@@ -2509,8 +2468,6 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
             if (isOpening && !isOpen)
             {
                 open.push_back(group);
-                // A part's own recipe is read with the next reading: now.
-                modelling.graphStarted = std::chrono::steady_clock::time_point();
             }
             else if (!isOpening && isOpen)
             {
@@ -2540,21 +2497,6 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                     {
                         isBox = isBox || id == card;
                         boxes += (boxes.empty() ? "" : ", ") + id;
-                        // An open part's own nodes, beside its box.
-                        bool isOpenPart = std::find(modelling.openGroups.begin(), modelling.openGroups.end(), id) !=
-                                              modelling.openGroups.end() &&
-                                          node.contains("part") && node["part"].is_object() &&
-                                          node["part"].contains("graph") && node["part"]["graph"].is_object();
-                        if (isOpenPart)
-                        {
-                            for (const nlohmann::json& inner :
-                                 node["part"]["graph"].value("nodes", nlohmann::json::array()))
-                            {
-                                std::string innerId = id + "/" + StringOf(inner, "id");
-                                isBox = isBox || innerId == card;
-                                boxes += ", " + innerId;
-                            }
-                        }
                         continue;
                     }
                     for (const nlohmann::json& plain : node.value("plain", nlohmann::json::array()))
@@ -2938,9 +2880,6 @@ void EditorUIProjectScene::ChooseModellingObject(const std::string& name)
     modelling.graphProblem.clear();
     modelling.graphStarted = std::chrono::steady_clock::time_point();
     modelling.openGroups.clear();
-    modelling.graphInnerOffsets.clear();
-    modelling.graphInnerOrigins.clear();
-    modelling.graphInsideAsked = -1;
     modelling.graphCard.clear();
     modelling.graphMoves.clear();
     ResetModellingGraphView();
@@ -3193,21 +3132,10 @@ void EditorUIProjectScene::UpdateModellingReadings()
         shared->graphObject = modelling.chosenObject;
         modelling.graphStarted = now;
         std::string object = modelling.chosenObject;
-        // The nodes shown open: a part's among them is told with its own
-        // recipe, which its box opens into (D38).
-        std::string inside;
-        for (const std::string& open : modelling.openGroups)
-        {
-            inside += (inside.empty() ? "" : ",") + open;
-        }
-        std::thread([shared, project, node, object, inside]()
+        std::thread([shared, project, node, object]()
         {
             std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
             std::vector<std::string> asked = {"recipe", object, "--json"};
-            if (!inside.empty())
-            {
-                asked.insert(asked.end(), {"--inside", inside});
-            }
             PipelineAnswer answer = RunPipeline(project, node, asked);
             double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
             {
