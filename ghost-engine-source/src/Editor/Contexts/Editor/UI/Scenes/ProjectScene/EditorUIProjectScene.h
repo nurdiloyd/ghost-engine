@@ -1027,15 +1027,6 @@ private:
         // (D42) or the build's box on the step map (D57), and when.
         std::string lastPressedPart;
         std::chrono::steady_clock::time_point lastPressedPartAt;
-        // A set's part shown open (combined-modelling.md D38; its node is
-        // among openGroups): the nodes of its own recipe stand as its own
-        // map lays them, that map's corner this far from the part's box's,
-        // in the map's units, kept while the part is open; where that corner
-        // stood last frame, which a drag there is reckoned from; and the
-        // reading that was asked again for an open part's recipe it lacked.
-        std::map<std::string, glm::vec2> graphInnerOffsets;
-        std::map<std::string, glm::vec2> graphInnerOrigins;
-        int graphInsideAsked = -1;
         std::string graphCard;
         float graphScroll = 0.0f;
         float graphCardScroll = 0.0f;
