@@ -1,7 +1,7 @@
 # Intelligence Combined Modelling
 
 **Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D56 are on master (version 1278);
-D57, the build's box opening its graph by a double click, is on `claude/build-box-double-click`, waiting on the user's word to merge; the head's own next step stays set aside by the user.
+D57, the build's box opening its graph by a double click, and D58, the build's graph on the maps' ground, are on `claude/build-box-double-click`, waiting on the user's word to merge; the head's own next step stays set aside by the user.
 
 ## Problem
 
@@ -423,6 +423,14 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   box is gone; the box pressed twice within 400 ms opens the recipe's graph, as a set's part is
   entered (D42), the first press opening and the second shutting its card as a click does. Its box
   tells `opensGraph` in `layout.graph.boxes` (the map's `cards` too) in place of the chip's rect.
+- **D58 The build's graph stands on the maps' ground.** (The user, 2026-12-13: "build node'unun grid
+  görünümü, yapısı ve topBand görünüm ve yapısı, diğerleri ile aynı olsun".) The recipe's graph was
+  the last map in a card, inset under the bar, on a 16-point grid. It is drawn as the step map is
+  (D53): across the window from its top, no card, the project map's ground and dots under the bar
+  too, its cell theirs, 22 points. `GraphGrid` and `ObjectsGrid` are one, `ModellingPanel::MapGrid`,
+  and `move_graph_node` snaps every map to it. A node's card and the breakdown's stay where they
+  were. Boxes placed by hand on the old grid snap to the new one and may touch; `tidy` lays them out
+  again.
 
 ## The design
 
@@ -1669,3 +1677,8 @@ Of the plan as first written:
   of the Sand Officer's project: the step map's build box drawn with no chip and `opensGraph` true; one
   click opened the build's card (`cardOpen`, `chosenStep` build); two presses 60 ms apart by `/input`
   showed the graph (`level` graph, card shut, the path ending in build).
+- 2026-12-13: D58 on `claude/build-box-double-click`, verified in the worktree's editor (1278) on the copy
+  of the Sand Officer's project: the build's graph drawn on the ground with no card, the pixels left of
+  the bar and under it the ground's (33, 31, 30), the bar's card (40, 38, 37); its boxes placed on the
+  16 grid touched once snapped to 22 (one overlap), and `move_graph_node {"auto": true}` laid them out
+  with none.

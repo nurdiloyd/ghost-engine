@@ -1047,15 +1047,14 @@ private:
         // begun on the map moves it (G11: the left button's draws the
         // rectangle that chooses nodes), and show_modelling_panel's graphZoom
         // and graphAt do both.
-        // The map's grid, in its units (points at the boxes' own size):
+        // Every map's grid, in its units (points at the boxes' own size):
         // every box's corner stands on it, laid out or put there by hand,
-        // and every box is as wide as the widest, taken up to it (G7).
-        static constexpr float GraphGrid = 16.0f;
-        // The objects' map's and the step map's cell (combined-modelling.md
-        // D48, D53): the project map's dots' spacing, which they draw (D46),
-        // so every box of them is as wide and as tall as whole cells of the
-        // dots it stands on. The recipe's graph keeps GraphGrid.
-        static constexpr float ObjectsGrid = 22.0f;
+        // and every box is as wide as the widest, taken up to it (G7). It is
+        // the project map's dots' spacing, which every map draws (D46), so
+        // every box is whole cells of the dots it stands on: the objects'
+        // map's and the step map's since D48 and D53, the recipe's graph's
+        // since D58, which had 16.
+        static constexpr float MapGrid = 22.0f;
         static constexpr float GraphZoomLeast = 0.4f;
         static constexpr float GraphZoomMost = 4.0f;
         static constexpr float GraphZoomStep = 1.25f;

@@ -842,12 +842,11 @@ nlohmann::json EditorUIProjectScene::ModellingObjectsGraph()
 void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, float bottom, bool isSteps,
                                               bool isObjects)
 {
-    // The objects' map and an object's step map stand on the project map's
-    // ground, with no card, under the bar too (D46, D47, D52, D53); the
-    // recipe's graph keeps its card.
-    const bool isOnGround = isObjects || isSteps;
-    // The map's cell: a map on the ground has its dots' (D48, D53).
-    const float graphGrid = isOnGround ? ModellingPanel::ObjectsGrid : ModellingPanel::GraphGrid;
+    // Every map of Modelling, the objects', an object's steps and the
+    // build's recipe, stands on the project map's ground, with no card,
+    // under the bar too, and its cell is the dots' (D46 to D48, D52, D53,
+    // D58).
+    const float graphGrid = ModellingPanel::MapGrid;
     // Last frame's boxes: a press is on the one that was drawn under it.
     const nlohmann::json boxesBefore = std::move(modelling.graphBoxes);
     modelling.graphBoxes = nlohmann::json::array();
@@ -878,20 +877,12 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         BendGUI::DrawText(shown, at, BendGUI::GetCenteredTextBaseline(centreY, scale), scale, color);
     };
 
-    if (isOnGround)
-    {
-        // The objects' map and the step map stand on the project map's
-        // ground (D46, D53): no card, the viewport's colour edge to edge
-        // from the window's top, under the bar too, on every frame, the
-        // ones before the map is read included (D56).
-        BendGUI::DrawPanel(x, 0.0f, width, top + height, Theme::SceneBackground);
-        BendGUI::BeginRoundedClip(x, top, width, height, 0.0f);
-        sidePanelCards.push_back({x, top, width, height});
-    }
-    else
-    {
-        BeginSidePanelCard(x, top, width, height);
-    }
+    // The project map's ground (D46, D53, D58): no card, the viewport's
+    // colour edge to edge from the window's top, under the bar too, on every
+    // frame, the ones before the map is read included (D56).
+    BendGUI::DrawPanel(x, 0.0f, width, top + height, Theme::SceneBackground);
+    BendGUI::BeginRoundedClip(x, top, width, height, 0.0f);
+    sidePanelCards.push_back({x, top, width, height});
     modelling.graphRect = glm::vec4(x, top, width, height);
 
     const nlohmann::json told = isSteps     ? ModellingStepsGraph()
@@ -905,18 +896,12 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     bool hasRecipe = isRead && graph.contains("recipe") && graph["recipe"].is_string();
     if (!isRead || !hasRecipe)
     {
-        if (isOnGround)
-        {
-            // Its dots up to the window's top while it is read, as after,
-            // out of the map's clip, which begins under the bar.
-            BendGUI::EndRoundedClip();
-            DrawGraphGround(x, 0.0f, width, top + height, 22.0f, glm::vec2(x + 11.0f, top + 22.0f), 0.09f, true, 0.0f);
-            BendGUI::BeginRoundedClip(x, top, width, height, 0.0f);
-        }
-        else
-        {
-            DrawGraphGround(x, top, width, height, 22.0f, glm::vec2(x + 11.0f, top + 22.0f), 0.09f);
-        }
+        // Its dots up to the window's top while it is read, as after, out
+        // of the map's clip, which begins under the bar.
+        BendGUI::EndRoundedClip();
+        DrawGraphGround(x, 0.0f, width, top + height, graphGrid, glm::vec2(x + graphGrid * 0.5f, top + graphGrid),
+                        0.09f, true, 0.0f);
+        BendGUI::BeginRoundedClip(x, top, width, height, 0.0f);
         std::string said = isObjects ? std::string("Reading the objects...")
                                      : "Reading " + modelling.chosenObject + (isSteps ? "'s steps..." : "'s recipe...");
         glm::vec4 color = Theme::TextGray;
@@ -2002,9 +1987,9 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         }
         float fine = std::clamp((spacing - 10.0f) / 10.0f, 0.0f, 1.0f);
         glm::vec2 through(originX - layoutLeast.x * scale, originY - layoutLeast.y * scale);
-        DrawGraphGround(x, top, width, height, spacing, through, ground * fine, isOnGround);
-        DrawGraphGround(x, top, width, height, spacing * 2.0f, through, ground * (1.0f - fine), isOnGround);
-        if (isOnGround && top > 0.0f)
+        DrawGraphGround(x, top, width, height, spacing, through, ground * fine, true);
+        DrawGraphGround(x, top, width, height, spacing * 2.0f, through, ground * (1.0f - fine), true);
+        if (top > 0.0f)
         {
             // Under the top bar too (D47): the ground goes on up to the
             // window's top, its dots in the same rows, and the bar draws only
@@ -2442,7 +2427,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     if (modelling.graphHeadingRect.z > 0.0f)
     {
         BendGUI::DrawPanel(modelling.graphHeadingRect.x, modelling.graphHeadingRect.y, modelling.graphHeadingRect.z,
-                           modelling.graphHeadingRect.w, WithAlphaOf(isOnGround ? Theme::SceneBackground : Theme::Background, 0.88f), Theme::RadiusButton);
+                           modelling.graphHeadingRect.w, WithAlphaOf(Theme::SceneBackground, 0.88f), Theme::RadiusButton);
     }
     float headingY = top + inset;
     float aboutY = headingY + headingLine * 0.5f;
@@ -2568,7 +2553,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         // One ground under the legend and the buttons, so a box drawn under
         // them does not read through.
         BendGUI::DrawPanel(legendLeft, legendTop, x + width - 2.0f - legendLeft, bottom - 2.0f - legendTop,
-                           WithAlphaOf(isOnGround ? Theme::SceneBackground : Theme::Background, 0.88f), Theme::RadiusButton);
+                           WithAlphaOf(Theme::SceneBackground, 0.88f), Theme::RadiusButton);
     }
     nlohmann::json legend = nlohmann::json::array();
     for (size_t index = 0; index < legendCount; index++)
