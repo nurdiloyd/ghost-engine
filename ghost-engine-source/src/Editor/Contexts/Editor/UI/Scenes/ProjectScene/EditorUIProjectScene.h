@@ -1027,6 +1027,19 @@ private:
         std::chrono::steady_clock::time_point graphReadAt;
         std::chrono::steady_clock::time_point graphStarted;
         std::vector<std::string> openGroups;
+        // A set's part entered from the set's graph (combined-modelling.md
+        // D42): the part, the set it was entered from, and how the set's
+        // graph was zoomed and moved, put back when Escape leaves the part;
+        // and the last press on a part's box, whose second one soon after
+        // enters it.
+        std::string enteredPart;
+        std::string enteredFromSet;
+        float enteredZoom = 1.0f;
+        float enteredPan = 0.0f;
+        float enteredScroll = 0.0f;
+        bool isEnteredViewKept = false;
+        std::string lastPressedPart;
+        std::chrono::steady_clock::time_point lastPressedPartAt;
         // A set's part shown open (combined-modelling.md D38; its node is
         // among openGroups): the nodes of its own recipe stand as its own
         // map lays them, that map's corner this far from the part's box's,
