@@ -434,17 +434,11 @@ void EditorUIProjectScene::DrawProjectFlow(int win_w, int win_h)
         BendGUI::DrawCurve(start, start, end, end, dot, dotColor, dot, spacing - dot);
     }
 
-    // The heading: the project's title and the line that sums the map up.
-    std::string title;
-    {
-        ProjectService* projectService = Contexts::Get<ProjectService>();
-        std::lock_guard<std::mutex> lock(projectService->projectMutex);
-        title = projectService->activeProjectTitle;
-    }
+    // The heading: only the line that sums the map up. The project's title
+    // is the bar's, its first crumb (project-flow.md D19: the user's
+    // "sol üstteki Desert Sweepers başlığını kaldıralım").
     float headingTop = top + 18.0f;
-    // The title is renamed here, as it was in the bar before the bar became
-    // the workspaces' (M2 a): its field's text where the heading's stands.
-    DrawProjectTitle(Margin - Theme::TextInset, width - Margin * 2.0f, headingTop + 12.0f, TitleScale, 30.0f, 420.0f);
+    isTitleHovered = false;
     glm::vec4 summaryColor = StateColor(flow.waiting > 0 ? "waiting" : flow.failed > 0 ? "failed" : "ready");
     for (const ProjectFlow::Node& node : flow.nodes)
     {
@@ -453,15 +447,15 @@ void EditorUIProjectScene::DrawProjectFlow(int win_w, int win_h)
             summaryColor = Theme::AppSign;
         }
     }
-    DrawDot(Margin + 3.5f, headingTop + 36.0f, 7.0f, summaryColor);
-    DrawFlowText(flow.summary, Margin + 14.0f, headingTop + 36.0f, FactScale, Theme::TextGray,
+    DrawDot(Margin + 3.5f, headingTop + 12.0f, 7.0f, summaryColor);
+    DrawFlowText(flow.summary, Margin + 14.0f, headingTop + 12.0f, FactScale, Theme::TextGray,
                  width - Margin * 2.0f - 14.0f);
 
     // The columns across, their gaps stretched with the window; narrowed
     // where it is too small, the Game's first. A window with room to spare
     // once the gaps are at their widest gives it to the Game's picture, as
     // far as the height lets it.
-    float contentTop = headingTop + HeadingHeight;
+    float contentTop = headingTop + HeadingHeight - 24.0f;
     float contentBottom = height - LegendHeight;
     // The project's own nodes (M4 d): a row of narrow cards under the map's,
     // which have the room above it.
