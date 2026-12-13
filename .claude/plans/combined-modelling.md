@@ -1,7 +1,7 @@
 # Intelligence Combined Modelling
 
-**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D60 are on master; D61, the bar still while a part
-is entered, is on `claude/enter-without-flicker`; the head's own next step stays set aside by the user.
+**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D61 are on master; D62, every port half a cell
+between the grid's rows, is on `claude/ports-on-half-cells`; the head's own next step stays set aside by the user.
 
 ## Problem
 
@@ -454,6 +454,13 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   being read and then its recipe. The path takes the part's title and set from its row in the
   objects' list until its detail is read, and a graph asked for is drawn as the graph, read as it
   is; so the path is whole and the map in one waiting state from the frame the part is entered on.
+- **D62 A port sits half a cell between the grid's rows.** (The user, 2026-12-13: "bir node'un
+  input/output noktalarının pozisyonları unitCell'in katları - 0.5 unitCell olabilmeli sadece", of the
+  step map.) A box's corners were on the grid's points (D48) but its ports were 15 points apart under a
+  head of its own height, so they fell anywhere between the rows. On every map of the grid (the objects',
+  the steps', a build's graph) a box's head is now whole cells and each port a cell of its own, so every
+  port's dot is at (n + 0.5) cells from the box's top: a box is its head's cells and one a port, and one
+  with no port as tall as its head and its padding need.
 
 ## The design
 
@@ -1718,3 +1725,7 @@ Of the plan as first written:
   the Sand Officer: screenshots taken back to back as `enter` ran for head (its graph) and body (its
   steps) showed the path whole from the first changed frame to the last, where before it went
   through `Sand Officer / sand_officer_head` first, and the map in one reading state.
+- 2026-12-13: D62 on `claude/ports-on-half-cells`. Verified in the worktree's editor (1287) on the
+  Sand Officer by `layout.graph`'s ports: on the step map at 45 % and 100 % (31 ports), the build graph
+  (22) and the objects' map (4), every port at n + 0.5 cells below its box's top; a picture of the
+  step map at 100 % enlarged shows brief's two ends halfway between two rows of points.
