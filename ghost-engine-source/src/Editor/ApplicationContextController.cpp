@@ -7,7 +7,6 @@
 #include "Contexts/Editor/UI/UIService.h"
 #include "Contexts/Contexts.h"
 #include "Contexts/Services/TimeService.h"
-#include "Contexts/Editor/AI/AIService.h"
 #include "Contexts/Editor/Builder/ExportRunner.h"
 #include "Contexts/Editor/Builder/ProjectBuilder.h"
 #include "Contexts/Editor/Services/ProjectService.h"
@@ -56,11 +55,10 @@ ApplicationContextController::ApplicationContextController()
     ServiceLocator& appServices = Contexts::AppServices();
     appServices.AddService<UIService>();
     appServices.AddService<ProjectService>();
-    appServices.AddService<AIService>();
     appServices.AddService<ProjectBuilder>();
     appServices.AddService<ExportRunner>();
     appServices.AddService<UpdateService>();
-    // Last: it reads what the others report (a build, a turn, a run) to tell
+    // Last: it reads what the others report (a build, a run) to tell
     // the other tabs of its window what this one is busy with.
     appServices.AddService<TabService>();
 

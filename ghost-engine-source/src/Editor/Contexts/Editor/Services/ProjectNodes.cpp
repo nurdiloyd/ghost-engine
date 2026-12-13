@@ -12,8 +12,8 @@ namespace ProjectNodes
 {
     std::vector<Node> Read(const std::string& projectDirectory, std::vector<std::string>& outProblems)
     {
-        static const std::vector<std::string> builtIn = {"modelling", "assets", "architect",
-                                                         "build",     "game",   "export"};
+        static const std::vector<std::string> builtIn = {"modelling", "assets", "codes", "build",
+                                                         "game",      "scene",  "export"};
         std::vector<Node> nodes;
         std::ifstream file(std::filesystem::u8path(projectDirectory) / "project.json");
         nlohmann::json manifest = nlohmann::json::parse(file, nullptr, false);

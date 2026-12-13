@@ -1104,7 +1104,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
         "median, p95, max and mean, with the frames over 12.5, 25 and 50 ms (shown twice at least at 120, 60 "
         "and 30 Hz); `sections`, the frame's parts as "
         "nested scope timers in the order first met (each service's Update by its class, the editor's parts by "
-        "name: the agent's events, the AI's requests, the scene and its top bar, Hierarchy, Inspector, chat, "
+        "name: the agent's events, the scene and its top bar, Hierarchy, Inspector, "
         "map, Modelling, the game's picture and its overlay, BendGUI's end of frame), each with its `depth` "
         "and `parent`, its CPU milliseconds over the frames it ran in, its mean over every frame, and its GL "
         "calls a frame (draw calls, uniform calls, programs bound, buffer uploads and their bytes, texture "

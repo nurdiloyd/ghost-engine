@@ -1,9 +1,11 @@
 # Ghost Engine
 
-An AI powered game engine: a macOS editor where you describe a scene in chat and
-get a running one. The reply is parsed into entities that render in 3D, fall,
-bounce, stack and push each other under physics, and run behaviours the AI writes in C++, and the
-whole thing is saved as a project you can reopen.
+An AI powered game engine: an editor for macOS and Windows that an AI agent
+builds games in. You describe a game to an agent — a Claude Code session opened
+here, or any MCP client — and it writes the project's scene and C++ behaviours
+and drives the editor through its commands: entities that render in 3D, fall,
+bounce, stack and push each other under physics, and run the behaviours it wrote,
+saved as a project you can reopen. The editor carries no AI of its own.
 
 Ghost Engine is open source under the [MIT License](LICENSE); what it ships
 from others, and under which license, is in
@@ -28,9 +30,9 @@ for the scenes that ask to be path traced on Apple silicon.
 
 ## Getting started
 
-Needs macOS 26 or newer with Xcode installed and selected, CMake 3.20+, and an
-[Anthropic API key](https://console.anthropic.com/) for the chat (type `/apikey YOUR_KEY`
-in a project's chat to save it, or set `ANTHROPIC_API_KEY`).
+Needs macOS 26 or newer with Xcode installed and selected, and CMake 3.20+. The
+AI comes from outside: a Claude Code session opened in this repository gets the
+editor's commands as its own tools (`.mcp.json`).
 
 ```bash
 git clone --recursive https://github.com/nurdiloyd/ghost-engine.git
@@ -75,20 +77,15 @@ worth knowing before they cost an afternoon.
 | `ghost-engine-source/` | The engine and the editor: contexts and services, the scene pipeline, the behaviour compiler, the AI client, the scene player, and the build scripts. |
 | `project-gui/` | A git submodule ([nurdiloyd/bend-gui](https://github.com/nurdiloyd/bend-gui), MIT too), whose `bend-gui-source/` is BendGUI, the immediate mode GUI the editor draws itself with. It does not know the engine exists. |
 | `project-cities/` | Not part of this repository: Cities, a game built with the engine, in a private repository of its own. Clone it wherever you like (beside this repository as `../project-cities`, as Sands is `../project-sands`), and open it by path from the Home screen (hidden for now; one opened before stays listed). |
-| `ghost-engine-workspace/` | Not tracked: the development builds in `export/`, and on a Mac the development build's own projects under `projects/`, its API key, log and builds under `work/`; on Windows those are in `%LOCALAPPDATA%\Ghost Engine Dev` (a worktree's `Ghost Engine Dev (<name>)`). |
+| `ghost-engine-workspace/` | Not tracked: the development builds in `export/`, and on a Mac the development build's own projects under `projects/`, its log and builds under `work/`; on Windows those are in `%LOCALAPPDATA%\Ghost Engine Dev` (a worktree's `Ghost Engine Dev (<name>)`). |
 | `CMakeLists.txt` | Dependencies and the two modules; each owns its own sources and assets. A game project adds this file to its own build to get the runtime without the editor. |
 
-## How the chat becomes a scene
+## How a game is made
 
-The editor talks to the Claude Messages API with an "Architect" system prompt
-grounded in the engine's component model, and the Architect works on the project
-itself: it is given the project's file list and its `scene.json`, and tools to list,
-read, write, edit and delete the project's files and to build it. It writes the
-scene into `scene.json` and each behaviour into a C++ file under `src/behaviours/`,
-builds, reads the compiler's errors and fixes them in the same turn, and answers in
-a sentence or two; the editor then builds the project once more and reloads the game.
-It can write only `scene.json` and files under `src/` — never the manifest, and
-nothing outside the project. An object is built the way a Unity GameObject is: a
+An agent works on the project itself: it writes the scene into `scene.json` and
+each behaviour into a C++ file under `src/behaviours/`, asks the editor to build
+(the `build` command answers with the compiler's errors), and looks at and plays
+the result through the editor's commands. An object is built the way a Unity GameObject is: a
 Transform, plus the MeshRenderer, SpriteRenderer, TextRenderer, ParticleSystem, Animator, GroundLayer,
 Collider, Rigidbody, Camera, Light and Behaviour it has — one without a renderer is not drawn, one without a
 Collider touches nothing, one without a Rigidbody is never moved by physics, and the
@@ -132,8 +129,7 @@ clip to the next, skinned on the GPU, and a game or a behaviour reads where a
 joint is to put a prop in a hand (`.claude/plans/skeletal-animation.md`),
 and its texture can repeat across it (`tilingX`, `tilingY`) with the repeats
 hidden (`stochastic`), so a ground reads as grass rather than as a grid of one tile.
-The Architect runs on a worker thread, and only the main thread touches the
-registry, the behaviours or OpenGL.
+Only the main thread touches the registry, the behaviours or OpenGL.
 
 ## Games built with it
 
@@ -157,7 +153,7 @@ Each entity can carry a behaviour: a C++ file of the project's under
 and `OnCollisionExit(entity, collision)`,
 registered with `GHOST_BEHAVIOUR(Name)` and named by the entity's Behaviour
 component, which may also carry `fields` — the game's own data for that entity,
-edited in the inspector like any other field. The AI writes them, and a compile error goes back to it to fix. There is
+edited in the inspector like any other field. An agent writes them, and a build's compile errors go back to it to fix. There is
 no sandbox: a project's code runs with your rights inside the editor, which is why
 code the editor did not write — a project from somewhere else, a file edited
 outside it — asks before it is built and run. The Export button asks
@@ -170,8 +166,8 @@ a Mac"); until then the popup shows Windows dimmed and says what is missing.
 
 There is also an agent protocol on `127.0.0.1:9090` (a port of its own in each git worktree,
 so several editors can run side by side) (`/commands`, `/command`, `/state`, `/screenshot`,
-`/input`, `/exec`, `/objects`, `/release`) that drives the running editor, which is how the app gets
-tested without a pair of hands on the keyboard. Every editor action is a named command an agent can
+`/input`, `/objects`, `/release`) that drives the running editor, which is how an agent builds a
+game in it and how the app gets tested without a pair of hands on the keyboard. Every editor action is a named command an agent can
 run with arguments and read the answer of — select an object, frame it, undo, build — the same ones
 its keys and its command palette (Cmd+K) run, and that a Claude Code session opened here has as its own tools (`.mcp.json`,
 `ghost-engine-source/ghost-mcp.py`). An agent names itself in an `X-Ghost-Agent` header; the one driving the app by clicks

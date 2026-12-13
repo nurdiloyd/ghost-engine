@@ -4,7 +4,7 @@
 
 namespace
 {
-    // Per thread: the builder's worker and the AI's reply thread run commands
+    // Per thread: the builder's worker and the main thread may run commands
     // at the same time, and each asks about its own.
     thread_local std::string lastStartFailure;
 

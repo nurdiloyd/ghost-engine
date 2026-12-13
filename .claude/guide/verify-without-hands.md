@@ -15,8 +15,7 @@ loopback, and has no
 authentication but there: the editor's answers any origin (CORS `*`), and a
 development export's server answers only the token its endpoint file holds
 (`X-Ghost-Token`, 401 otherwise) and lets no web page read it
-(`AgentServer.cpp`'s `AllowAnyOrigin`). A shipping export's runtime has none of its code. `/exec` is the exception: the runtime has no answer for it, so the
-editor hands it one at boot.
+(`AgentServer.cpp`'s `AllowAnyOrigin`). A shipping export's runtime has none of its code.
 
 It serves on `127.0.0.1`. On Windows every editor, a worktree's as the main
 checkout's and the shipping one's, takes 9090 when it is free and whatever port
@@ -176,10 +175,9 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   module boundary), which `GameHost` registers as `game_<name>` once the game
   has loaded and drops before it goes (`RegisterGameCommands`), in the editor
   and in a player: Sands' `game_state` is one. One that takes time —
-  `build`, `open_project`, `new_project`, `trust_code`, `ask_architect`,
+  `build`, `open_project`, `new_project`, `trust_code`,
   `render_frames`, `measure_render`, `capture_frames`, `wait_for_assets` —
-  answers when it is over (a build's errors, the Architect's reply after the
-  rebuilt game is in, the samples the GPU has added); past `timeoutSeconds` (default 60, up to 600) it answers
+  answers when it is over (a build's errors, the samples the GPU has added); past `timeoutSeconds` (default 60, up to 600) it answers
   202 with an id, and `GET /command?id=<id>&timeoutSeconds=300` waits again.
   Open a project with `list_projects` and `open_project {"path": ...}`, not by
   walking Home's rows. A command runs at the start of the next frame, before
@@ -194,9 +192,9 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   last frame's parts in the order they ran, each with its `depth` and its
   CPU milliseconds over the last frames: each service's Update by its
   class, `events` for the window's events, the editor's parts as
-  `editor: …` and `project: …` — the agent's events, the AI's requests and
+  `editor: …` and `project: …` — the agent's events and
   the commands, the scene drawn, its top bar, Hierarchy, Inspector, side
-  panel, chat, map and its facts, Modelling, popups, the game's picture —
+  panel, map and its facts, Modelling, popups, the game's picture —
   and the game's as `game: render`, `game: gizmos and overlay`, `game:
   resolve and present`), `sectionsMs` (the top-level ones' sum) and
   `outsideSectionsMs` (the work outside every section, a few hundredths of a
@@ -236,9 +234,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   read from changed, or after a second (a quarter while a node works, every
   frame while a map is drawn), and at once for a command or `get_state`,
   so what an agent reads is current: `flow.facts` counts how often they
-  were built and asked for. The chat wraps a message once, until its text
-  or width changes, and draws only what its list shows:
-  `editor.architect.chatWraps` (`made`, `kept`, `itemsDrawn`).
+  were built and asked for.
   `editor.timing` has what the editor's own actions last took
   (`openToLoadedMs`, `openToFirstPictureMs`, `openToAssetsMs`, `playMs`,
   `stopMs`, `goHomeMs`, `saveMs` and `saves`), each also in its command's
@@ -281,35 +277,28 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   file's own numbering; the last 4000 are kept), and `get_state`'s
   `log.lastLine` says where it stands. Note `lastLine`, act, then
   `read_log {"sinceLine": <it>}` gives exactly what followed, and `contains`
-  (`"[Build]"`, `"[AIService]"`) narrows it. A player answers it too.
-- The agent that sends `/input` or `/exec` takes the LOCK and holds it until
+  (`"[Build]"`, `"[AgentServer]"`) narrows it. A player answers it too.
+- The agent that sends `/input` takes the LOCK and holds it until
   `POST /release` or 120 s without any request of its own. While it is held,
-  another agent's `/input`, `/exec` and any command that changes something get
+  another agent's `/input` and any command that changes something get
   423 with the holder's name (reads — `/screenshot`, `/objects`, `/state`, a
   command that only reads — still work), and NONE of the user's input is
   taken (agent-input-blocking.md): no key, character, wheel, click, hover,
-  window drag or gamepad, the chat's layer included. So release the lock when you are done driving, and on a 423 wait or
+  window drag or gamepad. So release the lock when you are done driving, and on a 423 wait or
   ask the holder. A `/command` never takes the lock, but the user's input is
   refused the same whenever an agent DRIVES
-  (`AgentServer::IsDriving`: the lock, or an `/input`, an `/exec` or a
-  command that changes something in the last 1.5 s, or the Architect playing
-  the game), the same span the window's edges glow for. A read (`/state`,
+  (`AgentServer::IsDriving`: the lock, or an `/input` or a
+  command that changes something in the last 1.5 s), the same span the window's edges glow for. A read (`/state`,
   `/screenshot`, `/objects`, `/frame`, a command that only reads) is not
   driving and shuts the user out of nothing. A player refuses it the same way.
 - THE USER TAKES OVER with a DOUBLE ESCAPE (two presses within 0.5 s,
   `AgentServer::DoubleEscape`), the one input of theirs taken while an agent
   drives: the lock becomes the user's (`get_state`'s `agentServer.lockHolder`
-  is `user`, logged `[AgentServer] The user took over`), the Architect lets
-  go of the game, and an agent's `/input`, `/exec` and every command that
-  changes something get 423 with holder `user` (a refused Architect call says
-  so) until the user has given no input for 60 s; reads still work and do
+  is `user`, logged `[AgentServer] The user took over`), and an agent's
+  `/input` and every command that changes something get 423 with holder
+  `user` until the user has given no input for 60 s; reads still work and do
   not count as driving. Wait it out, never work around it.
-- TWO INPUT LAYERS (input-layers.md): the CHAT layer — the chat card, drawn
-  under `BendGUI::BeginInputSource(SecondInputSource)` — is the user's
-  whenever no agent drives. It is READ-ONLY to agents: an agent's `/input` (and the
-  Architect's) is base-layer only, so no agent click or character reaches it;
-  agents reach the Architect by `ask_architect`, `/exec`, `stop_architect`
-  instead. To test the user's path, send `/input` with the header
+- To test the user's path, send `/input` with the header
   `X-Ghost-As-User: 1` (Debug only): it takes the user's own path — no lock, no
   activity — and its mouse stands in for the user's cursor for 5 s; two
   `key` 256 presses sent so while an agent drives take the app over.
@@ -321,7 +310,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   and 1 on a 1× one). On Windows `python ghost-engine-source/dev.py screenshot` does
   what the script does. `--game` (`GET /screenshot?view=game`, the MCP
   `screenshot` tool's `view: "game"`) is the Game view's picture alone, as
-  GameHost resolved it (`CaptureGameImage`, what the Architect's `look` sees;
+  GameHost resolved it (`CaptureGameImage`;
   a project's meshes and textures arrive over the seconds after it opens, so
   `wait_for_assets` first when the picture must have them all, and
   `get_state`'s `game.assets` counts them, with the vertices and indices
@@ -363,43 +352,6 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   is the modifier down, the letter down and up, the modifier up; the editor's chord
   key is Command (343) on macOS and Control (341) on Windows, so Cmd+B there is
   Ctrl+B here, and Ctrl+Y is redo too.
-- `POST /exec` → `{"cmd":"make a red cube"}`. This is a real Claude call and needs the key.
-  It answers "queued" at once; the `ask_architect` command sends the same prompt
-  and answers once the turn and its rebuild are over, with its reply and its
-  `steps`. During a turn `get_state`'s `editor.architect` has the `steps` so far
-  and the `answerSoFar`; `stop_architect` ends it at once (what it wrote is kept
-  and built). The chat is a popup at the window's bottom middle, over everything (`PlaceChatPopup`, its own layer `editor.chat`, not modal), opened and closed by `toggle_chat`, its Close (the top bar has no chat button), and the user's own Cmd+L (Ctrl+L) and Escape — read off the user's key events (`EditorUI::TakeChatToggleKey`), not a key binding, so they work with its field focused and while an agent drives, and an agent's keys never toggle it. Requests go to Claude Opus
-  5.5, streamed; in a Debug build `GHOST_ARCHITECT_URL` points them at a local
-  stub instead (start the app with `open -n --env GHOST_ARCHITECT_URL=…`), and
-  `GHOST_ARCHITECT_COMPACT_AT` lowers the compaction threshold (≥ 50 000). Its
-  tools beyond the files: `build` (compile, check, load into the editor), `look`
-  (the game's last frame as a picture, from `GameHost::CaptureGameImage`, without
-  the editor's cards), `play` (held), `step`, `stop`, `objects`, `object`,
-  `read_log`, and `press_keys` / `click` (its hands: while it plays, from its
-  first key until its turn ends, the game's pointer and keys are its —
-  `AIService::IsDrivingGame`, published by `EditorUI::Render` — and the
-  developer's reach the editor's cards but not the game; a held run is stepped
-  with the keys down, so a press is exact) — run as the editor's commands,
-  logged `(architect)`. It drives the EDITOR too (input-layers.md M2):
-  `editor_commands` / `run_command` (every command but the project, trust,
-  chat, export, theme ones and `build`, `ProjectTools`' `IsOfferedCommand`; one
-  that changes something is refused while another agent holds the lock),
-  `look` with view `"window"` (the whole window before the overlay, in window
-  points, `AgentServer::RequestWindowImage`), and `editor_click` /
-  `editor_keys` / `editor_type`, played through `AgentServer::InjectInput`
-  under the lock as `architect` — a name no request may take — so the window
-  glows, another agent's input gets 423, and the user keeps only the chat
-  until the turn ends and `end-drive` releases it. The
-  Architect's session — every message of every turn, thinking included — is
-  `<project>/.architect/transcript.jsonl`, append-only and never hand-edited; a
-  header naming another prompt, tool set or model, or a line that does not read,
-  starts a new session (the old file kept as `transcript-<date>.jsonl`). Before
-  a turn writes, `scene.json` and `src/` are kept in
-  `.architect/checkpoints/<when>/` (the last five turns that changed something);
-  `undo_architect_turn` (the chat's "Undo this turn") puts the latest back byte
-  for byte, cuts the turn from the transcript and rebuilds — refused when the
-  files changed since unless `force` — and a turn the API ends (retries spent, a
-  refusal) is put back at once.
 - `GET /objects` → `{"running":bool,"objects":[{"name":..,"position":[x,y,z],
   "rotation":{"x":..,"y":..,"z":..,"w":..},"scale":[x,y,z]}]}`, every object the active
   game lists (`IGame::ListObjects` + `ReadTransform`; the rotation is a unit quaternion,
@@ -425,8 +377,8 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   the Game view and only while Play is on, so click Play before driving its
   tools. `run-debug.sh` stops its own checkout's editor before opening the new
   one, and leaves other worktrees' editors running. Two editors of one data
-  folder (editor-tabs.md M1) share it safely: the project list, the theme, the
-  API key and every manifest are written whole under a lock of the folder's
+  folder (editor-tabs.md M1) share it safely: the project list, the theme
+  and every manifest are written whole under a lock of the folder's
   (`Infrastructure/FileLock.h`), Home's list and the theme follow a sibling's
   change within a second, the module cache spares what a live sibling has in
   use (`loaded-<pid>`, `GameLoader::MarkInUse`), the second takes a port the
@@ -455,7 +407,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   `Resources/development-runtime/` for a development export; drive-exports.md
   M3) — with the module (built or cached) in
   `Contents/PlugIns/` and the project's manifest and data (everything but `src/`,
-  `export/`, `build/`, the chat, hidden files and what the manifest's
+  `export/`, `build/`, the old chat (`project_log.txt`), hidden files and what the manifest's
   `"exportLeavesOut"` names) in `Contents/Resources/project/`,
   signed ad hoc (`codesign --verify --deep --strict` must pass). On Windows it is a
   `GhostPlayer` folder copied to `<project>/export/<title>/` (the title made a legal
@@ -530,11 +482,9 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   wants every one of them). The `GhostPlayer.app` inside the editor
   is signed by the linker alone and does not verify on its own; an export signs
   the copy it makes.
-- An AI turn lands as files and a rebuild: the game is reloaded when the build is in
+- A build lands as a reload: the game is reloaded when the build is in
   (`EditorUIProjectScene::CollectProjectBuild`), which stops a run first. A screenshot is
-  one frame behind the reload. The log names every tool call (`[AIService] Tool
-  edit_file scene.json`, `Tool build: The build failed:`). The Architect writes only
-  `scene.json` and `src/**`; the manifest is never its to change.
+  one frame behind the reload.
 - A project with a `src/` and no `build` in its manifest, whose module the engine does
   not carry, is BUILT BY THE EDITOR (`ProjectBuilder`, every-project-native.md): clang++
   on macOS, cl.exe on Windows (the Build Tools `DeveloperTools` finds, linking
@@ -554,8 +504,8 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   says the same in either view, with a button of its own ("Build it", "Ask again",
   "Build again"; `EditorUIProjectScene::DrawUnbuiltNotice`), centred on what the side
   panel leaves of it.
-- While an agent drives the app (it holds the lock, or sent input, a prompt or a
-  command that changes something in the last 1.5 s; reads do not count) or the chat is writing a reply, the window's edges glow for the user, and while
+- While an agent drives the app (it holds the lock, or sent input or a
+  command that changes something in the last 1.5 s; reads do not count), the window's edges glow for the user, and while
   the lock is held your pointer is drawn as a white centre with a teal dot trailing it (it shrinks and its shadow moves under it while a button is down).
   A development export's player draws the same two (`AgentOverlay`, the
   runtime's, drawn by its `WindowPainter`; the editor hands it its theme's

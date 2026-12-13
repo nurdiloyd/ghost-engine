@@ -22,7 +22,6 @@ namespace
     // otherwise looks like one, which is what keeps a half-finished save and a
     // directory opened by mistake off the Home screen.
     const char* kManifestFileName = "project.json";
-    const char* kLogFileName = "project_log.txt";
 
     // The key a per-platform manifest entry is read under.
 #if defined(_WIN32)
@@ -131,58 +130,6 @@ namespace
         }
         return true;
     }
-
-    // The conversation, as the log stores it: a "[User]:" or "[AI]:" line, then
-    // the message until the next such line.
-    void ReadChatLog(const fs::path& logPath, std::vector<LocalDataService::ChatMessage>& outHistory)
-    {
-        std::ifstream in(logPath, std::ios::binary);
-        if (!in.is_open())
-        {
-            return;
-        }
-
-        std::string line;
-        std::string currentSender = "";
-        std::string currentText = "";
-
-        while (std::getline(in, line))
-        {
-            // A log written with CRLF line ends — by an editor on Windows
-            // before the log was written in binary, or by hand — reads the same.
-            if (!line.empty() && line.back() == '\r')
-            {
-                line.pop_back();
-            }
-            if (line == "[User]:" || line == "[AI]:")
-            {
-                if (!currentSender.empty())
-                {
-                    while (!currentText.empty() && (currentText.back() == '\n' || currentText.back() == '\r'))
-                    {
-                        currentText.pop_back();
-                    }
-                    outHistory.push_back({currentSender, currentText});
-                }
-                currentSender = (line == "[User]:") ? "User" : "AI";
-                currentText = "";
-            }
-            else if (!currentSender.empty())
-            {
-                currentText += line + "\n";
-            }
-        }
-
-        if (!currentSender.empty())
-        {
-            while (!currentText.empty() && (currentText.back() == '\n' || currentText.back() == '\r'))
-            {
-                currentText.pop_back();
-            }
-            outHistory.push_back({currentSender, currentText});
-        }
-    }
-
 }
 
 std::string LocalDataService::MakeProjectDirectory(const std::string& title)
@@ -329,31 +276,11 @@ void LocalDataService::SaveProjectToDisk(const SavedProject& project)
     }
     manifestText = crlfText;
 #endif
-    // Not logged: the AI's reply worker saves through here too, and it never
-    // logs (CLAUDE.md, "Threading contract"). A failed write leaves the file
+    // Not logged: a worker may save through here, and a worker never logs
+    // (CLAUDE.md, "Threading contract"). A failed write leaves the file
     // as it was, which is what the stream it replaced did.
     std::string writeError;
     SaveFiles::WriteAtomically((projectDir / kManifestFileName).u8string(), manifestText, 0, writeError);
-
-    // Only a project with a conversation has a log. An empty one would be a file
-    // that says a project is an AI scene with nothing in it, which is exactly
-    // what the manifest is for now.
-    fs::path logFile = projectDir / kLogFileName;
-    if (!project.history.empty())
-    {
-        // "\n" stays "\n" on Windows, so the log reads the same on a Mac.
-        std::string chatText;
-        for (const auto& msg : project.history)
-        {
-            chatText += "[" + msg.sender + "]:\n" + msg.text + "\n\n";
-        }
-        std::string chatError;
-        SaveFiles::WriteAtomically(logFile.u8string(), chatText, 0, chatError);
-    }
-    else if (fs::exists(logFile))
-    {
-        fs::remove(logFile);
-    }
 }
 
 bool LocalDataService::LoadProject(const std::string& projectDirectory, SavedProject& outProject)
@@ -379,13 +306,6 @@ bool LocalDataService::LoadProject(const std::string& projectDirectory, SavedPro
     if (!manifestTitle.empty())
     {
         project.title = manifestTitle;
-    }
-
-    // The chat log is optional: a project nobody has talked to has none.
-    fs::path logPath = directory / kLogFileName;
-    if (fs::exists(logPath))
-    {
-        ReadChatLog(logPath, project.history);
     }
 
     outProject = std::move(project);

@@ -20,8 +20,8 @@ struct CommandSpec
     std::string name;
     // What it does, and when it does nothing, in a sentence or two.
     std::string description;
-    // selection, camera, run, history, authoring, build, project, architect,
-    // editor, state; and game, for a game's own (IGame::ListCommands).
+    // selection, camera, run, history, authoring, build, project, editor,
+    // state; and game, for a game's own (IGame::ListCommands).
     std::string category;
     // A JSON Schema object: {"type":"object","properties":{..},"required":[..]}.
     // Empty means it takes no arguments.
@@ -32,7 +32,7 @@ struct CommandSpec
 
 // A command's answer, given once: by its handler before it returns, or kept
 // and given on a later frame by one that has to wait for something (a build,
-// an AI turn). Copies share the one answer, so a handler can keep one.
+// a render). Copies share the one answer, so a handler can keep one.
 //
 // Given on the main thread; waited on from any thread (the agent server's).
 class CommandReply

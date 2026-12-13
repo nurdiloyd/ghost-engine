@@ -649,7 +649,7 @@ public:
     // after every authoring edit (GameHost::SaveActiveGame), so an edit is on
     // disk before anything else can read the file. A game with nothing
     // changed since it loaded or last saved writes nothing: a file someone
-    // else rewrote meanwhile — the AI's tools — is not overwritten with what
+    // else rewrote meanwhile — an agent — is not overwritten with what
     // this game loaded before it.
     virtual void Save(const std::string& projectDirectory) {}
 

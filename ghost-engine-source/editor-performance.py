@@ -9,10 +9,11 @@
 newest development build, "GE <n> - Dev", optimised since M4; with --debug
 the newest "GE <n> - Dev Debug"),
 with a data folder of its own, makes the fixtures there while their projects
-are closed (generated projects of 0 to 10 000 objects, chats of 5 to 500
-messages, a Home list of 5 to 200 projects; Desert Sweepers is --sands, a
+are closed (generated projects of 0 to 10 000 objects, a Home list of 5 to
+200 projects; Desert Sweepers is --sands, a
 checkout of Sands at master), sizes the window, and runs the scenarios S1 to
-S16 of the plan: each one settled, then measured by `measure_frame` in rounds
+S16 of the plan (S7, the Architect's chat, went with it on 2026-12-13): each
+one settled, then measured by `measure_frame` in rounds
 (three by default), the round with the median work kept and every round's
 median written beside it. Beside the editor's own numbers it reads the
 window's processes from outside (CPU time, private bytes; the GPU engine
@@ -30,10 +31,6 @@ whole), against this machine's kept baseline; it exits 1 when a row is worse
 past its margin (CHECK_ROWS), 2 when the display is off or asleep, which
 `measure` stops on too.
 
-The Architect's answer (S7, S16) is a stub on loopback that streams a reply
-as the Messages API does, the window started with GHOST_ARCHITECT_URL on it
-and, when it has no key of its own, a placeholder key the stub never checks.
-
 Windows only, as the plan is (D3). Standard library only, as tabs-test.py is.
 """
 
@@ -41,11 +38,9 @@ import argparse
 import ctypes
 import ctypes.wintypes
 import datetime
-import http.server
 import json
 import math
 import os
-import random
 import re
 import shutil
 import statistics
@@ -64,18 +59,14 @@ WINDOWS_DIRECTORY = os.path.join(WORKSPACE_DIRECTORY, "editors")
 RUNS_DIRECTORY = os.path.join(WORKSPACE_DIRECTORY, "editor-performance")
 TEMPLATE_SOURCE = os.path.join(SOURCE_DIRECTORY, "templates", "scene-game", "src")
 AGENT = "editor-performance"
-KEY_FILE_NAME = "anthropic_api_key.txt"
-# A placeholder the stub never checks: the window's Architect asks for a key
-# before it sends anything, and this one only ever goes to the stub.
-STUB_KEY = "sk-ant-stub-editor-performance-not-a-key"
 # The tab strip of a window's shell at 100 % (EditorUIProjectScene::ShellTabStripHeight).
 TAB_STRIP_POINTS = 34
 
 OBJECT_COUNTS = [0, 100, 1000, 10000]
-CHAT_LENGTHS = [5, 50, 500]
 HOME_LIST_LENGTHS = [5, 50, 200]
-ALL_SCENARIOS = ["S%d" % number for number in range(1, 17)]
-SIZED_SCENARIOS = {"S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9"}
+# S7 measured the Architect's chat, removed with it on 2026-12-13.
+ALL_SCENARIOS = ["S%d" % number for number in range(1, 17) if number != 7]
+SIZED_SCENARIOS = {"S1", "S2", "S3", "S4", "S5", "S6", "S8", "S9"}
 
 # A window drawn on an awake display waits for its refresh (8.3 ms at 120 Hz,
 # 16.7 at 60); on a display that is off or asleep Windows paces it at about
@@ -515,75 +506,6 @@ def gpu_engine_sampler(processIds, seconds):
     return collect
 
 
-# --- The Architect's stub --------------------------------------------------
-
-class StubArchitect:
-    """A loopback server answering every request as the Messages API's stream
-    would: a text block of `words` words over `seconds`, then end_turn."""
-
-    def __init__(self):
-        stub = self
-        self.seconds = 6.0
-        self.words = 240
-        self.requests = 0
-
-        class Handler(http.server.BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.0"
-
-            def log_message(self, *arguments):
-                pass
-
-            def do_POST(self):
-                length = int(self.headers.get("Content-Length") or 0)
-                if length:
-                    self.rfile.read(length)
-                stub.requests += 1
-                self.send_response(200)
-                self.send_header("Content-Type", "text/event-stream")
-                self.send_header("Cache-Control", "no-cache")
-                self.end_headers()
-                try:
-                    stub.stream(self.wfile)
-                except OSError:
-                    pass
-
-        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.port = self.server.server_address[1]
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-        self.thread.start()
-
-    @property
-    def url(self):
-        return "http://127.0.0.1:%d/v1/messages" % self.port
-
-    def stream(self, output):
-        def event(name, data):
-            output.write(("event: %s\ndata: %s\n\n" % (name, json.dumps(data))).encode("utf-8"))
-            output.flush()
-
-        event("message_start", {"type": "message_start", "message": {
-            "id": "msg_editor_performance_stub", "type": "message", "role": "assistant", "model": "stub",
-            "content": [], "stop_reason": None, "stop_sequence": None,
-            "usage": {"input_tokens": 10, "output_tokens": 1}}})
-        event("content_block_start", {"type": "content_block_start", "index": 0,
-                                      "content_block": {"type": "text", "text": ""}})
-        vocabulary = ("the sand scoop rolls past every dune while the sweeper hums and the sun keeps "
-                      "climbing over a quiet camp of balloons tents and graphite handles").split()
-        pause = self.seconds / max(1, self.words)
-        for index in range(self.words):
-            text = vocabulary[index % len(vocabulary)] + ("\n\n" if index % 40 == 39 else " ")
-            event("content_block_delta", {"type": "content_block_delta", "index": 0,
-                                          "delta": {"type": "text_delta", "text": text}})
-            time.sleep(pause)
-        event("content_block_stop", {"type": "content_block_stop", "index": 0})
-        event("message_delta", {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": None},
-                                "usage": {"output_tokens": self.words}})
-        event("message_stop", {"type": "message_stop"})
-
-    def close(self):
-        self.server.shutdown()
-
-
 # --- Fixtures ----------------------------------------------------------------
 
 def camera_entity():
@@ -606,24 +528,7 @@ def cube_entities(count):
     return entities
 
 
-def chat_log(messageCount):
-    random.seed(messageCount)
-    sentences = ["Make the sweeper a little faster on soft sand.",
-                 "I changed the sweeper's speed in src/behaviours/Sweeper.cpp and rebuilt the game.",
-                 "The camp's balloons now drift when the wind picks up, and the dunes shift with them.",
-                 "Add a counter at the top of the screen for the sand cleared today.",
-                 "The counter is an object of the scene now, laid out by the game and drawn by the runtime."]
-    parts = []
-    for index in range(messageCount):
-        sender = "User" if index % 2 == 0 else "AI"
-        paragraphs = []
-        for paragraphIndex in range(1 if sender == "User" else random.randint(1, 4)):
-            paragraphs.append(" ".join(random.choice(sentences) for _ in range(random.randint(1, 5))))
-        parts.append("[%s]:\n%s\n\n" % (sender, "\n\n".join(paragraphs)))
-    return "".join(parts)
-
-
-def write_project(directory, title, entities, chatMessages=0, sourceNonce=None):
+def write_project(directory, title, entities, sourceNonce=None):
     """A project as New Project makes one (the template's src, a manifest, a
     scene), written whole; only ever while it is not open."""
     if os.path.isdir(directory):
@@ -634,9 +539,6 @@ def write_project(directory, title, entities, chatMessages=0, sourceNonce=None):
         json.dump({"id": os.path.basename(directory), "module": "game", "title": title}, handle, indent=2)
     with open(os.path.join(directory, "scene.json"), "w", encoding="utf-8", newline="\n") as handle:
         json.dump({"version": 3, "entities": entities}, handle, indent=1)
-    if chatMessages:
-        with open(os.path.join(directory, "project_log.txt"), "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(chat_log(chatMessages))
 
 
 class Fixtures:
@@ -646,9 +548,6 @@ class Fixtures:
 
     def objects(self, count):
         return os.path.join(self.root, "objects-%d" % count)
-
-    def chat(self, length):
-        return os.path.join(self.root, "chat-%d" % length)
 
     def listed(self, index):
         return os.path.join(self.root, "list", "listed-%03d" % index)
@@ -661,28 +560,18 @@ class Fixtures:
         print("Writing the fixtures into " + self.root)
         for count in OBJECT_COUNTS:
             write_project(self.objects(count), "Objects %d" % count, [camera_entity()] + cube_entities(count))
-        for length in CHAT_LENGTHS:
-            write_project(self.chat(length), "Chat %d" % length, [camera_entity()] + cube_entities(10), length)
         for index in range(max(HOME_LIST_LENGTHS)):
             write_project(self.listed(index), "Listed %03d" % index, [camera_entity()])
 
-    def rewrite_scenes_and_chats(self):
-        """Every run starts from the same scenes and chats: S11's edits are
-        saved, and S7's answers join the chat."""
+    def rewrite_scenes(self):
+        """Every run starts from the same scenes: S11's edits are saved."""
         for count in OBJECT_COUNTS:
             with open(os.path.join(self.objects(count), "scene.json"), "w", encoding="utf-8",
                       newline="\n") as handle:
                 json.dump({"version": 3, "entities": [camera_entity()] + cube_entities(count)}, handle, indent=1)
-        for length in CHAT_LENGTHS:
-            with open(os.path.join(self.chat(length), "scene.json"), "w", encoding="utf-8",
-                      newline="\n") as handle:
-                json.dump({"version": 3, "entities": [camera_entity()] + cube_entities(10)}, handle, indent=1)
-            with open(os.path.join(self.chat(length), "project_log.txt"), "w", encoding="utf-8",
-                      newline="\n") as handle:
-                handle.write(chat_log(length))
 
     def scenario_projects(self):
-        paths = [self.objects(count) for count in OBJECT_COUNTS] + [self.chat(length) for length in CHAT_LENGTHS]
+        paths = [self.objects(count) for count in OBJECT_COUNTS]
         if self.sands:
             paths.append(self.sands)
         return paths
@@ -709,10 +598,9 @@ def write_project_list(windowDirectory, paths):
 # --- The window ----------------------------------------------------------------
 
 class Window:
-    def __init__(self, name, debug, stub):
+    def __init__(self, name, debug):
         self.name = name
         self.debug = debug
-        self.stub = stub
         self.directory = os.path.join(WINDOWS_DIRECTORY, name)
         self.port = None
         self.shellPid = None
@@ -723,7 +611,6 @@ class Window:
     def launch_environment(self):
         environment = dict(os.environ)
         environment["GHOST_AGENT"] = AGENT
-        environment["GHOST_ARCHITECT_URL"] = self.stub.url
         environment.pop("GHOST_FRAME_TIMING", None)
         return environment
 
@@ -780,11 +667,6 @@ class Window:
         """Opens the window; answers the seconds `dev.py open` took to an answering editor."""
         self.sweep_stale_endpoints()
         self.openedAt = time.time()
-        keyFile = os.path.join(self.directory, "work", KEY_FILE_NAME)
-        if not os.path.isfile(keyFile):
-            os.makedirs(os.path.dirname(keyFile), exist_ok=True)
-            with open(keyFile, "w", encoding="utf-8") as handle:
-                handle.write(STUB_KEY)
         arguments = [sys.executable, DEV_SCRIPT, "open", self.name] + (["--debug"] if self.debug else [])
         startedAt = time.perf_counter()
         opened = subprocess.run(arguments, env=self.launch_environment(), capture_output=True, text=True,
@@ -1077,46 +959,6 @@ class Run:
             time.sleep(self.arguments.play_settle)
             self.measure("S6", "%s, playing" % label)
             command(port, "stop")
-
-    def ask_in_background(self):
-        holder = {}
-
-        def ask():
-            holder["answer"] = command(self.window.port, "ask_architect",
-                                       {"prompt": "Tell me about the sweeper (a stub answers)."}, 120)
-
-        thread = threading.Thread(target=ask, daemon=True)
-        thread.start()
-        return thread, holder
-
-    def s7_chat(self):
-        port = self.window.port
-        streams = []
-
-        def start_stream():
-            thread, holder = self.ask_in_background()
-            streams.append((thread, holder))
-            time.sleep(1.0)
-
-        def end_stream():
-            thread, holder = streams[-1]
-            thread.join(120)
-
-        for length in CHAT_LENGTHS:
-            self.open_project(self.fixtures.chat(length))
-            self.scene_view()
-            command(port, "toggle_chat", {"show": True})
-            self.measure("S7", "chat of %d" % length)
-            self.stub.seconds = self.arguments.seconds + 3.0
-            self.measure("S7", "chat of %d, an answer streaming" % length, beforeRound=start_stream,
-                         afterRound=end_stream)
-            command(port, "toggle_chat", {"show": False})
-        failed = [holder.get("answer", {}).get("message") for thread, holder in streams
-                  if not holder.get("answer", {}).get("ok")]
-        if failed:
-            self.notes.append("S7: %d of %d streamed answers did not end ok: %s" % (len(failed), len(streams),
-                                                                                    failed[0]))
-
     def s8_modelling(self):
         if not self.fixtures.sands:
             self.notes.append("S8: no --sands, skipped")
@@ -1264,25 +1106,8 @@ class Run:
                 time.sleep(period)
 
         self.drive_while_measuring("S10", "scrolling the Hierarchy, 1000 objects", scroll)
-
-        command(port, "toggle_chat", {"show": True})
-        time.sleep(0.5)
-
-        def typing(stop):
-            text = "make the cubes spin slowly and glow at dusk "
-            index = 0
-            while not stop.is_set():
-                send_input(port, {"type": "char", "char": text[index % len(text)]})
-                index += 1
-                time.sleep(0.08)
-
-        self.drive_while_measuring("S10", "typing in the chat's field, 1000 objects", typing)
-        for index in range(60):
-            send_input(port, {"type": "key", "key": 259, "action": 1})
-            send_input(port, {"type": "key", "key": 259, "action": 0})
         state(port)
         release_input(port)
-        command(port, "toggle_chat", {"show": False})
 
     def find_gizmo(self, port, centreX, centreY):
         """The point a press takes the selected object's gizmo at: focus_selection
@@ -1622,14 +1447,6 @@ class Run:
                                       lambda: command(port, "trust_code", {}, 600), self.arguments.hitch_seconds)
         else:
             self.notes.append("S16: the edited code was not asked about: %s" % opened.get("message"))
-        self.open_project(self.fixtures.chat(50))
-        self.scene_view()
-        command(port, "toggle_chat", {"show": True})
-        self.stub.seconds = self.arguments.hitch_seconds - 2.0
-        self.longest_frames_while("while an answer streams (chat of 50)",
-                                  lambda: command(port, "ask_architect", {"prompt": "Tell me about the sweeper."},
-                                                  120), self.arguments.hitch_seconds)
-        command(port, "toggle_chat", {"show": False})
         if self.fixtures.sands:
             # Opened once first, so its module is built and the window holds
             # the open a user meets every day: the game loading and its
@@ -1648,14 +1465,13 @@ class Run:
         if pixels != [width, height]:
             self.sizeLabel += " (got %dx%d)" % (pixels[0], pixels[1])
 
-    def run(self, fixtures, stub):
+    def run(self, fixtures):
         self.fixtures = fixtures
-        self.stub = stub
         self.sizes = [tuple(int(part) for part in size.split("x")) for size in self.arguments.sizes.split(",")]
         wanted = set(self.arguments.scenarios.split(",")) if self.arguments.scenarios else set(ALL_SCENARIOS)
         steps = [("S1", self.s1_home_list)]
         sized = [("S2", self.s2_map), ("S3", self.s3_to_s5_objects), ("S6", self.s6_game_view),
-                 ("S7", self.s7_chat), ("S8", self.s8_modelling), ("S9", self.s9_popups)]
+                 ("S8", self.s8_modelling), ("S9", self.s9_popups)]
         later = [("S10", self.s10_hands), ("S11", self.s11_edits), ("S16", self.s16_hitches),
                  ("S13", self.s13_tabs), ("S14", self.s14_untouched), ("S15", self.s15_soak),
                  ("S12", self.s12_durations)]
@@ -1730,15 +1546,14 @@ def command_measure(arguments):
         return 1
     build = "debug" if arguments.debug else "optimized"
     name = arguments.window or ("perf-" + build)
-    stub = StubArchitect()
-    window = Window(name, arguments.debug, stub)
+    window = Window(name, arguments.debug)
     os.makedirs(window.directory, exist_ok=True)
     fixtures = Fixtures(window.directory, os.path.abspath(arguments.sands) if arguments.sands else None)
     window.close()
     if arguments.remake_fixtures or not os.path.isdir(fixtures.objects(OBJECT_COUNTS[-1])):
         fixtures.make()
     else:
-        fixtures.rewrite_scenes_and_chats()
+        fixtures.rewrite_scenes()
     with open(os.path.join(SOURCE_DIRECTORY, "version.txt"), encoding="utf-8") as handle:
         version = handle.readline().strip()
     startedAt = datetime.datetime.now()
@@ -1754,7 +1569,7 @@ def command_measure(arguments):
           flush=True)
     displayAsleep = None
     try:
-        run.run(fixtures, stub)
+        run.run(fixtures)
     except DisplayAsleep as failure:
         displayAsleep = str(failure)
         run.notes.append("stopped: " + displayAsleep)
@@ -1764,11 +1579,9 @@ def command_measure(arguments):
         record["finished"] = datetime.datetime.now().isoformat(timespec="seconds")
         record["notes"] = run.notes
         record["results"] = run.results
-        record["stubRequests"] = stub.requests
         record["staleEndpointsSwept"] = window.staleEndpoints
         if not arguments.keep_open:
             window.close()
-        stub.close()
         os.makedirs(RUNS_DIRECTORY, exist_ok=True)
         output = arguments.output or os.path.join(RUNS_DIRECTORY, "%s-%s-%s.json" % (
             startedAt.strftime("%Y-%m-%d_%H-%M-%S"), build, version))
@@ -1872,7 +1685,7 @@ def command_compare(arguments):
 # numbers move together and stay put for its life (M3, "Repeatability"):
 # a whole launch reads slow or not, so the lowest of a few launches is the
 # editor's and the rest are the launch's.
-CHECK_SCENARIOS = "S2,S3,S6,S7,S14"
+CHECK_SCENARIOS = "S2,S3,S6,S14"
 CHECK_SIZE = "1920x1080"
 # The rows a check holds, and what counts as worse in each: more than this
 # share of the baseline's value and more than this much in the row's unit.

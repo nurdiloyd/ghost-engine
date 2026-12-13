@@ -100,7 +100,7 @@ what this file says, change it here, in the same commit.
   (the user's word, 2026-12-13; `development-data.txt`). Either way
   (`Constants::UserDataDir()`): `projects/` holds the
   projects New Project made, and `work/` (`Constants::WorkDir()`) what the editor
-  keeps for itself: the project list (`projects.json`), the API key, the theme,
+  keeps for itself: the project list (`projects.json`), the theme,
   logs, the modules it builds out of projects (`module-cache/`), the agent port,
   run_export's folders and screenshots (and Play's saves in an editor that
   keeps them apart, below). An editor that opens a

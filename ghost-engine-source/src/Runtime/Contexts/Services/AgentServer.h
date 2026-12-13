@@ -86,8 +86,6 @@ namespace httplib {
 //                     /command would have: 200 once it is done, 202 again if
 //                     not, 404 for an id that was never given or already read.
 //   GET  /state       what the get_state command answers.
-//   POST /exec        a prompt for the running application, if it takes any.
-//                     The editor sends it to the AI; a player has no use for it.
 //   GET  /objects     {"running":bool,"objects":[{"name":..,"position":[x,y,z],
 //                     "rotation":{x,y,z,w},"scale":[x,y,z]}]} — the
 //                     list_objects command's data: every object the running
@@ -109,17 +107,17 @@ namespace httplib {
 // X-Ghost-Chat, which the editor writes beside that dot while the chat uses
 // it (ActiveChat).
 //
-// THE LOCK. The agent that drives the application — sends /input or /exec —
+// THE LOCK. The agent that drives the application — sends /input —
 // takes it, and holds it until it sends /release or goes LockLeaseSeconds
-// without a request of any kind. While it is held, another agent's /input and
-// /exec are refused (423, naming the holder) and it may only read
+// without a request of any kind. While it is held, another agent's /input is
+// refused (423, naming the holder) and it may only read
 // (/screenshot, /objects, /state, a command that only reads), and the
 // application refuses the user's own input too. The holder's requests keep it
 // alive; nobody else's do. A /command never takes it (editor-commands.md D1):
 // a command is done within its frame and moves no pointer, so an agent that
 // drives the application by commands alone never shuts another agent out. The
-// user is shut out all the same while it does (IsDriving): an /input, an
-// /exec or a command that does not only read keeps the user's input refused
+// user is shut out all the same while it does (IsDriving): an /input or a
+// command that does not only read keeps the user's input refused
 // for DrivingSeconds after it. A read (/screenshot, /state, /objects, /frame,
 // a command that only reads) shuts nobody out: every Claude session's MCP
 // server reads the editor it is pointed at, and while they did the user's
@@ -127,9 +125,9 @@ namespace httplib {
 //
 // THE USER TAKES OVER (agent-input-blocking.md D1, D2). While an agent drives,
 // none of the user's input is taken — no key, character, wheel, click, hover
-// or gamepad, the chat's layer included — but a double Escape (two presses
+// or gamepad — but a double Escape (two presses
 // within DoubleEscapeSeconds), which hands the lock to the user (TakeOver):
-// its holder becomes UserHolder, an agent's /input, /exec and every command
+// its holder becomes UserHolder, an agent's /input and every command
 // that changes something are refused (423, holder "user") as they are while
 // another agent holds it, reads still work and count as no driving, and the
 // user's own input keeps it (KeepUserHold) until UserHoldSeconds pass
@@ -213,8 +211,8 @@ public:
     // agent's — it takes
     // no lock, counts as no agent activity, and is handed to this handler,
     // which feeds it to the application the way its real keyboard and mouse
-    // are. It is how the chat layer, which takes the user's input while an
-    // agent drives, can be tested without a real key.
+    // are. It is how the user's own input, refused while an agent drives but
+    // for a double Escape, can be tested without a real key.
     struct UserInputEvent
     {
         std::string type;
@@ -249,21 +247,8 @@ public:
     };
     void SetInterfaceInputHandler(std::function<void(const InterfaceInputEvent&)> handler);
 
-    // THE ARCHITECT'S HANDS on the editor (input-layers.md M2): an event of
-    // the shape /input takes, sent from inside the application by `driver`,
-    // which takes and keeps the lock the way an /input does — the window
-    // glows, its pointer is drawn, another agent's input is refused and the
-    // user keeps only the chat layer — and is applied, like any agent's, to
-    // the base layer alone. False, naming the holder, while another agent
-    // holds the lock. In every build, server or not. Any thread.
-    bool InjectInput(const std::string& driver, const std::string& eventJson, std::string& outHolder);
-    // Gives the lock back, if `driver` holds it. Any thread.
-    void ReleaseLock(const std::string& driver);
-    // The name the Architect drives under, which no request may give itself.
-    static constexpr const char* ArchitectDriver = "architect";
-
     // The holder the lock has once the user took it over, which no request
-    // may give itself either.
+    // may give itself.
     static constexpr const char* UserHolder = "user";
 
     // THE USER TAKES OVER: the lock becomes the user's, from whichever agent
@@ -295,17 +280,6 @@ public:
     static constexpr double DoubleEscapeSeconds = 0.5;
     static constexpr int EscapeKey = 256;
 
-    // A picture of the whole window as the frame leaves it, before the overlay
-    // (the Architect's look at the editor): asked for, then taken once a frame
-    // has drawn it, at most `maxWidth` pixels across. Main thread only.
-    void RequestWindowImage(int maxWidth);
-    bool TakeWindowImage(std::vector<unsigned char>& outPng, int& outWidth, int& outHeight);
-
-    // What /exec does with its prompt. The runtime has no answer of its own,
-    // so an application that takes prompts sets one; without it the route
-    // says so.
-    void SetPromptHandler(std::function<void(const std::string&)> handler);
-
     // How long ago an agent last asked anything of the application, by any
     // route but GET /commands: a click, a key, a command, a screenshot, an
     // object read. It is how the application can show that something other
@@ -323,7 +297,7 @@ public:
     std::string LockHolder() const;
 
     // Whether an agent is driving the application now: it holds the lock, or
-    // sent input, a prompt or a command that does not only read in the last
+    // sent input or a command that does not only read in the last
     // DrivingSeconds (lastDrivingNanoseconds; a read is not driving), and the
     // user has not taken it over (TakeOver). For as
     // long as it is, the application refuses every input of the user's —
@@ -420,7 +394,6 @@ private:
         int button = 0;
         // Sent as the user (the test hook above): the user's hand, not the agent's.
         bool isAsUser = false;
-        std::string text;
         // For a "frame" event: what the frame is asked.
         std::shared_ptr<FrameRequest> request;
     };
@@ -497,8 +470,8 @@ private:
     // was asked.
     std::atomic<long long> lastRequestNanoseconds{0};
 
-    // steady_clock time of the latest request that DROVE — an /input, an
-    // /exec, a command that does not only read — in nanoseconds; 0 until the
+    // steady_clock time of the latest request that DROVE — an /input or a
+    // command that does not only read — in nanoseconds; 0 until the
     // first. What IsDriving counts from: a read stamps only the one above.
     std::atomic<long long> lastDrivingNanoseconds{0};
 
@@ -542,8 +515,7 @@ private:
     // thread only.
     GamepadState agentGamepad;
 
-    std::mutex promptMutex;
-    std::function<void(const std::string&)> promptHandler;
+    std::mutex handlerMutex;
     std::function<void(const UserInputEvent&)> userInputHandler;
     std::function<void(const InterfaceInputEvent&)> interfaceInputHandler;
 
@@ -581,12 +553,6 @@ private:
     // One /frame at a time reads frameRgb: a second waits for the first.
     std::mutex frameMutex;
 
-    // RequestWindowImage's: how wide, and the picture once a frame drew it.
-    int windowImageMaxWidth = 0;
-    bool isWindowImageReady = false;
-    std::vector<unsigned char> windowImagePng;
-    int windowImageWidth = 0;
-    int windowImageHeight = 0;
 
     std::mutex objectsMutex;
     std::condition_variable objectsCV;

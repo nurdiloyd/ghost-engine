@@ -133,8 +133,7 @@ namespace Theme {
     // The corner radius every text field the editor draws is rounded by, in
     // points: a settings field and the Default and Theme toggle beside it,
     // the sky colour and its Default, an object's or the project's name typed
-    // in place, the command palette's filter, the API key, the chat prompt
-    // and Home's open-by-path; and every box in the side panel, none of
+    // in place, the command palette's filter and Home's open-by-path; and every box in the side panel, none of
     // which follows the card it is in: a Hierarchy row, Add Component, the
     // fields, switches, choices, gizmo modes and Remove on a component card,
     // and the Add Component and Hierarchy menus' items.
@@ -221,8 +220,8 @@ namespace Theme {
 
     // The height every button the editor draws is, in points, by what it
     // is. HeightButton is most of them: a popup's Close and Cancel,
-    // the unbuilt notice's button, a command palette row, Export's Cancel,
-    // the chat's copy. HeightButtonBig is Home's list and the API key's Enter,
+    // the unbuilt notice's button, a command palette row, Export's Cancel.
+    // HeightButtonBig is Home's list,
     // and HeightButtonSmall the top bar's (and the Scene/Game toggle, the
     // project title's field and the trust prompt beside them, and Home's
     // Settings), the small delete

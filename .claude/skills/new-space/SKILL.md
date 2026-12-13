@@ -48,13 +48,13 @@ needs it.
 - A build lands in the checkout's archive/releases (ghost-engine-workspace/export on a Mac) as `GE <n> - Dev (<name>)` (`.app` on
   macOS), and the editor writes `<name>` beside its status dot, so the
   developer can tell the windows apart.
-- The first `run` copies the main checkout's API key into its data folder
-  (`%LOCALAPPDATA%\Ghost Engine Dev (<name>)` on Windows). Its editor is your own: nobody else's session
+- Its data folder is its own (`%LOCALAPPDATA%\Ghost Engine Dev (<name>)` on
+  Windows). Its editor is your own: nobody else's session
   reaches that port unless sent there.
 - Its workspace starts empty: no projects. Open one by path (`open_project`),
   for instance the main checkout's `ghost-engine-workspace/projects/<project>`.
   That is the developer's project on disk: what the worktree's editor saves
-  (its scene, a turn of the Architect) lands there, so copy the project into
+  (its scene, its code) lands there, so copy the project into
   the worktree's workspace first when you mean to change it. A game with a
   repository of its own (Sands) gets a worktree of its own inside its folder
   (`.claude/worktrees/<name>` there, its CLAUDE.md), opened here by path; the editor

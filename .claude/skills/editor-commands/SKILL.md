@@ -67,7 +67,7 @@ Grep the symbols; line numbers drift.
      the same ("as the Inspector's Add Component does"), what it answers, and
      when it does nothing. It is what a model reads to choose the tool.
    - `category`: selection, camera, run, history, authoring, build, project,
-     architect, editor, state.
+     editor, state.
    - `inputSchema`: `Schema({{"object", Property("string", "...")}}, {"object"})`.
      The registry refuses a missing required argument, a wrong JSON type, a value
      outside an `enum` or a number past the property's `minimum` or `maximum`,

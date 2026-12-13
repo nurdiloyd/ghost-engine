@@ -141,9 +141,8 @@ public:
 
     // Builds the project now, on the calling thread, and says what came of it,
     // without asking about trust or handing anything to the main thread: the
-    // caller has decided the code may be built. For the AI's reply worker,
-    // whose build tool has to show the model the compiler's errors in the
-    // same turn (every-project-native.md M3). Safe from any thread; a module
+    // caller has decided the code may be built. For an export, which builds
+    // for its own target (every-project-native.md M3). Safe from any thread; a module
     // it builds is what a later Request finds in the cache. For a `target`
     // other than the host only a project the editor builds can be built; its
     // module is kept in the same cache, under a hash of its own.

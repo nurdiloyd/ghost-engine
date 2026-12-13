@@ -11,7 +11,6 @@
 #include <cctype>
 #include "Contexts/Contexts.h"
 #include "Contexts/Services/WindowService.h"
-#include "Contexts/Editor/AI/AIService.h"
 #include "Contexts/Services/AgentServer.h"
 #include "Contexts/Editor/UI/UIService.h"
 #include "Contexts/Editor/Services/LocalDataService.h"
@@ -36,8 +35,6 @@ namespace
     {
         switch (scene)
         {
-            case EditorScene::ApiKey:
-                return "editor: scene api key";
             case EditorScene::Home:
                 return "editor: scene home";
             case EditorScene::Project:
@@ -66,8 +63,7 @@ namespace
     };
     SimulatedUserPointer s_simulatedUserPointer;
 
-    // The user's chord key, as their own key events leave it, and the chat
-    // popup's keys pressed since EditorUI::TakeChat*Key last asked.
+    // The user's chord key, as their own key events leave it.
 #ifdef __APPLE__
     const int kLeftChordKey = 343;
     const int kRightChordKey = 347;
@@ -75,11 +71,8 @@ namespace
     const int kLeftChordKey = 341;
     const int kRightChordKey = 345;
 #endif
-    const int kChatKey = 76;   // L
     const int kEscapeKey = 256;
     bool s_isUserChordDown[2] = {false, false};
-    bool s_wasChatTogglePressed = false;
-    bool s_wasChatClosePressed = false;
 
     // Mouse look (sands-engine.md E1a): the user's Escape since the last frame,
     // which gives the pointer back to the editor; whether the user has handed
@@ -94,54 +87,49 @@ namespace
     bool s_wasUserLeftDownForLook = false;
     PointerCapture s_pointerCapture;
 
-    void ReadUserChatKeys(int key, int action)
+    // The chord key held, and the user's own Escape, which gives the pointer
+    // back from the game (mouse look).
+    void ReadUserKeys(int key, int action)
     {
         if (key == kLeftChordKey || key == kRightChordKey)
         {
             s_isUserChordDown[key == kLeftChordKey ? 0 : 1] = (action != 0);
             return;
         }
-        // A press, not a repeat: held, L would open and close it every frame.
+        // A press, not a repeat.
         if (action != 1)
         {
             return;
         }
         bool isChordDown = s_isUserChordDown[0] || s_isUserChordDown[1];
-        if (key == kChatKey && isChordDown)
+        if (key == kEscapeKey && !isChordDown)
         {
-            s_wasChatTogglePressed = true;
-        }
-        else if (key == kEscapeKey && !isChordDown)
-        {
-            s_wasChatClosePressed = true;
             s_wasLookEscapePressed = true;
         }
     }
 
-    // The user's own keys, characters and wheel (input-layers.md). While an
-    // agent is driving the app (IsAnAgentDriving) none of them is taken — not
-    // by the base layer, the chat layer or the game (agent-input-blocking.md
-    // D1) — but a double Escape, which takes the app over from the agent
-    // (TakeOverFromAgents) and makes it the user's again from the next key.
-    // The agent's own input arrives through AgentServer::ProcessEvents, base
-    // layer only. A key RELEASE still reaches the game: a key the user was
-    // holding when the lock was taken must not stay down for the rest of it.
+    // The user's own keys, characters and wheel. While an agent is driving
+    // the app (IsAnAgentDriving) none of them is taken — not by the editor or
+    // the game (agent-input-blocking.md D1) — but a double Escape, which takes
+    // the app over from the agent (TakeOverFromAgents) and makes it the user's
+    // again from the next key. The agent's own input arrives through
+    // AgentServer::ProcessEvents. A key RELEASE still reaches the game: a key
+    // the user was holding when the lock was taken must not stay down for the
+    // rest of it.
     AgentServer::DoubleEscape s_doubleEscape;
 
-    // Whether an agent drives this editor: the agent server's (it holds the
-    // lock, or sent anything a moment ago, a command included, and the user
-    // has not taken it over) or the Architect playing the game.
+    // Whether an agent drives this editor: it holds the lock, or sent
+    // anything a moment ago, a command included, and the user has not taken
+    // it over.
     bool IsAnAgentDriving()
     {
-        return Contexts::Get<AgentServer>()->IsDriving() || Contexts::Get<AIService>()->IsDrivingGame();
+        return Contexts::Get<AgentServer>()->IsDriving();
     }
 
-    // The user's double Escape: the lock is the user's, and the Architect
-    // lets go of the game.
+    // The user's double Escape: the lock is the user's.
     void TakeOverFromAgents()
     {
         Contexts::Get<AgentServer>()->TakeOver();
-        Contexts::Get<AIService>()->YieldGameToUser();
     }
     // The keys the shell keeps for its strip while the chord key is held: T,
     // W, Tab and 1 to 9 (kTabKeys). Every other key is the tab in front's.
@@ -202,18 +190,14 @@ namespace
         {
             return;
         }
+        BendGUI::ProcessKey(key, action);
         if (Contexts::Get<TabService>()->IsShell())
         {
-            BendGUI::ProcessKey(key, action);
             ShellView* tabs = TabsToForwardTo();
             if (tabs != nullptr)
             {
                 tabs->ForwardKey(key, 0, action, 0);
             }
-        }
-        else
-        {
-            BendGUI::ProcessKey(key, action, BendGUI::SecondInputSource);
         }
         Input::RecordKey(key, action);
     }
@@ -226,7 +210,7 @@ namespace
             return;
         }
         Contexts::Get<AgentServer>()->KeepUserHold();
-        ReadUserChatKeys(key, action);
+        ReadUserKeys(key, action);
         if (Contexts::Get<TabService>()->IsShell())
         {
             // The strip's keys are read off the editor's key state, as they
@@ -266,33 +250,15 @@ namespace
             }
             return;
         }
-        // Both layers: a wheel notch is per source, and the chat layer's
-        // pointer is the user's too. Each scroll view is hover-gated and the
-        // chat's layer covers what is under it, so only one of them moves.
-        BendGUI::ProcessScroll(xoffset, yoffset, BendGUI::BaseInputSource);
-        BendGUI::ProcessScroll(xoffset, yoffset, BendGUI::SecondInputSource);
+        BendGUI::ProcessScroll(xoffset, yoffset);
         // The Scene viewport zooms off the same wheel events. Both consumers are
         // hover-gated, so only one of them ever reacts to a given notch.
         Contexts::Get<UIService>()->frameScrollDelta += yoffset;
     }
 }
 
-bool EditorUI::TakeChatToggleKey()
-{
-    bool wasPressed = s_wasChatTogglePressed;
-    s_wasChatTogglePressed = false;
-    return wasPressed;
-}
-
-bool EditorUI::TakeChatCloseKey()
-{
-    bool wasPressed = s_wasChatClosePressed;
-    s_wasChatClosePressed = false;
-    return wasPressed;
-}
-
 EditorUI::EditorUI()
-    : projectScene(*this), apiKeyScene(*this), homeScene(*this), exportScene(*this), shellScene(*this)
+    : projectScene(*this), homeScene(*this), exportScene(*this), shellScene(*this)
 {
     WindowService* winSvc = Contexts::Get<WindowService>();
     window = winSvc->GetNativeWindow();
@@ -346,10 +312,9 @@ EditorUI::EditorUI()
 
     LogService::Log("[EditorUI] Setting GLFW Input Callbacks...");
     // These are the user's own keys and wheel. While an agent is driving the
-    // app (IsAnAgentDriving) none of them is taken, the chat layer's included,
-    // but a double Escape, which takes the app over (agent-input-blocking.md);
-    // the agent's own input arrives through AgentServer::ProcessEvents, base
-    // layer only. A key RELEASE still reaches the game: a key the user was
+    // app (IsAnAgentDriving) none of them is taken but a double Escape, which
+    // takes the app over (agent-input-blocking.md); the agent's own input
+    // arrives through AgentServer::ProcessEvents. A key RELEASE still reaches the game: a key the user was
     // holding when the lock was taken must not stay down for the rest of it.
     winSvc->GetBridge()->SetCharCallback([](unsigned int codepoint) { HandleUserChar(codepoint); });
     winSvc->GetBridge()->SetKeyCallback([](int key, int /*scancode*/, int action, int /*mods*/) { HandleUserKey(key, action); });
@@ -383,9 +348,7 @@ EditorUI::EditorUI()
         }
     });
     // An agent's own keys, characters and wheel, which the runtime feeds to
-    // Input and hands to the application for its interface (game-ui.md D8):
-    // the base layer's alone, since an agent never types into the chat layer
-    // (input-layers.md).
+    // Input and hands to the application for its interface (game-ui.md D8).
     Contexts::Get<AgentServer>()->SetInterfaceInputHandler([](const AgentServer::InterfaceInputEvent& event)
     {
         // An agent that drives the shell drives the window: what it types is
@@ -929,8 +892,8 @@ void EditorUI::DrawTabStrip(int windowWidth)
 
         // Its marks, as dots at its left, in the map's colours (project-flow.md
         // D5, M3 b): red the tab ended, does not answer or its build failed;
-        // the app's sign, pulsing, the Architect writing or a build running;
-        // green a turn finished unseen. What its project's map sums up, a step
+        // the app's sign, pulsing, a build running. What its project's map
+        // sums up, a step
         // failed or something waiting for the user, is the map's own and no
         // mark of the tab's (the user, 2026-12-13: "bu iki boncuğu artık
         // göstermeyelim").
@@ -941,16 +904,12 @@ void EditorUI::DrawTabStrip(int windowWidth)
         {
             dots.push_back(Theme::StatusDown);
         }
-        if (tab.isArchitectWriting || tab.isBuilding)
+        if (tab.isBuilding)
         {
             float pulse = 0.55f + 0.45f * std::sin((float)Time::TotalTime() * 5.0f);
             glm::vec4 working = Theme::AppSign;
             working.a *= pulse;
             dots.push_back(working);
-        }
-        if (tab.isTurnUnseen)
-        {
-            dots.push_back(Theme::StatusConnected);
         }
         for (const glm::vec4& dot : dots)
         {
@@ -1117,7 +1076,7 @@ void EditorUI::Render()
     static bool wasLeftDown = false;
 
     // What the agent injected since the last frame, applied before anything
-    // reads input, and the scenes the reply worker parsed.
+    // reads input.
     AgentServer* agentServer = Contexts::Get<AgentServer>();
     {
         FrameTiming::Section agentSection("editor: agent events");
@@ -1125,11 +1084,6 @@ void EditorUI::Render()
         Contexts::Get<UIService>()->frameScrollDelta += agentServer->TakeScrollDelta();
     }
 
-    AIService* aiService = Contexts::Get<AIService>();
-    {
-        FrameTiming::Section requestsSection("editor: AI requests and commands");
-        aiService->ProcessRequests();
-    }
     // What the frame reads of the input, the window and the theme before the
     // scene is drawn.
     FrameTiming::BeginSection("editor: input and window");
@@ -1148,19 +1102,15 @@ void EditorUI::Render()
     }
 
     // Publish text-field focus once per frame so the game's input reads can gate
-    // game input at read time. Done AFTER ProcessRequests so that an agent-sent
-    // key that dropped focus this frame (e.g. Enter submitting the chat) is
-    // reflected before the game phase reads it. A popup holds the keys the same
-    // way a focused field does, so a game being played behind it is handed none.
+    // game input at read time. Done AFTER the agent's events so that an
+    // agent-sent key that dropped focus this frame (e.g. Enter leaving a
+    // field) is reflected before the game phase reads it. A popup holds the
+    // keys the same way a focused field does, so a game being played behind it
+    // is handed none.
     bool isModalOpen = activeScene->IsModalOpen();
-    // The Architect playing is not typing into the developer's field: its keys
-    // are the game's whatever has the editor's focus.
-    bool isArchitectPlaying = aiService->IsDrivingGame();
-    // A field of the chat layer the user types in while an agent drives is not
-    // the base layer's: the game and the editor's keys are the agent's then.
     bool isAgentDriving = agentServer->IsDriving();
-    bool isBaseFieldActive = BendGUI::IsAnyInputActive(isAgentDriving ? BendGUI::BaseInputSource : -1);
-    Input::PublishTextInputFocus(!isArchitectPlaying && (isBaseFieldActive || isModalOpen));
+    bool isFieldActive = BendGUI::IsAnyInputActive();
+    Input::PublishTextInputFocus(isFieldActive || isModalOpen);
 
     // The pointer is the agent's while it holds the lock and the user's
     // otherwise. It used to follow remoteInputActive, which is set by the
@@ -1172,7 +1122,7 @@ void EditorUI::Render()
     // agent works and looks.
     bool middleDown = false;
     bool rightDown = false;
-    // The user's own pointer, always the chat layer's (input-layers.md).
+    // The user's own pointer.
     double userMouseX = 0.0;
     double userMouseY = 0.0;
     Contexts::Get<WindowService>()->GetBridge()->GetCursorPos(&userMouseX, &userMouseY);
@@ -1184,8 +1134,8 @@ void EditorUI::Render()
         userMouseY = s_simulatedUserPointer.y;
         isUserLeftDown = s_simulatedUserPointer.isLeftDown;
     }
-    // While an agent drives, the user's pointer reaches no layer, the chat's
-    // included: parked off the window with its button up (agent-input-
+    // While an agent drives, the user's pointer reaches nothing: parked off
+    // the window with its button up (agent-input-
     // blocking.md D1). Once the user has taken over, its moving and clicking
     // keep the user's hold.
     if (IsAnAgentDriving())
@@ -1234,7 +1184,7 @@ void EditorUI::Render()
         uiSvc->currentMouseX = userMouseX;
         uiSvc->currentMouseY = userMouseY;
         leftDown = isUserLeftDown;
-        // Parked above while the Architect plays: none of its buttons either.
+        // Parked above while an agent drives: none of its buttons either.
         bool isUserPointer = userMouseX >= 0.0;
         middleDown = isUserPointer && Contexts::Get<WindowService>()->GetBridge()->IsMiddleMouseButtonDown();
         rightDown = isUserPointer && Contexts::Get<WindowService>()->GetBridge()->IsRightMouseButtonDown();
@@ -1242,8 +1192,7 @@ void EditorUI::Render()
 
     // Mouse look (sands-engine.md E1a). The game asked during the last frame's
     // game phase. The pointer becomes the game's only while it is being played
-    // here: the Game view, Play, no popup, the chat closed, no text field, the
-    // Architect not playing it. The user hands the real cursor over with a
+    // here: the Game view, Play, no popup, no text field. The user hands the real cursor over with a
     // click on the Game view, and takes it back with Escape, by moving to
     // another window, or by anything here ending; an agent holding the lock has
     // the pointer without the user's cursor and moves it by /input "look".
@@ -1258,8 +1207,8 @@ void EditorUI::Render()
     // is drawn into its card now and then, and is not played there.
     bool isFlowShown = activeSceneType == EditorScene::Project && projectScene.IsFlowShown();
     bool isGamePlayedHere = activeSceneType == EditorScene::Project && gameHost->IsRunning() &&
-                            gameHost->ActiveView() == GameView::Game && !isModalOpen &&
-                            !projectScene.IsChatShown() && !isBaseFieldActive && !isArchitectPlaying && !isFlowShown;
+                            gameHost->ActiveView() == GameView::Game && !isModalOpen && !isFieldActive &&
+                            !isFlowShown;
     bool canLook = isLookRequested && isGamePlayedHere;
     const GameViewport& gameViewport = gameHost->LastViewport();
     bool isUserOverGame = userMouseX >= gameViewport.panelX && userMouseY >= gameViewport.panelY &&
@@ -1310,15 +1259,7 @@ void EditorUI::Render()
     // the Scene view's navigation and picking read it, and a click on the popup
     // must not also select, orbit or dolly the viewport behind it. BendGUI is
     // still handed the real one below, since the popup is drawn with it.
-    if (isArchitectPlaying)
-    {
-        // The game's pointer is the Architect's; the editor's cards — the chat,
-        // Stop — still follow the developer's, which BendGUI is handed below.
-        const AIService::GamePointer& pointer = aiService->ReadGamePointer();
-        Input::PublishMouseState(pointer.x, pointer.y, pointer.isLeftDown, pointer.isMiddleDown, pointer.isRightDown,
-                                 0.0);
-    }
-    else if (isModalOpen || isFlowShown)
+    if (isModalOpen || isFlowShown)
     {
         // The map, as a popup, is over the viewports that read this pointer.
         Input::PublishMouseState(-1.0, -1.0, false, false, false, 0.0);
@@ -1377,8 +1318,6 @@ void EditorUI::Render()
     Contexts::Get<GameHost>()->UseSceneViewColors(Theme::CurrentSceneViewColors());
     FrameTiming::EndSection();
     BendGUI::BeginFrame(win_w, win_h, fb_w, fb_h, uiSvc->currentMouseX, uiSvc->currentMouseY, leftDown);
-    // The chat layer is the user's whoever drives the base one.
-    BendGUI::SetInputSourcePointer(BendGUI::SecondInputSource, userMouseX, userMouseY, isUserLeftDown);
     // Every frame, as every other colour is read: BendGUI keeps its own copy.
     BendGUI::SetTextSelectionColor(Theme::TextSelection);
     FollowSystemAppearance();
@@ -1484,8 +1423,7 @@ void EditorUI::DrawOverlay()
     int windowHeight = 0;
     Contexts::Get<WindowService>()->GetBridge()->GetWindowSize(&windowWidth, &windowHeight);
     // The glow and the agent's pointer are the runtime's, which a player
-    // draws too (drive-exports.md M4); the editor's AI writing a reply lights
-    // the glow as an agent does, and the status dot goes between them.
+    // draws too (drive-exports.md M4), and the status dot goes between them.
     AgentOverlay::Colors overlayColors;
     overlayColors.sign = Theme::AppSign;
     overlayColors.pointerCentre = Theme::TextLightGray;
@@ -1494,8 +1432,7 @@ void EditorUI::DrawOverlay()
     // The recording indicator, drawn after this (UIService), in the theme's
     // red.
     Contexts::Get<ScreenRecorder>()->UseIndicatorColor(Theme::StatusDown);
-    agentOverlay.Advance(Contexts::Get<AIService>()->isAIGenerating.load() ||
-                         Contexts::Get<AgentServer>()->IsDriving());
+    agentOverlay.Advance(Contexts::Get<AgentServer>()->IsDriving());
     // Each part over the whole window by itself: the glow and the pointer by
     // the runtime's painter, the dot by BendGUI.
     agentOverlay.DrawGlow();

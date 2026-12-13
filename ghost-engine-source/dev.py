@@ -797,10 +797,9 @@ def checkout_data_directory(checkout):
 WORKSPACE_DIRECTORY = workspace_directory(REPOSITORY_ROOT)
 DATA_DIRECTORY = checkout_data_directory(REPOSITORY_ROOT)
 PORT_FILE = os.path.join(DATA_DIRECTORY, "work", "agent-port")
-# Where a workspace from before kept the port and the key, relative to it: the
+# Where a workspace from before kept the port, relative to it: the
 # editor moves them when it opens the workspace (Constants::MoveUpFormerDebugData).
 FORMER_PORT_NAMES = [os.path.join("debug-data", "work", "agent-port"), os.path.join("debug-data", "agent-port")]
-KEY_FILE_NAME = "anthropic_api_key.txt"
 BUILD_DIRECTORY = os.path.join(REPOSITORY_ROOT, "ghost-engine-source", "cache", "ghost-engine")
 # The daily development editor's tree (`build`, editor-performance.md M1, M4):
 # Release with the agent server, "GE <n> - Dev". The Debug tree above is
@@ -956,35 +955,6 @@ def worktree_paths():
     return [os.path.normpath(line[len("worktree "):]) for line in lines if line.startswith("worktree ")]
 
 
-def copy_api_key_into_worktree():
-    """A new data folder's editor has no key: a worktree's is given the main
-    checkout's, and the main checkout's the one its workspace kept before its
-    data moved out of it (2026-12-13), readable by this user only."""
-    # Either may still keep it where a workspace from before did, in debug-data/.
-    keyNames = [os.path.join("work", KEY_FILE_NAME), os.path.join("debug-data", "work", KEY_FILE_NAME),
-                os.path.join("debug-data", KEY_FILE_NAME)]
-    keyFile = os.path.join(DATA_DIRECTORY, keyNames[0])
-    checkouts = worktree_paths()
-    if not checkouts:
-        return
-    def has_key(path):
-        return os.path.isfile(path) and os.path.getsize(path) > 0
-    if any(has_key(os.path.join(DATA_DIRECTORY, name)) for name in keyNames):
-        return
-    mainCheckout = checkouts[0]
-    if same_directory(mainCheckout, REPOSITORY_ROOT):
-        sources = [workspace_directory(mainCheckout)]
-    else:
-        sources = [checkout_data_directory(mainCheckout), workspace_directory(mainCheckout)]
-    mainKeys = [os.path.join(source, name) for source in sources for name in keyNames]
-    mainKey = next((path for path in mainKeys if has_key(path)), None)
-    if mainKey is None:
-        return
-    os.makedirs(os.path.dirname(keyFile), exist_ok=True)
-    shutil.copyfile(mainKey, keyFile)
-    # What chmod 600 does on macOS: no inherited access, full access for this user.
-    run_captured(["icacls.exe", keyFile, "/inheritance:r", "/grant:r", os.environ.get("USERNAME", "") + ":F"])
-    print("Copied the API key from " + mainKey + " into " + keyFile + ".")
 
 
 def newest_build(debug=False):
@@ -1249,38 +1219,6 @@ def window_port(windowDirectory):
     return port
 
 
-def checkout_api_key():
-    """This checkout's API key file, else the main checkout's (its data
-    folder, or its workspace from before 2026-12-13), or None."""
-    keyNames = [os.path.join("work", KEY_FILE_NAME), os.path.join("debug-data", "work", KEY_FILE_NAME),
-                os.path.join("debug-data", KEY_FILE_NAME)]
-    sources = [DATA_DIRECTORY]
-    checkouts = worktree_paths()
-    if checkouts:
-        sources += [checkout_data_directory(checkouts[0]), workspace_directory(checkouts[0])]
-    for source in sources:
-        for name in keyNames:
-            path = os.path.join(source, name)
-            if os.path.isfile(path) and os.path.getsize(path) > 0:
-                return path
-    return None
-
-
-def copy_api_key_into_window(windowDirectory):
-    """A window's Architect needs the key (or the shipping data folder's, for
-    `run --release`); it is given this checkout's when it has none, readable
-    by this user only."""
-    target = os.path.join(windowDirectory, "work", KEY_FILE_NAME)
-    if os.path.isfile(target) and os.path.getsize(target) > 0:
-        return
-    source = checkout_api_key()
-    if source is None:
-        print("No API key in this checkout's data folder or the main checkout's: its Architect will ask for one.")
-        return
-    os.makedirs(os.path.dirname(target), exist_ok=True)
-    shutil.copyfile(source, target)
-    run_captured(["icacls.exe", target, "/inheritance:r", "/grant:r", os.environ.get("USERNAME", "") + ":F"])
-    print("Copied this checkout's API key into " + target + ".")
 
 
 def open_project_in_window(port, path):
@@ -1648,7 +1586,6 @@ def command_run(arguments):
         return 1
     stop_checkout_processes()
     forget_checkout_port()
-    copy_api_key_into_worktree()
     print("Opening " + os.path.dirname(executable))
     detachedProcess = 0x00000008
     newProcessGroup = 0x00000200
@@ -1709,8 +1646,7 @@ def run_release():
     2026-12-13), taking 9090 when it is free. Stops this checkout's shipping
     editor first, and refuses while another editor is open on that folder (a
     shipping one installed elsewhere, the user's), since a second launch would
-    become a tab of its window. Gives the folder this checkout's API key when
-    it has none."""
+    become a tab of its window."""
     import time
     executable = newest_release()
     if executable is None:
@@ -1723,7 +1659,6 @@ def run_release():
         print("An editor is open on %s (pid %d, port %d), and a launch on that folder would become a tab of "
               "its window: close it first." % (RELEASE_DATA_DIRECTORY, others[0][0], others[0][1]))
         return 1
-    copy_api_key_into_window(RELEASE_DATA_DIRECTORY)
     print("Opening " + os.path.dirname(executable) + " on " + RELEASE_DATA_DIRECTORY)
     detachedProcess = 0x00000008
     newProcessGroup = 0x00000200
@@ -1842,7 +1777,6 @@ def command_open(arguments):
     os.makedirs(os.path.join(windowDirectory, "work"), exist_ok=True)
     with open(os.path.join(windowDirectory, "work", "agent-port"), "wb") as handle:
         handle.write(("%d\n" % port).encode("ascii"))
-    copy_api_key_into_window(windowDirectory)
     environment = dict(os.environ)
     environment["GHOST_DATA_DIR"] = windowDirectory
     environment["GHOST_AGENT_PORT"] = str(port)

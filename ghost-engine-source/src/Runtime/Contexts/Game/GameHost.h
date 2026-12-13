@@ -193,7 +193,7 @@ public:
 
     // The game's last frame as a PNG, as the game drew it in the view shown —
     // without the editor's cards over it — scaled down to at most `maxWidth`
-    // pixels across (architect-agent.md M4: what the Architect looks at).
+    // pixels across (architect-agent.md M4).
     // False before the first frame. Main thread only.
     bool CaptureGameImage(int maxWidth, std::vector<unsigned char>& outPng, int& outWidth, int& outHeight) const;
     // The same frame's pixels unencoded, RGB rows from the bottom up, for

@@ -3,7 +3,7 @@
 
 Hands a Claude Code session (or any MCP client) the running editor's commands
 as tools of its own: each command the editor registers — select_object,
-focus_selection, set_transform, build, open_project, ask_architect, ... — is a
+focus_selection, set_transform, build, open_project, play, ... — is a
 tool with the command's description and argument schema, so an agent drives
 the editor with no curl, no X-Ghost-Agent header, no port and no screenshot
 hunt for a button. Beside them:
@@ -133,7 +133,7 @@ INSTRUCTIONS = (
     "with get_state, list_objects and get_object, select and frame with select_object and focus_selection, "
     "turn and zoom the Scene camera with look_from_side, set_scene_zoom, focus_object, focus_world_origin and set_editor_camera, "
     "edit with set_transform and the component tools (each one undo step), build with build, play and stop. "
-    "A project opens on its map, the project as a flow of four nodes (Modelling, Architect, Game, Export) and the "
+    "A project opens on its map, the project as a flow of three nodes (Modelling, Game, Export) and the "
     "project's own after them, so the first screenshot shows the map, not the Scene; Modelling is a kind of node, "
     "one more for each of modelling.json's nodes (modelling:<id>, made by new_modelling_node), each its own objects, "
     "and every modelling command takes node; the Game holds a map of its "
@@ -378,7 +378,7 @@ FIXED_TOOLS = [
     {
         "name": "wait_for_command",
         "description": "Wait for the answer of a command that was still running when its call came back "
-                       "(it gave an id): a long build or an Architect turn.",
+                       "(it gave an id): a long build, say.",
         "inputSchema": {
             "type": "object",
             "properties": {

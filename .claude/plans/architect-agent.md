@@ -1,6 +1,6 @@
 # The Architect as an agent
 
-**Status:** done (2026-10-23).
+**Status:** closed (2026-12-13): the Architect was removed from the editor at the user's word (D7); an agent outside it, through the MCP tools, builds the game.
 
 ## Problem
 
@@ -244,6 +244,19 @@ there, but it takes a column from the viewport and predates the side panel.
 text argument) and an MCP tool only.
 *Decided 2026-10-23: (a), a chat card in the side panel.* *Changed 2026-10-24 at the user's request: a popup centred over everything, not modal (`EditorUIProjectScene::PlaceChatPopup`, layer `editor.chat`).*
 
+**D7 — The Architect goes.** The user, 2026-12-13: "Architect'i oyundan
+kaldırsak?", then "güzel, kaldıralım. ama dış bir agent'ın bağlanabilmesini
+bozmayalım." The editor carries no AI of its own: AIService and ProjectTools,
+the chat popup and its keys, the API key scene, the map's Architect node, the
+commands `ask_architect`, `stop_architect`, `undo_architect_turn` and
+`toggle_chat`, the tab's Architect marks, and the agent server's `/exec`,
+`InjectInput` and window picture are gone, and BendGUI's second input source
+is no longer used. An agent outside the editor (a Claude Code session through
+`ghost-mcp.py`) keeps every route and command it had: `/command`, `/commands`,
+`/state`, `/screenshot`, `/objects`, `/input`, `/release`, the lock and the
+user's double Escape. A project's `project_log.txt` and `.architect/` stay on
+disk, unread.
+
 ## Milestones
 
 One commit each, verified, reported before the next. Real Claude calls cost a
@@ -485,3 +498,13 @@ points if the system prompt changes (CLAUDE.md "Conventions").
 > `ai-chat` worktree (`../project-engine-ai-chat`, builds 678–684), one commit
 > each; not merged or pushed. File:line references are snapshots of
 > 2026-10-23 — grep the symbol.
+
+- 2026-12-13: D7, on `claude/architect-removal-discussion-57e18e`: the
+  Architect removed (GHOST_MODULE_ABI_VERSION 210, AgentServer's layout
+  changed). Verified in the worktree's editor (GE 1285): `/commands` lists 137
+  commands and none of the Architect's, `/exec` answers 404, `ask_architect`
+  "no such command"; `new_project` built and opened a project whose map has
+  three nodes (Modelling, Game, Export); `/input` keys and clicks took the lock,
+  `play` and `stop` ran, two Escapes sent as the user gave the lock to `user`
+  and an agent's `/input` got 423, `/release` gave it back; the log had no
+  error.

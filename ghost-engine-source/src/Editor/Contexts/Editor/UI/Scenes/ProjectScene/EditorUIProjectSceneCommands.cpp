@@ -7,7 +7,6 @@
 
 #include "BendGUI.h"
 #include "Contexts/Contexts.h"
-#include "Contexts/Editor/AI/AIService.h"
 #include "Contexts/Editor/Builder/ExportRunner.h"
 #include "Contexts/Editor/Tabs/TabService.h"
 #include "Contexts/Editor/Builder/ProjectBuilder.h"
@@ -511,8 +510,8 @@ void EditorUIProjectScene::RegisterCommands()
     CommandSpec showFlow;
     showFlow.name = "show_flow";
     showFlow.description =
-        "Show the project's map, as M does, in place of the viewport and the column: the project as a flow of four "
-        "nodes (Modelling, Architect, Game, Export), each with its state (ready, waiting for you, working, failed), "
+        "Show the project's map, as M does, in place of the viewport and the column: the project as a flow of three "
+        "nodes (Modelling, Game, Export), each with its state (ready, waiting for you, working, failed), "
         "a few words and its facts, and the edges between them; the Game holds a map of its own, Assets and Codes "
         "into Build, Build into the Scene (open_node game), and sums them up. A project opens on it. shown false gives the window back to "
         "the workspace behind it as it stood (the Game's map, its viewport, or the Modelling). While it is shown "
@@ -565,22 +564,22 @@ void EditorUIProjectScene::RegisterCommands()
         "in the map's place: game the Game's own map (Assets and Codes at its left going into Build, Build into the "
         "Scene at its right with the game's picture), scene the Game's viewport and its column as they were (the view toggle, Play, the "
         "Hierarchy and the Inspector), modelling the Modelling's maps. The others open over the map or the "
-        "workspace in front: architect the chat, and build, export, assets and codes a card of their own beside the "
+        "workspace in front: build, export, assets and codes a card of their own beside the "
         "node (on a map) or under the bar's middle in a workspace, with its one action: Build or Stop (Trust and "
         "build while its code waits), Export (today's popup), Show the folder (assets/, or src/ for codes); build, "
         "assets and codes, opened from the project's map, open the Game's map with their card. A node the project's manifest names (its \"nodes\", "
         "in the row under the project's map) opens a card the same way, with Run or Stop, or Open. open false "
-        "closes a small node's card or the chat. Answers the flow as get_state's flow has it, its card with where "
+        "closes a small node's card. Answers the flow as get_state's flow has it, its card with where "
         "it stands.";
     openNode.category = "editor";
     openNode.inputSchema = Schema({{"node",
                                     {{"type", "string"},
                                      {"description", "The node: modelling (the project's first Modelling node), "
-                                                     "modelling:<id> (another, D18), architect, game or export on the "
+                                                     "modelling:<id> (another, D18), game or export on the "
                                                      "project's map, assets, codes, build or scene on the Game's, or the "
                                                      "id of one of the project's own."}}},
                                    {"open", Property("boolean", "true (when left out) opens it, false closes a "
-                                                                "small node's card or the chat.")}},
+                                                                "small node's card.")}},
                                   {"node"});
     add(openNode,
         [this](const nlohmann::json& args, CommandReply reply)
@@ -1186,65 +1185,6 @@ void EditorUIProjectScene::RegisterCommands()
         nlohmann::json described = DescribeObject(*gameHost, *gameHost->ActiveGame(), madeName);
         described["undo"] = undoStack.size();
         reply.Succeed("Made " + madeName + ".", described);
-    });
-
-    CommandSpec toggleChat;
-    toggleChat.name = "toggle_chat";
-    toggleChat.description = "Show or hide the Architect's chat card beside the side panel, as the top bar's chat "
-                             "button and Cmd+L (Ctrl+L on Windows) do; show says which, and it flips when left out. "
-                             "Shown, its field has the keyboard.";
-    toggleChat.category = "architect";
-    toggleChat.inputSchema = Schema({{"show", Property("boolean", "true to show it, false to hide it.")}});
-    add(toggleChat, [this](const nlohmann::json& args, CommandReply reply)
-    {
-        bool shown = args.contains("show") ? args["show"].get<bool>() : !isChatCardShown;
-        SetChatShown(shown);
-        reply.Succeed(shown ? "The chat is shown." : "The chat is hidden.", {{"chatShown", shown}});
-    });
-
-    CommandSpec stopArchitect;
-    stopArchitect.name = "stop_architect";
-    stopArchitect.description = "Stop the Architect's turn, as the chat's Stop does: the request in flight is dropped "
-                                "and no further tool runs; what it wrote is kept and built, and its reply says how "
-                                "far it got. ask_architect, if it is waiting on the turn, answers then.";
-    stopArchitect.category = "architect";
-    add(
-        stopArchitect,
-        [this](const nlohmann::json&, CommandReply reply)
-        {
-            if (!StopArchitect())
-            {
-                reply.Fail("The Architect is not writing.");
-                return;
-            }
-            reply.Succeed("Stopping the Architect's turn.",
-                          {{"steps", Contexts::Get<AIService>()->ReadTurnProgress().steps}});
-        },
-        []()
-        {
-            return Contexts::Get<AIService>()->isAIGenerating.load() ? std::string()
-                                                                     : std::string("The Architect is not writing.");
-        });
-
-    CommandSpec undoArchitectTurn;
-    undoArchitectTurn.name = "undo_architect_turn";
-    undoArchitectTurn.description = "Undo the Architect's latest turn, as the chat's Undo this turn does: scene.json "
-                                    "and src/ go back to how they were before it, byte for byte (files it added go, "
-                                    "files it deleted return), the turn is cut from its session, and the project is "
-                                    "rebuilt; answers once the rebuilt game is in. Refused when the files changed "
-                                    "since the turn, unless force is true.";
-    undoArchitectTurn.category = "architect";
-    undoArchitectTurn.inputSchema =
-        Schema({{"force", Property("boolean", "Undo even though the files changed since; those changes go too.")}});
-    add(undoArchitectTurn, [this](const nlohmann::json& args, CommandReply reply)
-    {
-        std::string message;
-        if (!UndoArchitectTurn(args.value("force", false), message))
-        {
-            reply.Fail(message);
-            return;
-        }
-        WaitForBuild(reply, "undo", message);
     });
 
     CommandSpec exportProject;
@@ -3293,56 +3233,6 @@ void EditorUIProjectScene::RegisterCommands()
             return Contexts::Get<ProjectBuilder>()->IsBusy() ? std::string() : std::string("No build is running.");
         });
 
-    // --- The Architect ---
-
-    CommandSpec askArchitect;
-    askArchitect.name = "ask_architect";
-    askArchitect.description = "Send the Architect (the editor's AI) a prompt, as the chat does, and answer once "
-                               "its turn is over: with what it said and, when it changed the project's files, once "
-                               "the rebuilt game is in. A turn takes a while: pass a long timeoutSeconds, or wait on "
-                               "the id a 202 gives. A real Claude call, which needs the API key.";
-    askArchitect.category = "architect";
-    askArchitect.inputSchema = Schema({{"prompt", Property("string", "What to ask, e.g. \"make the teapot red\".")}},
-                                      {"prompt"});
-    add(
-        askArchitect,
-        [this](const nlohmann::json& args, CommandReply reply)
-        {
-            std::string prompt = args["prompt"].get<std::string>();
-            if (prompt.empty() || prompt[0] == '/')
-            {
-                reply.Fail("ask_architect takes a prompt, not a chat command.");
-                return;
-            }
-
-            AIService* aiService = Contexts::Get<AIService>();
-            aiService->ExecuteAIPrompt(prompt);
-            if (!aiService->isAIGenerating.load())
-            {
-                reply.Fail("The Architect did not take the prompt.");
-                return;
-            }
-
-            // Counted from now: the turn's own build can be over, cached, by
-            // the frame its end is noticed, and is still the turn's.
-            PendingCommand pending;
-            pending.waits = PendingCommand::Waits::ArchitectWriting;
-            pending.reply = reply;
-            pending.purpose = "architect";
-            pending.collectedBuildsAtStart = collectedBuildCount;
-            pendingCommands.push_back(pending);
-        },
-        [this]()
-        {
-            std::string unavailable = ProjectUnavailability();
-            if (!unavailable.empty())
-            {
-                return unavailable;
-            }
-            return Contexts::Get<AIService>()->isAIGenerating.load() ? std::string("The Architect is already writing.")
-                                                                     : std::string();
-        });
-
     // --- Projects ---
 
     // Home's and the editor's: what opens or leaves a project is offered on
@@ -4291,8 +4181,7 @@ void EditorUIProjectScene::RegisterCommands()
     registry->AddStateSection("editor", [this, exportPlatforms]()
     {
         nlohmann::json editor;
-        static const std::map<EditorScene, const char*> screenNames = {{EditorScene::ApiKey, "apiKey"},
-                                                                        {EditorScene::Home, "home"},
+        static const std::map<EditorScene, const char*> screenNames = {{EditorScene::Home, "home"},
                                                                         {EditorScene::Project, "project"},
                                                                         {EditorScene::Export, "export"},
                                                                         {EditorScene::Shell, "shell"}};
@@ -4320,7 +4209,7 @@ void EditorUIProjectScene::RegisterCommands()
             editor["exportPlatforms"] = exportPlatforms();
         }
 
-        // The reply worker writes the active project under projectMutex.
+        // The active project is written under projectMutex.
         ProjectService* projectService = Contexts::Get<ProjectService>();
         {
             std::lock_guard<std::mutex> lock(projectService->projectMutex);
@@ -4389,18 +4278,6 @@ void EditorUIProjectScene::RegisterCommands()
         buildState["declined"] = builder->WasDeclined();
         editor["build"] = buildState;
 
-        AIService::TurnProgress turn = Contexts::Get<AIService>()->ReadTurnProgress();
-        editor["architect"] = {{"writing", Contexts::Get<AIService>()->isAIGenerating.load()},
-                               {"stopping", turn.isStopping},
-                               {"requests", turn.requests},
-                               {"steps", turn.steps},
-                               {"answerSoFar", turn.answer},
-                               {"chatShown", isChatCardShown},
-                               // The chat card's texts wrapped since the start, the
-                               // wraps kept, and the items it drew last frame (M4 (3)).
-                               {"chatWraps", {{"made", chatWrapsMade},
-                                              {"kept", chatWraps.size()},
-                                              {"itemsDrawn", chatItemsDrawn}}}};
         editor["modelling"] = ModellingPanelState();
         return editor;
     });
@@ -4495,11 +4372,6 @@ void EditorUIProjectScene::BindKeys()
         std::string& label = labels[binding.command];
         label += (label.empty() ? "" : ", ") + binding.label;
     }
-    // The chat's key is the user's own (EditorUI::TakeChatToggleKey), not a
-    // binding: a binding is muted while a field has focus, the chat's
-    // included, and an agent's keys reach bindings but never the chat. It is
-    // listed all the same.
-    labels["toggle_chat"] = std::string(ChordKeyLabel) + "+L";
     for (const auto& [command, label] : labels)
     {
         registry->SetShortcut(command, label);
@@ -4525,9 +4397,7 @@ void EditorUIProjectScene::BindKeys()
 void EditorUIProjectScene::ReadEditorShortcuts(bool mayRun)
 {
     // While a field has focus the keys are the field's, not the scene's.
-    // A field of the chat layer holds the user's keys, not an agent's: while
-    // one drives, only the base layer's fields hold the keys bindings read.
-    if (mayRun && BendGUI::IsAnyInputActive(Contexts::Get<AgentServer>()->IsDriving() ? BendGUI::BaseInputSource : -1))
+    if (mayRun && BendGUI::IsAnyInputActive())
     {
         std::fill(wasKeyBindingDown.begin(), wasKeyBindingDown.end(), false);
         return;
@@ -4579,7 +4449,7 @@ void EditorUIProjectScene::EnterOpenedProject()
     ui.SetScene(EditorScene::Project);
 }
 
-void EditorUIProjectScene::WaitForBuild(CommandReply reply, const std::string& purpose, const std::string& architectReply)
+void EditorUIProjectScene::WaitForBuild(CommandReply reply, const std::string& purpose)
 {
     PendingCommand pending;
     pending.waits = PendingCommand::Waits::Build;
@@ -4587,7 +4457,6 @@ void EditorUIProjectScene::WaitForBuild(CommandReply reply, const std::string& p
     pending.purpose = purpose;
     pending.collectedBuildsAtStart = collectedBuildCount;
     pending.stoppedBuildsAtStart = stoppedBuildCount;
-    pending.architectReply = architectReply;
 
     // Nothing to wait for — a project whose module the engine carries opens at
     // once — is answered now, the same way.
@@ -4617,11 +4486,6 @@ bool EditorUIProjectScene::AnswerIfBuildIsOver(PendingCommand& pending)
                                {"directory", projectService->activeProjectDirectory}};
         }
     }
-    if (!pending.architectReply.empty() || pending.purpose == "architect")
-    {
-        data["reply"] = pending.architectReply;
-        data["steps"] = Contexts::Get<AIService>()->ReadTurnProgress().steps;
-    }
 
     std::string title = data.contains("project") ? "\"" + data["project"]["title"].get<std::string>() + "\"" : "it";
     std::string lead;
@@ -4632,10 +4496,6 @@ bool EditorUIProjectScene::AnswerIfBuildIsOver(PendingCommand& pending)
     else if (pending.purpose == "new")
     {
         lead = "Made " + title + ". ";
-    }
-    else if (pending.purpose == "architect")
-    {
-        lead = "The Architect answered. ";
     }
 
     bool builtSince = (collectedBuildCount > pending.collectedBuildsAtStart);
@@ -4705,11 +4565,7 @@ bool EditorUIProjectScene::AnswerIfBuildIsOver(PendingCommand& pending)
     }
 
     std::string outcome;
-    if (pending.purpose == "architect" && !builtSince)
-    {
-        outcome = "It changed no files.";
-    }
-    else if (!builtSince)
+    if (!builtSince)
     {
         outcome = "Its game is in.";
     }
@@ -4842,7 +4698,6 @@ void EditorUIProjectScene::UpdatePendingCommands()
         work();
     }
 
-    AIService* aiService = Contexts::Get<AIService>();
     ProjectBuilder* builder = Contexts::Get<ProjectBuilder>();
 
     for (size_t index = 0; index < pendingCommands.size();)
@@ -4896,28 +4751,6 @@ void EditorUIProjectScene::UpdatePendingCommands()
                  pending.waits == PendingCommand::Waits::ExportRunExited)
         {
             isAnswered = AnswerIfExportRunIsReady(pending);
-        }
-        else if (pending.waits == PendingCommand::Waits::ArchitectWriting)
-        {
-            if (!aiService->isAIGenerating.load())
-            {
-                // The turn's reply is the chat's last word.
-                ProjectService* projectService = Contexts::Get<ProjectService>();
-                std::lock_guard<std::mutex> lock(projectService->projectMutex);
-                if (!projectService->chatHistory.empty() && projectService->chatHistory.back().sender == "AI")
-                {
-                    pending.architectReply = projectService->chatHistory.back().text;
-                }
-                pending.waits = PendingCommand::Waits::ArchitectHandingOver;
-            }
-        }
-        else if (pending.waits == PendingCommand::Waits::ArchitectHandingOver)
-        {
-            // A frame on from the end of the turn, AIService::ProcessRequests
-            // has asked for the build of whatever it changed, and the build
-            // may be over already.
-            pending.waits = PendingCommand::Waits::Build;
-            isAnswered = !builder->IsBusy() && AnswerIfBuildIsOver(pending);
         }
         else
         {

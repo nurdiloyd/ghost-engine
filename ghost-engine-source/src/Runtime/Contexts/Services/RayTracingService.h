@@ -16,7 +16,7 @@
 // An application service, not a game's: it lives as long as the process, so
 // what is slow to make and the same for every game — the device, its queue and
 // the kernels, compiled once when the service binds — survives the reload
-// after every AI turn, and so do the settings an agent or the editor gives the
+// after every rebuild, and so do the settings an agent or the editor gives the
 // tracer: whether it is on, the Scene view's preview (D6), the test levers. A
 // game's own half (its surfaces, its composite) is the PathTracer its renderer
 // owns, which dies with the game and tells this service it is there, so

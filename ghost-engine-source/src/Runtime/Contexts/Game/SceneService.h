@@ -293,7 +293,7 @@ public:
     // The spec the registry was last built from, plus whatever the editor has
     // changed since. ApplyScene is the only write path into the registry, so
     // this is always the scene the project should be storing — which is what
-    // makes an editor edit something the next AI turn is shown rather than
+    // makes an editor edit something the next agent is shown rather than
     // something it silently overwrites.
     const SceneSpec& AuthoredScene() const { return authoredScene; }
 
