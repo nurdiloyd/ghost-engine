@@ -73,6 +73,9 @@ def Detail(thing, jobs=None):
     # G3): the recipe's path, or None for a build script alone.  A set's build is one always (D37), its recipe
     # written there or reckoned from its parts.
     summary["recipe"] = thing.FileOf("recipe") if thing.HasGraph() else None
+    # The step map's boxes, ports and places, which the editor draws as it draws the build's graph (D43).
+    import combine
+    summary["steps_graph"] = combine.StepsGraph(thing)
     summary["log"] = thing.data["log"][-40:]
     summary["jobs"] = jobs.Of(thing.name) if jobs else []
     return summary

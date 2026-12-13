@@ -391,6 +391,8 @@ def Main(argv):
                                                           "again; with no --id, every node")
     told.add_argument("--places", help="with move: several nodes at once, as JSON, each node's id and its "
                                        "[across, down]: all of them stand there, or none")
+    told.add_argument("--steps", action="store_true", help="with move: the boxes of the object's step map "
+                                                           "(steps-map.json), not the recipe's nodes")
     told.add_argument("--dry-run", action="store_true", help="with adopt: say what would change, write nothing")
     told.add_argument("--inside", help="with --json, of a set: the part nodes, comma separated, whose own recipe "
                                        "is told too, under the part's \"graph\"")
@@ -712,13 +714,13 @@ def Main(argv):
                 except ValueError:
                     raise PipelineError("--places is JSON, each node's id and its [across, down]: {0!r} does not "
                                         "read".format(options.places))
-                moved = combine.MoveSeveral(thing, places)
+                moved = combine.MoveSeveral(thing, places, options.steps)
             else:
-                moved = combine.Move(thing, options.moved, None if options.auto else options.place)
+                moved = combine.Move(thing, options.moved, None if options.auto else options.place, options.steps)
             if options.json:
                 print(json.dumps(moved, ensure_ascii=False))
                 return
-            print("{0}: {1}".format(thing.FileOf("recipe_map"),
+            print("{0}: {1}".format(thing.FileOf("steps_map" if options.steps else "recipe_map"),
                                     "nothing was moved" if not moved["moved"] else
                                     "{0} stand where they were put".format(", ".join(moved["moved"]))
                                     if options.places is not None else

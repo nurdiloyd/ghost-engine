@@ -543,13 +543,13 @@ def Buy(graph, node, state):
 MAP_REACH = 100000.0                             # a place's numbers lie within this of the map's corner
 
 
-def ReadMap(thing):
+def ReadMap(thing, key="recipe_map"):
     """Where the user put nodes on the editor's map of the graph (recipe-map.json, beside the recipe): a node's id,
     one of the recipe's own or a group's inner one, and [across, down], its box's corner in the map's own units
     (points at the boxes' own size, from where the laid-out graph's corner is).  A node not named stands where
     the editor lays it out.  It is no part of the build: nothing reads it but the map, so no node is made again
     for it, and a file that does not read is no places."""
-    path = thing.PathOf("recipe_map")
+    path = thing.PathOf(key)
     try:
         with open(path, encoding="utf-8") as file:
             said = json.load(file)
@@ -567,9 +567,12 @@ def IsPlaceOnMap(place):
         abs(value) <= MAP_REACH for value in place)
 
 
-def MapNodes(thing):
+def MapNodes(thing, steps=False):
     """The nodes a place on the map may be of, the recipe's own and its groups' inner ones, and the places kept
-    of them."""
+    of them; with steps, the boxes of the object's step map (combined-modelling.md D43) and theirs."""
+    if steps:
+        names = [row["id"] for row in StepsGraph(thing)]
+        return names, {node: place for node, place in ReadMap(thing, "steps_map").items() if node in names}
     said = recipe.Read(thing)
     if said is None:
         raise PipelineError("{0} has no recipe ({1}): there is no graph to move a node of".format(
@@ -596,11 +599,11 @@ def PlaceOnMap(names, name, at):
     return [round(place[0], 1), round(place[1], 1)]
 
 
-def Move(thing, name, at):
+def Move(thing, name, at, steps=False):
     """A node put at a place of the editor's map (at: [across, down]) or given back to its layout (at None); with
     no node named, every node given back.  Places of nodes the recipe no longer has are let go as it is
     written.  Answers the nodes moved and every place kept."""
-    names, kept = MapNodes(thing)
+    names, kept = MapNodes(thing, steps)
     if name is None:
         if at is not None:
             raise PipelineError("a place is a node's: say which node stands there")
@@ -613,31 +616,67 @@ def Move(thing, name, at):
     else:
         kept[name] = PlaceOnMap(names, name, at)
         moved = [name]
-    return WriteMap(thing, names, kept, moved)
+    return WriteMap(thing, names, kept, moved, steps)
 
 
-def MoveSeveral(thing, places):
+def MoveSeveral(thing, places, steps=False):
     """Several nodes put at places of the editor's map at once (places: each node's id and its [across, down]),
     as nodes dragged together are.  Every one is checked before any is written, so they stand there together or
     none does.  Answers as Move does."""
-    names, kept = MapNodes(thing)
+    names, kept = MapNodes(thing, steps)
     if not isinstance(places, dict) or not places:
         raise PipelineError("places are nodes and where each stands: {\"<node>\": [across, down], ...}")
     asked = {name: PlaceOnMap(names, name, at) for name, at in places.items()}
     kept.update(asked)
-    return WriteMap(thing, names, kept, [name for name in names if name in asked])
+    return WriteMap(thing, names, kept, [name for name in names if name in asked], steps)
 
 
-def WriteMap(thing, names, kept, moved):
+def WriteMap(thing, names, kept, moved, steps=False):
     """The map's places written whole, in the recipe's order, or its file removed when none is kept."""
-    path = thing.PathOf("recipe_map")
+    key = "steps_map" if steps else "recipe_map"
+    path = thing.PathOf(key)
     if kept:
         with open(path, "w", encoding="utf-8", newline="\n") as file:
             file.write(json.dumps({"format": 1, "at": {node: kept[node] for node in names if node in kept}},
                                   indent=1) + "\n")
     elif os.path.isfile(path):
         os.remove(path)
-    return {"object": thing.name, "map": thing.FileOf("recipe_map"), "moved": moved, "at": kept}
+    return {"object": thing.name, "map": thing.FileOf(key), "moved": moved, "at": kept}
+
+
+# ---- the step map as a graph (combined-modelling.md D43)
+# What flows out of a step, by its file's key, in the graph's kinds: a picture, a mesh, or values (a text, numbers).
+STEP_FILE_KINDS = {"brief": "values", "ideas": "image", "look": "image", "sheet_full": "image", "sheet": "image",
+                   "closeups": "image", "breakdown": "values", "check_stats": "values", "check_model": "mesh",
+                   "measure_report": "values", "measure_overlay": "image", "bake_stats": "values",
+                   "bake_model": "mesh", "review": "image", "review_close": "image", "asset": "mesh"}
+
+
+def StepsGraph(thing):
+    """The object's steps as the boxes of its step map, drawn as its build's graph is (combined-modelling.md D43):
+    each step's id, what it makes (its outputs in order, each a port of its kind) and what it reads that another step makes
+    (each a port wired from that step's output), and where the user put its box (steps-map.json).  The breakdown
+    is drawn inside the build (D41): it is no box, and the build reads what it reads."""
+    from core import STEPS
+    maker = {}
+    for step in STEPS:
+        for key in step.outputs:
+            maker[key] = step.name
+    places = ReadMap(thing, "steps_map")
+    rows = []
+    for step in STEPS:
+        if step.name == recipe.BREAKDOWN:
+            continue
+        inputs = list(step.inputs)
+        if step.name == "build":
+            folded = next(found for found in STEPS if found.name == recipe.BREAKDOWN)
+            inputs = list(folded.inputs) + [key for key in inputs if key not in folded.outputs]
+        reads = [{"port": key, "from": maker[key], "kind": STEP_FILE_KINDS.get(key, "values")}
+                 for key in inputs if key in maker and maker[key] != recipe.BREAKDOWN]
+        rows.append({"id": step.name, "makes": [{"port": key, "kind": STEP_FILE_KINDS.get(key, "values")}
+                                                for key in step.outputs],
+                     "reads": reads, "at": places.get(step.name)})
+    return rows
 
 
 # ---- a node's picture (the editor's graph shows it in the node's box)

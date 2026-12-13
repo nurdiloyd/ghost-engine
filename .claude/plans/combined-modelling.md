@@ -1,10 +1,8 @@
 # Intelligence Combined Modelling
 
-**Status:** active (2026-12-12): G1 to G12 are on master (the build graph in the editor, read only: zoomed,
-moved, its nodes placed by hand and chosen together; last merge 93f9d811, version 1266). Next, on
-`combined-set-graph`, started on the user's "Evet, S1'den başla": a set's build as a graph of its parts (D37 to
-D39), S1 to S4 built and verified, committed there and waiting on the user's word to merge. The head's own
-next step stays set aside by the user.
+**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D42 are on master (last merge d2fc862,
+version 1274). D43, the step map drawn as the build's graph, is built and verified on `claude/step-map-graph`
+and waits on the user's word to merge; the head's own next step stays set aside by the user.
 
 ## Problem
 
@@ -316,6 +314,22 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   card, picture or choice open) comes back to the set's graph as it was zoomed and moved (`{"leave":
   true}`); choosing anything else forgets the way back, and Escape climbs as before. `open` stays: it
   shows a recipe's nodes in place, beside the part's box.
+- **D43 The step map is drawn as the build's graph is.** (The user, 2026-12-13: "burdaki node sistemi de
+  build'in içindeki node sistemi gibi olsun, görünümü de"; asked, they chose all of the graph's ways, the
+  wires by what each step makes, and the graph's small pictures.) An object's eleven steps are boxes of
+  the graph, laid in columns by what they read: each step's inputs at its left and what it makes at its
+  right, the files of `STEPS` (brief → `brief`, sheet → `sheet_full` and `sheet`, build →
+  `check_model` and `check_stats`), wired from the step that makes a file to every step that reads it,
+  in the kind's colour (values, image, mesh: `combine.STEP_FILE_KINDS`). The breakdown has no box: the
+  build's box reads what both read and says the breakdown's state while it waits, fails or is stale,
+  as its card does (D41). A box shows its step's picture, small, under its head; its line of text is
+  the card's. The graph's ways are all the step map's: the wheel and the zoom's buttons, the right or
+  middle drag, a box dragged onto the grid (`move_graph_node` with `steps`, kept in the object's
+  `steps-map.json`, its `recipe-map.json` left alone), the band and Shift choice, `tidy`. A box's click
+  opens the step's card beside it as before (`{"step"}`), the build's holding the breakdown's; the
+  build's box has `graph` when its build is a recipe, opening the recipe's graph, and Escape comes back.
+  The tools tell the map as `detail`'s `steps_graph` (`combine.StepsGraph`), and the two-row map
+  (`DrawModellingStepMap`) is gone.
 
 ## The design
 
@@ -1502,3 +1516,14 @@ Of the plan as first written:
   and keeping the graph, a click on a part's box swapping the cards, and its Approve reaching the pipeline
   as the breakdown's press (refused there for the set's sheet drafts, left out of the copy).
 - 2026-12-13: D42, on `claude/tab-marks-off`: a set's part is entered from the set's graph, by its box's `enter` or its double click. Verified in the worktree's editor (1274) on the Sand Officer copied in: the chips drawn on the four parts' boxes, head's `enter` clicked into its own graph (the path naming it; this copy's head recipe names a node type its pipeline lacks, so its graph says so), Escape back to the set's graph, body's double click into its step map, Escape back to the set's graph at the zoom (1.3) and place it was left at, and `leave` and `enter` on a non-part refused with why.
+- 2026-12-13: D43, on `claude/step-map-graph`: the step map drawn as the build's graph. In the tools
+  `core.py` names `{object}/steps-map.json` (`steps_map`), `combine.StepsGraph` tells each step's files
+  read and made, `detail` gives it as `steps_graph`, and `recipe <obj> move --steps` moves its boxes
+  (`test_the_step_map_is_told_as_a_graph_and_its_boxes_are_moved`; 114 tests pass). Verified in the
+  worktree's editor (1274) on the Sand Officer copied in: eleven boxes and sixteen wires, no overlap,
+  the look, ideas, split, sheet and measure pictures in their boxes, measure red and build amber with
+  "step, its breakdown"; measure's click opened its card beside it and Escape shut it; bake dragged
+  down 400 units was written to `steps-map.json` and `tidy` (`move_graph_node {"auto": true}`) put it
+  back and removed the file; the build's `graph` chip opened the recipe's graph and Escape came back;
+  the wheel zoomed it to 244 %. The first build's tab fell when the map was shown: the steps were
+  pointed at inside a copy `value()` made, and an unread detail was read as an object.

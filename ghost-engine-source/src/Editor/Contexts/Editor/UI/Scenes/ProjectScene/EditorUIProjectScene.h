@@ -1164,7 +1164,10 @@ private:
     // The build's graph (combined-modelling.md G3): drawn across the map's
     // place, its node's card beside the box it is of, and what get_state
     // says of both.
-    void DrawModellingGraph(float x, float width, float top, float bottom);
+    // With isSteps, the chosen object's step map, drawn as its build's
+    // graph is (combined-modelling.md D43): a box a step, from the detail.
+    void DrawModellingGraph(float x, float width, float top, float bottom, bool isSteps = false);
+    nlohmann::json ModellingStepsGraph() const;
     void ResetModellingGraphView();
     void DrawModellingGraphCard(float leftX, float rightX, float top, float bottom);
     nlohmann::json ModellingGraphState() const;
@@ -1199,9 +1202,6 @@ private:
     // The objects' map (M6 a): every object a node, under way and placed
     // apart, a set's parts folded into it, Assets at the right.
     void DrawModellingObjectsMap(float x, float width, float top, float bottom);
-    // The chosen object's eleven steps as cards in two rows; answers where
-    // the map's card ends, the model stage showing below it.
-    float DrawModellingStepMap(float x, float width, float top, float bottom);
     // What is being changed now, by a command or a press, and an object's word
     // with its colour and state (changing, failed, waiting, placed, next).
     std::vector<std::string> ModellingChangingNow() const;
