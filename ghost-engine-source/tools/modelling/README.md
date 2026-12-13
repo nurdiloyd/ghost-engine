@@ -321,10 +321,9 @@ solid alone has none, and a group shows its first output's.
 A click on a box opens its card beside it (`graphCard`): what is wired
 and set, its note, a group's inner nodes, what its last run told and
 wrote, and its log's last forty lines. Escape shuts the card, then the
-graph. The top bar's path ends `<object> / build: <its state> / graph`
-while the graph is shown: the build step there goes back to that step's
-own card and the object to its steps' map (`flow.bar.buttons.step` and
-`.object`).
+graph. The top bar's path ends `<object> / build` while the graph is
+shown, the name of the node entered (the engine's D55), and the object
+goes back to its steps' map (`flow.bar.buttons.object`).
 The node's map of its objects is drawn as a graph too (the engine's D45):
 a box each object that is no set's part, + New and Assets. Where the user
 put them is kept in `objects-map.json` in the objects' folder, told by

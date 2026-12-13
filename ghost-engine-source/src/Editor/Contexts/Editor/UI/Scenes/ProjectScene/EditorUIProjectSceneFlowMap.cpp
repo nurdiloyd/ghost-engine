@@ -1624,12 +1624,12 @@ float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float 
             }
         }
     }
-    // The object's build graph shown (combined-modelling.md G10): the object
-    // is the way back to its steps' map, the build step after it the way back
-    // to that step's card, and the graph is where the path ends.
+    // The object's build graph shown (combined-modelling.md G10, D55): the
+    // object is the way back to its steps' map, and the path ends in the name
+    // of the node entered, build, as its box on the step map says it.
     bool isGraph = isModelling && modelling.isGraphShown && !object.empty();
     flow.barName = name + (setTitle.empty() ? std::string() : " / " + setTitle) +
-                   (object.empty() ? std::string() : " / " + object) + (isGraph ? " / build / graph" : "");
+                   (object.empty() ? std::string() : " / " + object) + (isGraph ? " / build" : "");
     flow.barButtons.erase("object");
     flow.barButtons.erase("step");
     flow.barButtons.erase("set");
@@ -1707,31 +1707,16 @@ float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float 
         x = setX + setWidth - padding * 0.5f;
     }
     bool isObjectClicked = false;
-    bool isStepClicked = false;
     if (!object.empty())
     {
         float objectX = x + padding + slashWidth + padding;
-        // The graph's two after it: the build step, in the word of its
-        // state, and the graph. The object's title is cut before they are.
-        const std::string graphSaid = "graph";
-        std::string stepSaid;
-        bool isStepDown = false;
+        // The graph's node after it, by its name (D55): the object's title
+        // is cut before it is.
+        const std::string nodeSaid = "build";
         float afterWidth = 0.0f;
         if (isGraph)
         {
-            std::string stepWord = "...";
-            for (const nlohmann::json& step : modelling.detail.value("steps", nlohmann::json::array()))
-            {
-                if (TextOf(step, "step") == "build")
-                {
-                    std::string condition = TextOf(step, "condition");
-                    isStepDown = condition == "failed" || condition == "rejected";
-                    stepWord = condition == "rejected" ? "to mend" : condition;
-                }
-            }
-            stepSaid = "build: " + stepWord;
-            afterWidth = (padding + slashWidth + padding) * 2.0f + BendGUI::GetTextWidth(stepSaid, scale) +
-                         BendGUI::GetTextWidth(graphSaid, scale);
+            afterWidth = padding + slashWidth + padding + BendGUI::GetTextWidth(nodeSaid, scale);
         }
         std::string shownObject = Fitted(object, maxRight - objectX - afterWidth, scale);
         if (!shownObject.empty())
@@ -1750,23 +1735,10 @@ float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float 
                 isFlowBarHovered = isFlowBarHovered || isObjectHovered;
                 x = objectX + objectWidth;
 
-                float stepX = x + padding + slashWidth + padding;
-                float stepWidth = BendGUI::GetTextWidth(stepSaid, scale);
-                bool isStepHovered = false;
+                float nodeX = x + padding + slashWidth + padding;
                 BendGUI::DrawText(slash, x + padding, baseline, scale, slashColor);
-                isStepClicked = BendGUI::DrawButton(stepX - padding * 0.5f, buttonY, stepWidth + padding, buttonHeight,
-                                                    Theme::Background, Theme::Button, Theme::RadiusButton, 0.0f,
-                                                    Theme::Border, &isStepHovered);
-                glm::vec4 stepColor = isStepHovered ? glm::vec4(Theme::TextLightGray) : glm::vec4(Theme::TextGray);
-                BendGUI::DrawText(stepSaid, stepX, baseline, scale, isStepDown ? glm::vec4(Theme::StatusDown) : stepColor);
-                flow.barButtons["step"] = {stepX - padding * 0.5f, buttonY, stepWidth + padding, buttonHeight};
-                isFlowBarHovered = isFlowBarHovered || isStepHovered;
-                x = stepX + stepWidth;
-
-                float graphX = x + padding + slashWidth + padding;
-                BendGUI::DrawText(slash, x + padding, baseline, scale, slashColor);
-                BendGUI::DrawText(graphSaid, graphX, baseline, scale, Theme::TextLightGray);
-                x = graphX + BendGUI::GetTextWidth(graphSaid, scale);
+                BendGUI::DrawText(nodeSaid, nodeX, baseline, scale, Theme::TextLightGray);
+                x = nodeX + BendGUI::GetTextWidth(nodeSaid, scale);
             }
             else
             {
@@ -1795,11 +1767,6 @@ float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float 
     if (isObjectClicked)
     {
         Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"graph", false}}, "button");
-    }
-    if (isStepClicked)
-    {
-        Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"graph", false}, {"step", "build"}},
-                                                  "button");
     }
     return x;
 }
