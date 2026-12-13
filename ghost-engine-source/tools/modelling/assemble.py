@@ -4,19 +4,24 @@ type `assemble` (node_types/assemble.py, combined-modelling.md D37), which a set
     blender -b --factory-startup --python assemble.py -- --assembly <assembly.json> --part <name> <part.glb> ...
         --out <set.glb> --stats <stats.json> --size LONG DEEP HIGH --budget N
 
-Each part's model is imported as Blender imports the game's glTF (up is +Z), set where the assembly says (its "at"
-in metres, its "turn" in degrees about up) under an empty of its name, once for each place a part has (a list of
-places: the same model stood more than once), and the whole exported as one glTF binary,
+Each part's model is imported as Blender imports the game's glTF (up is +Z), set where the assembly says (a place
+as placing.py reads one: its "at" in metres, its "turn" in degrees about up, or about x, y and z in that order, and
+"mirror" "x" for a twin stood again mirrored across the set's middle) under an empty of its name, once for each
+place a part has (a list of places: the same model stood more than once; a mirrored twin is one more), and the
+whole exported as one glTF binary.  A mirrored twin's meshes are made in place, their faces turned back the right
+way, so no node of the set's file is mirrored,
 each part's paint and maps as they were.  The stats are a build's: triangles, faces, the box and how far its size is
 from the set's, and each part's triangles.
 """
 import json
-import math
 import os
 import sys
 
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Matrix
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import placing  # noqa: E402
 
 
 def Arguments():
@@ -49,7 +54,7 @@ def Main():
             raise SystemExit("{0} has no place in the assembly".format(name))
         # A part that stands more than once (a list of places) is its model imported again for each, its empties
         # named name, name#2, ...
-        places = placed[name] if isinstance(placed[name], list) else [placed[name]]
+        places = placing.Places(placed[name])
         triangles = 0
         for index, place in enumerate(places):
             before = set(bpy.data.objects)
@@ -60,8 +65,17 @@ def Main():
             for thing in imported:
                 if thing.parent is None:
                     thing.parent = holder
-            holder.matrix_world = Matrix.Translation(Vector(place["at"])) @ Matrix.Rotation(
-                math.radians(place.get("turn", 0.0)), 4, "Z")
+            if place["mirror"]:
+                # The twin's empty stands where the set's middle is, unturned, and its meshes are made where the
+                # mirrored place puts them, so no node is mirrored.
+                bpy.context.view_layer.update()
+                for thing in imported:
+                    if thing.type == "MESH":
+                        thing.data.transform(Matrix(place["matrix"]) @ thing.matrix_world)
+                        thing.data.flip_normals()
+                        thing.matrix_world = Matrix.Identity(4)
+            else:
+                holder.matrix_world = Matrix(place["matrix"])
             for thing in imported:
                 if thing.type == "MESH":
                     thing.data.calc_loop_triangles()

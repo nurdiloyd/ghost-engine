@@ -288,7 +288,10 @@ def Main(argv):
     assemble.add_argument("part")
     assemble.add_argument("--at", type=float, nargs=3, required=True, metavar=("ALONG", "ACROSS", "UP"),
                           help="metres from the set's foot, its axes as its sheet's (long, deep, high)")
-    assemble.add_argument("--turn", type=float, default=0.0, help="degrees about up")
+    assemble.add_argument("--turn", type=float, nargs="+", default=[0.0], metavar="DEGREES",
+                          help="degrees about up, or three: about x, y and z, in that order")
+    assemble.add_argument("--mirror", action="store_true",
+                          help="stand the part again, mirrored across the set's middle (a pair of one model)")
     assemble.add_argument("--again", action="store_true",
                           help="one more place for the part beside those it has (the same model stood twice); "
                                "without it the part's places are this one alone")
@@ -542,10 +545,12 @@ def Main(argv):
         return
     if options.command == "assemble":
         whole = Object.Load(options.set)
-        whole.PlacePart(options.part, options.at, options.turn, again=options.again)
+        whole.PlacePart(options.part, options.at, options.turn, again=options.again, mirror=options.mirror)
         places = Object.Places(whole.Assembly()[options.part])
         print("{0} in {1}: {2}".format(options.part, options.set, "; ".join(
-            "at {0} m, turned {1} degrees".format(place["at"], place.get("turn", 0.0)) for place in places)))
+            "at {0} m, turned {1} degrees{2}".format(place["at"], place.get("turn", 0.0),
+                                                     ", and its mirrored twin" if place.get("mirror") else "")
+            for place in places)))
         return
     if options.command == "kind":
         thing = Object.Load(options.name)
