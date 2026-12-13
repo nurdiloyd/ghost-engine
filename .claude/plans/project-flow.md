@@ -778,6 +778,12 @@ rectangle, so each stage is checked by commands and numbers.
   from the editor). The project's map has three nodes, Modelling into the Game and the Game into
   Export; the Architect's card, its field and its edge are gone, and `flow.architectField` with
   them.
+- **D23 No trust question on the top bar** (the user, 2026-12-14: "bu görünümde sağ üstteki
+  build it kısmını kaldıralım", of the project's map, then "burda da", of the viewport). The bar
+  never asks "This project has code. Build and run it?" with its Build it and Not now: it only
+  says a build under way or a failure. Code not yet trusted is asked about by the viewport's
+  middle (`DrawUnbuiltNotice`, Build it) and by the Game's map's Build card, whose button is
+  Build it while the code waits (`trust_code`); `decline_code` is the command's alone.
 
 Each stage is checked on Sands in this branch's editor (its campus a set of seven, its water tank,
 its air tanks and the rest placed) and on the test project's `flow_crate`, with nothing shortened
@@ -1024,3 +1030,9 @@ nodes fit with their title rows alone.
 - 2026-12-13: D22, on `claude/architect-removal-discussion-57e18e`: the Architect's node taken off
   the map with the Architect itself; verified by a picture of a new project's map in the
   worktree's editor (1285): Modelling, Game and Export, no overlap.
+- 2026-12-14: D23, on `claude/confident-newton-29f972`: the top bar's trust question taken out
+  (`DrawTrustPrompt` gone), Build it on the Game's map's Build card while the code waits. Verified in
+  the worktree's editor (1287) on a new project whose `src/Game.cpp` was edited outside and opened
+  again: the project's map, the Game's map and the Scene view pictured with nothing on the bar's
+  right but the viewport's own buttons, the viewport's middle saying Build it, and a click on the
+  Build card's Build it logged `trust_code (map): Built in 0.55 s`.

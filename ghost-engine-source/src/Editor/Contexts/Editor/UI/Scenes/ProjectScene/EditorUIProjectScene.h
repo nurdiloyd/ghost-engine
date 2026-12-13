@@ -209,17 +209,13 @@ public:
     // Writes the title being typed as the project's, unless it is empty (the
     // field gets `currentTitle` back) or already the title.
     void CommitTitleEdit(const std::string& currentTitle);
-    // What the project's code is waiting on, in the top bar between Play and
-    // Export: "Building..." while its module is being built, why a build
-    // failed, and the question a project asks before code it has not been
-    // trusted with is built or run, unless asksTrust is false (Modelling's
-    // bar), which leaves that question to the map and the Game view.
-    void DrawCodeStatus(float startX, float endX, float buttonY, float buttonHeight, bool asksTrust);
-    // One such question and its two answers, right-aligned against `endX`:
-    // 1 for yes, -1 for no, 0 while neither was clicked.
-    int DrawTrustPrompt(float startX, float endX, float buttonY, float buttonHeight, const std::string& prompt,
-                        const char* runLabel);
-    // The same, said in the middle of the viewport while it holds no game yet
+    // What the project's code is waiting on, in the top bar: "Building..."
+    // while its module is being built, and why a build failed. The question a
+    // project asks before code it has not been trusted with is built is never
+    // the bar's (project-flow.md D23): the viewport's middle and the Game's
+    // map's Build card ask it.
+    void DrawCodeStatus(float startX, float endX, float buttonY, float buttonHeight);
+    // The question code not yet trusted asks, said in the middle of the viewport while it holds no game yet
     // (UnbuiltGame), in either view: an empty Scene view says nothing of why
     // it is empty, and the top bar's question is easy to miss. With the button
     // that answers it — build, ask again, build again — whose area is the
@@ -1878,5 +1874,4 @@ private:
     bool isPlayBtnHovered = false;
     bool isMuteButtonHovered = false;
 
-    bool isTrustPromptHovered = false;
 };

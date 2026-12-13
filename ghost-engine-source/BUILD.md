@@ -840,10 +840,10 @@ installed but the developer tools behaviours already need.
 - **Trust.** Nothing is built or run until the project's code — the files under
   `src/`, the manifest's `module` and `build`, and for a `build` project the
   build files beside the manifest — hashes to a value recorded in
-  `projects.json`'s `trustedCode` for that path. Otherwise the top bar asks
-  "This project has code. Build and run it?", and the empty viewport says it
-  too, with a "Build it" button in its middle, in either view
-  (`DrawUnbuiltNotice`). A file edited outside the editor
+  `projects.json`'s `trustedCode` for that path. Otherwise the empty viewport
+  says "This project has code. Build it to see it." with a "Build it" button in
+  its middle, in either view (`DrawUnbuiltNotice`), and the Game's map's Build
+  card has Build it too; the top bar asks nothing (project-flow.md D23). A file edited outside the editor
   changes the hash and is asked about again; a project's data (`scene.json`, a
   city's save) is not code and never asks.
 - **Export.** `EditorUIExportScene::StartModuleExport`: the code must be

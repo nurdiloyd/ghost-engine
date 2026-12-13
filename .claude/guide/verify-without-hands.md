@@ -503,9 +503,9 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   the Build card and over the game's picture on the Game and Scene cards, its word and a bar
   (parallel-project-builds.md D6); there is no build popup, and the editor answers clicks while it
   builds: wait for the `[Build] Built` line before reading the game. Code not recorded as trusted for that path — any file under `src/`
-  edited outside the editor — asks "Build and run it?" in the top bar first; its "Build
-  it" button sits where "Run it" does. Until the game exists the middle of the viewport
-  says the same in either view, with a button of its own ("Build it", "Ask again",
+  edited outside the editor — is built only once trusted: the top bar asks nothing
+  (project-flow.md D23), the Game's map's Build card has Build it while the code waits, and
+  until the game exists the middle of the viewport says it in either view, with a button of its own ("Build it", "Ask again",
   "Build again"; `EditorUIProjectScene::DrawUnbuiltNotice`), centred on what the side
   panel leaves of it.
 - While an agent drives the app (it holds the lock, or sent input or a
