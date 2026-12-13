@@ -729,7 +729,6 @@ nlohmann::json EditorUIProjectScene::ModellingObjectsGraph()
         names.insert(TextAt(object, "name"));
     }
     size_t placedCount = 0;
-    bool hasGoing = false;
     for (const nlohmann::json& object : objects)
     {
         std::string parent = TextAt(object, "parent");
@@ -763,7 +762,6 @@ nlohmann::json EditorUIProjectScene::ModellingObjectsGraph()
         }
         bool isPlaced = state == "placed";
         placedCount += isPlaced ? 1 : 0;
-        hasGoing = hasGoing || !isPlaced;
         nlohmann::json steps = nlohmann::json::array();
         if (object.contains("steps") && object["steps"].is_array())
         {
@@ -803,11 +801,16 @@ nlohmann::json EditorUIProjectScene::ModellingObjectsGraph()
                                  {"in", nlohmann::json::object()},
                                  {"plain", nlohmann::json::array()},
                                  {"at", placeOf(name)}});
-        told["wires"].push_back({{"from", name},
-                                 {"output", "model"},
-                                 {"port", "model"},
-                                 {"to", "assets"},
-                                 {"input", isPlaced ? "placed" : "on your yes"}});
+        // Only a placed model is wired into the assets (D48): one under way
+        // is not theirs yet.
+        if (isPlaced)
+        {
+            told["wires"].push_back({{"from", name},
+                                     {"output", "model"},
+                                     {"port", "model"},
+                                     {"to", "assets"},
+                                     {"input", "placed"}});
+        }
     }
     told["nodes"].push_back({{"id", "new"},
                              {"type", "a brief first"},
@@ -817,18 +820,12 @@ nlohmann::json EditorUIProjectScene::ModellingObjectsGraph()
                              {"in", nlohmann::json::object()},
                              {"plain", nlohmann::json::array()},
                              {"at", placeOf("new")}});
-    // Assets: the placed come in solid, the work under way dashed, as a
-    // setting's wire is.
+    // Assets: one input, the placed models (D48).
     nlohmann::json assetsIn = nlohmann::json::object();
     nlohmann::json assetsOrder = {"placed"};
     if (placedCount > 0)
     {
         assetsIn["placed"] = "models";
-    }
-    if (hasGoing)
-    {
-        assetsIn["on your yes"] = "models";
-        assetsOrder.push_back("on your yes");
     }
     told["nodes"].push_back(
         {{"id", "assets"},
@@ -838,7 +835,7 @@ nlohmann::json EditorUIProjectScene::ModellingObjectsGraph()
           {{"label", "Assets"},
            {"state", placedCount > 0 ? "placed" : ""},
            {"word", std::to_string(placedCount) + (placedCount == 1 ? " model placed" : " models placed")}}},
-         {"inputs", {{"placed", "mesh"}, {"on your yes", "on your word"}}},
+         {"inputs", {{"placed", "mesh"}}},
          {"ports", {{"in", assetsOrder}, {"out", nlohmann::json::array()}}},
          {"in", assetsIn},
          {"plain", nlohmann::json::array()},
@@ -849,6 +846,8 @@ nlohmann::json EditorUIProjectScene::ModellingObjectsGraph()
 void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, float bottom, bool isSteps,
                                               bool isObjects)
 {
+    // The map's cell: the objects' map's is its dots' (D48).
+    const float graphGrid = isObjects ? ModellingPanel::ObjectsGrid : ModellingPanel::GraphGrid;
     // Last frame's boxes: a press is on the one that was drawn under it.
     const nlohmann::json boxesBefore = std::move(modelling.graphBoxes);
     modelling.graphBoxes = nlohmann::json::array();
@@ -992,7 +991,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
                 }
                 PortsOf(plain, wired, box);
                 PictureOf(plain, pictureRoot, box);
-                PlaceOf(plain, ModellingPanel::GraphGrid, box);
+                PlaceOf(plain, graphGrid, box);
                 boxOf[box.id] = (int)boxes.size();
                 boxes.push_back(box);
             }
@@ -1020,7 +1019,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         }
         PortsOf(node, wired, box);
         PictureOf(node, pictureRoot, box);
-        PlaceOf(node, ModellingPanel::GraphGrid, box);
+        PlaceOf(node, graphGrid, box);
         if (node.contains("object") && node["object"].is_object())
         {
             // A BOX OF THE OBJECTS' MAP (D45): its words, its steps as dots,
@@ -1097,7 +1096,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
                     }
                     PortsOf(inner, innerWired, innerBox);
                     PictureOf(inner, pictureRoot, innerBox);
-                    PlaceOf(inner, ModellingPanel::GraphGrid, innerBox);
+                    PlaceOf(inner, graphGrid, innerBox);
                     boxOf[innerBox.id] = (int)boxes.size();
                     boxes.push_back(innerBox);
                 }
@@ -1364,6 +1363,19 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
             }
             box.rank = std::max(box.rank, latest);
         }
+        if (isObjects && canvas.empty())
+        {
+            // Assets stands in a column of its own right of the objects,
+            // whether a placed model is wired into it or none is (D48).
+            for (GraphBox& box : boxes)
+            {
+                if (box.id == "assets")
+                {
+                    box.rank = std::max(box.rank, 1);
+                    lastRank = std::max(lastRank, box.rank);
+                }
+            }
+        }
         std::vector<std::vector<int>> columns((size_t)lastRank + 1);
         for (int index = 0; index < (int)boxes.size(); ++index)
         {
@@ -1609,7 +1621,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
             if (modelling.isGraphBoxDragged)
             {
                 glm::vec2 standsAt = modelling.graphHeldAt + (pointerNow - modelling.graphHeldFrom) / scaleBefore;
-                standsAt = OnGrid(standsAt, ModellingPanel::GraphGrid);
+                standsAt = OnGrid(standsAt, graphGrid);
                 isDragLetGo = !isDown;
                 if (modelling.graphHeldGroup.size() > 1)
                 {
@@ -1680,7 +1692,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         measure.labelScale = labelScale * scale;
         measure.smallScale = smallScale * scale;
         measure.padding = std::round(7.0f * scale);
-        const float grid = ModellingPanel::GraphGrid;
+        const float grid = graphGrid;
         const float columnGap = grid * 3.0f;
         const float leastRowGap = grid * 0.5f;
         measure.columnGap = std::round(columnGap * scale);
@@ -1968,9 +1980,9 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     // drawn: the next grid up, whose points are among these.
     {
         const float ground = 0.09f;
-        // The objects' map's dots are the project map's, 22 points apart at
-        // its own size (D46); the graph's are its grid's.
-        float spacing = (isObjects ? 22.0f : ModellingPanel::GraphGrid) * scale;
+        // The dots are the cells' corners: the objects' map's are the
+        // project map's, 22 points apart at its own size (D46, D48).
+        float spacing = graphGrid * scale;
         while (spacing < 10.0f)
         {
             spacing *= 2.0f;
@@ -2052,9 +2064,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         color.a *= 0.85f;
         BendGUI::DrawCurve(start, start + glm::vec2(reach, 0.0f), end - glm::vec2(reach, 0.0f), end, 1.5f, color,
                            wire.isSetting ? 4.0f : 0.0f, wire.isSetting ? 4.0f : 0.0f);
-        // On the objects' map a dashed wire is a model that goes to the
-        // assets on the user's word (D45), not a setting.
-        std::string kindName = !wire.isSetting ? wire.kind : isObjects ? "on your yes" : "a setting";
+        std::string kindName = !wire.isSetting ? wire.kind : "a setting";
         if (std::find(kindsShown.begin(), kindsShown.end(), kindName) == kindsShown.end())
         {
             kindsShown.push_back(kindName);
@@ -2139,7 +2149,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         {
             continue;
         }
-        float around = std::round(ModellingPanel::GraphGrid * scale);
+        float around = std::round(graphGrid * scale);
         float nameHeight = std::round(16.0f * scale);
         glm::vec4 ground(groundLeast.x - around, groundLeast.y - around - nameHeight,
                          groundMost.x - groundLeast.x + around * 2.0f,
@@ -2572,8 +2582,8 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     for (size_t index = 0; index < legendCount; index++)
     {
         const std::string& kind = kindsShown[index];
-        bool isDashed = kind == "a setting" || kind == "on your yes";
-        glm::vec4 color = KindColor(kind == "on your yes" ? std::string("mesh") : isDashed ? std::string() : kind);
+        bool isDashed = kind == "a setting";
+        glm::vec4 color = KindColor(isDashed ? std::string() : kind);
         float kindWidth = BendGUI::GetTextWidth(kind, smallScale);
         glm::vec2 start(legendX, legendY);
         glm::vec2 end(legendX + legendLine, legendY);
@@ -2645,7 +2655,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
                                                      modelling.graphLegendRect.z, modelling.graphLegendRect.w)},
                              {"zoomRect", RectJson(modelling.graphZoomRect.x, modelling.graphZoomRect.y,
                                                    modelling.graphZoomRect.z, modelling.graphZoomRect.w)},
-                             {"grid", ModellingPanel::GraphGrid},
+                             {"grid", graphGrid},
                              {"boxWidth", boxes.empty() ? 0.0f : boxes.front().width},
                              {"held", modelling.graphHeldBox},
                              {"selected", selectedNow},

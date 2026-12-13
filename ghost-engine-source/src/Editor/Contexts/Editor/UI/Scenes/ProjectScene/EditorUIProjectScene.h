@@ -1072,6 +1072,10 @@ private:
         // every box's corner stands on it, laid out or put there by hand,
         // and every box is as wide as the widest, taken up to it (G7).
         static constexpr float GraphGrid = 16.0f;
+        // The objects' map's cell (combined-modelling.md D48): the project
+        // map's dots' spacing, which it draws (D46), so every box of it is
+        // as wide and as tall as whole cells of the dots it stands on.
+        static constexpr float ObjectsGrid = 22.0f;
         static constexpr float GraphZoomLeast = 0.4f;
         static constexpr float GraphZoomMost = 4.0f;
         static constexpr float GraphZoomStep = 1.25f;

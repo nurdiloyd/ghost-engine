@@ -2,7 +2,7 @@
 
 **Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D46 are on master (last merge 7094a0d,
 version 1274). D47, the objects' map's dots seen through the top bar, is built and verified on
-`claude/objects-ground-under-bar` and waits on the user's word to merge; the head's own next step stays set aside by the user.
+`claude/objects-ground-under-bar`, and D48, the objects' map's boxes whole cells of its dots and only placed models wired, with it; they wait on the user's word to merge; the head's own next step stays set aside by the user.
 
 ## Problem
 
@@ -357,6 +357,15 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   rows, the bar draws no band of its own there, and its card and its crumb's buttons have no fill at rest
   (`BarFill`), only the card's border, so the dots show through them as on the project's map, which has
   no bar. Every other screen keeps the bar as it was.
+- **D48 The objects' map's boxes are whole cells of its dots, and only a placed model is wired.** (The
+  user, 2026-12-13: "bir node'un genişliği ve yüksekliği, sadece birim cell'in katları olabilmeli" and
+  "burda onYourEyes diye bir input alanına gerek yok, placed olmayanların bağlantısı gözükmesin", of the
+  objects' map at 244 %.) The objects' map's cell is its dots' spacing, 22 points (`ObjectsGrid`; the
+  build's and step map's stay 16, `GraphGrid`, whose dots they already are): every box is as wide and
+  as tall as whole cells and its corner stands on a dot, laid out, dragged or moved by
+  `move_graph_node`. Assets has one input, `placed`; a model under way has no wire, and Assets keeps a
+  column of its own right of the objects even when nothing is wired into it. The legend's "on your
+  yes" went with it. This takes back D45's `on your yes` input and its dashed wires.
 
 ## The design
 
@@ -1573,3 +1582,8 @@ Of the plan as first written:
   left unfilled there. Verified in the worktree's editor (1274) by pictures: the dots seen inside the bar's
   card over the objects' map, the step map's bar unchanged; the crumb's map button still took the tab back
   to the project's map (`show_flow (button)` in the log).
+- 2026-12-13: D48, on `claude/objects-ground-under-bar`: the objects' map laid on a cell of 22 points and
+  wired only where a model is placed. Verified in the worktree's editor (1274) on the Sand Officer node,
+  with nothing placed: no wire and no legend, Assets alone in the right column with its `placed` input;
+  at 244 % (scale 3.05, dots 67.1 points apart) the boxes 17 cells wide and 7, 4, 4 and 3 high
+  (1141 by 470, 268 and 201 points), the two columns 20 cells apart, Assets' edge on a column of dots.
