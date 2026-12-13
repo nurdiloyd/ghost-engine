@@ -1,7 +1,7 @@
 # The project as a flow
 
-**Status:** active (2026-12-13): D19, the map's heading without the project's title, is built and checked on
-branch `claude/map-without-title`, waiting for the user's word to merge.
+**Status:** active (2026-12-13): D19, the map's heading without the project's title, and D20, no keys at its
+bottom right, are on master; nothing of the map waits.
 
 ## Problem
 
@@ -124,6 +124,11 @@ strip; C, a free canvas with a node an object. The user chose by its buttons and
   in place beside it, as Build and Export open on the project's map (D6): its pictures, the model
   for build, bake, review and place, and the user's word. `?design=nested` (and `level`, `object`,
   `step`, `card`) opens it in the mockup.
+
+- **D20 No keys at the map's bottom right** (the user, 2026-12-13: "sağ alttaki kısmı kaldıralım",
+  of the project's map). The line "M  the map      Ctrl+K  commands" (Cmd+K on a Mac) is gone; the
+  legend stays at the bottom left. The keys still work, and the command palette lists every
+  command with its key.
 
 ## Milestones
 
@@ -1003,3 +1008,5 @@ nodes fit with their title rows alone.
 - 2026-12-13: D19 on `claude/map-without-title`, checked in the worktree's editor (1278) by a
   picture of a new project's map: no title at its top left, "Nothing waits for you" in its place,
   the project's name in the bar's crumb alone.
+- 2026-12-13: D20 (first written as D19, renumbered at the merge beside the title's D19), on `claude/angry-turing-19e0b1`: the keys line at the map's bottom right taken
+  away; verified by a picture of the project's map in the worktree's editor.
