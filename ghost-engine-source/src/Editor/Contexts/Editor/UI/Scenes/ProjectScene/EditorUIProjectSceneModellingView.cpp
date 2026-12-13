@@ -1326,9 +1326,17 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
                 {
                     said += (said.empty() ? "" : ", ") + NumberText(value);
                 }
+                // A turn of one number (about up) or three (about x, y and z), and a mirrored twin's word.
+                const nlohmann::json turn = places[index].value("turn", nlohmann::json(0));
+                std::string turned;
+                for (const nlohmann::json& value : turn.is_array() ? turn : nlohmann::json::array({turn}))
+                {
+                    turned += (turned.empty() ? "" : ", ") + NumberText(value);
+                }
+                bool mirrored = places[index].contains("mirror") && !places[index]["mirror"].is_null() &&
+                                places[index]["mirror"] != false;
                 row(partName + (index > 0 ? " #" + std::to_string(index + 1) : ""), said,
-                    NumberText(places[index].value("turn", nlohmann::json(0))) + " deg", Theme::TextGray,
-                    Theme::TextLightGray);
+                    turned + " deg" + (mirrored ? ", and mirrored" : ""), Theme::TextGray, Theme::TextLightGray);
             }
         }
         const nlohmann::json numbers = step.value("numbers", nlohmann::json::object());
