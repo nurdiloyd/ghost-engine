@@ -1,7 +1,7 @@
 # The project as a flow
 
-**Status:** active (2026-12-09): M8 (the Codes node, D17) and M9 (Modelling a kind of node, D18) are
-built and checked on branch `claude/game-map-codes-node`, waiting for the user's word to merge.
+**Status:** active (2026-12-13): D19, the map's heading without the project's title, is built and checked on
+branch `claude/map-without-title`, waiting for the user's word to merge.
 
 ## Problem
 
@@ -760,6 +760,11 @@ rectangle, so each stage is checked by commands and numbers.
   project's unless its entry says its own, the kit, the drawing tool and the kinds the project's.
   Each stands on the project's map with its edge into the Game, and its workspace shows its own
   objects alone; every pipeline command runs in the node it is given, else the one shown.
+- **D19 The map's heading has no title** (the user, 2026-12-13: "sol üstteki Desert Sweepers
+  başlığını kaldıralım", of the project's map). The bar's first crumb names the project, so the map's
+  heading is only the line that sums it up, standing where the title stood, and the map's columns
+  begin 24 points higher. The title was renamed by a click on it there (M2 a); nothing else renames a
+  project now.
 
 Each stage is checked on Sands in this branch's editor (its campus a set of seven, its water tank,
 its air tanks and the rest placed) and on the test project's `flow_crate`, with nothing shortened
@@ -995,3 +1000,6 @@ nodes fit with their title rows alone.
   `flow`. On the same branch, at the user's next word ("bu görünümde, top band'de export tuşunu
   kaldıralım", of the Game's viewport): the top bar has no Export button, Adjust standing at its right
   end; the map's Export node and `show_export_popup` open the popup.
+- 2026-12-13: D19 on `claude/map-without-title`, checked in the worktree's editor (1278) by a
+  picture of a new project's map: no title at its top left, "Nothing waits for you" in its place,
+  the project's name in the bar's crumb alone.
