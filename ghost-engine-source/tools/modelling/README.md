@@ -254,8 +254,8 @@ is shown. The place step's "Place it in the scene" takes the stage away and
 runs `place_model` where the game's Scene camera looks.
 
 An object built by a recipe has its build's graph (the engine's
-`.claude/plans/combined-modelling.md` G3, D15): a click on its build
-step's node, which says "graph", shows it in the step map's place
+`.claude/plans/combined-modelling.md` G3, D15): a double click on its
+build step's box (D57) shows it in the step map's place
 (`show_modelling_panel` `graph: true`), read only, from `pipeline.py
 recipe <name> --json` read every five seconds while it is shown. A box
 for each of the recipe's nodes with its id, its type and its state as

@@ -1,7 +1,7 @@
 # Intelligence Combined Modelling
 
 **Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D56 are on master (version 1278);
-the head's own next step stays set aside by the user.
+D57, the build's box opening its graph by a double click, is on `claude/build-box-double-click`, waiting on the user's word to merge; the head's own next step stays set aside by the user.
 
 ## Problem
 
@@ -326,7 +326,8 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   middle drag, a box dragged onto the grid (`move_graph_node` with `steps`, kept in the object's
   `steps-map.json`, its `recipe-map.json` left alone), the band and Shift choice, `tidy`. A box's click
   opens the step's card beside it as before (`{"step"}`), the build's holding the breakdown's; the
-  build's box has `graph` when its build is a recipe, opening the recipe's graph, and Escape comes back.
+  build's box has `graph` when its build is a recipe, opening the recipe's graph, and Escape comes back
+  (D57: no chip since, its double click).
   The tools tell the map as `detail`'s `steps_graph` (`combine.StepsGraph`), and the two-row map
   (`DrawModellingStepMap`) is gone.
 - **D44 A graph's card has no buttons.** (The user, 2026-12-13: "esc ve its steps tuşlarını kaldıralım",
@@ -417,6 +418,11 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   and every screen draws over it what stands under the bar, a viewport that fills its column, the
   maps' ground and dots from the window's top, the frames before a map is read included. The flag is
   gone, and no screen's look under the bar depends on the frame.
+- **D57 The build's box opens its graph by a double click.** (The user, 2026-12-13: "build node'undan
+  graph butonunu kaldır, çift tıklayınca içine girelim".) The `graph` chip on the step map's build
+  box is gone; the box pressed twice within 400 ms opens the recipe's graph, as a set's part is
+  entered (D42), the first press opening and the second shutting its card as a click does. Its box
+  tells `opensGraph` in `layout.graph.boxes` (the map's `cards` too) in place of the chip's rect.
 
 ## The design
 
@@ -1659,3 +1665,7 @@ Of the plan as first written:
   the Sand Officer's project: entering the object from the objects' map pictured 24 times in 1.5 s; the
   three frames reading its steps and every one after showed the map's ground, (33, 31, 30), left of the
   bar's card and under it, and the card its own grey, (40, 38, 37).
+- 2026-12-13: D57 on `claude/build-box-double-click`, verified in the worktree's editor (1278) on the copy
+  of the Sand Officer's project: the step map's build box drawn with no chip and `opensGraph` true; one
+  click opened the build's card (`cardOpen`, `chosenStep` build); two presses 60 ms apart by `/input`
+  showed the graph (`level` graph, card shut, the path ending in build).

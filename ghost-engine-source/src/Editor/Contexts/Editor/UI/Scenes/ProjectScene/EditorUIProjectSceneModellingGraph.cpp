@@ -252,8 +252,8 @@ namespace
         bool canOpen = false;
         bool isOpenPart = false;
         // The build step's box on the step map (D43), when its build is a
-        // recipe: its graph chip opens that graph.
-        bool hasGraphChip = false;
+        // recipe: its double click opens that graph (D57).
+        bool opensGraph = false;
         // A box of the objects' map (D45): an object, + New or Assets, the
         // name it shows when it is not its id, its state as the map says it
         // (waiting, working, failed, placed, next) and its word.
@@ -551,10 +551,6 @@ namespace
         if (box.isPart)
         {
             title += 6.0f * scale + ChipWidth("enter", measure.smallScale, 5.0f * scale);
-        }
-        if (box.hasGraphChip)
-        {
-            title += 6.0f * scale + ChipWidth("graph", measure.smallScale, 5.0f * scale);
         }
         float subtitle = BendGUI::GetTextWidth(BoxSubtitle(box, insideCount), measure.smallScale);
         float widestIn = 0.0f;
@@ -1024,7 +1020,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         if (node.contains("step") && node["step"].is_object())
         {
             box.isStep = true;
-            box.hasGraphChip = isSteps && id == "build" && ModellingObjectHasRecipe();
+            box.opensGraph = isSteps && id == "build" && ModellingObjectHasRecipe();
             box.isTurn = node["step"].value("turn", false);
             box.isMade = node["step"].value("made", false);
         }
@@ -2181,7 +2177,6 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     }
     // The boxes.
     std::string clickedBox;
-    bool isGraphChipPressed = false;
     std::string enteredBox;
     std::string toggledGroup;
     bool isToggledOpen = true;
@@ -2243,27 +2238,6 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         float titleRight = box.x + box.width - padding;
         // Its chips at the right of its first line: a part's enter, a
         // group's open, and model.
-        nlohmann::json graphChip;
-        if (box.hasGraphChip)
-        {
-            // The build's graph, from its step's box (D43).
-            const std::string graphWord = "graph";
-            float chipWidth = ChipWidth(graphWord, measure.smallScale, 5.0f * scale);
-            float chipHeight = std::round(14.0f * scale);
-            float chipX = titleRight - chipWidth;
-            float chipY = lineOne - chipHeight * 0.5f;
-            if (BendGUI::DrawButton(chipX, chipY, chipWidth, chipHeight, Theme::Background, Theme::ButtonHover,
-                                    Theme::RadiusButtonSmall, Theme::StrokeRegular, Theme::BorderLight) &&
-                isPointerOverArea)
-            {
-                isGraphChipPressed = true;
-            }
-            BendGUI::DrawText(graphWord, chipX + 5.0f * scale,
-                              BendGUI::GetCenteredTextBaseline(lineOne, measure.smallScale), measure.smallScale,
-                              Theme::TextLightGray);
-            graphChip = RectJson(chipX, chipY, chipWidth, chipHeight);
-            titleRight = chipX - 6.0f * scale;
-        }
         nlohmann::json enterChip;
         if (box.isPart)
         {
@@ -2409,9 +2383,9 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
             shown["inside"] = insideCount[box.id];
             shown["open"] = groupChip;
         }
-        if (box.hasGraphChip)
+        if (box.opensGraph)
         {
-            shown["graph"] = graphChip;
+            shown["opensGraph"] = true;
         }
         if (box.isObject)
         {
@@ -2721,10 +2695,6 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     {
         commands->Execute("move_graph_node", {{"auto", true}, {"steps", isSteps}, {"objects", isObjects}}, "click");
     }
-    else if (isGraphChipPressed)
-    {
-        commands->Execute("show_modelling_panel", {{"graph", true}}, "click");
-    }
     else if (!enteredBox.empty())
     {
         commands->Execute("show_modelling_panel", {{"enter", enteredBox}}, "click");
@@ -2784,10 +2754,32 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         // A step's box opens the step's own card, Approve and Fix on it: the
         // breakdown's in the build's graph (D41), every step's on the step
         // map (D43); its click again shuts it.
-        bool isOpen = modelling.isStepCardOpen &&
-                      (modelling.chosenStep == clickedBox ||
-                       (isSteps && clickedBox == "build" && modelling.chosenStep == "breakdown"));
-        commands->Execute("show_modelling_panel", {{"step", isOpen ? "" : clickedBox}}, "click");
+        // The build's box, when its build is a recipe, pressed twice in a
+        // short while opens its graph (D57), as a part's is entered.
+        bool opensGraph = false;
+        for (const GraphBox& box : boxes)
+        {
+            if (box.id == clickedBox && box.opensGraph)
+            {
+                opensGraph = true;
+            }
+        }
+        auto now = std::chrono::steady_clock::now();
+        bool isSecondPress = opensGraph && modelling.lastPressedPart == clickedBox &&
+                             now - modelling.lastPressedPartAt < std::chrono::milliseconds(400);
+        modelling.lastPressedPart = opensGraph && !isSecondPress ? clickedBox : std::string();
+        modelling.lastPressedPartAt = now;
+        if (isSecondPress)
+        {
+            commands->Execute("show_modelling_panel", {{"graph", true}}, "double click");
+        }
+        else
+        {
+            bool isOpen = modelling.isStepCardOpen &&
+                          (modelling.chosenStep == clickedBox ||
+                           (isSteps && clickedBox == "build" && modelling.chosenStep == "breakdown"));
+            commands->Execute("show_modelling_panel", {{"step", isOpen ? "" : clickedBox}}, "click");
+        }
     }
     else if (!clickedBox.empty() && !isDragLetGo)
     {

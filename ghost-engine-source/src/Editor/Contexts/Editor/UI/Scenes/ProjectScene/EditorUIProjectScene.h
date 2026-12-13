@@ -1023,6 +1023,8 @@ private:
         float enteredPan = 0.0f;
         float enteredScroll = 0.0f;
         bool isEnteredViewKept = false;
+        // The box last pressed that a second press opens, a set's part
+        // (D42) or the build's box on the step map (D57), and when.
         std::string lastPressedPart;
         std::chrono::steady_clock::time_point lastPressedPartAt;
         // A set's part shown open (combined-modelling.md D38; its node is

@@ -3394,7 +3394,7 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
                                           {"condition", StringOf(box, "condition")},
                                           {"state", StringOf(box, "state")},
                                           {"chosen", box.value("chosen", false)},
-                                          {"opensGraph", box.contains("graph")},
+                                          {"opensGraph", box.value("opensGraph", false)},
                                           {"holds", id == "build" ? nlohmann::json::array({"breakdown"})
                                                                   : nlohmann::json::array()}});
         }
