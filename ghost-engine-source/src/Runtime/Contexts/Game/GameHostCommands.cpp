@@ -1341,6 +1341,9 @@ void RegisterGameHostCommands(GameHost& gameHost)
         game["module"] = (activeGame != nullptr) ? nlohmann::json(activeGame->Name()) : nlohmann::json();
         game["running"] = host->IsRunning();
         game["paused"] = host->IsPaused();
+        // Still making its world over frames, neither updated nor drawn
+        // (IGame::ContinueLoading, game-loads-aside.md D1).
+        game["loading"] = host->IsGameLoading();
         game["stepsOwed"] = host->StepsOwed();
         game["simulatedSeconds"] = host->SimulatedSeconds();
         game["saveDirectory"] = host->SaveDirectory();

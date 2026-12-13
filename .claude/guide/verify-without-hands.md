@@ -229,7 +229,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   user's touches by where they came from (pointer, button, key, focus,
   size, a tab's link …) and `window.secondsSinceTouch` says when the last
   was; `tabs.framesByPace` counts the frames by why each came (agent,
-  run, touch, moving, caret, idle, unseen …).
+  run, game loading, touch, moving, caret, idle, unseen …).
   The project's map's facts are worked out again only when what they are
   read from changed, or after a second (a quarter while a node works, every
   frame while a map is drawn), and at once for a command or `get_state`,
@@ -313,6 +313,10 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   GameHost resolved it (`CaptureGameImage`;
   a project's meshes and textures arrive over the seconds after it opens, so
   `wait_for_assets` first when the picture must have them all, and
+  a game may go on making its world over frames after it opens or is
+  rebuilt (`get_state`'s `game.loading`, game-loads-aside.md D1), drawing
+  nothing and its views saying "No view" until it is done, its `game_`
+  commands not there yet and `play` refused meanwhile; and
   `get_state`'s `game.assets` counts them, with the vertices and indices
   their meshes hold on the GPU):
   no panels, cards or rounded corners, at the game target's own pixels, which

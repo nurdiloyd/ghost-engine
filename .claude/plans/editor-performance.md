@@ -1305,3 +1305,7 @@ as noted.
   frame went from 1.6-1.8 s to 1.2 s, pixels and tests unchanged.
 - 2026-12-11: S3 merged into master on the user's word (project-sands
   `87d40758`, this plan's record `b9fdbb0a`).
+- 2026-12-13: a rebuild of Desert Sweepers froze the editor for 4.9 to 5.3 s,
+  the main thread waiting in `SandsGame::Load` for the dunes' thread (S3);
+  game-loads-aside.md does S4's engine half (`IGame::ContinueLoading`)
+  and Sands' load over frames.

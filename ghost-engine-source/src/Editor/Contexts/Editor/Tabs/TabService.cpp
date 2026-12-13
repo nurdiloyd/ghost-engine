@@ -593,6 +593,12 @@ const char* TabService::WorkingReason() const
     {
         return "run";
     }
+    // Asked for its load's next piece once a frame (IGame::ContinueLoading):
+    // an idle frame in two seconds would make a load of seconds a minute's.
+    if (Contexts::Get<GameHost>()->IsGameLoading())
+    {
+        return "game loading";
+    }
     if (Contexts::Get<ProjectBuilder>()->IsBusy())
     {
         return "build";

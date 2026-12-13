@@ -33,6 +33,7 @@
 #include <cmath>
 #include <filesystem>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace
@@ -304,7 +305,7 @@ void GameHost::Activate(std::unique_ptr<IGame> game, const std::string& projectD
     // started.
     SceneFraming framing = activeGame->Framing();
     editorCamera.Reset(framing.focusPoint, framing.radius);
-    pendingFraming.isWaiting = Contexts::Get<AssetService>()->MeshesLoading() > 0;
+    pendingFraming.isWaiting = isGameLoading || Contexts::Get<AssetService>()->MeshesLoading() > 0;
     pendingFraming.focusPoint = editorCamera.FocusPoint();
     pendingFraming.yawDegrees = editorCamera.YawDegrees();
     pendingFraming.pitchDegrees = editorCamera.PitchDegrees();
@@ -351,8 +352,60 @@ void GameHost::LoadGame(std::unique_ptr<IGame> game, const std::string& projectD
     LogService::Log(std::string("[GameHost] Loading game: ") + activeGame->Name());
     activeGame->Load(activeProjectDirectory);
 
-    // Its own commands once it has loaded, so it can offer what it built.
+    // What does not fit in this frame goes on over the next ones
+    // (game-loads-aside.md D1); a game made in one frame is done here.
+    isGameLoading = true;
+    loadAsks = 0;
+    loadStartedAt = std::chrono::steady_clock::now();
+    ContinueLoading();
+}
+
+void GameHost::ContinueLoading()
+{
+    if (activeGame == nullptr || !isGameLoading)
+    {
+        return;
+    }
+
+    bool isLoaded = false;
+    {
+        FrameTiming::Section loadingSection("game: loading");
+        isLoaded = activeGame->ContinueLoading();
+    }
+    ++loadAsks;
+    if (isLoaded)
+    {
+        isGameLoading = false;
+        OnGameLoaded();
+    }
+}
+
+void GameHost::FinishLoading()
+{
+    // A game waiting on a thread of its own answers false at once until
+    // that is done: asked again a millisecond later, not in a spin.
+    while (activeGame != nullptr && isGameLoading)
+    {
+        ContinueLoading();
+        if (isGameLoading)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+}
+
+void GameHost::OnGameLoaded()
+{
+    // Its own commands once it has loaded, so it can offer what it built,
+    // and none of them can reach a world half made.
     gameCommandNames = RegisterGameCommands(*this);
+    if (loadAsks > 1)
+    {
+        std::chrono::duration<double, std::milli> took = std::chrono::steady_clock::now() - loadStartedAt;
+        LogService::Log(std::string("[GameHost] ") + activeGame->Name() + " loaded " +
+                        std::to_string(static_cast<long long>(took.count())) + " ms after its Load, asked " +
+                        std::to_string(loadAsks) + " times.");
+    }
 }
 
 void GameHost::SaveActiveGame()
@@ -369,6 +422,10 @@ void GameHost::Clear()
     {
         return;
     }
+
+    // A load still going on is finished first, so Save and Unload meet a
+    // game that has loaded (IGame::ContinueLoading).
+    FinishLoading();
 
     // Its commands first: from here on nothing may reach a game on its way out.
     UnregisterGameCommands(gameCommandNames);
@@ -433,7 +490,8 @@ void GameHost::Update()
     }
 
     // Not while the stage is shown: the camera then is the stage's.
-    if (pendingFraming.isWaiting && !modelStage.isShown && Contexts::Get<AssetService>()->MeshesLoading() == 0)
+    if (pendingFraming.isWaiting && !isGameLoading && !modelStage.isShown &&
+        Contexts::Get<AssetService>()->MeshesLoading() == 0)
     {
         pendingFraming.isWaiting = false;
         if (IsWhereFramed(editorCamera))
@@ -460,6 +518,17 @@ void GameHost::Update()
         GameFrame stageFrame = CurrentFrame();
         stageFrame.isPlaying = false;
         modelStage.game->Update(Time::DeltaTime(), stageFrame);
+    }
+
+    // A game still loading is asked for its load's next piece and nothing
+    // else: it is neither stepped nor drawn until that is done.
+    if (isGameLoading)
+    {
+        ContinueLoading();
+        if (isGameLoading)
+        {
+            return;
+        }
     }
 
     // A held run is not stepped at all, unless a step is owed: then it is
@@ -587,6 +656,10 @@ void GameHost::BeginRun(bool canBeUndone)
     {
         return;
     }
+
+    // A run meets a game that has loaded: one asked for mid-load (a player
+    // starts its run right after Activate) waits for the rest of it.
+    FinishLoading();
 
     // Before the flag, so the world a rehearsal will be measured against is the
     // one nothing has touched yet.
@@ -1478,6 +1551,18 @@ void GameHost::RenderActiveGame(const GameViewport& viewport, const glm::vec4& b
     }
     lastViewport = targetViewport;
 
+    // A game still loading has no picture (IGame::ContinueLoading): the
+    // panel's own colour shows, the editor says "No view" over it, and
+    // whoever waits for a whole picture (a player's splash, wait_for_assets,
+    // capture_frames) goes on waiting.
+    if (isGameLoading && !IsModelStageDrawn())
+    {
+        PictureCompleteness::BeginFrame();
+        PictureCompleteness::NoteMissing();
+        PictureCompleteness::EndFrame();
+        return;
+    }
+
     IGLBridge* bridge = Contexts::Get<WindowService>()->GetBridge();
     int fullFramebufferWidth = 0;
     int fullFramebufferHeight = 0;
@@ -1691,9 +1776,18 @@ void GameHost::DropModelStage()
 
 std::string GameHost::ActiveGameViewNotice() const
 {
+    if (activeGame == nullptr)
+    {
+        return std::string();
+    }
+    // In either view while the game is still loading: neither has a picture.
+    if (isGameLoading && !IsModelStageDrawn())
+    {
+        return std::string("No view");
+    }
     // Not in the Scene view, which is the editor's surface and has its camera
     // whatever the scene holds.
-    if (activeGame == nullptr || activeView != GameView::Game)
+    if (activeView != GameView::Game)
     {
         return std::string();
     }

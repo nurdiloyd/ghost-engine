@@ -821,6 +821,21 @@ void EditorUIProjectScene::RegisterCommands()
                        {"view", GameViewName(gameHost->ActiveView())},
                        {"paused", gameHost->IsPaused()},
                        {"milliseconds", actionTiming.play}});
+    },
+    [this, gameHost]()
+    {
+        std::string unavailable = ProjectUnavailability();
+        if (!unavailable.empty())
+        {
+            return unavailable;
+        }
+        // A run meets a loaded game (game-loads-aside.md D1): starting one
+        // now would wait for the rest of the load in the editor's frame.
+        if (!gameHost->IsRunning() && gameHost->IsGameLoading())
+        {
+            return std::string("The game is still loading: play once get_state's game.loading is false.");
+        }
+        return std::string();
     });
 
     CommandSpec stop;

@@ -1275,7 +1275,15 @@ void EditorUIProjectScene::DrawFlowGamePicture(const glm::vec4& rect)
     const float radius = 8.0f;
     BendGUI::DrawPanel(rect.x, rect.y, rect.z, rect.w, Theme::SceneBackground, radius);
     static IGame* picturedGame = nullptr;
-    if (!isUnbuilt)
+    // A game still making its world has no picture (game-loads-aside.md
+    // D1): none is taken, the last game's is not shown, and one is taken as
+    // soon as it has loaded.
+    bool isLoading = !isUnbuilt && gameHost->IsGameLoading();
+    if (isLoading)
+    {
+        flow.isPictureWanted = true;
+    }
+    else if (!isUnbuilt)
     {
         double every = gameHost->IsRunning() ? ProjectFlow::PictureEveryPlaying : ProjectFlow::PictureEveryStopped;
         double age = std::chrono::duration<double>(std::chrono::steady_clock::now() - flow.pictureTakenAt).count();
@@ -1287,7 +1295,7 @@ void EditorUIProjectScene::DrawFlowGamePicture(const glm::vec4& rect)
             flow.pictureRectSize = glm::vec2(rect.z, rect.w);
         }
     }
-    if (flow.pictureTexture != 0 && !isUnbuilt)
+    if (flow.pictureTexture != 0 && !isUnbuilt && !isLoading)
     {
         BendGUI::BeginRoundedClip(rect.x, rect.y, rect.z, rect.w, BendGUI::Corner(radius));
         BendGUI::DrawImage(flow.pictureTexture, rect.x, rect.y, rect.z, rect.w);
@@ -1299,9 +1307,9 @@ void EditorUIProjectScene::DrawFlowGamePicture(const glm::vec4& rect)
     std::string buildWord;
     float buildFraction = 0.0f;
     bool isBuilding = BuildAtWork(buildWord, buildFraction);
-    if (!isBuilding && (flow.pictureTexture == 0 || isUnbuilt))
+    if (!isBuilding && (flow.pictureTexture == 0 || isUnbuilt || isLoading))
     {
-        std::string notice = isUnbuilt ? "not built yet" : "no picture yet";
+        std::string notice = isUnbuilt ? "not built yet" : (isLoading ? "no view" : "no picture yet");
         float noticeWidth = BendGUI::GetTextWidth(notice, FactScale);
         BendGUI::DrawText(notice, rect.x + (rect.z - noticeWidth) * 0.5f,
                           BendGUI::GetCenteredTextBaseline(rect.y + rect.w * 0.5f, FactScale), FactScale,
