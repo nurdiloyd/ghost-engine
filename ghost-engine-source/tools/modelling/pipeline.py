@@ -59,8 +59,9 @@ def ShowStatus(thing, as_json):
         print("  a set of " + ", ".join(summary["parts"]))
         for part in summary["parts"]:
             places = Object.Places(summary["assembly"].get(part))
-            print("    {0:<20} {1}".format(part, "; ".join("at {0} m, turned {1} degrees".format(
-                place["at"], place.get("turn", 0.0)) for place in places) if places
+            print("    {0:<20} {1}".format(part, "; ".join("at {0} m, turned {1} degrees{2}".format(
+                place["at"], place.get("turn", 0.0), ", and its mirrored twin" if place.get("mirror") else "")
+                for place in places) if places
                 else "no place yet (pipeline.py assemble)"))
     for row in summary["steps"]:
         line = "  [{0}] {1:<9} {2:<8}".format(MARKS[row["condition"]], row["step"], row["condition"])

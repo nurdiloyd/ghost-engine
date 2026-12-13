@@ -611,23 +611,84 @@ namespace
         return assetFile.substr(assets.size());
     }
 
-    // A turn about up, in degrees, as the Transform's quaternion.
-    nlohmann::json TurnAboutUp(double degrees)
+    // A turn as the Transform's quaternion, in the scene's axes (x, y up, z).
+    struct Turn
+    {
+        double x = 0.0;
+        double y = 0.0;
+        double z = 0.0;
+        double w = 1.0;
+    };
+
+    // A turn of `degrees` about an axis of length one, right-handed.
+    Turn TurnAbout(double axisX, double axisY, double axisZ, double degrees)
     {
         double half = degrees * 3.14159265358979323846 / 360.0;
-        return {{"x", 0.0}, {"y", std::sin(half)}, {"z", 0.0}, {"w", std::cos(half)}};
+        double sine = std::sin(half);
+        return {axisX * sine, axisY * sine, axisZ * sine, std::cos(half)};
     }
 
-    // A model's object: where it stands, what it draws and, with `body`, a
-    // Collider of that shape of the model it draws (a Collider that names no
-    // mesh takes its MeshRenderer's), on `bodyLayer`: met as it is drawn.
-    nlohmann::json ModelComponents(double x, double y, double z, double turnDegrees, const std::string& mesh,
-                                   const std::string& body = std::string(),
+    Turn TurnAboutUp(double degrees)
+    {
+        return TurnAbout(0.0, 1.0, 0.0, degrees);
+    }
+
+    // `second` turned, then `first`: the quaternions' product, first * second.
+    Turn TurnThen(const Turn& first, const Turn& second)
+    {
+        return {first.w * second.x + first.x * second.w + first.y * second.z - first.z * second.y,
+                first.w * second.y - first.x * second.z + first.y * second.w + first.z * second.x,
+                first.w * second.z + first.x * second.y - first.y * second.x + first.z * second.w,
+                first.w * second.w - first.x * second.x - first.y * second.y - first.z * second.z};
+    }
+
+    // A vector turned by `turn`.
+    std::vector<double> Turned(const Turn& turn, double x, double y, double z)
+    {
+        // v + 2w (q x v) + 2 q x (q x v), q the turn's axis part.
+        double crossX = turn.y * z - turn.z * y;
+        double crossY = turn.z * x - turn.x * z;
+        double crossZ = turn.x * y - turn.y * x;
+        return {x + 2.0 * (turn.w * crossX + turn.y * crossZ - turn.z * crossY),
+                y + 2.0 * (turn.w * crossY + turn.z * crossX - turn.x * crossZ),
+                z + 2.0 * (turn.w * crossZ + turn.x * crossY - turn.y * crossX)};
+    }
+
+    nlohmann::json RotationOf(const Turn& turn)
+    {
+        return {{"x", turn.x}, {"y", turn.y}, {"z", turn.z}, {"w", turn.w}};
+    }
+
+    // A set's part's turn as its assembly says it (tools/modelling/placing.py's Matrix), in the scene's axes: one
+    // number, degrees about up, or three, degrees about the sheet's x, y and z in that order. The sheet's axes
+    // (along, across, up) are the scene's x, -z and y, as the glTF exporter turns them, so a turn about the
+    // sheet's across is one about the scene's -z.
+    Turn SheetTurn(double aboutAlong, double aboutAcross, double aboutUp)
+    {
+        return TurnThen(TurnAbout(0.0, 1.0, 0.0, aboutUp),
+                        TurnThen(TurnAbout(0.0, 0.0, -1.0, aboutAcross), TurnAbout(1.0, 0.0, 0.0, aboutAlong)));
+    }
+
+    // A model's object: where it stands, turned and, mirrored, seen in the
+    // mirror across its own x (the Transform's scale negative on x, which the
+    // renderer draws with its faces turned the right way out and the bodies
+    // keep), what it draws and, with `body`, a Collider of that shape of the
+    // model it draws (a Collider that names no mesh takes its
+    // MeshRenderer's), on `bodyLayer`: met as it is drawn.
+    nlohmann::json ModelComponents(double x, double y, double z, const Turn& turn, double scale, bool mirrored,
+                                   const std::string& mesh, const std::string& body = std::string(),
                                    const std::string& bodyLayer = std::string())
     {
-        nlohmann::json components = nlohmann::json::array(
-            {{{"type", "Transform"}, {"x", x}, {"y", y}, {"z", z}, {"rotation", TurnAboutUp(turnDegrees)}},
-             {{"type", "MeshRenderer"}, {"mesh", mesh}, {"color", "#FFFFFF"}}});
+        nlohmann::json transform = {
+            {"type", "Transform"}, {"x", x}, {"y", y}, {"z", z}, {"rotation", RotationOf(turn)}};
+        if (mirrored || scale != 1.0)
+        {
+            transform["scaleX"] = mirrored ? -scale : scale;
+            transform["scaleY"] = scale;
+            transform["scaleZ"] = scale;
+        }
+        nlohmann::json components =
+            nlohmann::json::array({transform, {{"type", "MeshRenderer"}, {"mesh", mesh}, {"color", "#FFFFFF"}}});
         if (!body.empty())
         {
             nlohmann::json collider = {{"type", "Collider"}, {"shape", body}};
@@ -645,11 +706,16 @@ namespace
     {
         std::string name;
         std::string mesh;
-        // In the set's sheet's axes (along, across, up, Blender's), metres.
+        // In the set's sheet's axes (along, across, up, Blender's), metres;
+        // a mirrored twin's already seen in the mirror.
         double along = 0.0;
         double across = 0.0;
         double up = 0.0;
-        double turn = 0.0;
+        // In the scene's axes, and, for a twin, the turn that with its
+        // scale's negative x stands it mirrored.
+        Turn turn;
+        double scale = 1.0;
+        bool mirrored = false;
         // Whether it stands as a wall (pipeline.py wall), and its size
         // (long, deep, high), for the box made beside it.
         bool wall = false;
@@ -695,24 +761,27 @@ namespace
 
     // The box a model stands as when it is a wall (pipeline.py wall): its
     // size (long, deep, high, the sheet's axes) about its middle, its foot
-    // at y, turned with it; a box Collider's half extents are its scale.
-    nlohmann::json WallComponents(double x, double y, double z, double turnDegrees, const std::vector<double>& size,
-                                  const std::string& layer)
+    // at (x, y, z), turned with it; a box Collider's half extents are its
+    // scale. A box is its own mirror, so a mirrored twin's box is its turn
+    // alone, its scale kept positive.
+    nlohmann::json WallComponents(double x, double y, double z, const Turn& turn, double scale,
+                                  const std::vector<double>& size, const std::string& layer)
     {
         nlohmann::json collider = {{"type", "Collider"}, {"shape", "box"}};
         if (!layer.empty())
         {
             collider["layer"] = layer;
         }
+        std::vector<double> middle = Turned(turn, 0.0, scale * size[2] / 2.0, 0.0);
         return nlohmann::json::array(
             {{{"type", "Transform"},
-              {"x", x},
-              {"y", y + size[2] / 2.0},
-              {"z", z},
-              {"rotation", TurnAboutUp(turnDegrees)},
-              {"scaleX", size[0] / 2.0},
-              {"scaleY", size[2] / 2.0},
-              {"scaleZ", size[1] / 2.0}},
+              {"x", x + middle[0]},
+              {"y", y + middle[1]},
+              {"z", z + middle[2]},
+              {"rotation", RotationOf(turn)},
+              {"scaleX", scale * size[0] / 2.0},
+              {"scaleY", scale * size[2] / 2.0},
+              {"scaleZ", scale * size[1] / 2.0}},
              collider});
     }
 
@@ -737,12 +806,72 @@ namespace
         return entry.is_object() ? std::vector<nlohmann::json>{entry} : std::vector<nlohmann::json>{};
     }
 
-    void ReadPlace(const nlohmann::json& place, PlacedPart& outPart)
+    // A part as one place of its set's assembly stands it (tools/modelling/
+    // placing.py's Places): `part` where the place puts it, and, for a place
+    // that says "mirror": "x", its twin after it, seen in the mirror across
+    // the set's middle (x = 0). Empty, with why, for a place it cannot read.
+    std::vector<PlacedPart> PlacedOf(const nlohmann::json& place, const PlacedPart& part, std::string& outProblem)
     {
-        outPart.along = place["at"][0].get<double>();
-        outPart.across = place["at"][1].get<double>();
-        outPart.up = place["at"][2].get<double>();
-        outPart.turn = place.value("turn", 0.0);
+        const std::string said = part.name + "'s place in its set's assembly ";
+        nlohmann::json at = place.is_object() ? place.value("at", nlohmann::json()) : nlohmann::json();
+        if (!at.is_array() || at.size() != 3 || !at[0].is_number() || !at[1].is_number() || !at[2].is_number())
+        {
+            outProblem = said + "has no \"at\" of three numbers in metres: along, across, up.";
+            return {};
+        }
+        PlacedPart placed = part;
+        placed.along = at[0].get<double>();
+        placed.across = at[1].get<double>();
+        placed.up = at[2].get<double>();
+        nlohmann::json turn = place.value("turn", nlohmann::json(0.0));
+        if (turn.is_array() && turn.size() == 1)
+        {
+            turn = turn[0];
+        }
+        if (turn.is_number())
+        {
+            placed.turn = TurnAboutUp(turn.get<double>());
+        }
+        else if (turn.is_array() && turn.size() == 3 && turn[0].is_number() && turn[1].is_number() &&
+                 turn[2].is_number())
+        {
+            placed.turn = SheetTurn(turn[0].get<double>(), turn[1].get<double>(), turn[2].get<double>());
+        }
+        else
+        {
+            outProblem = said + "has a \"turn\" that is not degrees about up, or three about x, y and z: " +
+                         turn.dump() + ".";
+            return {};
+        }
+        nlohmann::json scale = place.value("scale", nlohmann::json(1.0));
+        if (!scale.is_number() || !(scale.get<double>() > 0.0))
+        {
+            outProblem = said + "has a \"scale\" that is not a number over 0: " + scale.dump() + ".";
+            return {};
+        }
+        placed.scale = scale.get<double>();
+        nlohmann::json mirror = place.value("mirror", nlohmann::json());
+        bool isMirrored = (mirror.is_string() && mirror.get<std::string>() == "x") ||
+                          (mirror.is_boolean() && mirror.get<bool>());
+        if (!isMirrored && !mirror.is_null() && !mirror.is_boolean())
+        {
+            outProblem = said + "has a \"mirror\" that is not \"x\" (again, mirrored across the set's middle): " +
+                         mirror.dump() + ".";
+            return {};
+        }
+        std::vector<PlacedPart> placedParts = {placed};
+        if (isMirrored)
+        {
+            // Mirrored across the scene's x = 0 (the sheet's along is the scene's x): its place's x turned
+            // round, and the mirror M times its turn R stood as R' = M R M, turned after the scale's negative x
+            // (R' M = M R), whose quaternion is R's with its y and z turned round.
+            PlacedPart twin = placed;
+            twin.along = -placed.along;
+            twin.turn = {placed.turn.x, -placed.turn.y, -placed.turn.z, placed.turn.w};
+            twin.mirrored = true;
+            placedParts.push_back(twin);
+        }
+        return placedParts;
     }
 
     // Runs the command on the main thread, now, as a front end would, and
@@ -1601,16 +1730,17 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                                   ".glb): run its place step first.";
                         break;
                     }
-                    // One object for each place: a part that stands twice is made twice, its names made free.
+                    // One object for each place: a part that stands twice (or a mirrored twin) is made twice, its
+                    // names made free.
+                    PlacedPart found;
+                    found.name = part;
+                    found.mesh = "models/" + asset + ".glb";
+                    found.wall = partWall && !partSize.empty();
+                    found.size = partSize;
                     for (const nlohmann::json& place : PlacesOf(assembly[part]))
                     {
-                        PlacedPart found;
-                        found.name = part;
-                        found.mesh = "models/" + asset + ".glb";
-                        found.wall = partWall && !partSize.empty();
-                        found.size = partSize;
-                        ReadPlace(place, found);
-                        parts.push_back(found);
+                        std::vector<PlacedPart> placedParts = PlacedOf(place, found, problem);
+                        parts.insert(parts.end(), placedParts.begin(), placedParts.end());
                     }
                 }
             }
@@ -1645,9 +1775,11 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                 double z = at[2].get<double>();
                 if (parts.empty())
                 {
-                    CommandReply made = RunHere("create_object",
-                                                {{"name", sceneName},
-                                                 {"components", ModelComponents(x, y, z, turn, mesh, body, layer)}});
+                    CommandReply made =
+                        RunHere("create_object",
+                                {{"name", sceneName},
+                                 {"components", ModelComponents(x, y, z, TurnAboutUp(turn), 1.0, false, mesh, body,
+                                                                layer)}});
                     if (!made.Succeeded())
                     {
                         reply.Fail("Its model is in the project, but no object was made: " + made.Message(),
@@ -1662,7 +1794,8 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                         CommandReply wall = RunHere("create_object",
                                                     {{"name", data.value("name", sceneName) + " Wall"},
                                                      {"components",
-                                                      WallComponents(x, y, z, turn, ownSize, wallLayer)}});
+                                                      WallComponents(x, y, z, TurnAboutUp(turn), 1.0, ownSize,
+                                                                     wallLayer)}});
                         if (!wall.Succeeded())
                         {
                             reply.Fail("Put " + object + " in the scene, but not its wall: " + wall.Message(), data);
@@ -1692,6 +1825,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                         // turned about up as the Transform's quaternion turns it.
                         double localX = part.along;
                         double localZ = -part.across;
+                        Turn partTurn = TurnThen(TurnAboutUp(turn), part.turn);
                         double partX = x + localX * cosine + localZ * sine;
                         double partZ = z - localX * sine + localZ * cosine;
                         double partY = y + part.up;
@@ -1699,8 +1833,9 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                         std::string label = partLabel.empty() ? sceneName : sceneName + " " + partLabel;
                         CommandReply made = RunHere(
                             "create_object", {{"name", label},
-                                              {"components", ModelComponents(partX, partY, partZ, turn + part.turn,
-                                                                             part.mesh, body, layer)}});
+                                              {"components",
+                                               ModelComponents(partX, partY, partZ, partTurn, part.scale,
+                                                               part.mirrored, part.mesh, body, layer)}});
                         if (!made.Succeeded())
                         {
                             reply.Fail("Of " + object + "'s parts, " + label + " was not made: " + made.Message(),
@@ -1713,8 +1848,8 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                             CommandReply wall = RunHere(
                                 "create_object",
                                 {{"name", made.Data().value("name", label) + " Wall"},
-                                 {"components", WallComponents(partX, partY, partZ, turn + part.turn, part.size,
-                                                               wallLayer)}});
+                                 {"components", WallComponents(partX, partY, partZ, partTurn, part.scale,
+                                                               part.size, wallLayer)}});
                             if (!wall.Succeeded())
                             {
                                 reply.Fail(label + " was made, but not its wall: " + wall.Message(),
@@ -1754,8 +1889,8 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                     CommandReply made = RunHere(
                         "create_object",
                         {{"name", part.name}, {"parent", holderName},
-                         {"components", ModelComponents(part.along, part.up, -part.across, part.turn, part.mesh,
-                                                        body, layer)}});
+                         {"components", ModelComponents(part.along, part.up, -part.across, part.turn, part.scale,
+                                                        part.mirrored, part.mesh, body, layer)}});
                     if (!made.Succeeded())
                     {
                         reply.Fail("The set's object " + holderName + " was made, but " + part.name + " was not: " +
@@ -1769,7 +1904,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                         RunHere("create_object",
                                 {{"name", made.Data().value("name", part.name) + " Wall"}, {"parent", holderName},
                                  {"components", WallComponents(part.along, part.up, -part.across, part.turn,
-                                                               part.size, wallLayer)}});
+                                                               part.scale, part.size, wallLayer)}});
                     }
                 }
                 reply.Succeed("Put " + object + " in the scene as " + holderName + ", its " +
@@ -1943,10 +2078,15 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                     model.asset = partStatus.json.value("asset", part);
                     model.baked = BakedModel(projectDirectory, part, partStatus.json, problem);
                     // Shown once for each place: a part that stands twice is shown twice.
+                    model.place.name = part;
                     for (const nlohmann::json& place : PlacesOf(assembly[part]))
                     {
-                        ReadPlace(place, model.place);
-                        models.push_back(model);
+                        for (const PlacedPart& placed : PlacedOf(place, model.place, problem))
+                        {
+                            ShownModel shownPlace = model;
+                            shownPlace.place = placed;
+                            models.push_back(shownPlace);
+                        }
                     }
                 }
             }
@@ -2009,7 +2149,8 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                 if (!apart)
                 {
                     nlohmann::json shown = {{"name", object + " (viewed)"},
-                                            {"components", ModelComponents(x, y, z, turn, meshNames.front())}};
+                                            {"components", ModelComponents(x, y, z, TurnAboutUp(turn), 1.0, false,
+                                                                           meshNames.front())}};
                     if (!shownIn->ShowObject(shown.dump(), shownName, problem))
                     {
                         reply.Fail("The model could not be shown: " + problem);
@@ -2022,7 +2163,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                     nlohmann::json holder = {
                         {"name", object + " (viewed)"},
                         {"components", nlohmann::json::array({{{"type", "Transform"}, {"x", x}, {"y", y}, {"z", z},
-                                                               {"rotation", TurnAboutUp(turn)}}})}};
+                                                               {"rotation", RotationOf(TurnAboutUp(turn))}}})}};
                     if (!shownIn->ShowObject(holder.dump(), shownName, problem))
                     {
                         reply.Fail("The set could not be shown: " + problem);
@@ -2035,7 +2176,8 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                         // The assembly's axes are the sheet's (along, across, up); the scene's glTF's, as in
                         // place_model.
                         nlohmann::json components =
-                            ModelComponents(place.along, place.up, -place.across, place.turn, meshNames[index]);
+                            ModelComponents(place.along, place.up, -place.across, place.turn, place.scale,
+                                            place.mirrored, meshNames[index]);
                         components[0]["parent"] = shownName;
                         nlohmann::json part = {{"name", models[index].name + " (viewed)"}, {"components", components}};
                         std::string partName;

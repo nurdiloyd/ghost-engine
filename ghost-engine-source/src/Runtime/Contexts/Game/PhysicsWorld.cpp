@@ -481,7 +481,14 @@ namespace
             return nullptr;
         }
 
-        glm::vec3 scale = glm::max(glm::abs(body.halfExtents), glm::vec3(kSmallestHalfExtent));
+        // Its sign kept: a negative scale mirrors it, which Jolt's scaled
+        // shapes take, its triangles' faces turned the right way out.
+        glm::vec3 scale;
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            float size = std::max(std::abs(body.halfExtents[axis]), kSmallestHalfExtent);
+            scale[axis] = body.halfExtents[axis] < 0.0f ? -size : size;
+        }
         if (scale == glm::vec3(1.0f))
         {
             return cooked->second;

@@ -68,6 +68,14 @@ namespace
             body.shape = ShapeNamed(collider->shape);
             body.halfExtents = scale * glm::vec3(std::abs(collider->sizeX), std::abs(collider->sizeY),
                                                  std::abs(collider->sizeZ));
+            // A mesh or a hull keeps its scale's sign: a model drawn mirrored (a
+            // negative scale, as a set's mirrored twin stands) is met mirrored.
+            if (body.shape == PhysicsBody::Shape::Mesh || body.shape == PhysicsBody::Shape::ConvexHull)
+            {
+                body.halfExtents *= glm::vec3(transform.scaleX < 0.0f ? -1.0f : 1.0f,
+                                              transform.scaleY < 0.0f ? -1.0f : 1.0f,
+                                              transform.scaleZ < 0.0f ? -1.0f : 1.0f);
+            }
             body.center = glm::vec3(transform.scaleX * collider->centerX, transform.scaleY * collider->centerY,
                                     transform.scaleZ * collider->centerZ);
             body.friction = collider->friction;
