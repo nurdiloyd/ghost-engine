@@ -801,9 +801,6 @@ private:
             std::chrono::steady_clock::time_point started;
             double seconds = 0.0;
             bool isSeen = false;
-            // Where a place press puts the model, beside the one shown.
-            bool hasPlace = false;
-            glm::vec3 placedAt = glm::vec3(0.0f);
         };
         std::vector<Press> presses;
         // Why the last press did nothing, until the next succeeds or another
@@ -1215,9 +1212,6 @@ private:
     // The model stage's scene, a grey floor under a plain sun and sky, written
     // where it is loaded from (D8): its folder, or empty with why.
     static std::string WriteModelStage(std::string& outProblem);
-    // The Scene camera put on focus at distance, keeping its turn: the model
-    // stage is a viewport of its own (M5 c), so focus stands in its middle.
-    void FrameModellingCamera(const glm::vec3& focus, float distance);
     bool IsModellingObjectBusy(const std::string& object) const;
     std::string& ModellingField(const std::string& field);
     // The form's lines: a new object's, or a part's of the box dragged.

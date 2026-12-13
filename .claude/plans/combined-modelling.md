@@ -1,7 +1,7 @@
 # Intelligence Combined Modelling
 
-**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D62 are on master; D63, every port half a cell
-between the grid's rows, is on `claude/ports-on-half-cells`; the head's own next step stays set aside by the user.
+**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D64 are on master (D64: the place step
+finishes the model, the AI puts it in the scene); the head's own next step stays set aside by the user.
 
 ## Problem
 
@@ -469,6 +469,14 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   the steps', a build's graph) a box's head is now whole cells and each port a cell of its own, so every
   port's dot is at (n + 0.5) cells from the box's top: a box is its head's cells and one a port, and one
   with no port as tall as its head and its padding need.
+- **D64 Modelling finishes the model; the AI puts it in the scene.** (The user, 2026-12-13: "bu
+  adımdaki oyuna yerleştirme görevini kaldırsak? onu biz kendimiz, ai oturumunda yapsak. modelling'in
+  işi modeli tamamlaması olsa", of the place step's card.) The place step still copies the finished
+  model into the project's models (a set: lists its parts' models and places), and passes on the
+  user's word; its card's "Place it in the scene", which took the stage away and ran `place_model`
+  where the Scene camera looked, is gone, and so is the framing of the camera on what it placed.
+  `place_model` stays a command, for the AI in the chat (an agent's, or the Architect's when it has
+  one).
 
 ## The design
 
@@ -1738,3 +1746,7 @@ Of the plan as first written:
   Sand Officer by `layout.graph`'s ports: on the step map at 45 % and 100 % (31 ports), the build graph
   (22) and the objects' map (4), every port at n + 0.5 cells below its box's top; a picture of the
   step map at 100 % enlarged shows brief's two ends halfway between two rows of points.
+- 2026-12-13: D64 (written D62 on its branch) on `claude/place-without-scene`. The pipeline's tests passed (115). Verified in the
+  worktree's editor (1287) on a copy of the Sand Officer's project: the body's place card shows Run
+  place, Approve and Fix with a note (`layout.cardShown`'s buttons), no "Place it in the scene"
+  (pictured).

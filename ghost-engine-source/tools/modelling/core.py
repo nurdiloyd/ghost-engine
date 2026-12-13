@@ -83,7 +83,7 @@ STEPS = [
     Step("review", "user", ["bake_model", "sheet", "closeups", "panels", "measure_overlay"], ["review", "review_close"],
          "the baked model beside the sheet from its six directions and beside each close-up from its camera"),
     Step("place", "user", ["bake_model", "review"], ["asset"],
-         "the model in the game, where the user has seen it"),
+         "the finished model copied into the project's models; the AI puts it in the scene"),
 ]
 STEP_NAMES = [step.name for step in STEPS]
 

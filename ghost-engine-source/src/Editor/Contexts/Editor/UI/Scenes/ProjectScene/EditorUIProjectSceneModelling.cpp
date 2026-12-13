@@ -4728,49 +4728,6 @@ void EditorUIProjectScene::PressModelling(const nlohmann::json& action)
             command = "note_model_step";
             NoteModelStep(reply, object, step, note);
         }
-        else if (kind == "place")
-        {
-            // place_model, as an agent runs it, into the game's scene: the
-            // model stage is taken away first (D8), the game and its Scene
-            // camera shown again, and the model put where that camera looks.
-            // The stage stays away for this step: what is placed is seen in
-            // the game, where the user passes it.
-            command = "place_model";
-            nlohmann::json arguments = {{"object", object}};
-            glm::vec3 placedAt(0.0f);
-            bool hasPlace = false;
-            GameHost* host = Contexts::Get<GameHost>();
-            if (host != nullptr)
-            {
-                Contexts::Get<CommandRegistry>()->Execute("view_model", {{"shown", false}}, "panel");
-                placedAt = host->SceneViewCamera().FocusPoint();
-                hasPlace = true;
-                arguments["position"] = nlohmann::json::array({placedAt.x, placedAt.y, placedAt.z});
-            }
-            CommandRegistry::Run run = Contexts::Get<CommandRegistry>()->Execute(command, arguments, "panel");
-            if (run.outcome != CommandRegistry::Run::Outcome::Ran)
-            {
-                refuse(run.problem);
-                return;
-            }
-            // Logged by the registry; kept as a press with where it goes.
-            ModellingPanel::Press press;
-            press.object = object;
-            press.step = step;
-            press.kind = kind;
-            press.reply = run.reply;
-            press.started = std::chrono::steady_clock::now();
-            press.hasPlace = hasPlace;
-            press.placedAt = placedAt;
-            modelling.presses.push_back(press);
-            if (modelling.presses.size() > 12)
-            {
-                modelling.presses.erase(modelling.presses.begin());
-            }
-            modelling.pressProblem.clear();
-            modelling.pressVersion++;
-            return;
-        }
         else
         {
             return;
@@ -4823,26 +4780,6 @@ void EditorUIProjectScene::UpdateModellingPresses()
         else if (press.kind == "note")
         {
             modelling.noteField.clear();
-        }
-        else if (press.kind == "place" && press.hasPlace)
-        {
-            // The placed model in view, in the game's world, from the
-            // camera's turn, far enough back to see it whole.
-            GameHost* host = Contexts::Get<GameHost>();
-            if (host != nullptr && !host->IsModelStageShown())
-            {
-                double largest = 1.0;
-                const nlohmann::json size = modelling.detail.value("size", nlohmann::json::array());
-                for (const nlohmann::json& side : size)
-                {
-                    if (side.is_number())
-                    {
-                        largest = std::max(largest, side.get<double>());
-                    }
-                }
-                float distance = std::max(host->SceneViewCamera().Distance(), static_cast<float>(largest * 2.2));
-                FrameModellingCamera(press.placedAt, distance);
-            }
         }
         else if (press.kind == "make" || press.kind == "make_part")
         {
@@ -5081,15 +5018,4 @@ void EditorUIProjectScene::UpdateModellingView()
     }
     modelling.viewReply = run.reply;
     modelling.isViewAsked = true;
-}
-
-void EditorUIProjectScene::FrameModellingCamera(const glm::vec3& focus, float distance)
-{
-    GameHost* host = Contexts::Get<GameHost>();
-    if (host == nullptr)
-    {
-        return;
-    }
-    const EditorCamera& camera = host->SceneViewCamera();
-    host->PlaceSceneCamera(focus, camera.YawDegrees(), camera.PitchDegrees(), distance);
 }
