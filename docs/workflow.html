@@ -423,32 +423,32 @@ details.fixed > summary::-webkit-details-marker { display: none; }
   <main>
     <header style="display:flex;flex-direction:column;gap:18px">
       <p class="eyebrow">16 November 2026 · <a href="https://claude.ai/artifact/7Pm9fAsSBq9KRZPSPSf4cJ">← Ghost Engine Workflow</a></p>
-      <h1><span class="tag e">project-engine</span> Engine Workflow</h1>
+      <h1><span class="tag e">ghost-engine</span> Engine Workflow</h1>
       <p class="lede">Ghost Engine: the runtime, the AI-assisted editor, and the player that runs an exported game. C++17, OpenGL, and Metal on macOS.</p>
       <p class="section-intro">The skills the three repositories share are on the <a href="https://claude.ai/artifact/7Pm9fAsSBq9KRZPSPSf4cJ">Ghost Engine Workflow</a> page.</p>
-      <dl class="repo-where"><dt>Location</dt><dd>~/project-engine/</dd></dl>
+      <dl class="repo-where"><dt>Location</dt><dd>~/ghost-engine/</dd></dl>
     </header>
 
     <section id="baglanti" aria-labelledby="h-baglanti">
       <h2 id="h-baglanti">How they connect</h2>
       <p class="section-intro">The arrows show what uses what. The game is not part of the engine: it is a project with its own repository, which the editor opens and builds.</p>
       <div class="figure">
-        <svg viewBox="0 0 1000 400" role="img" aria-label="project-gui is attached to the editor as a submodule; the editor builds and opens Sands; the Sands module is loaded into the runtime; the player exports Sands.">
+        <svg viewBox="0 0 1000 400" role="img" aria-label="bend-gui is attached to the editor as a submodule; the editor builds and opens Sands; the Sands module is loaded into the runtime; the player exports Sands.">
           <defs>
             <marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path class="d-arrowhead" d="M0,0 L10,5 L0,10 z"></path>
             </marker>
           </defs>
 
-          <!-- project-gui -->
+          <!-- bend-gui -->
           <rect class="d-gui-box" x="16" y="56" width="220" height="108" rx="12"></rect>
-          <text class="d-title d-gui-ink" x="32" y="88">project-gui</text>
+          <text class="d-title d-gui-ink" x="32" y="88">bend-gui</text>
           <text class="d-sub" x="32" y="112">BendGUI</text>
           <text class="d-muted" x="32" y="140">the editor's UI</text>
 
-          <!-- project-engine -->
+          <!-- ghost-engine -->
           <rect class="d-engine-box" x="330" y="16" width="320" height="368" rx="14"></rect>
-          <text class="d-title d-engine-ink" x="350" y="47">project-engine</text>
+          <text class="d-title d-engine-ink" x="350" y="47">ghost-engine</text>
           <text class="d-mono" x="350" y="68">Ghost Engine</text>
 
           <rect class="d-engine-part" x="350" y="84" width="280" height="80" rx="9"></rect>
@@ -526,7 +526,7 @@ details.fixed > summary::-webkit-details-marker { display: none; }
             <h3>Change</h3>
             <ul>
               <li>A new editor action is a command first; its button and its shortcut call that command (<code>editor-commands</code>).</li>
-              <li>A BendGUI change it needs is made in the worktree's <code>project-gui/</code> submodule, on a branch of its own (BendGUI's page says how).</li>
+              <li>A BendGUI change it needs is made in the worktree's <code>bend-gui/</code> submodule, on a branch of its own (BendGUI's page says how).</li>
               <li>A change to <code>IGame</code> or a runtime service raises <code>GHOST_MODULE_ABI_VERSION</code> in the same commit.</li>
             </ul>
           </div>
@@ -553,7 +553,7 @@ details.fixed > summary::-webkit-details-marker { display: none; }
           <div class="step">
             <h3>Merge, only when you say so <code>merge-to-master</code></h3>
             <ul>
-              <li>A BendGUI commit the branch records is merged into project-gui's master first.</li>
+              <li>A BendGUI commit the branch records is merged into bend-gui's master first.</li>
               <li>A <code>--no-ff</code> merge, then the master editor built at its new number before the push, unless the branch changes nothing a build reads (docs, plans, skills); a Sands branch that waits on it is merged after.</li>
               <li>Master is pushed; the worktree, the branch and its bundle in Desktop/project-engine/exports are removed with <code>remove-worktree</code>.</li>
             </ul>
@@ -653,7 +653,7 @@ details.fixed > summary::-webkit-details-marker { display: none; }
         </div>
         <div class="gdd-sec">
           <h3>Before a merge</h3>
-          <p>The project-gui commit it records is on gui's master. A build in the main checkout before the push.</p>
+          <p>The bend-gui commit it records is on gui's master. A build in the main checkout before the push.</p>
         </div>
         <div class="gdd-sec">
           <h3>Boundaries</h3>
@@ -763,7 +763,7 @@ details.fixed > summary::-webkit-details-marker { display: none; }
     </section>
 
     <footer>
-      Sources: each repository's <span class="mono">CLAUDE.md</span> (<span class="mono">README.md</span> for project-gui), <span class="mono">rules.md</span>, the <span class="mono">.claude/plans/</span> and <span class="mono">.claude/skills/</span> folders, and the git history.
+      Sources: each repository's <span class="mono">CLAUDE.md</span> (<span class="mono">README.md</span> for bend-gui), <span class="mono">rules.md</span>, the <span class="mono">.claude/plans/</span> and <span class="mono">.claude/skills/</span> folders, and the git history.
     </footer>
   </main>
 </div>
@@ -772,32 +772,32 @@ details.fixed > summary::-webkit-details-marker { display: none; }
   <main>
     <header style="display:flex;flex-direction:column;gap:18px">
       <p class="eyebrow">16 Kasım 2026 · <a href="https://claude.ai/artifact/7Pm9fAsSBq9KRZPSPSf4cJ">← Ghost Engine Çalışma Düzeni</a></p>
-      <h1><span class="tag e">project-engine</span> Motorun Çalışma Düzeni</h1>
+      <h1><span class="tag e">ghost-engine</span> Motorun Çalışma Düzeni</h1>
       <p class="lede">Ghost Engine: runtime, AI destekli editör ve dışa aktarılan oyunun player'ı. C++17, OpenGL, macOS'ta Metal.</p>
       <p class="section-intro">Üç deponun ortak becerileri <a href="https://claude.ai/artifact/7Pm9fAsSBq9KRZPSPSf4cJ">Ghost Engine Çalışma Düzeni</a> sayfasında.</p>
-      <dl class="repo-where"><dt>Yer</dt><dd>~/project-engine/</dd></dl>
+      <dl class="repo-where"><dt>Yer</dt><dd>~/ghost-engine/</dd></dl>
     </header>
 
     <section id="baglanti-tr" aria-labelledby="h-baglanti-tr">
       <h2 id="h-baglanti-tr">Nasıl bağlanırlar</h2>
       <p class="section-intro">Oklar kimin kimi kullandığını gösteriyor. Oyun motorun bir parçası değil; editörün açıp derlediği, kendi deposu olan bir proje.</p>
       <div class="figure">
-        <svg viewBox="0 0 1000 400" role="img" aria-label="project-gui alt modül olarak editöre bağlı; editör Sands'i derler ve açar; Sands modülü runtime'a yüklenir; player Sands'i dışa aktarır.">
+        <svg viewBox="0 0 1000 400" role="img" aria-label="bend-gui alt modül olarak editöre bağlı; editör Sands'i derler ve açar; Sands modülü runtime'a yüklenir; player Sands'i dışa aktarır.">
           <defs>
             <marker id="arrowhead-tr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path class="d-arrowhead" d="M0,0 L10,5 L0,10 z"></path>
             </marker>
           </defs>
 
-          <!-- project-gui -->
+          <!-- bend-gui -->
           <rect class="d-gui-box" x="16" y="56" width="220" height="108" rx="12"></rect>
-          <text class="d-title d-gui-ink" x="32" y="88">project-gui</text>
+          <text class="d-title d-gui-ink" x="32" y="88">bend-gui</text>
           <text class="d-sub" x="32" y="112">BendGUI</text>
           <text class="d-muted" x="32" y="140">editörün arayüzü</text>
 
-          <!-- project-engine -->
+          <!-- ghost-engine -->
           <rect class="d-engine-box" x="330" y="16" width="320" height="368" rx="14"></rect>
-          <text class="d-title d-engine-ink" x="350" y="47">project-engine</text>
+          <text class="d-title d-engine-ink" x="350" y="47">ghost-engine</text>
           <text class="d-mono" x="350" y="68">Ghost Engine</text>
 
           <rect class="d-engine-part" x="350" y="84" width="280" height="80" rx="9"></rect>
@@ -875,7 +875,7 @@ details.fixed > summary::-webkit-details-marker { display: none; }
             <h3>Değiştir</h3>
             <ul>
               <li>Yeni bir editör eylemi önce bir komut olur; düğmesi ve kısayolu o komutu çağırır (<code>editor-commands</code>).</li>
-              <li>Gereken bir BendGUI değişikliği worktree'nin <code>project-gui/</code> alt modülünde, kendi dalında yapılır (nasıl olduğu BendGUI'nin sayfasında).</li>
+              <li>Gereken bir BendGUI değişikliği worktree'nin <code>bend-gui/</code> alt modülünde, kendi dalında yapılır (nasıl olduğu BendGUI'nin sayfasında).</li>
               <li><code>IGame</code>'e ya da bir runtime servisine dokunan değişiklik aynı commit'te <code>GHOST_MODULE_ABI_VERSION</code>'ı artırır.</li>
             </ul>
           </div>
@@ -902,7 +902,7 @@ details.fixed > summary::-webkit-details-marker { display: none; }
           <div class="step">
             <h3>Birleştir, yalnız senin sözünle <code>merge-to-master</code></h3>
             <ul>
-              <li>Dalın kaydettiği bir BendGUI commit'i önce project-gui'nin master'ına birleştirilir.</li>
+              <li>Dalın kaydettiği bir BendGUI commit'i önce bend-gui'nin master'ına birleştirilir.</li>
               <li><code>--no-ff</code> birleştirme, sonra push'tan önce master editörü yeni numarasıyla derlenir; dal derlemenin okuduğu hiçbir şeye dokunmuyorsa (belgeler, planlar, beceriler) derleme atlanır. Ona bağlı bir Sands dalı ondan sonra birleşir.</li>
               <li>Master push'lanır; worktree, dal ve Masaüstü paketi <code>remove-worktree</code> ile kaldırılır.</li>
             </ul>
@@ -1002,7 +1002,7 @@ details.fixed > summary::-webkit-details-marker { display: none; }
         </div>
         <div class="gdd-sec">
           <h3>Birleşme şartı</h3>
-          <p>Kaydettiği project-gui commit'i gui'nin master'ında. Ana checkout'ta derleme push'tan önce.</p>
+          <p>Kaydettiği bend-gui commit'i gui'nin master'ında. Ana checkout'ta derleme push'tan önce.</p>
         </div>
         <div class="gdd-sec">
           <h3>Sınırlar</h3>
@@ -1112,7 +1112,7 @@ details.fixed > summary::-webkit-details-marker { display: none; }
     </section>
 
     <footer>
-      Kaynaklar: üç deponun <span class="mono">CLAUDE.md</span>'si (project-gui'de <span class="mono">README.md</span>), <span class="mono">rules.md</span>, <span class="mono">.claude/plans/</span> ve <span class="mono">.claude/skills/</span> klasörleri ve git geçmişleri.
+      Kaynaklar: üç deponun <span class="mono">CLAUDE.md</span>'si (bend-gui'de <span class="mono">README.md</span>), <span class="mono">rules.md</span>, <span class="mono">.claude/plans/</span> ve <span class="mono">.claude/skills/</span> klasörleri ve git geçmişleri.
     </footer>
   </main>
 </div>

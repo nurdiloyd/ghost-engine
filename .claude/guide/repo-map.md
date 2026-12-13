@@ -63,22 +63,22 @@ what this file says, change it here, in the same commit.
   `Infrastructure/GhostApi.h`), and a module whose toolchain stamp
   (`GhostModuleToolchain`) differs from the runtime's is refused. Vendored:
   `src/Plugins/glad`, `src/Runtime/Plugins/` (httplib, stb_image_write, cgltf).
-- `project-gui/` — a GIT SUBMODULE: the repository `github.com/nurdiloyd/project-gui`
+- `bend-gui/` — a GIT SUBMODULE: the repository `github.com/nurdiloyd/bend-gui`
   (private; `bend-gui` before), which Ghost Todo uses too at the same path. Its
   `bend-gui-source/` is BendGUI, the custom immediate-mode GUI, which the root
   CMakeLists adds. `export-debug.sh` and `dev.py build` fetch it when the folder is
   empty (a fresh clone, a new worktree); a clone takes `--recurse-submodules`.
-  There is NO checkout of project-gui on its own (the clone beside the projects
+  There is NO checkout of bend-gui on its own (the clone beside the projects
   was removed on 2026-11-15): a BendGUI change is made INSIDE this submodule, in
   the worktree of the work that needs it (never the main checkout's), on a branch
-  from project-gui's `origin/master` (`git -C project-gui checkout --no-track -b
+  from bend-gui's `origin/master` (`git -C bend-gui checkout --no-track -b
   <name> origin/master`, never on the detached HEAD a submodule stands at),
-  committed there and pushed to project-gui's origin, which is how Ghost Todo's
+  committed there and pushed to bend-gui's origin, which is how Ghost Todo's
   submodule takes it to be tried there too. Built and tried in BOTH projects, it
-  is merged into project-gui's `master` from this submodule by project-gui's own
-  `merge-to-master` (`project-gui/.claude/skills/merge-to-master/SKILL.md`, which
-  Claude Code lists as `project-gui:merge-to-master`), and the engine's branch
-  records the merge (`git add project-gui`, a commit).
+  is merged into bend-gui's `master` from this submodule by bend-gui's own
+  `merge-to-master` (`bend-gui/.claude/skills/merge-to-master/SKILL.md`, which
+  Claude Code lists as `bend-gui:merge-to-master`), and the engine's branch
+  records the merge (`git add bend-gui`, a commit).
   No skill moves it on its own (`update-space` asks about what is not
   committed in it); `project-workflow:commit-changes` asks before committing a moved one. Its
   CMakeLists is built here with `BEND_GUI_HOSTED` ON. It never includes engine

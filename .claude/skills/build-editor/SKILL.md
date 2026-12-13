@@ -28,7 +28,7 @@ python ghost-engine-source/dev.py build      # Windows
 - **A worktree's first build** is a full one and takes many minutes: run it
   in the background and wait for it to end, never cutting it short.
 - **The submodules** are not moved by it: it fetches only an empty
-  `project-gui/`, and builds one that is not empty as its folder stands.
+  `bend-gui/`, and builds one that is not empty as its folder stands.
 
 ## 2. Read what it did
 

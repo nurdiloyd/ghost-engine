@@ -1,6 +1,6 @@
 ---
 name: update-space
-description: Bring the checkout you are in up to its origin and get it ready for work - the main checkout on master or a worktree on its branch, the same way - what is not committed there and inside each of its submodules (project-gui) settled with the user (the project-workflow:check-space-changes skill), the branch pulled from its own origin, fast-forward only, and the submodules moved to what it records (one gone apart on purpose, a BendGUI change in progress, left and told), then the branch and its submodules checked against origin (the project-workflow:check-space skill), then the editor built from it at the number it holds (the build-editor skill: no number stepped, nothing committed or pushed), and what came and was done told, stopping where a step stops. Started by a new-version (the engine's, or a game's that follows it), it stops before that build, since its caller builds next. Use when the user asks to update, pull or get a checkout ready ("güncelle", "master'ı güncelle", "master'ı çek", "ilerlet", "worktree'yi güncelle", "update space"), when they ask whether it is up to date ("master güncel mi", "branch güncel mi"), or when Sands' `update-space` needs the engine's master first. Not the app's own updates (Sparkle, auto-update.md).
+description: Bring the checkout you are in up to its origin and get it ready for work - the main checkout on master or a worktree on its branch, the same way - what is not committed there and inside each of its submodules (bend-gui) settled with the user (the project-workflow:check-space-changes skill), the branch pulled from its own origin, fast-forward only, and the submodules moved to what it records (one gone apart on purpose, a BendGUI change in progress, left and told), then the branch and its submodules checked against origin (the project-workflow:check-space skill), then the editor built from it at the number it holds (the build-editor skill: no number stepped, nothing committed or pushed), and what came and was done told, stopping where a step stops. Started by a new-version (the engine's, or a game's that follows it), it stops before that build, since its caller builds next. Use when the user asks to update, pull or get a checkout ready ("güncelle", "master'ı güncelle", "master'ı çek", "ilerlet", "worktree'yi güncelle", "update space"), when they ask whether it is up to date ("master güncel mi", "branch güncel mi"), or when Sands' `update-space` needs the engine's master first. Not the app's own updates (Sparkle, auto-update.md).
 ---
 
 # Bringing a space up to its origin
@@ -58,10 +58,10 @@ whether to commit it as master's count or put it back.
 
    only when every submodule stood at its recorded commit before the pull.
    `sync` carries a submodule's changed URL into the checkout's config (as
-   `bend-gui` became `project-gui`); `update --init` fetches one the branch
+   `project-gui` became `bend-gui`); `update --init` fetches one the branch
    added and moves each to the commit the branch now records. A submodule
    that stood elsewhere (a BendGUI branch in progress in a worktree's
-   `project-gui/`, CLAUDE.md "Repo map") is not moved: say so.
+   `bend-gui/`, CLAUDE.md "Repo map") is not moved: say so.
    `dev.py build` and `export-debug.sh` fetch only an EMPTY submodule: one
    whose commit moved is moved here, never by a build.
 5. **A submodule the pull removed** (BendGUI's `bend-gui-source/`, when

@@ -1282,11 +1282,11 @@ def command_build(arguments):
         return 1
     stop_checkout_processes(("debug",) if debug else ("daily",))
     # BendGUI is in a git submodule: a fresh clone or a new worktree has an empty
-    # project-gui until it is fetched, at the commit this checkout names.
-    if not os.path.isfile(os.path.join(REPOSITORY_ROOT, "project-gui", "bend-gui-source", "CMakeLists.txt")):
+    # bend-gui until it is fetched, at the commit this checkout names.
+    if not os.path.isfile(os.path.join(REPOSITORY_ROOT, "bend-gui", "bend-gui-source", "CMakeLists.txt")):
         print("Fetching BendGUI (git submodule update --init)...")
         if subprocess.run(["git", "-C", REPOSITORY_ROOT, "submodule", "update", "--init", "--recursive"]).returncode != 0:
-            print("dev.py build: could not fetch the project-gui submodule (BendGUI, the URL in .gitmodules)")
+            print("dev.py build: could not fetch the bend-gui submodule (BendGUI, the URL in .gitmodules)")
             return 1
     environment, reason = visual_studio_environment(tools["installation"])
     if environment is None:
@@ -1443,10 +1443,10 @@ def command_release(arguments):
         print("dev.py release: " + reason)
         print("  python ghost-engine-source/dev.py doctor")
         return 1
-    if not os.path.isfile(os.path.join(REPOSITORY_ROOT, "project-gui", "bend-gui-source", "CMakeLists.txt")):
+    if not os.path.isfile(os.path.join(REPOSITORY_ROOT, "bend-gui", "bend-gui-source", "CMakeLists.txt")):
         print("Fetching BendGUI (git submodule update --init)...")
         if subprocess.run(["git", "-C", REPOSITORY_ROOT, "submodule", "update", "--init", "--recursive"]).returncode != 0:
-            print("dev.py release: could not fetch the project-gui submodule (BendGUI, the URL in .gitmodules)")
+            print("dev.py release: could not fetch the bend-gui submodule (BendGUI, the URL in .gitmodules)")
             return 1
     environment, reason = visual_studio_environment(tools["installation"])
     if environment is None:

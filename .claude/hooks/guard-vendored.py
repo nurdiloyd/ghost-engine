@@ -17,7 +17,7 @@ from pathlib import PureWindowsPath
 VENDORED_MARKERS = (
     "ghost-engine-source/src/plugins/",
     "ghost-engine-source/src/editor/plugins/",
-    "project-gui/bend-gui-source/src/stb/",
+    "bend-gui/bend-gui-source/src/stb/",
 )
 
 

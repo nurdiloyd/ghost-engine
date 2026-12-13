@@ -34,8 +34,8 @@ for argument in "$@"; do
 done
 
 # BendGUI is in a git submodule: a fresh clone or a new worktree has an empty
-# project-gui until it is fetched, at the commit this checkout names.
-if [ ! -f project-gui/bend-gui-source/CMakeLists.txt ]; then
+# bend-gui until it is fetched, at the commit this checkout names.
+if [ ! -f bend-gui/bend-gui-source/CMakeLists.txt ]; then
     echo "Fetching BendGUI (git submodule update --init)..."
     git submodule update --init --recursive
 fi

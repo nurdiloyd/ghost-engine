@@ -38,13 +38,13 @@ needs it.
 
 ## 3. What it is
 
-- Its first build (step 2) is a full one, and fetches the `project-gui`
+- Its first build (step 2) is a full one, and fetches the `bend-gui`
   submodule into the empty folder, at the commit master records. From then
   on no skill moves it. A change to BendGUI is made there, since there is
-  no checkout of project-gui on its own: a branch inside it from
-  project-gui's origin, `git -C project-gui fetch origin` and `git -C
-  project-gui checkout --no-track -b <name> origin/master`, pushed there
-  for Ghost Todo to try it (`project-gui:merge-to-master` has the rest).
+  no checkout of bend-gui on its own: a branch inside it from
+  bend-gui's origin, `git -C bend-gui fetch origin` and `git -C
+  bend-gui checkout --no-track -b <name> origin/master`, pushed there
+  for Ghost Todo to try it (`bend-gui:merge-to-master` has the rest).
 - A build lands in the checkout's archive/releases (ghost-engine-workspace/export on a Mac) as `GE <n> - Dev (<name>)` (`.app` on
   macOS), and the editor writes `<name>` beside its status dot, so the
   developer can tell the windows apart.

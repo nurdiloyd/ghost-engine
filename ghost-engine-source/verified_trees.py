@@ -6,7 +6,7 @@
 # leaves the key as it was. Kept in the repository's common git directory,
 # shared by its worktrees and never committed: `<kind> <key> <when>` a line.
 #
-# The same file is kept in project-engine (ghost-engine-source/), project-sands
+# The same file is kept in ghost-engine (ghost-engine-source/), project-sands
 # (tools/) and project-workflow (scripts/): a change to it is made in all three.
 
 import datetime, hashlib, os, subprocess, tempfile
@@ -15,7 +15,7 @@ import datetime, hashlib, os, subprocess, tempfile
 def _engine_build(path):
     if path == "CMakeLists.txt":
         return True
-    if path.startswith("ghost-engine-source/") or path.startswith("project-gui/bend-gui-source/"):
+    if path.startswith("ghost-engine-source/") or path.startswith("bend-gui/bend-gui-source/"):
         return not path.endswith((".md", ".py"))
     return False
 

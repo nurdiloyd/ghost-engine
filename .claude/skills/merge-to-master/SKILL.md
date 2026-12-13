@@ -1,18 +1,18 @@
 ---
 name: merge-to-master
-description: Merge a finished engine branch into master the way this repository does it - only on the user's word, the branch's worktree checked clean and its editors closed, a project-gui commit it records checked to be on project-gui's master, master brought up to origin's with its submodules, a no-ff merge (version.txt, project-gui and the plans' conflicts resolved), the main checkout's editor built from the merge before anything is pushed and its build counter committed (skipped when the branch changes nothing a build reads: docs, plans, skills), master pushed, the editor opened again, and the worktree, the branch and its bundle in the checkout's archive/releases (ghost-engine-workspace/export on a Mac) removed (the project-workflow:remove-worktree skill). Use when the user says to merge or push a branch of the engine ("master'a merge et", "birleştir", "push master", "master'a al"), or when the game's merge skill needs the engine's branch merged first.
+description: Merge a finished engine branch into master the way this repository does it - only on the user's word, the branch's worktree checked clean and its editors closed, a bend-gui commit it records checked to be on bend-gui's master, master brought up to origin's with its submodules, a no-ff merge (version.txt, bend-gui and the plans' conflicts resolved), the main checkout's editor built from the merge before anything is pushed and its build counter committed (skipped when the branch changes nothing a build reads: docs, plans, skills), master pushed, the editor opened again, and the worktree, the branch and its bundle in the checkout's archive/releases (ghost-engine-workspace/export on a Mac) removed (the project-workflow:remove-worktree skill). Use when the user says to merge or push a branch of the engine ("master'a merge et", "birleştir", "push master", "master'a al"), or when the game's merge skill needs the engine's branch merged first.
 ---
 
 # Merging an engine branch into master
 
 A branch of the same name in several of the projects (the engine, its
-`project-gui/`, Sands, project-workflow) is merged in all of them by one
+`bend-gui/`, Sands, project-workflow) is merged in all of them by one
 run of `project-workflow:merge-all`; this skill is the engine's steps one
 by one, for a merge that needs them by hand.
 
 Work is done on a branch in a worktree of its own, `.claude/worktrees/<name>`
 (CLAUDE.md, "NO WORK ON MASTER"), and reaches master only through this. The
-main checkout, `project-engine/`, stays on master and stays clean but for a
+main checkout, `ghost-engine/`, stays on master and stays clean but for a
 merge or a release. Talk to the user in Turkish; commits, plans and code
 stay English.
 
@@ -37,15 +37,15 @@ In the worktree (`.claude/worktrees/<name>` in the main checkout):
 3. Close its editors: `python ghost-engine-source/dev.py stop` there
    (Windows; on a Mac, quit `GE <n> - Dev (<name>).app`). `git worktree
    remove` refuses a folder an editor holds open.
-4. **project-gui.** `git diff --stat master...<name> -- project-gui` shows
+4. **bend-gui.** `git diff --stat master...<name> -- bend-gui` shows
    whether the branch moved the submodule. If it did, the commit it records
-   (`git ls-tree <name> project-gui`) must be on project-gui's origin
-   `master`: `git -C project-gui fetch origin`, then `git -C project-gui
+   (`git ls-tree <name> bend-gui`) must be on bend-gui's origin
+   `master`: `git -C bend-gui fetch origin`, then `git -C bend-gui
    merge-base --is-ancestor <commit> origin/master`. A commit only on a GUI
-   branch is merged into project-gui's `master` first, from this worktree's
-   `project-gui/`, with that repository's own `merge-to-master` skill
-   (`project-gui/.claude/skills/merge-to-master/SKILL.md` here,
-   `project-gui:merge-to-master`), which moves this branch to its merge;
+   branch is merged into bend-gui's `master` first, from this worktree's
+   `bend-gui/`, with that repository's own `merge-to-master` skill
+   (`bend-gui/.claude/skills/merge-to-master/SKILL.md` here,
+   `bend-gui:merge-to-master`), which moves this branch to its merge;
    master never records a GUI commit origin's `master` lacks.
 
 ## 2. Master
@@ -101,9 +101,9 @@ Conflicts:
 - **Code:** resolve it when both sides' intent is plain; otherwise `git
   merge --abort`, and tell the user which files and why.
 - **CLAUDE.md, README.md, BUILD.md:** both sides' facts, in one text.
-- **`project-gui`** (both sides moved the submodule): the later of the two
-  commits on project-gui's `master` (`git -C project-gui merge-base
-  --is-ancestor <one> <other>`), then `git add project-gui`. Neither on
+- **`bend-gui`** (both sides moved the submodule): the later of the two
+  commits on bend-gui's `master` (`git -C bend-gui merge-base
+  --is-ancestor <one> <other>`), then `git add bend-gui`. Neither on
   the other's line means two GUI changes that were never merged together:
   `git merge --abort`, and tell the user.
 
@@ -114,7 +114,7 @@ merge changes nothing a build reads. That is: `git diff --name-only
 ORIG_HEAD HEAD` lists no file under `ghost-engine-source/` but `.md`
 ones and its Python tools (`.py`: dev.py, next-version.py, ghost-mcp.py),
 and not the root `CMakeLists.txt`; and when the merge moves
-`project-gui`, `git -C project-gui diff --name-only <old>..<new> --
+`bend-gui`, `git -C bend-gui diff --name-only <old>..<new> --
 bend-gui-source` lists only such files or nothing. Docs, plans,
 skills, `docs/` and `.claude/` are such changes. Then no number is
 stepped, no editor is built or closed, and step 5 opens nothing: the
@@ -165,7 +165,7 @@ Then, if step 4 built, open the editor again: `python ghost-engine-source/dev.py
 Follow the `project-workflow:remove-worktree` skill for the merged branch,
 whose word this merge already has: what CLAUDE.md "Worktrees" lists done
 first (its editors stopped, what only the worktree's workspace and
-`project-gui` hold checked), the worktree
+`bend-gui` hold checked), the worktree
 removed, `git branch -d <name>` (refusing means it is not merged: stop),
 its bundle (in its own archive/releases) gone with it, and a branch on origin left unless the user
 says so.

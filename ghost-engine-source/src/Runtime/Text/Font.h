@@ -13,7 +13,7 @@
 // The runtime's painter draws the player's chrome with it too (WindowPainter).
 //
 // stb_truetype is compiled into Font.cpp, static to that file (game-ui.md D8),
-// from the one vendored copy of its header (project-gui/bend-gui-source/src/stb), as
+// from the one vendored copy of its header (bend-gui/bend-gui-source/src/stb), as
 // TextureLoader compiles stb_image: vendored code is never edited or
 // duplicated (CLAUDE.md "Conventions"), and the runtime links no GUI whose
 // copy it could borrow.

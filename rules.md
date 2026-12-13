@@ -12,6 +12,6 @@ This document outlines the coding standards and syntax rules to be followed when
 *(Rules specific to the core engine architecture)*
 - Add Ghost Engine specific rules here...
 
-## BendGUI (`project-gui/bend-gui-source/`)
+## BendGUI (`bend-gui/bend-gui-source/`)
 *(Rules specific to the UI library/framework)*
 - Add BendGUI specific rules here...

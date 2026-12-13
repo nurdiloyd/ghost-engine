@@ -56,8 +56,8 @@ the path itself), and stays listed from then on.
 
 **In [.claude/guide/repo-map.md](.claude/guide/repo-map.md).**
 Where everything is: `ghost-engine-source/` (`src/Runtime/`, the shared
-runtime; `src/Editor/`, the editor), the `project-gui/` submodule (BendGUI,
-changed on a branch from project-gui's `origin/master`), `project-cities/`
+runtime; `src/Editor/`, the editor), the `bend-gui/` submodule (BendGUI,
+changed on a branch from bend-gui's `origin/master`), `project-cities/`
 (a repository of its own), the untracked `ghost-engine-workspace/`,
 `.claude/plans/`, the development bundle in the checkout's archive/releases (ghost-engine-workspace/export on a Mac) and `version.txt`.
 
@@ -106,7 +106,7 @@ longer does.
   there reads the main checkout's CLAUDE.md and skills above it too: the
   branch's own copy is the one that holds for its work. On Windows the
   build tree is deep and MSVC keeps to 260 characters a path: under
-  `C:\Dev\project-engine` a worktree's name may be up to about 35
+  `C:\Dev\ghost-engine` a worktree's name may be up to about 35
   (BUILD.md "Windows"). The worktree has its own build directory, bundle and `ghost-engine-workspace/`,
   and its own data folder (on Windows `%LOCALAPPDATA%\Ghost Engine Dev (<name>)`,
   the main checkout's `Ghost Engine Dev`; on a Mac the workspace),
@@ -466,9 +466,9 @@ into new code.
   fast-forward pull, the submodules moved to what the branch records, and
   the editor built from it at the number it holds (`build-editor`; when a
   `new-version` started it, it stops before that, since its caller builds
-  next); Sands' is its own `update-space`, and project-gui's
-  (`project-gui:update-space`, in the submodule) says how far the project
-  you are in is behind project-gui's `master`, changing nothing.
+  next); Sands' is its own `update-space`, and bend-gui's
+  (`bend-gui:update-space`, in the submodule) says how far the project
+  you are in is behind bend-gui's `master`, changing nothing.
   The `new-version` skill builds the checkout you are in and counts the
   number, pushes the branch to its own origin, and leaves its editor
   closed.
@@ -481,7 +481,7 @@ into new code.
   and what puts it in the user's command palette (Cmd+K) with nothing more.
   The `editor-commands` skill (`.claude/skills/editor-commands/SKILL.md`) has
   the steps, the rules for changing one, and how to verify it.
-- Commits: `type(scope): imperative summary`, the same in project-engine, project-gui
+- Commits: `type(scope): imperative summary`, the same in ghost-engine, bend-gui
   and project-sands. Types: feat, fix, refactor, style, test, docs, build, chore.
   Scopes: engine, gui, ai, scene, build, docs. A merge into master is `chore(build):
   merge <branch> (<what it brings>)`. The body says why, and how the change was
@@ -495,7 +495,7 @@ into new code.
   the bundle (`bump-version.cmake` the folder, on Windows), so nothing may copy into it
   afterwards.
 - Never edit `ghost-engine-source/src/Plugins/**`, `ghost-engine-source/src/Editor/Plugins/**`
-  or `project-gui/bend-gui-source/src/stb/**`; a
+  or `bend-gui/bend-gui-source/src/stb/**`; a
   PreToolUse hook in `.claude/settings.json` blocks it.
 - Added, removed or upgraded a library, font or icon set that ships (FetchContent, a
   vendored header, a file under `assets/fonts` or `assets/icons`)? Change its entry in
@@ -517,7 +517,7 @@ into new code.
 - Changed `IGame`, `GameViewport`, `GameFrame` or a runtime service a game calls?
   Bump `GHOST_MODULE_ABI_VERSION` in the same commit, or an already-built module
   loads against an engine it no longer matches.
-- Plans: one shape in project-engine, project-gui and project-sands,
+- Plans: one shape in ghost-engine, bend-gui and project-sands,
   each under its own `.claude/plans/<name>.md`, for work that takes more than one
   session. Below the title one line, `**Status:** <state> (<date>)<: what is next>`,
   at most two sentences: active, waiting (on the user, a machine), paused, done,
@@ -544,9 +544,9 @@ They read this section for what is the engine's own.
 
 - **A new worktree** (`project-workflow:new-worktree`): its name is at most
   about 35 characters, since on Windows MSVC keeps to 260 a path under
-  `C:\Dev\project-engine` (BUILD.md "Windows"). Its `project-gui/` is empty
+  `C:\Dev\ghost-engine` (BUILD.md "Windows"). Its `bend-gui/` is empty
   until its first build fetches it (`dev.py build`, `export-debug.sh`); a
-  BendGUI change is made in that submodule on a branch from project-gui's
+  BendGUI change is made in that submodule on a branch from bend-gui's
   `origin/master` ("Repo map"). Building it and its editor are the
   `new-space` skill's (`build-editor`; the first build is a full one); on a
   Mac the loop is `./ghost-engine-source/export-debug.sh` and
@@ -555,7 +555,7 @@ They read this section for what is the engine's own.
   `project-workflow:commit-changes`): a changed
   `ghost-engine-source/version.txt` is a build nobody counted, committed
   alone as `chore(build): count the editor, built again on <branch>`; an
-  `M project-gui` is the submodule moved, committed only when asked for.
+  `M bend-gui` is the submodule moved, committed only when asked for.
   `ghost-engine-workspace/`, `ghost-engine-source/cache/` and the API key
   are ignored and never listed.
 - **Before a worktree is removed** (`project-workflow:remove-worktree`),
@@ -568,12 +568,12 @@ They read this section for what is the engine's own.
   2. `git -C .claude/worktrees/<name> status --short --ignored
      ghost-engine-workspace`: its projects, saves, screenshots and logs.
      Ask about anything the user made there; copy out what they keep.
-  3. `git -C .claude/worktrees/<name>/project-gui status --short` and
-     `git -C .claude/worktrees/<name>/project-gui log --oneline --branches
+  3. `git -C .claude/worktrees/<name>/bend-gui status --short` and
+     `git -C .claude/worktrees/<name>/bend-gui log --oneline --branches
      --not --remotes` both show nothing, or a GUI change made there goes
      with the folder: push it or ask.
   4. `--force` on `git worktree remove` is right for
-     `ghost-engine-source/cache/` and for the `project-gui` its build
+     `ghost-engine-source/cache/` and for the `bend-gui` its build
      fetched, after the steps above.
   5. Its bundle is in its own archive/releases (ghost-engine-workspace/export
      on a Mac) and goes with it; one
@@ -587,5 +587,5 @@ They read this section for what is the engine's own.
 [SCENES.md](ghost-engine-source/SCENES.md) (editor scene flow, click coordinates) ·
 [SCENE-OBJECTS.md](ghost-engine-source/SCENE-OBJECTS.md) (what each component does) ·
 [engine ARCHITECTURE.md](ghost-engine-source/ARCHITECTURE.md) ·
-[BendGUI ARCHITECTURE.md](project-gui/bend-gui-source/ARCHITECTURE.md) · [rules.md](rules.md) ·
+[BendGUI ARCHITECTURE.md](bend-gui/bend-gui-source/ARCHITECTURE.md) · [rules.md](rules.md) ·
 [.claude/plans/](.claude/plans/)

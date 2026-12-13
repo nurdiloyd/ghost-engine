@@ -100,7 +100,7 @@ are pulled by CMake's FetchContent on the first configure.
 | --- | --- |
 | `CMakeLists.txt` (root) | The project, the fetched dependencies, the MSVC runtime and flags, and the modules below. |
 | `ghost-engine-source/src/Plugins/glad/CMakeLists.txt` | `glad`, the vendored GL loader. Linked by nothing: its directory is the include path, and `glad.c` is compiled into the runtime. |
-| `project-gui/bend-gui-source/CMakeLists.txt` | `bend-gui`, from the project-gui submodule (github.com/nurdiloyd/project-gui): with `BEND_GUI_HOSTED` ON, which the root sets, an OBJECT library the editor alone links — its sources, the headers it exposes, its fonts, and where its vendored stb headers are. |
+| `bend-gui/bend-gui-source/CMakeLists.txt` | `bend-gui`, from the bend-gui submodule (github.com/nurdiloyd/bend-gui): with `BEND_GUI_HOSTED` ON, which the root sets, an OBJECT library the editor alone links — its sources, the headers it exposes, its fonts, and where its vendored stb headers are. |
 | `ghost-engine-source/CMakeLists.txt` | The runtime, `ghost-engine-api`, `ghost-player-main`, `GhostPlayer` and `GhostEngine`, the application bundle. |
 | `ghost-engine-source/copy-project-sdk.cmake` | The POST_BUILD step that copies the SDK a project's module is compiled against. |
 | `ghost-engine-source/bump-version.sh`, `bump-version.cmake` | The build's last step, naming the bundle for the number, on macOS and on Windows (see "Version"). |
@@ -279,7 +279,7 @@ follow the system's language.
 characters a path: a deeper object fails with `C1083: Cannot open compiler
 generated file: '': Invalid argument`. The build tree's longest path is about
 185 characters below the checkout's folder (an object of the `windows-x64`
-sub-build), so keep the repository near the drive's root (`C:\Dev\project-engine`)
+sub-build), so keep the repository near the drive's root (`C:\Dev\ghost-engine`)
 and a worktree's name short: `.claude/worktrees/<name>` there leaves a name about
 35 characters. Then, from any directory:
 

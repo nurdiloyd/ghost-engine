@@ -232,15 +232,15 @@ endif()
 add_subdirectory(ghost-engine-source/src/Plugins/glad EXCLUDE_FROM_ALL)
 
 # BendGUI knows nothing about the engine; the editor links it. It is
-# project-gui/bend-gui-source/, the project-gui repository being a git
-# submodule (github.com/nurdiloyd/project-gui), shared with Ghost Todo, built here
+# bend-gui/bend-gui-source/, the bend-gui repository being a git
+# submodule (github.com/nurdiloyd/bend-gui), shared with Ghost Todo, built here
 # HOSTED: an OBJECT library compiled into the editor against the runtime's GLFW
 # and glad table, which it imports (its CMakeLists says what that needs).
 set(BEND_GUI_HOSTED ON CACHE BOOL "BendGUI is compiled into the editor against the runtime's GLFW and glad" FORCE)
-if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/project-gui/bend-gui-source/CMakeLists.txt")
-    message(FATAL_ERROR "project-gui is empty: it is a git submodule. Run "
+if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/bend-gui/bend-gui-source/CMakeLists.txt")
+    message(FATAL_ERROR "bend-gui is empty: it is a git submodule. Run "
                         "`git submodule update --init` (export-debug.sh and dev.py build do it themselves).")
 endif()
-add_subdirectory(project-gui/bend-gui-source)
+add_subdirectory(bend-gui/bend-gui-source)
 
 add_subdirectory(ghost-engine-source)
