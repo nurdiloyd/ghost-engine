@@ -3430,22 +3430,11 @@ float EditorUIProjectScene::TopBarCardBottom()
     return TopBarCardTop() + TopBarCardHeight();
 }
 
-glm::vec4 EditorUIProjectScene::BarFill() const
-{
-    glm::vec4 fill = Theme::Background;
-    if (isBarOnGround)
-    {
-        fill.a = 0.0f;
-    }
-    return fill;
-}
-
 void EditorUIProjectScene::DrawTopToolbar(int win_w, int topPanelHeight, bool isViewportUnderBar, int viewportRight)
 {
     // Read once a frame and put back, whatever is drawn (D47).
     bool isGroundUnderBar = modelling.isGroundUnderBar;
     modelling.isGroundUnderBar = false;
-    isBarOnGround = isGroundUnderBar;
 
     // Over the map, in a tab, nothing of the bar is drawn (IsBarDropped):
     // the map reaches the tab's top.
@@ -3470,8 +3459,8 @@ void EditorUIProjectScene::DrawTopToolbar(int win_w, int topPanelHeight, bool is
     // The band around the card is the background wherever the viewport does
     // not reach under it: all of it above the Game view's frame, and above
     // the chat column beside a viewport that does. Over the objects' map,
-    // whose ground goes on under the bar (combined-modelling.md D47), there
-    // is no band: the card stands on its dots.
+    // whose ground goes on under the bar (combined-modelling.md D47, D49),
+    // there is no band: the card floats on its dots, which show around it.
     int bandLeft = isViewportUnderBar ? viewportRight : 0;
     if (bandLeft < win_w && !isGroundUnderBar)
     {
@@ -3481,7 +3470,7 @@ void EditorUIProjectScene::DrawTopToolbar(int win_w, int topPanelHeight, bool is
     // The card: the side panel's colour, border and corners, ending short of
     // the window's own buttons where the editor draws them (Windows).
     float cardWidth = TopBarCardRight((float)win_w) - Theme::WindowPadding();
-    BendGUI::DrawPanel(Theme::WindowPadding(), TopBarCardTop(), cardWidth, TopBarCardHeight(), BarFill(), Theme::RadiusPanel,
+    BendGUI::DrawPanel(Theme::WindowPadding(), TopBarCardTop(), cardWidth, TopBarCardHeight(), Theme::Background, Theme::RadiusPanel,
                        Theme::StrokeRegular, Theme::Border);
 
     // Custom Top Bar GUI Buttons
@@ -3494,7 +3483,7 @@ void EditorUIProjectScene::DrawTopToolbar(int win_w, int topPanelHeight, bool is
     float btnBorder = 0.0f;
     glm::vec4 btnBorderColor = Theme::Border;
     glm::vec4 btnHoverColor = Theme::Button;
-    glm::vec4 btnColor = BarFill();
+    glm::vec4 btnColor = Theme::Background;
     glm::vec4 btnTextColor = Theme::TextLightGray;
 
     // Home Button - back to the project list

@@ -186,9 +186,6 @@ public:
     // panel's first card stands as far below it as its cards stand apart.
     static float TopBarCardTop();
     static float TopBarCardBottom();
-    // The top bar's card's fill and its buttons' at rest: the bar's colour,
-    // or none over the objects' map, whose dots show through it (D47).
-    glm::vec4 BarFill() const;
     static inline float s_windowTopBorder = 0.0f;
     static inline float s_tabStripHeight = 0.0f;
     static inline bool s_isUnderStrip = false;
@@ -1999,6 +1996,4 @@ private:
     int chatUndoableAge = 1000;
     bool isChatUndoArmed = false;
     bool isTrustPromptHovered = false;
-    // The top bar stands on the objects' map's ground this frame (D47).
-    bool isBarOnGround = false;
 };

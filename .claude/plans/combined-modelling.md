@@ -1,8 +1,7 @@
 # Intelligence Combined Modelling
 
 **Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D46 are on master (last merge 7094a0d,
-version 1274). D47, the objects' map's dots seen through the top bar, is built and verified on
-`claude/objects-ground-under-bar`, and D48, the objects' map's boxes whole cells of its dots and only placed models wired, with it; they wait on the user's word to merge; the head's own next step stays set aside by the user.
+version 1274). D47 to D49 are on master too: the objects' map's ground under the top bar, whose card floats on it solid, its boxes whole cells of its dots and only placed models wired; the head's own next step stays set aside by the user.
 
 ## Problem
 
@@ -366,6 +365,11 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   `move_graph_node`. Assets has one input, `placed`; a model under way has no wire, and Assets keeps a
   column of its own right of the objects even when nothing is wired into it. The legend's "on your
   yes" went with it. This takes back D45's `on your yes` input and its dashed wires.
+- **D49 The top bar floats over the objects' map as a solid card.** (The user, 2026-12-13: "topBand'in
+  yüzeyi normal eskisi gibi tek renk olsun. yüzen bir container olsun dışında grid gözüksün", after
+  D47.) The card and its crumb's buttons have their fill again, as on every other screen; the ground
+  and dots still go on under the bar with no band, so they show around the card. This takes back
+  D47's unfilled card (`BarFill` is gone).
 
 ## The design
 
@@ -1587,3 +1591,6 @@ Of the plan as first written:
   with nothing placed: no wire and no legend, Assets alone in the right column with its `placed` input;
   at 244 % (scale 3.05, dots 67.1 points apart) the boxes 17 cells wide and 7, 4, 4 and 3 high
   (1141 by 470, 268 and 201 points), the two columns 20 cells apart, Assets' edge on a column of dots.
+- 2026-12-13: D47 and D48 merged into master (4192907). D49, on `claude/build-popup-compiles`: the bar's
+  card solid again over the objects' map. Verified in the worktree's editor (1274) by a picture: the card
+  one colour, the dots around it and under the map.
