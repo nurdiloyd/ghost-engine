@@ -176,7 +176,7 @@ only on the user's word.
   (the title, a dot and the summary), a dot grid, six cards laid out for the window (four columns,
   their gaps 28 to 130 points; in a large window the Game card takes what is spare, up to 720
   points and as far as the height lets it), the edges as `DrawCurve` (the scene edge dotted, a
-  label each), the legend and the keys. A project opens on it (D2, `ResetProjectFlow` in
+  label each) and the keys (the legend of the states went with D19). A project opens on it (D2, `ResetProjectFlow` in
   `OpenProjectGame`). `OpenFlowNode` is what a card's click, keys M and 1 to 6 and `open_node` do:
   Game gives the window back as it was, the modelling panel shut; Modelling opens the panel in the
   Scene view; Export opens today's popup, Architect the chat and Build a running build's popup, over
@@ -760,6 +760,10 @@ rectangle, so each stage is checked by commands and numbers.
   project's unless its entry says its own, the kit, the drawing tool and the kinds the project's.
   Each stands on the project's map with its edge into the Game, and its workspace shows its own
   objects alone; every pipeline command runs in the node it is given, else the one shown.
+- **D19 No legend of the states on the map** (the user, 2026-12-13: "sol alttaki 4 boncuk
+  kısmını kaldıralım", of the project map's ready, waits for you, working and failed under its
+  cards). The map draws no legend: every card says its state in words beside its dot. The keys
+  (M, Ctrl+K or Cmd+K) stay at its bottom right.
 
 Each stage is checked on Sands in this branch's editor (its campus a set of seven, its water tank,
 its air tanks and the rest placed) and on the test project's `flow_crate`, with nothing shortened
@@ -995,3 +999,5 @@ nodes fit with their title rows alone.
   `flow`. On the same branch, at the user's next word ("bu görünümde, top band'de export tuşunu
   kaldıralım", of the Game's viewport): the top bar has no Export button, Adjust standing at its right
   end; the map's Export node and `show_export_popup` open the popup.
+- 2026-12-13: D19, on `claude/vigilant-elion-d4b22d`: the map's legend of the four states taken away,
+  the keys kept.

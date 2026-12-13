@@ -1,7 +1,7 @@
 // The project's map drawn (project-flow.md M1 c): in place of the viewport
 // and the column while it is shown, the project's title and a line that sums
 // the flow up, its nodes' cards laid out for the window's size (Modelling,
-// the Architect, the Game, Export), the edges between them, a legend and the
+// the Architect, the Game, Export), the edges between them, and the
 // keys. A card is a button that opens its node; Export and the Game carry an
 // action of their own, and the Architect's a line to type to it. The engine
 // lays the map out (D1): nothing is dragged, panned or zoomed.
@@ -653,18 +653,10 @@ void EditorUIProjectScene::DrawProjectFlow(int win_w, int win_h)
     }
     DrawNewModellingCard(flow.newModellingRect);
 
-    // The legend, bottom left, and the keys, bottom right.
+    // The keys, bottom right. No legend of the states' colours beside them
+    // (project-flow.md D19): each card says its state in words.
     float legendY = height - 24.0f;
     float x = Margin;
-    const char* words[] = {"ready", "waits for you", "working", "failed"};
-    const char* states[] = {"ready", "waiting", "working", "failed"};
-    for (int index = 0; index < 4; index++)
-    {
-        DrawDot(x + 3.5f, legendY, 7.0f, StateColor(states[index]));
-        BendGUI::DrawText(words[index], x + 13.0f, BendGUI::GetCenteredTextBaseline(legendY, WordScale), WordScale,
-                          WithAlpha(Theme::TextGray, 0.8f));
-        x += 13.0f + BendGUI::GetTextWidth(words[index], WordScale) + 18.0f;
-    }
 #ifdef __APPLE__
     std::string keys = "M  the map      Cmd+K  commands";
 #else
