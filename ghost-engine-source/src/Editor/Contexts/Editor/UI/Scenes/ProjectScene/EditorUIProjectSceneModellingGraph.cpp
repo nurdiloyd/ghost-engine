@@ -243,14 +243,13 @@ namespace
         std::string why;
         // A set's part (combined-modelling.md D38): the object it is, the
         // step it is at, each of its steps' conditions as its row of dots,
-        // whether its build is a recipe of its own, which its box then
-        // opens into, and whether it is open now.
+        // and whether its build is a recipe of its own, which enter shows
+        // (D42; nothing opens it in the set's graph since D60).
         bool isPart = false;
         std::string partObject;
         std::string partNext;
         std::vector<std::string> dots;
-        bool canOpen = false;
-        bool isOpenPart = false;
+        bool hasRecipe = false;
         // The build step's box on the step map (D43), when its build is a
         // recipe: its double click opens that graph (D57).
         bool opensGraph = false;
@@ -269,10 +268,6 @@ namespace
         bool isStep = false;
         bool isTurn = false;
         bool isMade = false;
-        // A node of an open part's own recipe: the part's node it is inside,
-        // whose map it stands in, and where it stands on that map.
-        std::string canvas;
-        glm::vec2 ownAt = glm::vec2(0.0f);
         std::vector<GraphPort> inputs;
         std::vector<GraphPort> outputs;
         bool isModel = false;
@@ -373,15 +368,14 @@ namespace
         }
     }
 
-    // The name a box shows: a node's id, and for a node of an open part's
-    // own recipe its id there, the part's ground saying whose it is.
+    // The name a box shows: its label, or its node's id.
     std::string BoxLabel(const GraphBox& box)
     {
         if (!box.label.empty())
         {
             return box.label;
         }
-        return box.canvas.empty() ? box.id : box.id.substr(box.canvas.size() + 1);
+        return box.id;
     }
 
     std::string BoxWord(const GraphBox& box)
@@ -544,9 +538,9 @@ namespace
         {
             title += 6.0f * scale + ChipWidth("model", measure.smallScale, 4.0f * scale);
         }
-        if (box.kind == "group" || box.canOpen)
+        if (box.kind == "group")
         {
-            title += 6.0f * scale + ChipWidth(box.isOpenPart ? "shut" : "open", measure.smallScale, 5.0f * scale);
+            title += 6.0f * scale + ChipWidth("open", measure.smallScale, 5.0f * scale);
         }
         if (box.isPart)
         {
@@ -946,14 +940,6 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
                std::find(modelling.openGroups.begin(), modelling.openGroups.end(), TextAt(node, "id")) !=
                    modelling.openGroups.end();
     };
-    auto isOpen = [this](const std::string& id)
-    {
-        return std::find(modelling.openGroups.begin(), modelling.openGroups.end(), id) != modelling.openGroups.end();
-    };
-    // An open part whose own recipe the reading does not hold yet: read
-    // again at once, asking for it, once for each reading.
-    bool isInsideMissing = false;
-    std::vector<std::string> openParts;
     std::vector<GraphBox> boxes;
     const std::string pictureRoot =
         modelling.detail.contains("where") ? TextAt(modelling.detail["where"], "root") : std::string();
@@ -1044,9 +1030,8 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         }
         if (node.contains("part") && node["part"].is_object())
         {
-            // A SET'S PART (D38): its steps as dots, its look until its
-            // model is drawn, and, open, the nodes of its own recipe before
-            // it, each on the part's own map.
+            // A SET'S PART (D38): its steps as dots, and its look until its
+            // model is drawn.
             const nlohmann::json& part = node["part"];
             box.isPart = true;
             box.partObject = TextAt(part, "object");
@@ -1058,73 +1043,17 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
                     box.dots.push_back(TextAt(step, "condition"));
                 }
             }
-            box.canOpen = part.contains("recipe") && part["recipe"].is_string();
-            box.isOpenPart = box.canOpen && isOpen(id);
+            box.hasRecipe = part.contains("recipe") && part["recipe"].is_string();
             if (box.picturePath.empty() && part.contains("look") && part["look"].is_object() && !pictureRoot.empty())
             {
                 box.picturePath = pictureRoot + "/" + TextAt(part["look"], "path");
                 box.pictureVersion = part["look"].contains("version") ? part["look"]["version"].dump() : "0";
                 box.pictureOf = "image";
             }
-            bool isInsideRead = part.contains("graph") && part["graph"].is_object() &&
-                                part["graph"].contains("nodes") && part["graph"]["nodes"].is_array();
-            if (box.isOpenPart && !isInsideRead)
-            {
-                isInsideMissing = true;
-            }
-            if (box.isOpenPart && isInsideRead)
-            {
-                for (const nlohmann::json& inner : part["graph"]["nodes"])
-                {
-                    GraphBox innerBox;
-                    innerBox.id = id + "/" + TextAt(inner, "id");
-                    innerBox.type = TextAt(inner, "type");
-                    innerBox.kind = "inner";
-                    innerBox.group = id;
-                    innerBox.canvas = id;
-                    innerBox.state = TextAt(inner, "condition");
-                    innerBox.why = TextAt(inner, "condition_why");
-                    std::vector<std::string> innerWired;
-                    if (inner.contains("in") && inner["in"].is_object())
-                    {
-                        for (auto entry = inner["in"].begin(); entry != inner["in"].end(); ++entry)
-                        {
-                            innerWired.push_back(entry.key());
-                        }
-                    }
-                    PortsOf(inner, innerWired, innerBox);
-                    PictureOf(inner, pictureRoot, innerBox);
-                    PlaceOf(inner, graphGrid, innerBox);
-                    boxOf[innerBox.id] = (int)boxes.size();
-                    boxes.push_back(innerBox);
-                }
-                // What its own recipe builds comes into the part's box.
-                GraphPort built;
-                built.name = "model";
-                built.kind = "mesh";
-                box.inputs.insert(box.inputs.begin(), built);
-                openParts.push_back(id);
-            }
         }
         boxOf[id] = (int)boxes.size();
         boxes.push_back(box);
     }
-    if (isInsideMissing && modelling.graphInsideAsked != modelling.graphVersion)
-    {
-        modelling.graphInsideAsked = modelling.graphVersion;
-        modelling.graphStarted = std::chrono::steady_clock::time_point();
-    }
-    // A part shut lets go of where its nodes stood.
-    for (auto kept = modelling.graphInnerOffsets.begin(); kept != modelling.graphInnerOffsets.end();)
-    {
-        if (std::find(openParts.begin(), openParts.end(), kept->first) == openParts.end())
-        {
-            kept = modelling.graphInnerOffsets.erase(kept);
-            continue;
-        }
-        ++kept;
-    }
-
     // THE WIRES: the recipe's own between boxes of its own nodes, and the
     // plain ones into an open group's nodes; a wire out of an open group
     // leaves the inner node its output is, one out of a shut group's inner
@@ -1147,7 +1076,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         }
         return std::string();
     };
-    auto finishWire = [&](GraphWire wire, bool isAcross = false)
+    auto finishWire = [&](GraphWire wire)
     {
         if (wire.fromBox < 0 || wire.toBox < 0 || wire.fromBox == wire.toBox)
         {
@@ -1171,9 +1100,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
                 wire.isSetting = !IsWireKind(port.kind);
             }
         }
-        // A wire from an open part's own nodes into its box is no part of
-        // either one's columns.
-        if (!isAcross && std::find(to.readsFrom.begin(), to.readsFrom.end(), wire.fromBox) == to.readsFrom.end())
+        if (std::find(to.readsFrom.begin(), to.readsFrom.end(), wire.fromBox) == to.readsFrom.end())
         {
             to.readsFrom.push_back(wire.fromBox);
             from.readBy.push_back(wire.toBox);
@@ -1247,64 +1174,6 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         finishWire(wire);
     }
 
-    // An open part's own wires, between the nodes of its recipe, and the one
-    // from its model's node into the part's box.
-    for (const nlohmann::json& node : nodes)
-    {
-        std::string id = TextAt(node, "id");
-        if (std::find(openParts.begin(), openParts.end(), id) == openParts.end())
-        {
-            continue;
-        }
-        const nlohmann::json& inner = node["part"]["graph"];
-        if (inner.contains("wires") && inner["wires"].is_array())
-        {
-            for (const nlohmann::json& written : inner["wires"])
-            {
-                std::string from = id + "/" + TextAt(written, "from");
-                std::string to = id + "/" + TextAt(written, "to");
-                if (boxOf.count(from) == 0 || boxOf.count(to) == 0)
-                {
-                    continue;
-                }
-                GraphWire wire;
-                wire.fromBox = boxOf[from];
-                wire.toBox = boxOf[to];
-                wire.input = TextAt(written, "input");
-                wire.key = keyText(written);
-                wire.output = TextAt(written, "port");
-                if (wire.output.empty())
-                {
-                    wire.output = TextAt(written, "output");
-                }
-                finishWire(wire);
-            }
-        }
-        std::string innerModel = inner.contains("model") ? TextAt(inner["model"], "wire") : std::string();
-        size_t dot = innerModel.find('.');
-        std::string innerTop = id + "/" + innerModel.substr(0, dot);
-        if (innerModel.empty() || boxOf.count(innerTop) == 0)
-        {
-            continue;
-        }
-        GraphBox& innerBox = boxes[boxOf[innerTop]];
-        innerBox.isModel = true;
-        GraphWire wire;
-        wire.fromBox = boxOf[innerTop];
-        wire.toBox = boxOf[id];
-        wire.input = "model";
-        if (dot != std::string::npos)
-        {
-            std::string rest = innerModel.substr(dot + 1);
-            wire.output = rest.substr(0, rest.find('.'));
-        }
-        else if (!innerBox.outputs.empty())
-        {
-            wire.output = innerBox.outputs.front().name;
-        }
-        finishWire(wire, true);
-    }
-
     // The model's node, and the node the last session refused at.
     const nlohmann::json model = graph.value("model", nlohmann::json::object());
     std::string modelWire = TextAt(model, "wire");
@@ -1330,17 +1199,11 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     // moved as far right as what reads it lets it be, so a source stands
     // beside the node that takes it; the boxes are made in an order where
     // each reads only those before it.
-    // Each map has its own: the set's own boxes (""), and each open part's
-    // nodes among themselves, as that part's own graph lays them.
-    auto columnsOf = [&](const std::string& canvas)
+    auto columnsOf = [&]()
     {
         int lastRank = 0;
         for (GraphBox& box : boxes)
         {
-            if (box.canvas != canvas)
-            {
-                continue;
-            }
             for (int from : box.readsFrom)
             {
                 box.rank = std::max(box.rank, boxes[from].rank + 1);
@@ -1350,7 +1213,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         for (int index = (int)boxes.size() - 1; index >= 0; --index)
         {
             GraphBox& box = boxes[index];
-            if (box.canvas != canvas || box.readBy.empty())
+            if (box.readBy.empty())
             {
                 continue;
             }
@@ -1361,7 +1224,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
             }
             box.rank = std::max(box.rank, latest);
         }
-        if (isObjects && canvas.empty())
+        if (isObjects)
         {
             // Assets stands in a column of its own right of the objects,
             // whether a placed model is wired into it or none is (D48).
@@ -1380,7 +1243,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
             // The breakdown's box is in no column: it stands over the first
             // (D41), so a map laid by hand keeps its places. On the step map
             // every box is a step's, each in its column (D43).
-            if (boxes[index].canvas == canvas && (isSteps || !boxes[index].isStep))
+            if (isSteps || !boxes[index].isStep)
             {
                 columns[(size_t)boxes[index].rank].push_back(index);
             }
@@ -1435,12 +1298,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         }
         return columns;
     };
-    std::vector<std::vector<int>> columns = columnsOf("");
-    std::map<std::string, std::vector<std::vector<int>>> innerColumns;
-    for (const std::string& part : openParts)
-    {
-        innerColumns[part] = columnsOf(part);
-    }
+    std::vector<std::vector<int>> columns = columnsOf();
 
     // THE HEADING, at the card's top left, only while it has something to
     // hold: each open group's shut, and a refusal. The object's name is the
@@ -1587,13 +1445,6 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
             }
         }
     }
-    // Where an open part's own map's corner stood last frame: a box inside
-    // it is put where it stands on that map.
-    auto originOf = [this](const GraphBox& box)
-    {
-        auto found = modelling.graphInnerOrigins.find(box.canvas);
-        return box.canvas.empty() || found == modelling.graphInnerOrigins.end() ? glm::vec2(0.0f) : found->second;
-    };
     std::string droppedBox;
     glm::vec2 droppedAt(0.0f);
     nlohmann::json droppedPlaces = nlohmann::json::object();
@@ -1635,12 +1486,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
                             continue;
                         }
                         GraphBox& box = boxes[found->second];
-                        if (!box.canvas.empty() && modelling.graphHeldGroup.count(box.canvas) > 0)
-                        {
-                            // Its part's box is moved too, and takes its map with it.
-                            continue;
-                        }
-                        glm::vec2 memberAt = member.second + movedBy - originOf(box);
+                        glm::vec2 memberAt = member.second + movedBy;
                         box.isPlaced = true;
                         box.placedAt = memberAt;
                         box.isHeld = isDown;
@@ -1655,7 +1501,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
                 {
                     GraphBox& box = boxes[held->second];
                     box.isPlaced = true;
-                    box.placedAt = standsAt - originOf(box);
+                    box.placedAt = standsAt;
                     box.isHeld = isDown;
                     box.heldAt = modelling.graphHeldAt;
                     if (!isDown)
@@ -1682,7 +1528,6 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     // tallest, to the grid. THE SCALE: the boxes as large as the map lets
     // all of them stand whole in it, up to a quarter over their own size.
     glm::vec2 layoutLeast(0.0f);
-    std::map<std::string, glm::vec2> innerOrigins;
     auto layOut = [&](float scale, float& outWidth, float& outHeight)
     {
         GraphMeasure measure;
@@ -1738,10 +1583,6 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
             }
         };
         layColumns(columns);
-        for (const auto& entry : innerColumns)
-        {
-            layColumns(entry.second);
-        }
         // The breakdown's box over the first column, on the grid, a cell
         // above its first box (D41): where the build begins, nothing else
         // moved by it.
@@ -1756,7 +1597,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         }
         for (GraphBox& box : boxes)
         {
-            if (box.isStep && box.canvas.empty() && !isSteps)
+            if (box.isStep && !isSteps)
             {
                 float above = firstTop - box.height / scale - grid;
                 box.at = glm::vec2(0.0f, std::floor(above / grid) * grid);
@@ -1774,71 +1615,6 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
             if (box.isPlaced)
             {
                 box.at = box.placedAt;
-            }
-            box.ownAt = box.at;
-        }
-        // AN OPEN PART'S OWN MAP (D38), in the set's: its nodes as its own
-        // graph lays them, the whole of them left of the part's box and
-        // level with it when it is opened, under an open part's above it,
-        // and kept that far from the box while it is open, so a node moved
-        // there moves nothing else and the box takes them with it.
-        std::vector<glm::vec4> innerRects;
-        for (const std::string& part : openParts)
-        {
-            const GraphBox& partBox = boxes[boxOf[part]];
-            glm::vec2 innerLeast(0.0f);
-            glm::vec2 innerMost(0.0f);
-            bool isFirstInner = true;
-            for (const GraphBox& box : boxes)
-            {
-                if (box.canvas != part)
-                {
-                    continue;
-                }
-                glm::vec2 otherCorner = box.at + glm::vec2(box.width, box.height) / scale;
-                innerLeast = isFirstInner ? box.at : glm::min(innerLeast, box.at);
-                innerMost = isFirstInner ? otherCorner : glm::max(innerMost, otherCorner);
-                isFirstInner = false;
-            }
-            if (isFirstInner)
-            {
-                continue;
-            }
-            auto kept = modelling.graphInnerOffsets.find(part);
-            glm::vec2 offset(0.0f);
-            if (kept == modelling.graphInnerOffsets.end())
-            {
-                offset = OnGrid(glm::vec2(-columnGap - innerMost.x,
-                                          partBox.height / scale * 0.5f - (innerLeast.y + innerMost.y) * 0.5f),
-                                grid);
-                for (const glm::vec4& other : innerRects)
-                {
-                    float innerTop = partBox.at.y + offset.y + innerLeast.y;
-                    float innerBottom = partBox.at.y + offset.y + innerMost.y;
-                    float innerLeft = partBox.at.x + offset.x + innerLeast.x;
-                    float innerRight = partBox.at.x + offset.x + innerMost.x;
-                    if (innerLeft < other.x + other.z && other.x < innerRight && innerTop < other.y + other.w + grid &&
-                        other.y < innerBottom + grid)
-                    {
-                        offset.y += std::ceil((other.y + other.w + grid * 2.0f - innerTop) / grid) * grid;
-                    }
-                }
-                modelling.graphInnerOffsets[part] = offset;
-            }
-            else
-            {
-                offset = kept->second;
-            }
-            glm::vec2 origin = partBox.at + offset;
-            innerOrigins[part] = origin;
-            innerRects.push_back(glm::vec4(origin.x + innerLeast.x, origin.y + innerLeast.y, innerMost.x - innerLeast.x,
-                                           innerMost.y - innerLeast.y));
-            for (GraphBox& box : boxes)
-            {
-                if (box.canvas == part)
-                {
-                    box.at += origin;
-                }
             }
         }
         for (GraphBox& box : boxes)
@@ -1932,7 +1708,6 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         measure = layOut(scale, contentWidth, contentHeight);
     }
     modelling.graphScale = scale;
-    modelling.graphInnerOrigins = innerOrigins;
 
     // Where the boxes stand in the window: centred in the area along each
     // way they fit in, and along a way they are larger than it moved, as far
@@ -2124,47 +1899,10 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     bool isBandBusy = modelling.isGraphBandDrawn || isBandLetGo;
     const std::vector<std::string>& selectedNow = isBandBusy ? bandSelected : modelling.graphSelected;
 
-    // An open part's ground, under the nodes of its own recipe: they are
-    // one thing, the part's build, with the part's name at its top left.
-    nlohmann::json grounds = nlohmann::json::array();
-    for (const std::string& part : openParts)
-    {
-        const GraphBox& partBox = boxes[boxOf[part]];
-        glm::vec2 groundLeast(0.0f);
-        glm::vec2 groundMost(0.0f);
-        bool isFirstInGround = true;
-        for (const GraphBox& box : boxes)
-        {
-            if (box.canvas != part)
-            {
-                continue;
-            }
-            glm::vec2 otherCorner(box.x + box.width, box.y + box.height);
-            groundLeast = isFirstInGround ? glm::vec2(box.x, box.y) : glm::min(groundLeast, glm::vec2(box.x, box.y));
-            groundMost = isFirstInGround ? otherCorner : glm::max(groundMost, otherCorner);
-            isFirstInGround = false;
-        }
-        if (isFirstInGround)
-        {
-            continue;
-        }
-        float around = std::round(graphGrid * scale);
-        float nameHeight = std::round(16.0f * scale);
-        glm::vec4 ground(groundLeast.x - around, groundLeast.y - around - nameHeight,
-                         groundMost.x - groundLeast.x + around * 2.0f,
-                         groundMost.y - groundLeast.y + around * 2.0f + nameHeight);
-        BendGUI::DrawPanel(ground.x, ground.y, ground.z, ground.w, WithAlphaOf(Theme::AppSign, 0.06f),
-                           Theme::RadiusPanel, Theme::StrokeRegular, WithAlphaOf(Theme::AppSign, 0.35f));
-        text(partBox.partObject, ground.x + around, ground.y + around * 0.5f + nameHeight * 0.5f, measure.smallScale,
-             Theme::TextGray, ground.z - around * 2.0f);
-        grounds.push_back({{"part", part}, {"object", partBox.partObject},
-                           {"rect", RectJson(ground.x, ground.y, ground.z, ground.w)}});
-    }
     // The boxes.
     std::string clickedBox;
     std::string enteredBox;
     std::string toggledGroup;
-    bool isToggledOpen = true;
     for (GraphBox& box : boxes)
     {
         // The breakdown's box is chosen while its step's card is open (D41).
@@ -2247,11 +1985,11 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
             titleRight = enterX - 6.0f * scale;
         }
         nlohmann::json groupChip;
-        if (box.kind == "group" || box.canOpen)
+        if (box.kind == "group")
         {
-            // A group's open, and a part's whose build is a recipe of its
-            // own: open, the same chip shuts it.
-            const std::string openWord = box.isOpenPart ? "shut" : "open";
+            // A group's open; a set's part has none (D60): enter shows its
+            // own recipe.
+            const std::string openWord = "open";
             float openWidth = ChipWidth(openWord, measure.smallScale, 5.0f * scale);
             float openHeight = std::round(14.0f * scale);
             float openX = titleRight - openWidth;
@@ -2261,7 +1999,6 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
                 isPointerOverArea)
             {
                 toggledGroup = box.id;
-                isToggledOpen = !box.isOpenPart;
             }
             BendGUI::DrawText(openWord, openX + 5.0f * scale, BendGUI::GetCenteredTextBaseline(lineOne, measure.smallScale),
                               measure.smallScale, Theme::TextLightGray);
@@ -2386,24 +2123,11 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         if (box.isPart)
         {
             // A set's part: the object, the step it is at, its steps'
-            // conditions and where their dots are, whether its build is a
-            // recipe its box opens into (open: the chip), and whether it is
-            // open.
-            shown["part"] = {{"object", box.partObject}, {"next", box.partNext},   {"steps", box.dots},
-                             {"dots", dotsShown},        {"recipe", box.canOpen},  {"isOpen", box.isOpenPart}};
+            // conditions and where their dots are, and whether its build is
+            // a recipe, which its enter shows.
+            shown["part"] = {{"object", box.partObject}, {"next", box.partNext}, {"steps", box.dots},
+                             {"dots", dotsShown},        {"recipe", box.hasRecipe}};
             shown["enter"] = enterChip;
-            if (box.canOpen)
-            {
-                shown["open"] = groupChip;
-            }
-        }
-        if (!box.canvas.empty())
-        {
-            // A node of an open part's own recipe: the part's node, and
-            // where it stands on the part's own map, which a move of it is
-            // written to.
-            shown["of"] = box.canvas;
-            shown["own"] = {box.ownAt.x, box.ownAt.y};
         }
         if (!pictureShown.is_null())
         {
@@ -2641,8 +2365,6 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
                              {"boxDragged", modelling.isGraphBoxDragged},
                              {"moves", modelling.graphMoves.size()},
                              {"chips", chips},
-                             {"openParts", openParts},
-                             {"grounds", grounds},
                              {"legend", legend}};
 
     // Presses: a group's open, a heading's chip, a box (its card, or shut
@@ -2686,7 +2408,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     }
     else if (!toggledGroup.empty())
     {
-        commands->Execute("show_modelling_panel", {{"group", toggledGroup}, {"groupOpen", isToggledOpen}}, "click");
+        commands->Execute("show_modelling_panel", {{"group", toggledGroup}, {"groupOpen", true}}, "click");
     }
     else if (!pressed.empty())
     {
@@ -2871,27 +2593,6 @@ void EditorUIProjectScene::DrawModellingGraphCard(float leftX, float rightX, flo
             }
         }
     }
-    size_t slash = modelling.graphCard.find('/');
-    if (row == nullptr && plain == nullptr && slash != std::string::npos)
-    {
-        // A node of an open part's own recipe (D38), from the part's graph.
-        for (const nlohmann::json& node : readNodes)
-        {
-            if (TextAt(node, "id") != modelling.graphCard.substr(0, slash) || !node.contains("part") ||
-                !node["part"].is_object() || !node["part"].contains("graph") || !node["part"]["graph"].is_object() ||
-                !node["part"]["graph"].contains("nodes") || !node["part"]["graph"]["nodes"].is_array())
-            {
-                continue;
-            }
-            for (const nlohmann::json& inner : node["part"]["graph"]["nodes"])
-            {
-                if (TextAt(inner, "id") == modelling.graphCard.substr(slash + 1))
-                {
-                    row = &inner;
-                }
-            }
-        }
-    }
     if (row == nullptr && plain == nullptr)
     {
         return;
@@ -2979,7 +2680,7 @@ void EditorUIProjectScene::DrawModellingGraphCard(float leftX, float rightX, flo
                 pair("not passed", waiting);
             }
             bool hasOwnRecipe = partOf->contains("recipe") && (*partOf)["recipe"].is_string();
-            pair("build", hasOwnRecipe ? TextAt(*partOf, "recipe") + ", which its box opens into"
+            pair("build", hasOwnRecipe ? TextAt(*partOf, "recipe") + ", shown by enter"
                                        : std::string("a script of its own"));
         }
 

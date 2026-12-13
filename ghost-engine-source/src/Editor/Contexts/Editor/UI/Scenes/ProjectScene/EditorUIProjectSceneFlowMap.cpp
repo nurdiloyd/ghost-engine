@@ -1576,7 +1576,7 @@ float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float 
     // The chosen object by its title, as the panel names it, and its set:
     // its detail's once read, its row's in the objects' list before, so the
     // path is the same from the frame it is chosen on (combined-modelling.md
-    // D60); its id only while neither has it.
+    // D61); its id only while neither has it.
     std::string object = isModelling ? modelling.chosenObject : std::string();
     bool isDetailOfIt = TextOf(modelling.detail, "name") == modelling.chosenObject;
     std::string objectTitle = isDetailOfIt ? TextOf(modelling.detail, "title") : std::string();
@@ -1609,7 +1609,7 @@ float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float 
     // The object's build graph shown (combined-modelling.md G10, D55): the
     // object is the way back to its steps' map, and the path ends in the name
     // of the node entered, build, as its box on the step map says it. One
-    // asked for is as good as shown (D60).
+    // asked for is as good as shown (D61).
     bool isGraph = isModelling && (modelling.isGraphShown || modelling.isGraphAsked) && !object.empty();
     // A set's part lives in its set's build (D42, D59): the set's build
     // stands between them, the way back to the set's graph.

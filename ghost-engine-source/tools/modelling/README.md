@@ -344,16 +344,12 @@ opens the graph, and its build's and bake's cards list each part's steps
 as a row of dots with the step it is at. In the graph a part is a box:
 its model's picture (its look until it has one), the step it is at, its
 steps as dots, and its two outputs, the checked and the baked model. A
-part whose build is a recipe of its own has `open` on its box
-(`show_modelling_panel` `group` with the part's node): the nodes of that
-recipe stand left of the box on a ground named for the part, as the
-part's own map lays them, the model's wired into the box. A node moved
-there is moved on the part's own map (its `recipe-map.json`,
-`move_graph_node` with `<part's node>/<its node>`), and the part's box
-takes them with it. The part's card says where its work stands and has
-no buttons since the engine's D44: its box's `enter` leads to the part. The
-reading asks for an open part's recipe with `recipe <set> --json
---inside <part's node>,...`, told under the part's `graph`.
+part is not opened in its set's graph (the engine's D60): its box's
+`enter` leads to the part, where a part whose build is a recipe of its
+own shows that recipe as its graph. The part's card says where its work
+stands and has no buttons since the engine's D44. `recipe <set> --json
+--inside <part's node>,...` still tells a part's recipe under its
+`graph`, which the editor no longer asks for.
 
 Nothing there edits the recipe or runs a node. `get_state`'s
 `editor.modelling.layout.level` is `graph` while it is shown, and
