@@ -599,19 +599,9 @@ void EditorUIProjectScene::DrawProjectFlow(int win_w, int win_h)
         {
             continue;
         }
-        if (IsModellingFlowNode(edge.from) && edge.to == "game" && cards.count(edge.from) > 0)
-        {
-            // Into the Game's upper part, one under another (D18).
-            size_t index = 0;
-            for (size_t at = 0; at < modellingCards.size(); at++)
-            {
-                index = modellingCards[at]->id == edge.from ? at : index;
-            }
-            float into = modellingCards.size() < 2 ? 0.3f
-                                                   : 0.14f + 0.36f * (float)index / (float)(modellingCards.size() - 1);
-            DrawFlowEdge(edge, rightAt(edge.from, 0.5f), leftAt("game", into), false, flow.drawnEdges);
-        }
-        else if (edge.from == "game" && edge.to == "export")
+        // No Modelling node is wired into the Game (project-flow.md D24):
+        // its models are the project's, and the AI puts them in the scene.
+        if (edge.from == "game" && edge.to == "export")
         {
             DrawFlowEdge(edge, rightAt("game", 0.5f), leftAt("export", 0.5f), false, flow.drawnEdges);
         }

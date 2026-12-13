@@ -1,7 +1,7 @@
 # The project as a flow
 
-**Status:** active (2026-12-13): D19, the map's heading without the project's title, D20, no keys at its
-bottom right, and D21, no legend at its bottom left, are on master; nothing of the map waits.
+**Status:** active (2026-12-14): D19 to D24 are on master (D23, no trust question on the top bar; D24,
+no wire from a Modelling node into the Game); nothing of the map waits.
 
 ## Problem
 
@@ -784,6 +784,11 @@ rectangle, so each stage is checked by commands and numbers.
   says a build under way or a failure. Code not yet trusted is asked about by the viewport's
   middle (`DrawUnbuiltNotice`, Build it) and by the Game's map's Build card, whose button is
   Build it while the code waits (`trust_code`); `decline_code` is the command's alone.
+- **D24 No wire from a Modelling node into the Game** (the user, 2026-12-13: "modelling node'ları
+  ile game arasındaki bağlantıyı da kaldırabiliriz", after combined-modelling.md D64 left putting a
+  model in the scene to the AI). A Modelling node finishes models into the project's models and is
+  wired to nothing: D18's edge "models" into the Game is gone from the map and from `flow.edges`;
+  the Game into Export is the map's one wire.
 
 Each stage is checked on Sands in this branch's editor (its campus a set of seven, its water tank,
 its air tanks and the rest placed) and on the test project's `flow_crate`, with nothing shortened
@@ -1036,3 +1041,7 @@ nodes fit with their title rows alone.
   again: the project's map, the Game's map and the Scene view pictured with nothing on the bar's
   right but the viewport's own buttons, the viewport's middle saying Build it, and a click on the
   Build card's Build it logged `trust_code (map): Built in 0.55 s`.
+- 2026-12-14: D24 (written D23 on its branch), on `claude/modelling-unwired`: the models wires taken off the project's map; verified in the
+  worktree's editor (1290) on a copy of the Sand Officer's project: `flow.edges` holds the Game into
+  Export and the Game map's three, no `models`, and a picture of the map shows the two Modelling
+  nodes wired to nothing.

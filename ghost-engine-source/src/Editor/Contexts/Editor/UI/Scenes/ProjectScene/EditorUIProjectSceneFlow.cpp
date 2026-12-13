@@ -1512,8 +1512,10 @@ void EditorUIProjectScene::UpdateProjectFlow(bool isForced)
         edge.state = source.state == "waiting" || source.state == "failed" ? source.state : "ready";
         return edge;
     };
-    // The project's map: Modelling's models go into the Game, and the Game
-    // to Export.
+    // The project's map: the Game into Export. A Modelling node is wired to
+    // nothing (D24, the user, 2026-12-13: "modelling node'ları ile game
+    // arasındaki bağlantıyı da kaldırabiliriz"): it finishes models, and the
+    // AI puts them in the scene (combined-modelling.md D64).
     ProjectFlow::Edge gameToExport = edgeFrom(gameNode, "export", "");
     // The game's run, or a build waiting inside it, carries nothing to the
     // export; an export running does.
@@ -1529,12 +1531,7 @@ void EditorUIProjectScene::UpdateProjectFlow(bool isForced)
     assetsToBuild.in = "game";
     codesToBuild.in = "game";
     buildToScene.in = "game";
-    // Every Modelling node's models go into the Game (D18).
     flow.edges.clear();
-    for (const ProjectFlow::Node& modellingNode : modellingNodes)
-    {
-        flow.edges.push_back(edgeFrom(modellingNode, "game", "models"));
-    }
     for (const ProjectFlow::Edge& edge : {gameToExport, assetsToBuild, codesToBuild, buildToScene})
     {
         flow.edges.push_back(edge);
