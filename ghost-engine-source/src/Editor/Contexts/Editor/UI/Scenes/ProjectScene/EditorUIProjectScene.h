@@ -1307,6 +1307,9 @@ private:
     // place into the scene; Stop puts these back instead.
     std::vector<AuthoringEdit> undoStackAtPlay;
     std::vector<AuthoringEdit> redoStackAtPlay;
+    // Whether Play found the Modelling workspace in front, in the Scene view:
+    // the run shows the Game view in its place, and Stop gives it back.
+    bool wasModellingWorkspaceAtPlay = false;
 
     bool isEditSessionOpen = false;
     std::string editSessionObject;

@@ -231,6 +231,11 @@ public:
     // shown, loaded, and the Scene view the one shown. Modelling draws its
     // stage only then, never the game's world (combined-modelling.md D51).
     bool IsModelStageDrawn() const;
+    // RenderActiveGame, but always the project's own game, never the stage,
+    // through the game's own Scene camera while the stage is shown: a
+    // picture that is the game's whatever Modelling shows (the project
+    // map's Game node). Main thread.
+    void RenderProjectGame(const GameViewport& viewport, const glm::vec4& backgroundColor);
 
     // Start the loop. What the run changes, it keeps: this is a player's run,
     // the game itself, and what it builds is what Save writes on the way out.
