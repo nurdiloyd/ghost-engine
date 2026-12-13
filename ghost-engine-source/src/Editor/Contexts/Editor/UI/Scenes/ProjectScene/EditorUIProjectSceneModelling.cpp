@@ -4970,6 +4970,20 @@ void EditorUIProjectScene::UpdateModellingView()
     {
         wanted = "parts|" + modelling.chosenObject;
     }
+    // A showing that went with its stage: GameHost drops the stage, the
+    // objects shown on it with it, whenever the project's game goes (Home and
+    // the project opened again, a rebuild's game taking its place), while the
+    // panel stays open on the same step. What it showed is forgotten, so it
+    // is asked again below and framed as a new object's, rather than the
+    // card's stage left empty for want of a change (a showing that failed
+    // keeps its problem and is not asked again).
+    if (!modelling.viewedKey.empty() && modelling.viewProblem.empty() && host != nullptr &&
+        !host->IsModelStageShown())
+    {
+        modelling.viewedKey.clear();
+        modelling.viewedObject.clear();
+        shownModels.clear();
+    }
     if (wanted == modelling.viewedKey)
     {
         return;

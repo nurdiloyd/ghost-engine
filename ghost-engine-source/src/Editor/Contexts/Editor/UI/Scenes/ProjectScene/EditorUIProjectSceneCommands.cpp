@@ -841,7 +841,8 @@ void EditorUIProjectScene::RegisterCommands()
     CommandSpec stop;
     stop.name = "stop";
     stop.description = "Stop the game, as the Stop button does: the world and the edit history go back to where "
-                       "play found them. Does nothing when it is not running.";
+                       "play found them, and the Modelling workspace, when play found it in front, is shown again "
+                       "in the Game view's place. Does nothing when it is not running.";
     stop.category = "run";
     add(stop, [this, gameHost](const nlohmann::json&, CommandReply reply)
     {

@@ -402,6 +402,16 @@ void EditorUIProjectScene::StopPlayMode()
 
     gameHost->StopRun();
 
+    // The Modelling workspace is drawn in the Scene view only, and Play put
+    // the Game view in its place: Stop gives the workspace back, its model
+    // stage with it, rather than leaving the stopped game under its path. A
+    // run begun anywhere else ends in the view it was watched in, as before.
+    if (wasModellingWorkspaceAtPlay && modelling.isOpen && gameHost->ActiveView() == GameView::Game)
+    {
+        gameHost->SetActiveView(GameView::Scene);
+    }
+    wasModellingWorkspaceAtPlay = false;
+
     undoStack = std::move(undoStackAtPlay);
     redoStack = std::move(redoStackAtPlay);
     undoStackAtPlay.clear();
@@ -4137,6 +4147,8 @@ void EditorUIProjectScene::PlayClicked()
 
         undoStackAtPlay = undoStack;
         redoStackAtPlay = redoStack;
+        wasModellingWorkspaceAtPlay =
+            modelling.isOpen && gameHost->ActiveView() == GameView::Scene && !IsFlowShown();
         gameHost->StartUndoableRun();
     }
 
