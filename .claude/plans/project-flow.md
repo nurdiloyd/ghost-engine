@@ -125,6 +125,11 @@ strip; C, a free canvas with a node an object. The user chose by its buttons and
   for build, bake, review and place, and the user's word. `?design=nested` (and `level`, `object`,
   `step`, `card`) opens it in the mockup.
 
+- **D19 No keys at the map's bottom right** (the user, 2026-12-13: "sağ alttaki kısmı kaldıralım",
+  of the project's map). The line "M  the map      Ctrl+K  commands" (Cmd+K on a Mac) is gone; the
+  legend stays at the bottom left. The keys still work, and the command palette lists every
+  command with its key.
+
 ## Milestones
 
 In stages, one a run: each committed on the work's branch, verified by commands and numbers in an
@@ -995,3 +1000,5 @@ nodes fit with their title rows alone.
   `flow`. On the same branch, at the user's next word ("bu görünümde, top band'de export tuşunu
   kaldıralım", of the Game's viewport): the top bar has no Export button, Adjust standing at its right
   end; the map's Export node and `show_export_popup` open the popup.
+- 2026-12-13: D19, on `claude/angry-turing-19e0b1`: the keys line at the map's bottom right taken
+  away; verified by a picture of the project's map in the worktree's editor.

@@ -653,7 +653,8 @@ void EditorUIProjectScene::DrawProjectFlow(int win_w, int win_h)
     }
     DrawNewModellingCard(flow.newModellingRect);
 
-    // The legend, bottom left, and the keys, bottom right.
+    // The legend, bottom left; no keys at the bottom right (project-flow.md
+    // D19: the palette tells its keys).
     float legendY = height - 24.0f;
     float x = Margin;
     const char* words[] = {"ready", "waits for you", "working", "failed"};
@@ -664,17 +665,6 @@ void EditorUIProjectScene::DrawProjectFlow(int win_w, int win_h)
         BendGUI::DrawText(words[index], x + 13.0f, BendGUI::GetCenteredTextBaseline(legendY, WordScale), WordScale,
                           WithAlpha(Theme::TextGray, 0.8f));
         x += 13.0f + BendGUI::GetTextWidth(words[index], WordScale) + 18.0f;
-    }
-#ifdef __APPLE__
-    std::string keys = "M  the map      Cmd+K  commands";
-#else
-    std::string keys = "M  the map      Ctrl+K  commands";
-#endif
-    float keysWidth = BendGUI::GetTextWidth(keys, WordScale);
-    if (width - Margin - keysWidth > x + 24.0f)
-    {
-        BendGUI::DrawText(keys, width - Margin - keysWidth, BendGUI::GetCenteredTextBaseline(legendY, WordScale),
-                          WordScale, WithAlpha(Theme::TextGray, 0.8f));
     }
 }
 
