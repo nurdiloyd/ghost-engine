@@ -1,7 +1,7 @@
 # Intelligence Combined Modelling
 
-**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D64 are on master (D64: the place step
-finishes the model, the AI puts it in the scene); the head's own next step stays set aside by the user.
+**Status:** active (2026-12-14): G1 to G12, S1 to S4 and D40 to D64 are on master; D65, no Assets on the
+objects' map, is on `claude/objects-map-without-assets`; the head's own next step stays set aside by the user.
 
 ## Problem
 
@@ -477,6 +477,11 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   where the Scene camera looked, is gone, and so is the framing of the camera on what it placed.
   `place_model` stays a command, for the AI in the chat (an agent's, or the Architect's when it has
   one).
+- **D65 No Assets on the objects' map.** (The user, 2026-12-14: "o node'u kaldıralım, zaten
+  session'da ai ile birlikte biz kendimiz yerleştiriyoruz. modelling sadece model üreten bir bölüm",
+  of the Assets box D45 and D48 put at the objects' map's right.) Following D64, the objects' map has
+  no Assets box, no column for it and no wires, and an object's box no `model` output: its boxes are the objects and + New. The Game's map
+  keeps its Assets node; `objects-map --id assets` and `layout.objectsMap.assets` are gone.
 
 ## The design
 
@@ -1750,3 +1755,7 @@ Of the plan as first written:
   worktree's editor (1287) on a copy of the Sand Officer's project: the body's place card shows Run
   place, Approve and Fix with a note (`layout.cardShown`'s buttons), no "Place it in the scene"
   (pictured).
+- 2026-12-14: D65 on `claude/objects-map-without-assets`: the objects' map's Assets box, its
+  column, its wires, its click and each object's `model` output taken out. Verified in the worktree's
+  editor (1293) on a test project with two new objects: the map pictured with their boxes and + New
+  only, `layout.graph` three boxes and no wire.

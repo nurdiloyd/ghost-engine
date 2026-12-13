@@ -253,7 +253,7 @@ namespace
         // The build step's box on the step map (D43), when its build is a
         // recipe: its double click opens that graph (D57).
         bool opensGraph = false;
-        // A box of the objects' map (D45): an object, + New or Assets, the
+        // A box of the objects' map (D45): an object or + New, the
         // name it shows when it is not its id, its state as the map says it
         // (waiting, working, failed, placed, next) and its word.
         bool isObject = false;
@@ -702,9 +702,9 @@ nlohmann::json EditorUIProjectScene::ModellingObjectsGraph()
     // The Modelling node's map of its objects told as the build's graph is
     // (combined-modelling.md D45): an object a box, a set's parts folded into
     // it, its model drawn (its look until it has one), its steps as dots and
-    // its word; + New, where an object is begun; and Assets, where a placed
-    // model goes, each object's model wired into it, dashed while it is
-    // still under way and goes there only on the user's word.
+    // its word; and + New, where an object is begun. No Assets, no ports and
+    // no wires: Modelling only makes models, and they are put into the game
+    // in a session with the AI (D65).
     nlohmann::json told = {{"object", ""},
                            {"recipe", "objects"},
                            {"nodes", nlohmann::json::array()},
@@ -721,7 +721,6 @@ nlohmann::json EditorUIProjectScene::ModellingObjectsGraph()
     {
         names.insert(TextAt(object, "name"));
     }
-    size_t placedCount = 0;
     for (const nlohmann::json& object : objects)
     {
         std::string parent = TextAt(object, "parent");
@@ -753,8 +752,6 @@ nlohmann::json EditorUIProjectScene::ModellingObjectsGraph()
                 state = partState.empty() ? "next" : partState;
             }
         }
-        bool isPlaced = state == "placed";
-        placedCount += isPlaced ? 1 : 0;
         nlohmann::json steps = nlohmann::json::array();
         if (object.contains("steps") && object["steps"].is_array())
         {
@@ -789,21 +786,10 @@ nlohmann::json EditorUIProjectScene::ModellingObjectsGraph()
                                  {"runs", "object"},
                                  {"condition", state},
                                  {"object", said},
-                                 {"outputs", {{"model", "mesh"}}},
-                                 {"ports", {{"in", nlohmann::json::array()}, {"out", {"model"}}}},
+                                 {"ports", {{"in", nlohmann::json::array()}, {"out", nlohmann::json::array()}}},
                                  {"in", nlohmann::json::object()},
                                  {"plain", nlohmann::json::array()},
                                  {"at", placeOf(name)}});
-        // Only a placed model is wired into the assets (D48): one under way
-        // is not theirs yet.
-        if (isPlaced)
-        {
-            told["wires"].push_back({{"from", name},
-                                     {"output", "model"},
-                                     {"port", "model"},
-                                     {"to", "assets"},
-                                     {"input", "placed"}});
-        }
     }
     told["nodes"].push_back({{"id", "new"},
                              {"type", "a brief first"},
@@ -813,26 +799,6 @@ nlohmann::json EditorUIProjectScene::ModellingObjectsGraph()
                              {"in", nlohmann::json::object()},
                              {"plain", nlohmann::json::array()},
                              {"at", placeOf("new")}});
-    // Assets: one input, the placed models (D48).
-    nlohmann::json assetsIn = nlohmann::json::object();
-    nlohmann::json assetsOrder = {"placed"};
-    if (placedCount > 0)
-    {
-        assetsIn["placed"] = "models";
-    }
-    told["nodes"].push_back(
-        {{"id", "assets"},
-         {"type", "the project's assets"},
-         {"runs", "object"},
-         {"object",
-          {{"label", "Assets"},
-           {"state", placedCount > 0 ? "placed" : ""},
-           {"word", std::to_string(placedCount) + (placedCount == 1 ? " model placed" : " models placed")}}},
-         {"inputs", {{"placed", "mesh"}}},
-         {"ports", {{"in", assetsOrder}, {"out", nlohmann::json::array()}}},
-         {"in", assetsIn},
-         {"plain", nlohmann::json::array()},
-         {"at", placeOf("assets")}});
     return told;
 }
 
@@ -1226,19 +1192,6 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
                 latest = std::min(latest, boxes[reader].rank - 1);
             }
             box.rank = std::max(box.rank, latest);
-        }
-        if (isObjects)
-        {
-            // Assets stands in a column of its own right of the objects,
-            // whether a placed model is wired into it or none is (D48).
-            for (GraphBox& box : boxes)
-            {
-                if (box.id == "assets")
-                {
-                    box.rank = std::max(box.rank, 1);
-                    lastRank = std::max(lastRank, box.rank);
-                }
-            }
         }
         std::vector<std::vector<int>> columns((size_t)lastRank + 1);
         for (int index = 0; index < (int)boxes.size(); ++index)
@@ -2417,12 +2370,8 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     else if (!clickedBox.empty() && !isDragLetGo && isObjects)
     {
         // A box of the objects' map (D45): an object's opens its own map,
-        // Assets its node's card on the project's map, + New its form.
-        if (clickedBox == "assets")
-        {
-            commands->Execute("open_node", {{"node", "assets"}}, "click");
-        }
-        else if (clickedBox == "new")
+        // + New its form.
+        if (clickedBox == "new")
         {
             PressModelling({{"kind", modelling.form == ModellingPanel::Form::Object ? "cancel" : "new"}});
         }
