@@ -345,8 +345,9 @@ as a row of dots with the step it is at. In the graph a part is a box:
 its model's picture (its look until it has one), the step it is at, its
 steps as dots, and its two outputs, the checked and the baked model. A
 part is not opened in its set's graph (the engine's D60): its box's
-`enter` leads to the part, where a part whose build is a recipe of its
-own shows that recipe as its graph. The part's card says where its work
+double click enters the part, into its steps (the engine's D62), where
+a part whose build is a recipe of its own opens that recipe from its
+build's box, as any object does. The part's card says where its work
 stands and has no buttons since the engine's D44. `recipe <set> --json
 --inside <part's node>,...` still tells a part's recipe under its
 `graph`, which the editor no longer asks for.

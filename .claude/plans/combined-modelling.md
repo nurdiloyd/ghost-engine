@@ -1,7 +1,7 @@
 # Intelligence Combined Modelling
 
-**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D60 are on master; D61, the bar still while a part
-is entered, is on `claude/enter-without-flicker`; the head's own next step stays set aside by the user.
+**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D61 are on master; D62, a part entered by a
+double click into its steps, is on `claude/enter-by-double-click`; the head's own next step stays set aside by the user.
 
 ## Problem
 
@@ -454,6 +454,14 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   being read and then its recipe. The path takes the part's title and set from its row in the
   objects' list until its detail is read, and a graph asked for is drawn as the graph, read as it
   is; so the path is whole and the map in one waiting state from the frame the part is entered on.
+- **D62 A set's part is entered by a double click, into its steps.** (The user, 2026-12-13: "burda
+  enter tuşunu kaldır, çift tıklayınca girelim. ve girdiğimiz yer bu node'un içi olsun, içindeki
+  build node'u değil", of a set's build graph.) A part's box has no `enter` chip (D42's): its double
+  click enters it (`layout.graph`'s part box says `entersByDoubleClick`). Entering shows the part's
+  step map, its inside, whether its build is a recipe or not; its build's graph is one double click
+  on its build box further in (D57), as any object's. Escape on the part's step map, nothing open,
+  goes back to the set's graph (`leave`); from the part's build graph it goes to the part's steps
+  first.
 
 ## The design
 
@@ -1718,3 +1726,4 @@ Of the plan as first written:
   the Sand Officer: screenshots taken back to back as `enter` ran for head (its graph) and body (its
   steps) showed the path whole from the first changed frame to the last, where before it went
   through `Sand Officer / sand_officer_head` first, and the map in one reading state.
+- 2026-12-13: D62 on `claude/enter-by-double-click`.
