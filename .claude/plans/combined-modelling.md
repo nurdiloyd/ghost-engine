@@ -1,8 +1,8 @@
 # Intelligence Combined Modelling
 
-**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D42 are on master (last merge d2fc862,
-version 1274). D43 and D45, the step map and the objects' map drawn as the build's graph, D44, a graph card without buttons, and D46, the objects' map on the project map's ground, are built and verified on
-`claude/step-map-graph` and wait on the user's word to merge; the head's own next step stays set aside by the user.
+**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D46 are on master (last merge 7094a0d,
+version 1274). D47, the objects' map's dots seen through the top bar, is built and verified on
+`claude/objects-ground-under-bar`, and D48, the objects' map's boxes whole cells of its dots and only placed models wired, with it; they wait on the user's word to merge; the head's own next step stays set aside by the user.
 
 ## Problem
 
@@ -352,6 +352,20 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   card around it: the viewport's colour from edge to edge under the bar, and the project map's dots, 22
   points apart at 100 % and in its colour (the viewport's mixed 13 % towards the text's), zoomed and
   moved with the boxes. The step map and the recipe's graph keep their card and their grid's dots.
+- **D47 The objects' map's ground goes on under the top bar.** (The user, 2026-12-13: "topBand'in arkasında
+  grid gözükmüyor", of the objects' map after D46.) Its ground and dots reach the tab's top in the same
+  rows, the bar draws no band of its own there, and its card and its crumb's buttons have no fill at rest
+  (`BarFill`), only the card's border, so the dots show through them as on the project's map, which has
+  no bar. Every other screen keeps the bar as it was.
+- **D48 The objects' map's boxes are whole cells of its dots, and only a placed model is wired.** (The
+  user, 2026-12-13: "bir node'un genişliği ve yüksekliği, sadece birim cell'in katları olabilmeli" and
+  "burda onYourEyes diye bir input alanına gerek yok, placed olmayanların bağlantısı gözükmesin", of the
+  objects' map at 244 %.) The objects' map's cell is its dots' spacing, 22 points (`ObjectsGrid`; the
+  build's and step map's stay 16, `GraphGrid`, whose dots they already are): every box is as wide and
+  as tall as whole cells and its corner stands on a dot, laid out, dragged or moved by
+  `move_graph_node`. Assets has one input, `placed`; a model under way has no wire, and Assets keeps a
+  column of its own right of the objects even when nothing is wired into it. The legend's "on your
+  yes" went with it. This takes back D45's `on your yes` input and its dashed wires.
 
 ## The design
 
@@ -1563,3 +1577,13 @@ Of the plan as first written:
 - 2026-12-13: D46, on `claude/step-map-graph`: the objects' map drawn with no card on the project map's
   ground. Verified in the worktree's editor (1274) by pictures of the two maps: the same ground colour
   (33, 31, 30), dots 22 points apart and as bright at their peak (141 against 141, the RGB summed).
+- 2026-12-13: D43 to D46 merged into master (7094a0d), built at 1274 and pushed. D47, on
+  `claude/objects-ground-under-bar`: the objects' map's ground and dots under the top bar, its card and crumb
+  left unfilled there. Verified in the worktree's editor (1274) by pictures: the dots seen inside the bar's
+  card over the objects' map, the step map's bar unchanged; the crumb's map button still took the tab back
+  to the project's map (`show_flow (button)` in the log).
+- 2026-12-13: D48, on `claude/objects-ground-under-bar`: the objects' map laid on a cell of 22 points and
+  wired only where a model is placed. Verified in the worktree's editor (1274) on the Sand Officer node,
+  with nothing placed: no wire and no legend, Assets alone in the right column with its `placed` input;
+  at 244 % (scale 3.05, dots 67.1 points apart) the boxes 17 cells wide and 7, 4, 4 and 3 high
+  (1141 by 470, 268 and 201 points), the two columns 20 cells apart, Assets' edge on a column of dots.

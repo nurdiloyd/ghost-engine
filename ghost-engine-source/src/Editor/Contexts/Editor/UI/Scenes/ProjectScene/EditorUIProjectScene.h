@@ -186,6 +186,9 @@ public:
     // panel's first card stands as far below it as its cards stand apart.
     static float TopBarCardTop();
     static float TopBarCardBottom();
+    // The top bar's card's fill and its buttons' at rest: the bar's colour,
+    // or none over the objects' map, whose dots show through it (D47).
+    glm::vec4 BarFill() const;
     static inline float s_windowTopBorder = 0.0f;
     static inline float s_tabStripHeight = 0.0f;
     static inline bool s_isUnderStrip = false;
@@ -926,6 +929,10 @@ private:
         nlohmann::json objectsNodes = nlohmann::json::array();
         nlohmann::json objectsExtras = nlohmann::json::object();
         int objectsShortened = 0;
+        // Whether the objects' map drew its ground under the top bar this
+        // frame (D47), so the bar leaves out its band; the bar reads it and
+        // puts it back to false.
+        bool isGroundUnderBar = false;
         glm::vec4 mapRect = glm::vec4(0.0f);
         glm::vec4 stepCardRect = glm::vec4(0.0f);
         nlohmann::json mapCards = nlohmann::json::array();
@@ -1065,6 +1072,10 @@ private:
         // every box's corner stands on it, laid out or put there by hand,
         // and every box is as wide as the widest, taken up to it (G7).
         static constexpr float GraphGrid = 16.0f;
+        // The objects' map's cell (combined-modelling.md D48): the project
+        // map's dots' spacing, which it draws (D46), so every box of it is
+        // as wide and as tall as whole cells of the dots it stands on.
+        static constexpr float ObjectsGrid = 22.0f;
         static constexpr float GraphZoomLeast = 0.4f;
         static constexpr float GraphZoomMost = 4.0f;
         static constexpr float GraphZoomStep = 1.25f;
@@ -1985,4 +1996,6 @@ private:
     int chatUndoableAge = 1000;
     bool isChatUndoArmed = false;
     bool isTrustPromptHovered = false;
+    // The top bar stands on the objects' map's ground this frame (D47).
+    bool isBarOnGround = false;
 };

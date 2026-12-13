@@ -1143,8 +1143,9 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                        "(places), or auto true to give it back to the layout (with no graphNode, every node).");
             return;
         }
-        // To the nearest point of the map's grid: no box stands off it.
-        const float grid = ModellingPanel::GraphGrid;
+        // To the nearest point of the map's grid: no box stands off it (the
+        // objects' map's own cell, D48).
+        const float grid = isObjects ? ModellingPanel::ObjectsGrid : ModellingPanel::GraphGrid;
         std::map<std::string, glm::vec2> places;
         nlohmann::json placesAsked = nlohmann::json::object();
         if (hasPlaces)
