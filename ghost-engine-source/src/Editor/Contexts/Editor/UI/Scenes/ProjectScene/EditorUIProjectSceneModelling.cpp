@@ -3420,8 +3420,10 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
     glm::vec4 stage(0.0f);
     if (hasCard && isLaidOver)
     {
-        card = glm::vec4(rightX - cardWidth, top, cardWidth, bottom - top);
-        stage = glm::vec4(leftX, top, card.x - Theme::PanelGap - leftX, bottom - top);
+        // Laid over the map, the stage is the whole page, with no card
+        // beside it (combined-modelling.md D66): Back or Escape gives the
+        // card back.
+        stage = glm::vec4(leftX, top, rightX - leftX, bottom - top);
     }
     else if (hasCard)
     {
@@ -3452,7 +3454,14 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
     modelling.stageButtonRect = glm::vec4(0.0f);
     modelling.cardHeadRect = glm::vec4(0.0f);
     modelling.cardDetailRect = glm::vec4(0.0f);
-    if (hasCard)
+    if (hasCard && isLaidOver)
+    {
+        BendGUI::BeginLayer("editor.modelling-card");
+        BendGUI::OccupyRect(stage.x, stage.y, stage.z, stage.w);
+        DrawModellingStage(stage);
+        BendGUI::EndLayer();
+    }
+    else if (hasCard)
     {
         std::string title = modelling.chosenStep;
         if (modelling.form == ModellingPanel::Form::Object)
