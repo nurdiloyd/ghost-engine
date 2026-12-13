@@ -545,7 +545,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   is kept in `work/module-cache/objects/` and compiled again only when its source or a
   project header it read changed (BUILD.md "The object store"). Cmd+B (Ctrl+B on Windows) rebuilds the open project (or runs its
   manifest's `build`) and swaps the game in place (`GameHost::Reload`); the log says
-  `[Build] ...`. A build that runs past 0.3 s puts up a modal build popup
+  `[Build] ...`. A build that has been compiling, linking or running the project's own build for 0.3 s (`get_state`'s `build.working`; a kept module never shows it) puts up a modal build popup
   (`EditorUIProjectScene::DrawBuildPopup`) until it ends, and a click meant for the
   editor lands on it: wait for the `[Build] Built` line, or press Escape. Only
   the top bar's Home (drawn again over its dim, giving the build up as Cancel

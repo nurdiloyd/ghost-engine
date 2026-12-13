@@ -84,6 +84,17 @@ drawn today, in the top bar and the viewport (recommended; the count is the
 compiles finished of those needed). (b) Leave the label as it is.
 *Decided 2026-10-12: "Building 12/35..." (over the label as it is).*
 
+**D5 — The build popup waits for work.** (The user, 2026-12-13: "neden burda
+build gözüküyor", of the popup's "Getting the build ready..." over a project
+whose module was kept, then "Evet, düzelt".) The popup comes up only once the
+build is at its work (`ProjectBuilder::IsWorking`: compiles, the link after
+kept objects, or the project's own build command) and has been for 0.3 s; while
+it only asks whether its module is kept — finding the compiler, hashing the SDK
+and the sources — it stays down, however long that takes, and the top bar's
+"Building..." says it. And an editor that opens projects (not a window's shell)
+has the worker find the compiler and hash the SDK at start (`WarmUp`), which the
+first project's build did first before.
+
 Windows is part of the standard, not a later port: the same code drives cl.exe
 one file per process (`/c`, `/Fo`, `/Z7` keeps the debug information in each
 object), then links. It is written in M1–M2 beside the macOS half and verified
@@ -315,3 +326,10 @@ another session's editor (build 284, other SDK headers) on the same port.
 > olsun"), after measuring Cities' build. D1–D4 decided by the user the same
 > day, each as recommended. M4 (Windows) has not been run. File:line references are snapshots of
 > 2026-10-12 — grep the symbol.
+
+- 2026-12-13: D5, on `claude/build-popup-compiles`. Measured on Windows (1274): the warm-up
+  takes 309 ms at start (`[Build] Found the compiler and hashed the SDK ahead of the first build`),
+  more than the popup's 0.3 s by itself. Watched by `get_state` every 50 ms: a kept module
+  opened with `build.working` false and no popup; a changed `src/Game.cpp` trusted and built
+  (1 file, 0.55 s compile, 1.6 s link) was busy and not working for 0.1 s, working from then,
+  the popup up at 0.40 s and down with the build at 0.57 s of watching.

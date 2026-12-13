@@ -4368,17 +4368,25 @@ void EditorUIProjectScene::UpdateBuildPopup()
 {
     // A build that has just begun is a new one: its popup comes up again even
     // if the last one's was hidden.
-    bool isBuildBusy = Contexts::Get<ProjectBuilder>()->IsBusy();
+    ProjectBuilder* builder = Contexts::Get<ProjectBuilder>();
+    bool isBuildBusy = builder->IsBusy();
     if (isBuildBusy && !wasBuildBusy)
     {
-        buildBusySince = std::chrono::steady_clock::now();
         isBuildPopupHidden = false;
     }
     wasBuildBusy = isBuildBusy;
+    // Only a build at its work shows it: one that finds its module kept never
+    // does, however long finding the compiler and hashing take.
+    bool isBuildWorking = isBuildBusy && builder->IsWorking();
+    if (isBuildWorking && !wasBuildWorking)
+    {
+        buildWorkingSince = std::chrono::steady_clock::now();
+    }
+    wasBuildWorking = isBuildWorking;
 
     // The Build card open shows the build in its place (project-flow.md M2 b).
-    isBuildPopupOpen = isBuildBusy && !isBuildPopupHidden && flow.card != "build" &&
-                       std::chrono::steady_clock::now() - buildBusySince >= kBuildPopupDelay;
+    isBuildPopupOpen = isBuildWorking && !isBuildPopupHidden && flow.card != "build" &&
+                       std::chrono::steady_clock::now() - buildWorkingSince >= kBuildPopupDelay;
 }
 
 void EditorUIProjectScene::DrawBuildPopup(int win_w, int win_h)

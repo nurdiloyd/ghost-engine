@@ -4375,6 +4375,9 @@ void EditorUIProjectScene::RegisterCommands()
         ProjectBuilder* builder = Contexts::Get<ProjectBuilder>();
         nlohmann::json buildState;
         buildState["busy"] = builder->IsBusy();
+        // At its work, not only asking whether its module is kept: what the
+        // build popup waits for.
+        buildState["working"] = builder->IsWorking();
         size_t finished = 0;
         size_t needed = 0;
         if (builder->CompileProgress(finished, needed))
