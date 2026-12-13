@@ -1,8 +1,7 @@
 // The project's map drawn (project-flow.md M1 c): in place of the viewport
 // and the column while it is shown, the project's title and a line that sums
 // the flow up, its nodes' cards laid out for the window's size (Modelling,
-// the Architect, the Game, Export), the edges between them, a legend and the
-// keys. A card is a button that opens its node; Export and the Game carry an
+// the Architect, the Game, Export) and the edges between them. A card is a button that opens its node; Export and the Game carry an
 // action of their own, and the Architect's a line to type to it. The engine
 // lays the map out (D1): nothing is dragged, panned or zoomed.
 //
@@ -647,19 +646,9 @@ void EditorUIProjectScene::DrawProjectFlow(int win_w, int win_h)
     }
     DrawNewModellingCard(flow.newModellingRect);
 
-    // The legend, bottom left; no keys at the bottom right (project-flow.md
-    // D20: the palette tells its keys).
-    float legendY = height - 24.0f;
-    float x = Margin;
-    const char* words[] = {"ready", "waits for you", "working", "failed"};
-    const char* states[] = {"ready", "waiting", "working", "failed"};
-    for (int index = 0; index < 4; index++)
-    {
-        DrawDot(x + 3.5f, legendY, 7.0f, StateColor(states[index]));
-        BendGUI::DrawText(words[index], x + 13.0f, BendGUI::GetCenteredTextBaseline(legendY, WordScale), WordScale,
-                          WithAlpha(Theme::TextGray, 0.8f));
-        x += 13.0f + BendGUI::GetTextWidth(words[index], WordScale) + 18.0f;
-    }
+    // Nothing at the map's foot: no legend of the states' colours, since
+    // each card says its state in words (project-flow.md D21), and no keys,
+    // which the palette tells (D20).
 }
 
 void EditorUIProjectScene::DrawGameMap(int win_w, int win_h, float top)

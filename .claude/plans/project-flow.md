@@ -1,7 +1,7 @@
 # The project as a flow
 
-**Status:** active (2026-12-13): D19, the map's heading without the project's title, and D20, no keys at its
-bottom right, are on master; nothing of the map waits.
+**Status:** active (2026-12-13): D19, the map's heading without the project's title, D20, no keys at its
+bottom right, and D21, no legend at its bottom left, are on master; nothing of the map waits.
 
 ## Problem
 
@@ -127,7 +127,7 @@ strip; C, a free canvas with a node an object. The user chose by its buttons and
 
 - **D20 No keys at the map's bottom right** (the user, 2026-12-13: "sağ alttaki kısmı kaldıralım",
   of the project's map). The line "M  the map      Ctrl+K  commands" (Cmd+K on a Mac) is gone; the
-  legend stays at the bottom left. The keys still work, and the command palette lists every
+  legend stayed at the bottom left until D21. The keys still work, and the command palette lists every
   command with its key.
 
 ## Milestones
@@ -181,7 +181,7 @@ only on the user's word.
   (the title, a dot and the summary), a dot grid, six cards laid out for the window (four columns,
   their gaps 28 to 130 points; in a large window the Game card takes what is spare, up to 720
   points and as far as the height lets it), the edges as `DrawCurve` (the scene edge dotted, a
-  label each), the legend and the keys. A project opens on it (D2, `ResetProjectFlow` in
+  label each) and the keys (the legend of the states went with D21, the keys with D20). A project opens on it (D2, `ResetProjectFlow` in
   `OpenProjectGame`). `OpenFlowNode` is what a card's click, keys M and 1 to 6 and `open_node` do:
   Game gives the window back as it was, the modelling panel shut; Modelling opens the panel in the
   Scene view; Export opens today's popup, Architect the chat and Build a running build's popup, over
@@ -770,6 +770,10 @@ rectangle, so each stage is checked by commands and numbers.
   heading is only the line that sums it up, standing where the title stood, and the map's columns
   begin 24 points higher. The title was renamed by a click on it there (M2 a); nothing else renames a
   project now.
+- **D21 No legend of the states on the map** (the user, 2026-12-13: "sol alttaki 4 boncuk
+  kısmını kaldıralım", of the project map's ready, waits for you, working and failed under its
+  cards). The map draws no legend: every card says its state in words beside its dot. With D20
+  nothing stands at the map's foot.
 
 Each stage is checked on Sands in this branch's editor (its campus a set of seven, its water tank,
 its air tanks and the rest placed) and on the test project's `flow_crate`, with nothing shortened
@@ -1010,3 +1014,6 @@ nodes fit with their title rows alone.
   the project's name in the bar's crumb alone.
 - 2026-12-13: D20 (first written as D19, renumbered at the merge beside the title's D19), on `claude/angry-turing-19e0b1`: the keys line at the map's bottom right taken
   away; verified by a picture of the project's map in the worktree's editor.
+- 2026-12-13: D21 (first written as D19, renumbered at the merge beside the title's D19 and the
+  keys' D20), on `claude/vigilant-elion-d4b22d`: the map's legend of the four states taken away;
+  verified by a picture of a new project's map in the worktree's editor (1278), its bottom left empty.
