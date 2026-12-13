@@ -1550,7 +1550,7 @@ float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float 
     float backWidth = padding + glyphSize + glyphGap + BendGUI::GetTextWidth(shownTitle, scale) + padding;
 
     bool isHovered = false;
-    bool isClicked = BendGUI::DrawButton(startX, buttonY, backWidth, buttonHeight, Theme::Background, Theme::Button,
+    bool isClicked = BendGUI::DrawButton(startX, buttonY, backWidth, buttonHeight, BarFill(), Theme::Button,
                                          Theme::RadiusButton, 0.0f, Theme::Border, &isHovered);
     glm::vec4 backColor = isHovered ? glm::vec4(Theme::TextLightGray) : glm::vec4(Theme::TextGray);
     DrawFlowGlyph(startX + padding, centreY - glyphSize * 0.5f, backColor);
@@ -1570,7 +1570,7 @@ float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float 
     {
         bool isNameHovered = false;
         isGameClicked = BendGUI::DrawButton(x - padding * 0.5f, buttonY, nameWidth + padding, buttonHeight,
-                                            Theme::Background, Theme::Button, Theme::RadiusButton, 0.0f, Theme::Border,
+                                            BarFill(), Theme::Button, Theme::RadiusButton, 0.0f, Theme::Border,
                                             &isNameHovered);
         BendGUI::DrawText(name, x, baseline, scale,
                           isNameHovered ? glm::vec4(Theme::TextLightGray) : glm::vec4(Theme::TextGray));
@@ -1581,7 +1581,7 @@ float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float 
     {
         bool isNameHovered = false;
         isModellingClicked = BendGUI::DrawButton(x - padding * 0.5f, buttonY, nameWidth + padding, buttonHeight,
-                                                 Theme::Background, Theme::Button, Theme::RadiusButton, 0.0f,
+                                                 BarFill(), Theme::Button, Theme::RadiusButton, 0.0f,
                                                  Theme::Border, &isNameHovered);
         BendGUI::DrawText(name, x, baseline, scale,
                           isNameHovered ? glm::vec4(Theme::TextLightGray) : glm::vec4(Theme::TextGray));
@@ -1601,7 +1601,7 @@ float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float 
         float setWidth = BendGUI::GetTextWidth(shownSet, scale) + padding;
         bool isSetHovered = false;
         BendGUI::DrawText(slash, x + padding, baseline, scale, slashColor);
-        isSetClicked = BendGUI::DrawButton(setX, buttonY, setWidth, buttonHeight, Theme::Background, Theme::Button,
+        isSetClicked = BendGUI::DrawButton(setX, buttonY, setWidth, buttonHeight, BarFill(), Theme::Button,
                                            Theme::RadiusButton, 0.0f, Theme::Border, &isSetHovered);
         BendGUI::DrawText(shownSet, setX + padding * 0.5f, baseline, scale,
                           isSetHovered ? glm::vec4(Theme::TextLightGray) : glm::vec4(Theme::TextGray));
@@ -1645,7 +1645,7 @@ float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float 
             {
                 bool isObjectHovered = false;
                 isObjectClicked = BendGUI::DrawButton(objectX - padding * 0.5f, buttonY, objectWidth + padding, buttonHeight,
-                                                      Theme::Background, Theme::Button, Theme::RadiusButton, 0.0f,
+                                                      BarFill(), Theme::Button, Theme::RadiusButton, 0.0f,
                                                       Theme::Border, &isObjectHovered);
                 BendGUI::DrawText(shownObject, objectX, baseline, scale,
                                   isObjectHovered ? glm::vec4(Theme::TextLightGray) : glm::vec4(Theme::TextGray));
@@ -1658,7 +1658,7 @@ float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float 
                 bool isStepHovered = false;
                 BendGUI::DrawText(slash, x + padding, baseline, scale, slashColor);
                 isStepClicked = BendGUI::DrawButton(stepX - padding * 0.5f, buttonY, stepWidth + padding, buttonHeight,
-                                                    Theme::Background, Theme::Button, Theme::RadiusButton, 0.0f,
+                                                    BarFill(), Theme::Button, Theme::RadiusButton, 0.0f,
                                                     Theme::Border, &isStepHovered);
                 glm::vec4 stepColor = isStepHovered ? glm::vec4(Theme::TextLightGray) : glm::vec4(Theme::TextGray);
                 BendGUI::DrawText(stepSaid, stepX, baseline, scale, isStepDown ? glm::vec4(Theme::StatusDown) : stepColor);

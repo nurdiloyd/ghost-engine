@@ -180,7 +180,7 @@ namespace
     // text's colour at alpha, or, on the project map's ground (D46), its
     // dots' colour, alpha fading them.
     void DrawGraphGround(float x, float top, float width, float height, float spacing, glm::vec2 through, float alpha,
-                         bool isProjectGround = false)
+                         bool isProjectGround = false, float topEdge = 4.0f)
     {
         const float dot = 1.2f;
         const float edge = 4.0f;
@@ -196,7 +196,7 @@ namespace
             dotColor.a *= std::min(alpha / 0.09f, 1.0f);
         }
         float firstX = through.x - std::floor((through.x - x - edge) / spacing) * spacing;
-        float firstY = through.y - std::floor((through.y - top - edge) / spacing) * spacing;
+        float firstY = through.y - std::floor((through.y - top - topEdge) / spacing) * spacing;
         for (float y = firstY; y < top + height - edge; y += spacing)
         {
             glm::vec2 start(firstX - dot * 0.5f, y);
@@ -1979,6 +1979,19 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         glm::vec2 through(originX - layoutLeast.x * scale, originY - layoutLeast.y * scale);
         DrawGraphGround(x, top, width, height, spacing, through, ground * fine, isObjects);
         DrawGraphGround(x, top, width, height, spacing * 2.0f, through, ground * (1.0f - fine), isObjects);
+        if (isObjects && top > 0.0f)
+        {
+            // Under the top bar too (D47): the ground goes on up to the
+            // window's top, its dots in the same rows, and the bar draws only
+            // its card over it. The strip reaches four points into the map,
+            // where the map's own dots begin.
+            BendGUI::EndRoundedClip();
+            BendGUI::DrawPanel(x, 0.0f, width, top, Theme::SceneBackground);
+            DrawGraphGround(x, 0.0f, width, top + 8.0f, spacing, through, ground * fine, true, 0.0f);
+            DrawGraphGround(x, 0.0f, width, top + 8.0f, spacing * 2.0f, through, ground * (1.0f - fine), true, 0.0f);
+            BendGUI::BeginRoundedClip(x, top, width, height, 0.0f);
+            modelling.isGroundUnderBar = true;
+        }
     }
 
     float pointerX = (float)BendGUI::PointerX();
