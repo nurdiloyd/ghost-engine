@@ -403,19 +403,13 @@ const std::map<std::string, glm::vec4>* EditorUIProjectScene::ShownFlowCards() c
     return nullptr;
 }
 
-void EditorUIProjectScene::DrawProjectFlow(int win_w, int win_h)
+void EditorUIProjectScene::DrawMapGround(float width, float height, float top)
 {
-    UpdateProjectFlow();
-    flow.drawnFrames++;
-    flow.shortenedTexts = 0;
-    float width = (float)win_w;
-    float height = (float)win_h;
-    float top = BarBottom();
-
     // The ground: the viewport's colour and a faint grid of dots, each row
     // one dashed curve of dots a point and a fifth long, going on under the
     // top bar in the same rows, where its card floats on them with no band
-    // (D54, as the objects' map's, D47, D49).
+    // (D54, as the objects' map's, D47, D49). The project's map and the
+    // Game's stand on it alike (project-flow.md D25).
     BendGUI::DrawPanel(0.0f, 0.0f, width, height, Theme::SceneBackground);
     const float spacing = 22.0f;
     const float dot = 1.2f;
@@ -431,6 +425,17 @@ void EditorUIProjectScene::DrawProjectFlow(int win_w, int win_h)
         glm::vec2 end(width, y);
         BendGUI::DrawCurve(start, start, end, end, dot, dotColor, dot, spacing - dot);
     }
+}
+
+void EditorUIProjectScene::DrawProjectFlow(int win_w, int win_h)
+{
+    UpdateProjectFlow();
+    flow.drawnFrames++;
+    flow.shortenedTexts = 0;
+    float width = (float)win_w;
+    float height = (float)win_h;
+    float top = BarBottom();
+    DrawMapGround(width, height, top);
 
     // The heading: only the line that sums the map up. The project's title
     // is the bar's, its first crumb (project-flow.md D19: the user's
@@ -633,36 +638,35 @@ void EditorUIProjectScene::DrawGameMap(int win_w, int win_h, float top)
 {
     // The Game's own map (D16, the user, 2026-12-09: "Assets ve Build
     // node'larını Game node'unun içine alalım. Game node'una girdiğimizde
-    // orda da bir node görünümü olsun"): in a card under the bar, as
-    // Modelling's objects' map stands, its heading (Game and a line that sums
-    // its nodes up), Assets over Codes at the left, both going into Build,
-    // and Build alone into the Scene at the right (D17), as large as the
-    // card lets it be, with the module that runs it. The Scene's card opens
-    // the viewport.
+    // orda da bir node görünümü olsun"): on the project's map's ground, its
+    // heading the line that sums its nodes up (D25, the user, 2026-12-14:
+    // "bu sayfanın grid görünümü, yapısı ve topBand görünümü ve yapısı ana
+    // sayfa gibi olmalı"; the name is the bar's last crumb), Assets over
+    // Codes at the left, both going into Build, and Build alone into the
+    // Scene at the right (D17), as large as the window lets it be, with the
+    // module that runs it. The Scene's card opens the viewport.
     flow.gameDrawnFrames++;
     int projectShortened = flow.shortenedTexts;
     flow.shortenedTexts = 0;
     flow.gameDrawnRings.clear();
     flow.gameDrawnEdges = nlohmann::json::array();
-    float mapLeft = Theme::WindowPadding();
-    float mapTop = top + Theme::PanelGap;
-    float mapWidth = (float)win_w - Theme::WindowPadding() * 2.0f;
-    float mapHeight = (float)win_h - Theme::WindowPadding() - mapTop;
+    float mapLeft = 0.0f;
+    float mapTop = top;
+    float mapWidth = (float)win_w;
+    float mapHeight = (float)win_h - top;
     flow.gameMapRect = {mapLeft, mapTop, mapWidth, mapHeight};
     if (mapWidth <= 0.0f || mapHeight <= 0.0f)
     {
         flow.shortenedTexts = projectShortened;
         return;
     }
-    BeginSidePanelCard(mapLeft, mapTop, mapWidth, mapHeight);
-    DrawCardDots(mapLeft, mapTop, mapWidth, mapHeight);
+    DrawMapGround((float)win_w, (float)win_h, top);
 
-    // The heading, as Modelling's: the name, then the line with its dot.
-    float inset = Theme::CardPadding() + 6.0f;
-    float titleScale = Theme::LabelScale * 1.3f;
+    // The heading, as the project's map's: only the line with its dot.
+    float inset = Margin;
     float innerWidth = mapWidth - inset * 2.0f;
-    DrawFlowText("Game", mapLeft + inset, mapTop + inset + 13.0f, titleScale, Theme::TextLightGray, innerWidth);
-    float summaryY = mapTop + inset + 35.0f;
+    float headingTop = top + 18.0f;
+    float summaryY = headingTop + 12.0f;
     flow.gameMapHeadingBottom = summaryY + 12.0f;
     std::string summaryState = flow.gameWaiting > 0 ? "waiting" : flow.gameFailed > 0 ? "failed" : "ready";
     glm::vec4 summaryColor = StateColor(summaryState);
@@ -680,9 +684,9 @@ void EditorUIProjectScene::DrawGameMap(int win_w, int win_h, float top)
     // wide as the room and the height let its picture be; the two gaps
     // stretch within their bounds, and the whole is centred. Build stands
     // level with the Scene's middle, Assets and Codes either side of it.
-    float contentTop = mapTop + inset + 62.0f;
-    float contentBottom = mapTop + mapHeight - inset - 12.0f;
-    float room = innerWidth - 48.0f;
+    float contentTop = headingTop + HeadingHeight - 24.0f;
+    float contentBottom = mapTop + mapHeight - LegendHeight;
+    float room = innerWidth;
     float narrow = GameMapNarrowColumn;
     float sceneChrome = Padding + HeadHeight + 9.0f + 8.0f + LineHeight + Padding;
     float tallestScene = (contentBottom - contentTop - sceneChrome) * 16.0f / 9.0f + Padding * 2.0f;
@@ -747,7 +751,6 @@ void EditorUIProjectScene::DrawGameMap(int win_w, int win_h, float top)
             }
         }
     }
-    EndSidePanelCard();
 
     // Escape goes up to the project's map, as it does from Modelling's
     // objects' map; an open card takes it first, and a field or a popup keep

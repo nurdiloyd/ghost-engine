@@ -1,7 +1,7 @@
 # The project as a flow
 
-**Status:** active (2026-12-14): D19 to D24 are on master (D23, no trust question on the top bar; D24,
-no wire from a Modelling node into the Game); nothing of the map waits.
+**Status:** active (2026-12-14): D19 to D24 are on master; D25, the Game's map on the project's map's
+ground, is on `claude/game-map-as-project-map`.
 
 ## Problem
 
@@ -789,6 +789,13 @@ rectangle, so each stage is checked by commands and numbers.
   model in the scene to the AI). A Modelling node finishes models into the project's models and is
   wired to nothing: D18's edge "models" into the Game is gone from the map and from `flow.edges`;
   the Game into Export is the map's one wire.
+- **D25 The Game's map stands as the project's map does** (the user, 2026-12-14: "bu sayfanın grid
+  görünümü, yapısı ve topBand görünümü ve yapısı ana sayfa gibi olmalı", of the Game's map). D16's
+  card under the bar, its own dots and its heading "Game" are gone: the Game's map is drawn on the
+  project's map's ground (`DrawMapGround`: the viewport's colour and the rows of dots 22 points
+  apart from the window's top, going on under the bar's card, which floats on them), its heading
+  only the summing line at the project's map's place (the name is the bar's last crumb), its
+  columns within the project's map's margins.
 
 Each stage is checked on Sands in this branch's editor (its campus a set of seven, its water tank,
 its air tanks and the rest placed) and on the test project's `flow_crate`, with nothing shortened
@@ -1045,3 +1052,7 @@ nodes fit with their title rows alone.
   worktree's editor (1290) on a copy of the Sand Officer's project: `flow.edges` holds the Game into
   Export and the Game map's three, no `models`, and a picture of the map shows the two Modelling
   nodes wired to nothing.
+- 2026-12-14: D25, on `claude/game-map-as-project-map`. Verified in the worktree's editor (1292) on a
+  copy of the Sand Officer's project at 1280 x 720: pictures of the Game's map and the project's map
+  side by side show the same ground, dots under the bar and heading line; Build's card opened under
+  its node, and the Scene's Open went into the viewport and back.
