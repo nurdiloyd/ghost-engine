@@ -1,6 +1,6 @@
 # A game's load beside the editor, not in its frame
 
-**Status:** active (2026-12-13): done and verified on `claude/game-loads-aside` in the engine and in project-sands (`3b35d864`); the merge waits on the user's word, the engine's first.
+**Status:** done (2026-12-13): merged into the engine's master (build 1287, module ABI 211) and project-sands' master (`853a1577`).
 
 ## Problem
 
@@ -102,3 +102,6 @@ the rest of the load (4.8 s) and goes Home.
 - 2026-12-13: the hang found and measured (Problem); D1 decided; M1 and
   M2 made.
 - 2026-12-13: verified (Results); committed in both repositories.
+- 2026-12-13: merged, the engine first (ABI 211, since master's Architect
+  removal took 210 meanwhile; build 1287), then Sands (its 455 tests pass;
+  its module built in a window of master's build, loading over 1018 asks).
