@@ -380,7 +380,7 @@ bool EditorUIProjectScene::CanDragWindow(int win_w)
     }
 
     return !(isHomeBtnHovered || isAdjustButtonHovered || isViewToggleHovered ||
-             isGizmosToggleHovered || isPhysicsToggleHovered || isModellingButtonHovered || isPlayBtnHovered || isMuteButtonHovered || isTitleHovered || isTrustPromptHovered ||
+             isGizmosToggleHovered || isPhysicsToggleHovered || isModellingButtonHovered || isPlayBtnHovered || isMuteButtonHovered || isTitleHovered ||
              isFlowBarHovered);
 }
 
@@ -3232,12 +3232,8 @@ void EditorUIProjectScene::DrawTopToolbar(int win_w)
         isGizmosToggleHovered = false;
         isPhysicsToggleHovered = false;
         isModellingButtonHovered = false;
-        // Nor does Modelling's ask the code's question (the user,
-        // 2026-12-09: "bu görünümde, sağ üstteki tuşlar olmasın"), nor the
-        // Game's map's, whose Build node asks it: the project's map's bar
-        // and the Game's viewport still do, and trust_code answers it.
         float statusStartX = leftEndX + 24.0f;
-        DrawCodeStatus(statusStartX, TopBarRightEnd((float)win_w), btnY, btnH, isMapShown);
+        DrawCodeStatus(statusStartX, TopBarRightEnd((float)win_w), btnY, btnH);
         return;
     }
     // Adjust: the scene's light and sky.
@@ -3304,7 +3300,7 @@ void EditorUIProjectScene::DrawTopToolbar(int win_w)
     }
 
     float statusStartX = isGameWorkspace ? playX + btnW + 14.0f : leftEndX + 24.0f;
-    DrawCodeStatus(statusStartX, rightStartX - 16.0f, btnY, btnH, true);
+    DrawCodeStatus(statusStartX, rightStartX - 16.0f, btnY, btnH);
 }
 
 bool EditorUIProjectScene::DrawHomeButton(bool* outHovered)
@@ -3322,10 +3318,8 @@ bool EditorUIProjectScene::DrawHomeButton(bool* outHovered)
     return clicked;
 }
 
-void EditorUIProjectScene::DrawCodeStatus(float startX, float endX, float buttonY, float buttonHeight, bool asksTrust)
+void EditorUIProjectScene::DrawCodeStatus(float startX, float endX, float buttonY, float buttonHeight)
 {
-    isTrustPromptHovered = false;
-
     ProjectBuilder* builder = Contexts::Get<ProjectBuilder>();
     float textScale = 0.4f;
     float baseline = BendGUI::GetCenteredTextBaseline(buttonY + buttonHeight / 2.0f, textScale);
@@ -3337,22 +3331,13 @@ void EditorUIProjectScene::DrawCodeStatus(float startX, float endX, float button
         return;
     }
 
+    // The question code not yet trusted asks is never the bar's (the user,
+    // 2026-12-14: "bu görünümde sağ üstteki build it kısmını kaldıralım", of
+    // the project's map, then "burda da", of the viewport; project-flow.md
+    // D23): the viewport's middle asks it, Build it, and so does the Game's
+    // map's Build card, and trust_code answers it.
     if (builder->PendingTrust().has_value())
     {
-        if (!asksTrust)
-        {
-            return;
-        }
-        int answer = DrawTrustPrompt(startX, endX, buttonY, buttonHeight, "This project has code. Build and run it?",
-                                     "Build it");
-        if (answer > 0)
-        {
-            builder->TrustPendingCode();
-        }
-        else if (answer < 0)
-        {
-            builder->DeclinePendingCode();
-        }
         return;
     }
 
@@ -3377,57 +3362,6 @@ void EditorUIProjectScene::DrawCodeStatus(float startX, float endX, float button
         }
         BendGUI::DrawText(failure, startX, baseline, textScale, Theme::AppSign);
     }
-}
-
-int EditorUIProjectScene::DrawTrustPrompt(float startX, float endX, float buttonY, float buttonHeight,
-                                       const std::string& prompt, const char* runLabel)
-{
-    // Right-aligned against Export, so it reads as the project's own question
-    // rather than a label of Play's: the question, then the two answers.
-    float textScale = 0.4f;
-    float baseline = BendGUI::GetCenteredTextBaseline(buttonY + buttonHeight / 2.0f, textScale);
-    const char* declineLabel = "Not now";
-    float labelPadding = 22.0f;
-    float spacing = 6.0f;
-    float runWidth = BendGUI::GetTextWidth(runLabel, textScale) + labelPadding;
-    float declineWidth = BendGUI::GetTextWidth(declineLabel, textScale) + labelPadding;
-    float promptWidth = BendGUI::GetTextWidth(prompt, textScale);
-
-    float declineX = endX - declineWidth;
-    float runX = declineX - spacing - runWidth;
-    float promptX = runX - 12.0f - promptWidth;
-    if (promptX < startX)
-    {
-        // No room for the sentence: the buttons still say what they do.
-        promptX = -1.0f;
-    }
-
-    if (promptX >= 0.0f)
-    {
-        BendGUI::DrawText(prompt, promptX, baseline, textScale, Theme::TextLightGray);
-    }
-
-    bool isRunHovered = false;
-    bool runClicked = BendGUI::DrawButtonWithText(runX, buttonY, runWidth, buttonHeight, runLabel, Theme::Button,
-                                                  Theme::ButtonHover, Theme::TextLightGray, textScale, Theme::RadiusButton,
-                                                  Theme::StrokeRegular, Theme::AppSign, &isRunHovered);
-
-    bool isDeclineHovered = false;
-    bool declineClicked = BendGUI::DrawButtonWithText(declineX, buttonY, declineWidth, buttonHeight, declineLabel,
-                                                      Theme::Background, Theme::ButtonHover, Theme::TextGray, textScale,
-                                                      Theme::RadiusButton, 0.0f, Theme::Border, &isDeclineHovered);
-
-    isTrustPromptHovered = isRunHovered || isDeclineHovered;
-
-    if (runClicked)
-    {
-        return 1;
-    }
-    if (declineClicked)
-    {
-        return -1;
-    }
-    return 0;
 }
 
 void EditorUIProjectScene::DrawUnbuiltNotice(float left, float right, float top, float height)

@@ -1153,8 +1153,16 @@ bool EditorUIProjectScene::DrawFlowCard(const ProjectFlow::Node& node, const glm
             // Where Build's button stands, the build's bar (D6).
             DrawBuildBar(bodyX, y + h - Padding - ActionHeight * 0.5f - 1.0f, bodyWidth, buildFraction);
         }
-        else if (!facts.value("busy", false) && !facts.value("trustPending", false) &&
-                 action("Build", x + w - Padding, y + h - Padding))
+        else if (facts.value("trustPending", false))
+        {
+            // Its code waits for the user's trust: the question the maps'
+            // bar no longer asks is this card's (project-flow.md D23).
+            if (action("Build it", x + w - Padding, y + h - Padding))
+            {
+                registry->Execute("trust_code", nlohmann::json::object(), "map");
+            }
+        }
+        else if (!facts.value("busy", false) && action("Build", x + w - Padding, y + h - Padding))
         {
             registry->Execute("build", nlohmann::json::object(), "map");
         }
