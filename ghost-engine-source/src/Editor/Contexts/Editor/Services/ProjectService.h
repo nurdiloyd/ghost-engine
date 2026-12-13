@@ -69,6 +69,11 @@ public:
     // now, like any project's from the moment it exists, with the template's
     // game in it (ProjectFiles) and a scene holding a Main Camera.
     void CreateProject(const std::string& title);
+    // The same project made, written and listed, but not opened here: its
+    // directory, or "" when none could be made. A window's shell makes a new
+    // project this way for the tab that is to open it (editor-tabs-shell.md
+    // D10).
+    std::string MakeProject(const std::string& title);
 
     // Where the active project's files live, or empty when no project is
     // active. This is what a game is handed to load itself from and save
@@ -122,6 +127,10 @@ public:
     static void TrustCode(const std::string& projectDirectory, const std::vector<std::string>& sourceHashes);
 
 private:
+    // A new project's directory made, written and listed: CreateProject's and
+    // MakeProject's. Takes no lock of projectMutex.
+    SavedProject WriteNewProject(const std::string& requestedTitle);
+
     // All of these assume projectMutex is already held.
     SavedProject ActiveProjectLocked(const std::string& title) const;
     void StashActiveProjectLocked();

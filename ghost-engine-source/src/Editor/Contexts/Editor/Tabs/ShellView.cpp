@@ -218,24 +218,48 @@ bool ShellView::Refresh(Slot& slot)
     return slot.consumer.IsOpen() && slot.frame.latest >= 0;
 }
 
+void ShellView::Advance(int width, int height)
+{
+    if (frontProcessId == shownProcessId)
+    {
+        return;
+    }
+    // Home is the shell's own picture, always ready.
+    if (IsHomeTab(frontProcessId))
+    {
+        shownProcessId = frontProcessId;
+        switches++;
+        lastShownFrame = 0;
+        return;
+    }
+    Slot* front = Find(frontProcessId);
+    if (front == nullptr || !Refresh(*front))
+    {
+        return;
+    }
+    double waited = std::chrono::duration<double>(std::chrono::steady_clock::now() - frontChosenAt).count();
+    // Drawn since it was chosen, and at the window's size: a tab new to
+    // the window draws its first frames before it knows that size.
+    bool hasFreshFrame = front->frame.frameCounter > frontChosenAtFrame && front->frame.width == width &&
+                         front->frame.height == height;
+    // Nothing shown yet is replaced by whatever there is; Home, which is
+    // always there to draw, only by a fresh frame.
+    bool isShownGone = shownProcessId == 0 || (!IsHomeTab(shownProcessId) && Find(shownProcessId) == nullptr);
+    if (hasFreshFrame || waited > kFreshFrameWaitSeconds || isShownGone)
+    {
+        shownProcessId = frontProcessId;
+        switches++;
+        lastShownFrame = 0;
+        // The one before it, if it has gone, goes with the next Sync.
+    }
+}
+
 bool ShellView::Draw(int x, int y, int width, int height)
 {
-    Slot* front = Find(frontProcessId);
-    if (front != nullptr && frontProcessId != shownProcessId && Refresh(*front))
+    Advance(width, height);
+    if (IsHomeTab(shownProcessId))
     {
-        double waited = std::chrono::duration<double>(std::chrono::steady_clock::now() - frontChosenAt).count();
-        // Drawn since it was chosen, and at the window's size: a tab new to
-        // the window draws its first frames before it knows that size.
-        bool hasFreshFrame = front->frame.frameCounter > frontChosenAtFrame && front->frame.width == width &&
-                             front->frame.height == height;
-        // Nothing shown yet is replaced by whatever there is.
-        if (hasFreshFrame || waited > kFreshFrameWaitSeconds || shownProcessId == 0 || Find(shownProcessId) == nullptr)
-        {
-            shownProcessId = frontProcessId;
-            switches++;
-            lastShownFrame = 0;
-            // The one before it, if it has gone, goes with the next Sync.
-        }
+        return false;
     }
     Slot* shown = Find(shownProcessId);
     if (shown == nullptr || !Refresh(*shown))

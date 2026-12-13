@@ -1143,8 +1143,9 @@ def answering_pid(port):
 
 def running_window(windowDirectory):
     """(pid, port) of an editor running with that data folder, or None: the
-    tab in front of its window when one says so (editor-tabs.md), else any of
-    its tabs."""
+    one whose picture its window shows when one says so (editor-tabs.md) - a
+    project's tab, or the shell while a tab on Home is in front
+    (editor-tabs-shell.md D10) - else any of them."""
     tabs = running_tabs(windowDirectory)
     if not tabs:
         return None
@@ -1154,9 +1155,11 @@ def running_window(windowDirectory):
 
 def running_tabs(windowDirectory):
     """(pid, port, isFront) of every editor running with that data folder: the
-    tabs of its window. Found by their endpoint files and believed only when a
-    server answers with its pid, so a file a crash left behind, or a pid used
-    again, is never taken for one."""
+    shell of its window, which draws Home and answers on the port the launch
+    was given (editor-tabs-shell.md D10), and its projects' tabs. Found by
+    their endpoint files and believed only when a server answers with its
+    pid, so a file a crash left behind, or a pid used again, is never taken
+    for one."""
     tabs = []
     try:
         names = os.listdir(AGENT_ENDPOINTS_DIRECTORY)
@@ -1172,15 +1175,14 @@ def running_tabs(windowDirectory):
             continue
         if endpoint.get("kind") != "editor" or not endpoint.get("dataDirectory"):
             continue
-        # The window's shell is no tab: it owns the window and opens no
-        # project (editor-tabs-shell.md).
-        if endpoint.get("shell"):
-            continue
         if not same_directory(endpoint["dataDirectory"], windowDirectory):
             continue
+        # The shell is "in front" while the window shows a tab on Home, which
+        # it draws itself.
+        isFront = bool((endpoint.get("tab") or endpoint.get("shell") or {}).get("front"))
         port = endpoint.get("port")
         if isinstance(port, int) and answering_pid(port) == endpoint.get("pid"):
-            tabs.append((endpoint["pid"], port, bool((endpoint.get("tab") or {}).get("front"))))
+            tabs.append((endpoint["pid"], port, isFront))
     return tabs
 
 
@@ -1228,6 +1230,12 @@ def open_project_in_window(port, path):
         print("The window did not answer open_project.")
         return 1
     print(answer.get("message", ""))
+    # In a window with tabs the project opens in a tab of its own, on a port
+    # of its own (editor-tabs-shell.md D10).
+    tabPort = answer.get("data", {}).get("followAgentPort")
+    if tabPort:
+        port = tabPort
+        print("Its tab's agent server: 127.0.0.1:%d (GHOST_AGENT_PORT=%d reaches it)." % (port, port))
     if answer.get("data", {}).get("trustPending"):
         print("Its code waits on trust in this window, as in any new workspace: the user's \"Build it\", or")
         print("  GHOST_AGENT_PORT=%d python ghost-engine-source/dev.py command trust_code" % port)
@@ -1787,8 +1795,8 @@ def command_open(arguments):
                                creationflags=detachedProcess | newProcessGroup)
     waitSeconds = 30
     for attempt in range(waitSeconds * 2):
-        # The process started is the window's shell (editor-tabs-shell.md): the
-        # port is its first tab's, an editor of the same data folder.
+        # The process started is the window's shell (editor-tabs-shell.md),
+        # which takes the port and draws Home (D10).
         answering = answering_pid(port)
         if answering is not None and (answering == process.pid or
                                       answering in [tabProcess for tabProcess, tabPort, isFront

@@ -3,12 +3,15 @@
 #include "Plugins/httplib.h"
 
 #include "Contexts/Editor/Tabs/TabService.h"
+#include "Infrastructure/BootTrace.h"
 
 #include "Contexts/Contexts.h"
 #include "Contexts/Editor/Builder/ExportRunner.h"
 #include "Contexts/Editor/Builder/ProjectBuilder.h"
 #include "Contexts/Editor/Services/LocalDataService.h"
 #include "Contexts/Editor/Services/ProjectService.h"
+#include "Contexts/Editor/UI/EditorUI.h"
+#include "Contexts/Editor/UI/UIService.h"
 #include "Contexts/Game/AssetService.h"
 #include "Contexts/Game/GameHost.h"
 #include "Contexts/Services/AgentServer.h"
@@ -50,18 +53,10 @@ namespace
         return value != nullptr ? std::string(value) : std::string();
     }
 
-    void SetEnvironment(const char* name, const std::string& value)
-    {
-#ifdef _WIN32
-        _putenv_s(name, value.c_str());
-#else
-        setenv(name, value.c_str(), 1);
-#endif
-    }
-
     // What this process is to its window, settled before the contexts are
     // made (TabService::PrepareWindow), and the agent port its launch asked
-    // for, which a shell hands to its first tab.
+    // for: the shell's own (D10), handed on to the editor started alone in
+    // its place on a machine whose driver cannot share textures.
     enum class StartRole
     {
         Alone,
@@ -202,12 +197,11 @@ void TabService::PrepareWindow()
         WindowService::OpenHidden();
         return;
     }
-    // The shell, whose window the user sees. Its agent server takes any
-    // port: the port this launch was given is its first tab's, the editor
-    // whoever started it means to reach.
+    // The shell, whose window the user sees. Its agent server takes the
+    // port this launch was given: Home is the shell's (D10), and a project
+    // opened there is a tab of its own on any port.
     g_startRole = StartRole::Shell;
     g_launchAgentPort = Environment("GHOST_AGENT_PORT");
-    SetEnvironment("GHOST_AGENT_PORT", "0");
 }
 
 bool TabService::HandOffToRunningGroup()
@@ -286,7 +280,9 @@ void TabService::Bind()
 
     // A window with tabs needs a tab's picture to reach the shell's process.
     std::string reason;
-    if (!SharedSurface::IsAvailable(reason))
+    bool isSurfaceAvailable = SharedSurface::IsAvailable(reason);
+    BootTrace::Note("Tabs: asked whether textures can be shared");
+    if (!isSurfaceAvailable)
     {
         LogService::Log("[Tabs] No tabs on this machine: " + reason + ".");
         if (role == Role::Shell)
@@ -315,6 +311,7 @@ void TabService::Bind()
         RunWorker();
     });
     StartChannel();
+    BootTrace::Note("Tabs: the channel listens");
 
     std::vector<Record> found = ReadRecords();
     if (role == Role::Shell)
@@ -355,11 +352,7 @@ void TabService::Bind()
                         std::to_string(channelPort.load()) + ".");
         if (live.empty())
         {
-            std::string startError;
-            if (StartTab("", false, g_launchAgentPort, startError) == 0)
-            {
-                LogService::Log("[Tabs] " + startError);
-            }
+            AddHomeTab(0, 0, true);
         }
         return;
     }
@@ -377,18 +370,35 @@ void TabService::Bind()
         tabFrame.SetWakeWindow(windowService->GetSystemWindowHandle());
         isFrameInUse = true;
     }
+    BootTrace::Note("Tabs: the frame and its link made");
     // Shown, this process's own window would be a black one on the desktop:
     // nothing draws into it, and the window the user sees is the shell's.
     windowService->KeepOwnWindowHidden(
         "This editor is a tab: its picture is shown in the shell's window, and its own window, which nothing draws "
         "into, is never shown or moved. Ask the shell (work/tabs/shell.json's agentPort) for the window.");
     long after = std::atol(Environment("GHOST_TAB_AFTER").c_str());
+    long replacing = std::atol(Environment("GHOST_TAB_REPLACES").c_str());
     bool takesFront = Environment("GHOST_TAB_FRONT") == "1";
-    ChangeWindow([this, after, takesFront](WindowRecord& changed)
+    ChangeWindow([this, after, replacing, takesFront](WindowRecord& changed)
     {
         changed.order.erase(std::remove(changed.order.begin(), changed.order.end(), ownProcessId), changed.order.end());
-        auto parent = std::find(changed.order.begin(), changed.order.end(), after);
-        changed.order.insert(parent == changed.order.end() ? changed.order.end() : parent + 1, ownProcessId);
+        // Started from a tab on Home, it takes that tab's place, in front if
+        // that one was (D10); a tab on Home closed meanwhile leaves it after.
+        auto replaced = replacing != 0 ? std::find(changed.order.begin(), changed.order.end(), replacing)
+                                       : changed.order.end();
+        if (replaced != changed.order.end())
+        {
+            *replaced = ownProcessId;
+            if (changed.front == replacing)
+            {
+                changed.front = ownProcessId;
+            }
+        }
+        else
+        {
+            auto parent = std::find(changed.order.begin(), changed.order.end(), after);
+            changed.order.insert(parent == changed.order.end() ? changed.order.end() : parent + 1, ownProcessId);
+        }
         if (takesFront || changed.front == 0)
         {
             changed.front = ownProcessId;
@@ -501,8 +511,28 @@ void TabService::Update()
             std::string toOpen = Environment("GHOST_TAB_OPEN");
             if (!toOpen.empty())
             {
-                Contexts::Get<CommandRegistry>()->Execute("open_project", {{"path", toOpen}}, "tab");
+                CommandRegistry::Run run = Contexts::Get<CommandRegistry>()->Execute("open_project", {{"path", toOpen}}, "tab");
+                if (run.outcome == CommandRegistry::Run::Outcome::Ran)
+                {
+                    openRequestReply = run.reply;
+                    isOpenRequestWaiting = true;
+                }
+                else
+                {
+                    openedMark = {{"project", toOpen}, {"ok", false}, {"message", "open_project could not run: " + run.problem}};
+                    WriteOwnRecord();
+                }
             }
+        }
+        // What it answered, told in its record: the shell's open_project
+        // answers with it (D10).
+        if (isOpenRequestWaiting && openRequestReply.IsDone())
+        {
+            isOpenRequestWaiting = false;
+            openedMark = {{"project", Environment("GHOST_TAB_OPEN")},
+                          {"ok", openRequestReply.Succeeded()},
+                          {"message", openRequestReply.Message()}};
+            WriteOwnRecord();
         }
         // The tab the window is to show hands its frames over at once,
         // before the shell has told it so.
@@ -579,6 +609,10 @@ const char* TabService::WorkingReason() const
     if (!pendingReplies.empty())
     {
         return "tab reply";
+    }
+    if (!homeOpenings.empty())
+    {
+        return "tab opening";
     }
     if (std::chrono::steady_clock::now() - startedAtClock < std::chrono::seconds(5))
     {
@@ -856,6 +890,11 @@ nlohmann::json TabService::OwnMarks() const
     {
         marks["flow"] = flowMark;
     }
+    // What the project it was started to open answered (D10).
+    if (!openedMark.is_null())
+    {
+        marks["opened"] = openedMark;
+    }
     return marks;
 }
 
@@ -959,7 +998,7 @@ void TabService::StartChannel()
         };
     };
     for (const char* path : {"/close", "/changed", "/new-tab", "/close-window", "/choose-folder",
-                             "/stop-choosing-folder", "/folder-chosen", "/go-home", "/show-settings"})
+                             "/stop-choosing-folder", "/folder-chosen", "/go-home", "/show-settings", "/home-in-place"})
     {
         channelServer->Post(path, handle(path));
     }
@@ -1018,9 +1057,29 @@ void TabService::HandleChannelRequest(const std::shared_ptr<ChannelRequest>& req
         // says otherwise.
         std::string project = request->body.is_object() ? request->body.value("project", std::string()) : std::string();
         bool isBackground = request->body.is_object() && request->body.value("background", false);
+        long after = request->body.is_object() ? request->body.value("after", 0L) : 0L;
         std::string error;
-        long started = NewTab(project, isBackground, error);
+        long started = 0;
+        if (project.empty() && role == Role::Shell)
+        {
+            // A tab on Home, the shell's own (D10): after the tab that asked,
+            // or the one in front.
+            started = AddHomeTab(after != 0 ? after : ReadWindow().front, 0, !isBackground);
+        }
+        else
+        {
+            started = NewTab(project, isBackground, error);
+        }
         request->Answer(started != 0 ? 200 : 500, nlohmann::json({{"pid", started}, {"error", error}}).dump());
+        return;
+    }
+    if (request->path == "/home-in-place" && role == Role::Shell)
+    {
+        // A tab that went Home ends: a tab on Home takes its place, in front
+        // if it was (D10).
+        long leaving = request->body.is_object() ? request->body.value("pid", 0L) : 0L;
+        long home = AddHomeTab(0, leaving, false);
+        request->Answer(200, nlohmann::json({{"home", home}}).dump());
         return;
     }
     if (request->path == "/go-home" && role == Role::Tab)
@@ -1361,7 +1420,7 @@ long TabService::NextTabAfterClosing(long processId) const
         {
             return found.processId == candidate;
         });
-        if (candidate == processId || (record != records.end() && IsLive(*record)))
+        if (candidate == processId || ShellView::IsHomeTab(candidate) || (record != records.end() && IsLive(*record)))
         {
             liveOrder.push_back(candidate);
         }
@@ -1423,15 +1482,44 @@ void TabService::WatchGroup()
                                           return ReadRecord(processId, record) || !IsProcessAlive(processId);
                                       }),
                        startingTabs.end());
+    // A tab on Home opening a project is done once that tab's process is up,
+    // or has ended (D10).
+    for (auto opening = homeOpenings.begin(); opening != homeOpenings.end();)
+    {
+        Record record;
+        bool isUp = ReadRecord(opening->second.process, record);
+        if (isUp || !IsProcessAlive(opening->second.process))
+        {
+            if (!isUp)
+            {
+                ShowNotice("\"" + opening->second.title + "\" could not be opened: its tab ended as it started.");
+            }
+            opening = homeOpenings.erase(opening);
+        }
+        else
+        {
+            ++opening;
+        }
+    }
+    leavingTabs.erase(std::remove_if(leavingTabs.begin(), leavingTabs.end(),
+                                     [](long processId)
+                                     {
+                                         return !IsProcessAlive(processId);
+                                     }),
+                      leavingTabs.end());
+
     long firstLive = 0;
     int liveCount = 0;
+    int homeCount = 0;
     for (long candidate : window.order)
     {
         auto record = std::find_if(records.begin(), records.end(), [candidate](const Record& found)
         {
             return found.processId == candidate;
         });
-        if (record != records.end() && IsLive(*record))
+        bool isHome = ShellView::IsHomeTab(candidate);
+        homeCount += isHome ? 1 : 0;
+        if (isHome || (record != records.end() && IsLive(*record)))
         {
             liveCount++;
             firstLive = firstLive == 0 ? candidate : firstLive;
@@ -1440,8 +1528,8 @@ void TabService::WatchGroup()
     hasHadTab = hasHadTab || liveCount > 0;
 
     // The last tab closed closes the window (D9). A tab that ended by itself
-    // stays in the strip, and so keeps the window.
-    if (hasHadTab && records.empty() && startingTabs.empty())
+    // stays in the strip, and so keeps the window, as a tab on Home does.
+    if (hasHadTab && records.empty() && startingTabs.empty() && homeCount == 0)
     {
         LogService::Log("[Tabs] The last tab closed; the window closes.");
         isClosingWindow = true;
@@ -1455,7 +1543,7 @@ void TabService::WatchGroup()
     {
         return record.processId == window.front;
     });
-    bool isFrontAlive = front != records.end() && IsLive(*front);
+    bool isFrontAlive = IsHomeTabInOrder(window.front) || (front != records.end() && IsLive(*front));
     if (isFrontAlive || firstLive == 0)
     {
         return;
@@ -1502,16 +1590,32 @@ void TabService::RefreshStrip()
     long long now = NowMilliseconds();
     std::vector<StripTab> tabs;
     std::vector<long> order = window.order;
-    // Any tab with a record that the order lacks comes at the end.
+    // Any tab with a record that the order lacks comes at the end, but for
+    // one a tab on Home has taken the place of, which is ending (D10).
     for (const Record& record : records)
     {
-        if (std::find(order.begin(), order.end(), record.processId) == order.end())
+        if (std::find(order.begin(), order.end(), record.processId) == order.end() &&
+            std::find(leavingTabs.begin(), leavingTabs.end(), record.processId) == leavingTabs.end())
         {
             order.push_back(record.processId);
         }
     }
     for (long processId : order)
     {
+        if (ShellView::IsHomeTab(processId))
+        {
+            // A tab on Home, the shell's: "Opening <title>..." while the
+            // project it opens starts in its place.
+            StripTab home;
+            home.processId = processId;
+            home.isHome = true;
+            home.isFront = processId == window.front;
+            auto opening = homeOpenings.find(processId);
+            home.title = opening == homeOpenings.end() ? std::string("Home")
+                                                       : "Opening " + opening->second.title + "\xE2\x80\xA6";
+            tabs.push_back(home);
+            continue;
+        }
         auto record = std::find_if(records.begin(), records.end(), [processId](const Record& found)
         {
             return found.processId == processId;
@@ -1566,8 +1670,11 @@ void TabService::PublishEndpointDetails()
     }
     else if (role == Role::Shell)
     {
-        // The window's shell: no project is ever open in it.
-        details["shell"] = {{"group", Constants::UserDataDir()}, {"channelPort", channelPort.load()}};
+        // The window's shell: no project is ever open in it, and it draws
+        // Home, "front" while a tab on Home is the one shown (D10).
+        details["shell"] = {{"group", Constants::UserDataDir()},
+                            {"channelPort", channelPort.load()},
+                            {"front", IsHomeShown()}};
     }
     std::string text = details.dump();
     if (text != publishedDetails)
@@ -1664,10 +1771,240 @@ long TabService::ProjectOpenElsewhere(const std::string& directory, int& outAgen
 
 long TabService::NewTab(const std::string& projectAsGiven, bool isBackground, std::string& outError)
 {
-    return StartTab(projectAsGiven, isBackground, "0", outError);
+    if (!isEnabled)
+    {
+        outError = "This editor runs without tabs (GHOST_TABS=off).";
+        return 0;
+    }
+    long after = role == Role::Shell ? ReadWindow().front : ownProcessId;
+    if (projectAsGiven.empty())
+    {
+        // A tab on Home is the shell's (D10): a tab asks it for one.
+        if (role == Role::Tab)
+        {
+            SendToShell("/new-tab", {{"background", isBackground}, {"after", ownProcessId}});
+            return 0;
+        }
+        return AddHomeTab(after, 0, !isBackground);
+    }
+    return StartTab(projectAsGiven, isBackground, after, 0, outError);
 }
 
-long TabService::StartTab(const std::string& projectAsGiven, bool isBackground, const std::string& agentPort,
+long TabService::AddHomeTab(long after, long replacing, bool isFront)
+{
+    long home = nextHomeTab--;
+    bool isReplacingProcess = replacing > 0;
+    ChangeWindow([home, after, replacing, isFront](WindowRecord& changed)
+    {
+        auto replaced = replacing != 0 ? std::find(changed.order.begin(), changed.order.end(), replacing)
+                                       : changed.order.end();
+        if (replaced != changed.order.end())
+        {
+            *replaced = home;
+            if (changed.front == replacing)
+            {
+                changed.front = home;
+            }
+        }
+        else
+        {
+            auto parent = std::find(changed.order.begin(), changed.order.end(), after);
+            changed.order.insert(parent == changed.order.end() ? changed.order.end() : parent + 1, home);
+        }
+        if (isFront || changed.front == 0)
+        {
+            changed.front = home;
+        }
+    });
+    if (isReplacingProcess)
+    {
+        // Out of the strip at once, though its record lasts until it has
+        // saved and ended.
+        leavingTabs.push_back(replacing);
+    }
+    LogService::Log("[Tabs] A tab on Home (" + std::to_string(home) + ")" +
+                    (isReplacingProcess ? " in the place of the tab (pid " + std::to_string(replacing) + "), which ends."
+                                        : (isFront ? ", in front." : ", behind.")));
+    RefreshStrip();
+    ShowFrontHomeAtOnce();
+    TellOthersChanged();
+    return home;
+}
+
+bool TabService::IsHomeTabInOrder(long tabId) const
+{
+    return ShellView::IsHomeTab(tabId) && std::find(window.order.begin(), window.order.end(), tabId) != window.order.end();
+}
+
+void TabService::ShowFrontHomeAtOnce()
+{
+    // Home is the shell's own picture: shown the moment it is in front, so
+    // the answer that put it there already finds it shown.
+    if (role == Role::Shell && shellView && ShellView::IsHomeTab(window.front))
+    {
+        shellView->Sync(liveTabs, window.front);
+        shellView->Advance(0, 0);
+    }
+}
+
+long TabService::HomeTabShown() const
+{
+    if (role != Role::Shell || !shellView)
+    {
+        return 0;
+    }
+    long shown = shellView->ShownProcessId();
+    return ShellView::IsHomeTab(shown) ? shown : 0;
+}
+
+std::string TabService::HomeOpeningTitle() const
+{
+    auto opening = homeOpenings.find(HomeTabShown());
+    return opening == homeOpenings.end() ? std::string() : opening->second.title;
+}
+
+bool TabService::OpenFromHome(const std::string& projectAsGiven, const std::string& title, long& outProcess,
+                              std::string& outError)
+{
+    outProcess = 0;
+    long home = HomeTabShown();
+    if (home == 0)
+    {
+        outError = "No tab on Home is shown: open_project opens a project from Home.";
+        return false;
+    }
+    if (homeOpenings.find(home) != homeOpenings.end())
+    {
+        outError = "This tab on Home is opening " + homeOpenings[home].title + " already.";
+        return false;
+    }
+    std::string project = projectAsGiven;
+    if (!title.empty())
+    {
+        project = Contexts::Get<ProjectService>()->MakeProject(title);
+        if (project.empty())
+        {
+            outError = "The new project's directory could not be made in " + Constants::ProjectsDir() + ".";
+            return false;
+        }
+    }
+    // A project another tab of the window has open is shown there instead
+    // (D6), as Home's rows do.
+    int holderPort = 0;
+    bool isHolderInWindow = false;
+    long holder = ProjectOpenElsewhere(project, holderPort, isHolderInWindow);
+    if (holder != 0)
+    {
+        outError = "That project is open in another editor (pid " + std::to_string(holder) + ", agent port " +
+                   std::to_string(holderPort) + ")" + (isHolderInWindow ? ", a tab of this window: select_tab shows it." : ".");
+        return false;
+    }
+    long started = StartTab(project, window.front != home, home, home, outError);
+    if (started == 0)
+    {
+        return false;
+    }
+    HomeOpening opening;
+    opening.process = started;
+    opening.title = title.empty() ? fs::u8path(project).filename().u8string() : title;
+    // Its title as the project list has it.
+    ProjectService* projectService = Contexts::Get<ProjectService>();
+    {
+        std::lock_guard<std::mutex> lock(projectService->projectMutex);
+        for (const ProjectService::SavedProject& saved : projectService->savedProjects)
+        {
+            if (LocalDataService::SamePath(saved.directory, project) && !saved.title.empty())
+            {
+                opening.title = saved.title;
+            }
+        }
+    }
+    homeOpenings[home] = opening;
+    outProcess = started;
+    RefreshStrip();
+    return true;
+}
+
+void TabService::OpenFromHomeCommand(const std::string& project, const std::string& title, CommandReply reply)
+{
+    long started = 0;
+    std::string error;
+    if (!OpenFromHome(project, title, started, error))
+    {
+        reply.Fail(error, ReadState());
+        return;
+    }
+    PendingReply pending;
+    pending.reply = reply;
+    // A first build of a big project takes minutes, as open_project's own
+    // answer in that tab waits for.
+    pending.deadline = std::chrono::steady_clock::now() + std::chrono::minutes(15);
+    pending.timeoutMessage = "The tab (pid " + std::to_string(started) + ") had not opened its project within 15 minutes.";
+    pending.isDone = [this, started](CommandReply& waiting)
+    {
+        Record record;
+        bool hasRecord = ReadRecord(started, record);
+        if (!IsProcessAlive(started))
+        {
+            waiting.Fail("The tab (pid " + std::to_string(started) + ") ended before it had opened its project.");
+            return true;
+        }
+        if (!hasRecord || !record.marks.contains("opened") || !record.marks["opened"].is_object())
+        {
+            return false;
+        }
+        const nlohmann::json& opened = record.marks["opened"];
+        // The answer is the tab's own open_project's, and the tab is the one
+        // to drive from here: an agent turns to its port (followAgentPort).
+        nlohmann::json data = {{"pid", started},
+                               {"agentPort", record.agentPort},
+                               {"followAgentPort", record.agentPort},
+                               {"project", opened.value("project", std::string())}};
+        std::string message = opened.value("message", std::string());
+        std::string where = " (in its own tab, pid " + std::to_string(started) + ", agent port " +
+                            std::to_string(record.agentPort) + ": attach it to drive the project)";
+        if (opened.value("ok", false))
+        {
+            waiting.Succeed(message + where, data);
+        }
+        else
+        {
+            waiting.Fail(message + where, data);
+        }
+        return true;
+    };
+    pendingReplies.push_back(pending);
+}
+
+bool TabService::LeaveForHome(int& outShellAgentPort)
+{
+    outShellAgentPort = 0;
+    if (role != Role::Tab)
+    {
+        return false;
+    }
+    Record shell;
+    long shown = 0;
+    if (ReadShell(shell, shown))
+    {
+        outShellAgentPort = shell.agentPort;
+    }
+    LogService::Log("[Tabs] Gone Home: this tab ends, and a tab on Home takes its place.");
+    SendToShell("/home-in-place", {{"pid", ownProcessId}}, [this](int status, const std::string&)
+    {
+        // Ended only once its place is a tab on Home: a shell that did not
+        // answer leaves it on Home in its own process.
+        if (status == 200)
+        {
+            QuitSelf();
+            return;
+        }
+        LogService::Log("[Tabs] The window's shell did not answer; this tab stays on Home.");
+    });
+    return true;
+}
+
+long TabService::StartTab(const std::string& projectAsGiven, bool isBackground, long after, long replacing,
                           std::string& outError)
 {
     if (!isEnabled)
@@ -1709,15 +2046,15 @@ long TabService::StartTab(const std::string& projectAsGiven, bool isBackground, 
     fs::path executable = ExecutablePath();
     command.arguments = {executable.u8string()};
     command.workingDirectory = executable.parent_path().u8string();
-    // A tab of this group: its own window never shown, the port its agent
-    // server is to take (any, but for a shell's first tab), what it is to
-    // open, and the tab it comes after in the strip.
-    long after = role == Role::Shell ? ReadWindow().front : ownProcessId;
+    // A tab of this group: its own window never shown, its agent server on
+    // any port, what it is to open, the tab it comes after in the strip and
+    // the tab on Home whose place it takes (D10).
     command.environmentOverrides = {{"GHOST_TAB_CHILD", "1"},
                                     {"GHOST_TAB_FRONT", isBackground ? "" : "1"},
                                     {"GHOST_TAB_OPEN", project},
                                     {"GHOST_TAB_AFTER", std::to_string(after)},
-                                    {"GHOST_AGENT_PORT", agentPort}};
+                                    {"GHOST_TAB_REPLACES", replacing != 0 ? std::to_string(replacing) : std::string()},
+                                    {"GHOST_AGENT_PORT", "0"}};
     long started = Process::StartFree(command);
     if (started == 0)
     {
@@ -1740,6 +2077,26 @@ bool TabService::SelectTab(long processId, std::string& outError)
     }
     records = ReadRecords();
     window = ReadWindow();
+    if (ShellView::IsHomeTab(processId))
+    {
+        // A tab on Home: the shell draws it the moment it is in front (D10).
+        if (!IsHomeTabInOrder(processId))
+        {
+            outError = "No tab of this window has id " + std::to_string(processId) + ".";
+            return false;
+        }
+        if (window.front != processId)
+        {
+            ChangeWindow([processId](WindowRecord& changed)
+            {
+                changed.front = processId;
+            });
+            RefreshStrip();
+            ShowFrontHomeAtOnce();
+            TellOthersChanged();
+        }
+        return true;
+    }
     auto target = std::find_if(records.begin(), records.end(), [processId](const Record& record)
     {
         return record.processId == processId;
@@ -1789,6 +2146,36 @@ bool TabService::CloseTab(long processId, bool isForced, std::string& outError)
     {
         // "This tab": the shell's is the one in front.
         processId = role == Role::Shell ? window.front : ownProcessId;
+    }
+    if (ShellView::IsHomeTab(processId))
+    {
+        // A tab on Home has no process: it leaves the strip, and its
+        // neighbour comes in front if it was (D10). The last tab closed
+        // closes the window, which the shell sees.
+        if (!IsHomeTabInOrder(processId))
+        {
+            outError = "No tab of this window has id " + std::to_string(processId) + ".";
+            return false;
+        }
+        bool wasFront = window.front == processId;
+        long next = NextTabAfterClosing(processId);
+        ChangeWindow([processId, next, wasFront](WindowRecord& changed)
+        {
+            changed.order.erase(std::remove(changed.order.begin(), changed.order.end(), processId), changed.order.end());
+            if (wasFront)
+            {
+                changed.front = next;
+            }
+        });
+        homeOpenings.erase(processId);
+        RefreshStrip();
+        ShowFrontHomeAtOnce();
+        TellOthersChanged(next);
+        if (role == Role::Shell)
+        {
+            WatchGroup();
+        }
+        return true;
     }
     auto target = std::find_if(records.begin(), records.end(), [processId](const Record& record)
     {
@@ -1881,8 +2268,14 @@ bool TabService::SendTabHome(long processId, std::string& outError)
     {
         processId = role == Role::Shell ? window.front : ownProcessId;
     }
+    if (ShellView::IsHomeTab(processId))
+    {
+        outError = "That tab is on Home already.";
+        return false;
+    }
     if (processId == ownProcessId && role == Role::Tab)
     {
+        // go_home in this tab, which leaves its place to a tab on Home.
         CommandRegistry::Run run =
             Contexts::Get<CommandRegistry>()->Execute("go_home", nlohmann::json::object(), "send_tab_home");
         if (run.outcome != CommandRegistry::Run::Outcome::Ran || !run.reply.IsDone() || !run.reply.Succeeded())
@@ -1901,12 +2294,16 @@ bool TabService::SendTabHome(long processId, std::string& outError)
         outError = "No tab of this window that runs has pid " + std::to_string(processId) + ".";
         return false;
     }
-    if (target->project.empty())
+    if (role != Role::Shell)
     {
-        outError = "That tab is on Home already.";
-        return false;
+        // The window's tabs on Home are the shell's to make.
+        Send(processId, "/go-home", nlohmann::json::object());
+        return true;
     }
-    Send(processId, "/go-home", nlohmann::json::object());
+    // Home is the shell's (D10): a tab on Home takes that tab's place at
+    // once, and the tab saves its game and ends, as close_tab does.
+    AddHomeTab(0, processId, false);
+    Send(processId, "/close", nlohmann::json::object());
     return true;
 }
 
@@ -1923,6 +2320,27 @@ bool TabService::ShowTabSettings(long processId, std::string& outError,
     if (processId == 0)
     {
         processId = role == Role::Shell ? window.front : ownProcessId;
+    }
+    if (ShellView::IsHomeTab(processId))
+    {
+        // A tab on Home is the shell's Home: its popup is the shell's (D10).
+        if (role != Role::Shell)
+        {
+            outError = "A tab on Home is the shell's: ask the shell (work/tabs/shell.json's agentPort).";
+            return false;
+        }
+        if (!IsHomeTabInOrder(processId))
+        {
+            outError = "No tab of this window has id " + std::to_string(processId) + ".";
+            return false;
+        }
+        if (window.front != processId && !SelectTab(processId, outError))
+        {
+            return false;
+        }
+        Contexts::Get<UIService>()->GetEditorUI()->GetHomeScene().OpenSettings();
+        onAnswer(true, "Home's settings popup is open.");
+        return true;
     }
     if (processId == ownProcessId && role == Role::Tab)
     {
@@ -2051,11 +2469,30 @@ nlohmann::json TabService::ReadState()
     {
         ReadShell(shell, shown);
     }
+    // A tab on Home is answered for by the shell, on its agent port (D10).
+    int shellAgentPort = 0;
+    if (role == Role::Shell)
+    {
+        AgentServer* agentServer = Contexts::Get<AgentServer>();
+        shellAgentPort = agentServer->GetListenState() == AgentServer::ListenState::Listening ? agentServer->Port() : 0;
+    }
+    else if (role == Role::Tab)
+    {
+        shellAgentPort = shell.agentPort;
+    }
     for (const StripTab& tab : stripTabs)
     {
         Record record;
-        ReadRecord(tab.processId, record);
+        if (tab.isHome)
+        {
+            record.agentPort = shellAgentPort;
+        }
+        else
+        {
+            ReadRecord(tab.processId, record);
+        }
         tabs.push_back({{"pid", tab.processId},
+                        {"home", tab.isHome},
                         {"title", tab.title},
                         {"project", tab.project},
                         {"self", tab.isSelf},
@@ -2116,8 +2553,9 @@ void TabService::RegisterCommands()
     listTabs.name = "list_tabs";
     listTabs.description = "List this window's tabs, as its tab strip shows them, in order: each one's pid, title, "
                            "project, whether it is this tab, the one in front, shown, ended or not responding, "
-                           "its agent server's port (attach it to drive that tab), and what it is busy with. "
-                           "Changes nothing.";
+                           "its agent server's port (attach it to drive that tab), and what it is busy with. A tab "
+                           "on Home (home true) is no process: its pid is below zero and its port the shell's, "
+                           "which draws Home. Changes nothing.";
     listTabs.category = "editor";
     listTabs.readsOnly = true;
     registry->Register(listTabs, [this](const nlohmann::json&, CommandReply reply)
@@ -2129,23 +2567,78 @@ void TabService::RegisterCommands()
     CommandSpec newTab;
     newTab.name = "new_tab";
     newTab.description =
-        "Open a new tab in this window, as the tab strip's + and Ctrl+T (Cmd+T on a Mac) do: a whole editor of its "
-        "own on Home, or opening `project` (a directory), shown in front unless `background` is true, which keeps "
-        "it behind: an agent's way to a tab of its own in the user's window. Answers once it runs, with its pid and "
-        "its agent server's port (attach it). A project open in another editor is refused, naming it.";
+        "Open a new tab in this window, as the tab strip's + and Ctrl+T (Cmd+T on a Mac) do: a tab on Home, which "
+        "is the shell's and no process (its id below zero; open_project on the shell opens a project in it), or a "
+        "whole editor of its own opening `project` (a directory) or a new project titled `newProject`, shown in "
+        "front unless `background` is true, which keeps it behind: an agent's way to a tab of its own in the user's "
+        "window. A project's tab answers once it runs, with its pid and its agent server's port (attach it). A "
+        "project open in another editor is refused, naming it.";
     newTab.category = "editor";
     newTab.inputSchema = {
         {"type", "object"},
         {"properties",
          {{"project", {{"type", "string"}, {"description", "A project's directory to open in it; Home when left out."}}},
+          {"newProject", {{"type", "string"}, {"description", "A new project to make with this title and open in it."}}},
           {"background", {{"type", "boolean"}, {"description", "Keep it behind the tab in front. Default false."}}}}}};
     registry->Register(newTab, [this](const nlohmann::json& args, CommandReply reply)
     {
         std::string error;
-        long started = NewTab(args.value("project", std::string()), args.value("background", false), error);
+        std::string project = args.value("project", std::string());
+        std::string newTitle = args.value("newProject", std::string());
+        bool isBackground = args.value("background", false);
+        if (!newTitle.empty())
+        {
+            project = Contexts::Get<ProjectService>()->MakeProject(newTitle);
+            if (project.empty())
+            {
+                reply.Fail("The new project's directory could not be made in " + Constants::ProjectsDir() + ".", ReadState());
+                return;
+            }
+        }
+        if (project.empty() && role == Role::Tab)
+        {
+            // A tab on Home is the shell's to make.
+            auto answered = std::make_shared<std::pair<int, std::string>>(-1, std::string());
+            SendToShell("/new-tab", {{"background", isBackground}, {"after", ownProcessId}},
+                        [answered](int status, const std::string& answer)
+                        {
+                            answered->first = status;
+                            answered->second = answer;
+                        });
+            PendingReply pending;
+            pending.reply = reply;
+            pending.deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+            pending.timeoutMessage = "The window's shell did not answer.";
+            pending.isDone = [this, answered](CommandReply& waiting)
+            {
+                if (answered->first < 0)
+                {
+                    return false;
+                }
+                nlohmann::json body = nlohmann::json::parse(answered->second, nullptr, false);
+                long home = body.is_object() ? body.value("pid", 0L) : 0L;
+                if (answered->first != 200 || home == 0)
+                {
+                    waiting.Fail("The window's shell made no tab on Home.", ReadState());
+                    return true;
+                }
+                waiting.Succeed("A tab on Home (" + std::to_string(home) + "), the shell's.", {{"pid", home}, {"home", true}});
+                return true;
+            };
+            pendingReplies.push_back(pending);
+            return;
+        }
+        long started = NewTab(project, isBackground, error);
         if (started == 0)
         {
             reply.Fail(error, ReadState());
+            return;
+        }
+        if (ShellView::IsHomeTab(started))
+        {
+            reply.Succeed("A tab on Home (" + std::to_string(started) + "): the shell's, drawn by it; open_project "
+                          "here opens a project in it while it is in front.",
+                          {{"pid", started}, {"home", true}});
             return;
         }
         PendingReply pending;
@@ -2315,9 +2808,10 @@ void TabService::RegisterCommands()
     sendTabHome.name = "send_tab_home";
     sendTabHome.description =
         "Take a tab back to Home, as the Home button at the tab strip's left end does: the tab in front when `pid` "
-        "is left out and the shell is asked, this tab when a tab is asked. It is go_home run in that tab: a run "
-        "stopped, the game saved and unloaded, a build of it given up. A tab on Home already is refused. Answers "
-        "once that tab is on Home.";
+        "is left out and the shell is asked, this tab when a tab is asked. A tab on Home takes its place at once "
+        "(the shell's, no process), and the tab's process ends as close_tab ends it: a run stopped, the game saved "
+        "and unloaded, a build of it given up. A tab on Home already is refused. Answers once that process has "
+        "ended.";
     sendTabHome.category = "editor";
     sendTabHome.inputSchema = {{"type", "object"}, {"properties", {{"pid", {{"type", "integer"}}}}}};
     registry->Register(sendTabHome, [this](const nlohmann::json& args, CommandReply reply)
@@ -2341,22 +2835,17 @@ void TabService::RegisterCommands()
         PendingReply pending;
         pending.reply = reply;
         pending.deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-        pending.timeoutMessage = "The tab (pid " + std::to_string(target) + ") has not gone Home within 10 s.";
+        pending.timeoutMessage = "The tab (pid " + std::to_string(target) + ") has not ended within 10 s.";
         pending.isDone = [this, target](CommandReply& waiting)
         {
-            // On Home once its record names no project, which it writes
-            // within a second.
-            Record record;
-            if (!ReadRecord(target, record))
-            {
-                waiting.Fail("The tab (pid " + std::to_string(target) + ") ended.");
-                return true;
-            }
-            if (!record.project.empty())
+            // Home is the tab on Home that took its place; done once the
+            // process has saved and ended.
+            if (IsProcessAlive(target))
             {
                 return false;
             }
-            waiting.Succeed("The tab (pid " + std::to_string(target) + ") is on Home.", ReadState());
+            waiting.Succeed("The tab (pid " + std::to_string(target) + ") has ended, and a tab on Home is in its place.",
+                            ReadState());
             return true;
         };
         pendingReplies.push_back(pending);

@@ -2,6 +2,7 @@
 #include "Contexts/Editor/Builder/ExportRunner.h"
 #include "Contexts/Editor/Tabs/TabService.h"
 #include "Contexts/Services/AgentServer.h"
+#include "Infrastructure/BootTrace.h"
 #include "Infrastructure/CpuCheck.h"
 
 #include <csignal>
@@ -23,6 +24,7 @@ namespace
 
 int main()
 {
+    BootTrace::NoteMain();
     // Before anything of the runtime's runs (jolt-physics.md D3).
     if (!CpuCheck::AllowsStart(L"Ghost Engine"))
     {

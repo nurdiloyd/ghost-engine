@@ -66,12 +66,16 @@ python ghost-engine-source/dev.py open [<name>] [--project <directory>]
 
 ## Tabs
 
-Every window is a group of tabs, a whole editor process each, in a window
-its shell owns (editor-tabs-shell.md). The process `dev.py open` starts is
-that shell; the port it prints is the window's first tab's, an editor like
-any. `new_tab {"background": true}` in your window gives you another editor
-behind the one in front, on its own port (the answer's `agentPort`; `attach`
-its pid), and `list_tabs` lists them. A tab's points and its `/screenshot`
+Every window is a group of tabs in a window its shell owns
+(editor-tabs-shell.md). The process `dev.py open` starts is that shell, and
+the port it prints is the shell's: it draws Home, and a tab on Home is no
+process (D10). `open_project` or `new_project` there opens the project in a
+tab of its own, a whole editor process on a port of its own, and answers
+with its pid and port (`followAgentPort`, which the MCP tools follow and
+`dev.py open --project` prints); `go_home` in that tab ends it and leaves
+Home to the shell. `new_tab {"background": true, "project": <dir>}` gives
+you another project's editor behind the one in front (the answer's
+`agentPort`; `attach` its pid), and `list_tabs` lists them. A tab's points and its `/screenshot`
 begin under the strip, at its own top. The shell has an agent server of its
 own (the endpoint file marked `shell`, `list_targets` says so): its
 `/screenshot` is the whole window, strip and all, and `/input` to it is the

@@ -3,24 +3,25 @@
 
 Starts one editor of this checkout's newest build on a fresh data folder of
 its own (ghost-engine-workspace/editors/tabs-test/). The process it starts is
-the window's shell; the port it gives it is the first tab's. Through the
-commands of the shell and of the tabs, and by input on the shell, it checks:
+the window's shell, on the port it was given, and draws Home: a tab on Home
+is no process (D10). Through the commands of the shell and of the tabs, and
+by input on the shell, it checks:
 
-- the shell's window is the one shown, a tab's never, and a tab draws at the
-  window's size less the strip;
-- new_tab in front and behind, opening a project; a project open in another
-  tab refused;
+- the shell's window is the one shown, on Home; a project opened there is a
+  tab's process in that tab's place, whose window is never shown, drawn at
+  the window's size less the strip;
+- new_tab on Home, at once and with no process, asked of the shell or of a
+  tab; a project open in another tab refused;
 - select_tab back and forth: each answered once the window shows that tab,
   and how long that took;
 - a tab behind works in full (play, step, a picture of its game) while the
   shell keeps the display's rate; an idle tab behind sleeps (under 5 % of
   a core, where one that does not sleep costs 12 to 16);
 - the strip by input on the shell: a click on a tab, Ctrl+T, Ctrl+Tab,
-  Ctrl+1, Ctrl+W, a tab's close, Home at its left end, which takes the
-  tab in front back to Home, and Settings at its right end, which opens
-  Home's settings popup in the tab in front;
-- input through the shell into the tab in front: a click, a key held, and
-  the cursor's shape over a button;
+  Ctrl+1, Ctrl+W, a tab's close, Home at its left end, which ends the tab
+  in front and puts a tab on Home in its place (as go_home in a tab does),
+  and Settings at its right end, which opens Home's settings popup;
+- keys through the shell into the tab in front;
 - the window resized: the tab in front and a tab behind follow;
 - a second launch on the folder becomes a tab of the window and ends;
 - close_tab of the front shows its neighbour;
@@ -33,7 +34,7 @@ commands of the shell and of the tabs, and by input on the shell, it checks:
 
   python ghost-engine-source/tabs-test.py [--switches 100] [--dialog]
 
---dialog also opens the system's folder picker from a tab, which the shell
+--dialog also opens the system's folder picker from Home, which the shell
 shows over its window for a second. It drives only the editors it started,
 and closes them at the end. The flash a switch must not show is another
 script's: .claude/plans/editor-tabs-flash-measure.py.
@@ -57,13 +58,12 @@ CHECKOUT = os.path.dirname(HERE)
 AGENT = "tabs-test"
 FIRST_PORT = 9160
 # From the window's top to where a tab's picture begins, at the theme's
-# defaults and 100 %: the window's top edge (1), then the strip, which is
-# WindowPadding (4), a tab as tall as HeightButton (26) and CardPadding
-# (3.5: a panel's gap and the stroke of the strip's bottom edge), ended on a
-# whole pixel.
-STRIP_HEIGHT = 35
+# defaults and 100 %: the strip, which is WindowPadding (4), a tab as tall
+# as HeightButton (26) and CardPadding (3.5: a panel's gap and the stroke of
+# the strip's bottom edge), ended on a whole pixel (CLAUDE.md, "TABS").
+STRIP_HEIGHT = 34
 # The line the strip's tabs and buttons are centred on.
-STRIP_CENTRE = 18
+STRIP_CENTRE = 17
 
 kernel32 = ctypes.windll.kernel32
 user32 = ctypes.windll.user32
@@ -196,10 +196,10 @@ def main():
     directory = os.path.join(CHECKOUT, "ghost-engine-workspace", "editors", "tabs-test")
     shutil.rmtree(directory, ignore_errors=True)
     os.makedirs(os.path.join(directory, "work"), exist_ok=True)
-    port = FIRST_PORT
+    shellPort = FIRST_PORT
     environment = dict(os.environ)
     environment["GHOST_DATA_DIR"] = directory
-    environment["GHOST_AGENT_PORT"] = str(port)
+    environment["GHOST_AGENT_PORT"] = str(shellPort)
     for name in ("GHOST_TABS", "GHOST_OFFSCREEN_FRAME", "GHOST_TAB_CHILD"):
         environment.pop(name, None)
     shellLaunch = subprocess.Popen([executable], cwd=os.path.dirname(executable), env=environment,
@@ -208,11 +208,11 @@ def main():
     isUp = False
     while time.time() < deadline and not isUp:
         try:
-            state(port)
+            state(shellPort)
             isUp = True
         except OSError:
             time.sleep(0.3)
-    if not check("the first tab answers on the port the launch was given", isUp, port):
+    if not check("the shell answers on the port the launch was given", isUp, shellPort):
         shellLaunch.kill()
         return 1
 
@@ -222,16 +222,20 @@ def main():
 
     time.sleep(1.0)
     shell = shell_record()
-    shellPort = shell["agentPort"]
-    check("the process started is the shell", shell["pid"] == shellLaunch.pid, shell["pid"])
+    check("the process started is the shell, on the launch's port",
+          shell["pid"] == shellLaunch.pid and shell["agentPort"] == shellPort, shell)
     handles = {}
 
     def tabs():
         listed = command(shellPort, "list_tabs")["data"]
         for tab in listed["tabs"]:
-            if tab["pid"] not in handles and not tab["ended"]:
+            if not tab["home"] and tab["pid"] not in handles and not tab["ended"]:
                 handles[tab["pid"]] = open_process(tab["pid"])
         return listed
+
+    def tab_of(listed, processId):
+        found = [tab for tab in listed["tabs"] if tab["pid"] == processId]
+        return found[0] if found else None
 
     def shell_input(event):
         call(shellPort, "/input", event)
@@ -259,42 +263,76 @@ def main():
         frame()
         time.sleep(0.25)
 
-    # --- The window ---
+    def open_from_home(arguments_, name="new_project"):
+        """A project opened from the tab on Home in front: (pid, port, ms)."""
+        started = time.perf_counter()
+        answer = command(shellPort, name, arguments_, 300)
+        milliseconds = (time.perf_counter() - started) * 1000.0
+        data = answer.get("data", {})
+        return answer, data.get("pid", 0), data.get("agentPort", 0), milliseconds
+
+    # --- The window: Home is the shell's ---
     first = tabs()
-    firstTab = first["tabs"][0]["pid"]
-    check("one tab, in front and shown", len(first["tabs"]) == 1 and first["front"] == firstTab and
-          first["shown"] == firstTab)
+    home = first["tabs"][0]["pid"] if first["tabs"] else 0
+    check("one tab, on Home, no process, in front and shown",
+          len(first["tabs"]) == 1 and first["tabs"][0]["home"] and home < 0 and first["front"] == home and
+          first["shown"] == home, first["tabs"])
     shellState = state(shellPort)
-    tabState = state(port)
-    check("the shell's window is shown and the tab's is not",
-          shellState["window"]["visible"] and not tabState["window"]["visible"])
-    check("the shell's screen is its own and the tab's is Home",
-          shellState["editor"]["screen"] == "shell" and tabState["editor"]["screen"] == "home")
+    check("the shell's window is shown and draws Home",
+          shellState["window"]["visible"] and shellState["editor"]["screen"] == "home")
+
+    # --- A project opened from Home: a tab's process in its place ---
+    answer, tabA, portA, milliseconds = open_from_home({"title": "Tabs Test"})
+    check("new_project on the shell opens it in a tab of its own, with its pid and port",
+          answer.get("ok") and tabA > 0 and portA > 0 and answer["data"].get("followAgentPort") == portA,
+          answer.get("message", ""))
+    print("     new_project from Home, to its tab's answer: %.0f ms" % milliseconds)
+    now = tabs()
+    check("the project's tab took the place of the tab on Home, in front and shown",
+          len(now["tabs"]) == 1 and now["front"] == tabA and now["shown"] == tabA, now["tabs"])
+    tabState = state(portA)
+    shellState = state(shellPort)
+    check("the tab's window is not shown, and the shell's screen is its own",
+          not tabState["window"]["visible"] and shellState["editor"]["screen"] == "shell" and
+          tabState["editor"]["screen"] == "project")
     check("the tab draws at the window's size less the strip",
           tabState["window"]["points"] == [shellState["window"]["points"][0],
                                            shellState["window"]["points"][1] - STRIP_HEIGHT],
           "%s in %s" % (tabState["window"]["points"], shellState["window"]["points"]))
+    projectDirectory = tabState.get("project", {}).get("directory") or \
+        [project for project in command(shellPort, "list_projects")["data"]["projects"]
+         if project["title"] == "Tabs Test"][0]["directory"]
 
-    # --- New tabs ---
-    answer = command(port, "new_project", {"title": "Tabs Test"})
-    check("a project made in the first tab", answer.get("ok"), answer.get("message", ""))
-    projectDirectory = command(port, "list_projects")["data"]["projects"][0]["directory"]
-    answer = command(shellPort, "new_tab", {})
-    second = answer.get("data", {}).get("pid", 0)
-    check("new_tab asked of the shell", answer.get("ok") and second != 0, answer.get("message", ""))
-    time.sleep(1.5)
+    # --- New tabs on Home: no process, at once ---
+    homeTimes = []
+    for index in range(10):
+        started = time.perf_counter()
+        answer = command(shellPort, "new_tab", {})
+        homeTimes.append((time.perf_counter() - started) * 1000.0)
+        made = answer.get("data", {}).get("pid", 0)
+        if index < 9:
+            command(shellPort, "close_tab", {"pid": made})
+    homeB = made
     now = tabs()
-    check("the new tab is in front and shown", now["front"] == second and now["shown"] == second)
-    answer = command(port, "new_tab", {"background": True})
-    third = answer.get("data", {}).get("pid", 0)
-    thirdPort = answer.get("data", {}).get("agentPort", 0)
-    time.sleep(1.2)
-    now = tabs()
-    check("a tab opened behind, by a tab, leaves the front", now["front"] == second and len(now["tabs"]) == 3)
-    answer = command(thirdPort, "open_project", {"path": projectDirectory})
-    check("a project open in another tab is refused", not answer.get("ok"), answer.get("message", ""))
+    check("new_tab asked of the shell is a tab on Home, in front and shown at once",
+          answer.get("ok") and homeB < 0 and now["front"] == homeB and now["shown"] == homeB and
+          len(now["tabs"]) == 2, answer.get("message", ""))
+    homeTimes.sort()
+    print("     new_tab on Home, from the command to its answer: median %.1f ms, most %.1f ms" %
+          (statistics.median(homeTimes), homeTimes[-1]))
+    answer, other, otherPort, milliseconds = open_from_home({"path": projectDirectory}, "open_project")
+    check("a project open in another tab is refused from Home", not answer.get("ok"), answer.get("message", ""))
     answer = command(shellPort, "new_tab", {"project": projectDirectory, "background": True})
     check("new_tab on a project open in a tab is refused", not answer.get("ok"), answer.get("message", ""))
+    answer, tabB, portB, milliseconds = open_from_home({"title": "Second"})
+    check("a second project opened from Home", answer.get("ok") and tabB > 0, answer.get("message", ""))
+    print("     new_project from Home, to its tab's answer: %.0f ms" % milliseconds)
+    answer = command(portA, "new_tab", {"background": True})
+    homeC = answer.get("data", {}).get("pid", 0)
+    time.sleep(0.6)
+    now = tabs()
+    check("a tab on Home asked of a tab, behind, is the shell's",
+          answer.get("ok") and homeC < 0 and now["front"] == tabB and len(now["tabs"]) == 3, answer.get("message", ""))
     pids = [tab["pid"] for tab in now["tabs"]]
 
     # --- Switches ---
@@ -314,31 +352,28 @@ def main():
           (statistics.median(times), times[max(int(len(times) * 0.95) - 1, 0)], times[-1]))
 
     # --- A tab behind works ---
-    command(shellPort, "select_tab", {"pid": second})
+    command(shellPort, "select_tab", {"pid": tabB})
     swapsBefore = state(shellPort)["window"]["swaps"]
     clockBefore = state(shellPort)["window"]["clockSeconds"]
-    command(port, "pause")
-    command(port, "play")
-    command(port, "step_frames", {"count": 120}, 60)
-    simulated = state(port)["game"].get("simulatedSeconds")
+    command(portA, "pause")
+    command(portA, "play")
+    command(portA, "step_frames", {"count": 120}, 60)
+    simulated = state(portA)["game"].get("simulatedSeconds")
     check("the tab behind stepped 120 frames", abs((simulated or 0) - 2.0) < 0.001, simulated)
-    picture = call(port, "/screenshot?view=game", None, 30)
+    picture = call(portA, "/screenshot?view=game", None, 30)
     check("the tab behind gives a picture of its game", len(picture) > 1000, "%d bytes" % len(picture))
-    command(port, "stop")
+    command(portA, "stop")
     shellNow = state(shellPort)["window"]
     rate = (shellNow["swaps"] - swapsBefore) / max(shellNow["clockSeconds"] - clockBefore, 0.001)
     check("the shell kept the display's rate meanwhile", rate > 50.0, "%.1f frames a second" % rate)
 
     # An idle tab behind sleeps between frames. Not asked anything for a while
     # first. What it costs is said, and the bound is only that it sleeps: a tab
-    # that does not costs 12 to 16 % of a core (editor-tabs.md M0). Readings
-    # here ran from 0.8 to 3.1 %, a wake costing 15 ms of CPU and more, against
-    # the 0.4 to 0.6 % of a tab with a window of its own; not yet understood
-    # (editor-tabs-shell.md).
+    # that does not costs 12 to 16 % of a core (editor-tabs.md M0).
     time.sleep(6.5)
-    cpuBefore = process_seconds(third)
+    cpuBefore = process_seconds(tabA)
     time.sleep(10.0)
-    idleShare = (process_seconds(third) - cpuBefore) / 10.0 * 100.0
+    idleShare = (process_seconds(tabA) - cpuBefore) / 10.0 * 100.0
     check("an idle tab behind sleeps", idleShare < 5.0, "%.2f %% of a core" % idleShare)
 
     # --- The strip, by input on the shell ---
@@ -348,105 +383,129 @@ def main():
     click(110, STRIP_CENTRE)
     check("a click on the strip's first tab selects it", tabs()["front"] == pids[0])
     countBefore = len(tabs()["tabs"])
+    started = time.perf_counter()
     chord(84)
-    time.sleep(1.8)
     now = tabs()
-    check("Ctrl+T opens a tab in front", len(now["tabs"]) == countBefore + 1 and now["front"] not in pids)
-    fourth = now["front"]
-    ports = {tab["pid"]: tab["agentPort"] for tab in now["tabs"]}
+    check("Ctrl+T opens a tab on Home in front, shown at once",
+          len(now["tabs"]) == countBefore + 1 and now["front"] < 0 and now["front"] not in pids and
+          now["shown"] == now["front"], "%.0f ms" % ((time.perf_counter() - started) * 1000.0))
+    homeD = now["front"]
     chord(258)
-    check("Ctrl+Tab goes to the next tab", tabs()["front"] != fourth)
+    check("Ctrl+Tab goes to the next tab", tabs()["front"] != homeD)
     chord(49)
     check("Ctrl+1 goes to the first tab", tabs()["front"] == tabs()["tabs"][0]["pid"])
 
     # --- Input through the shell into the tab in front ---
-    command(shellPort, "select_tab", {"pid": fourth})
+    command(shellPort, "select_tab", {"pid": tabB})
     time.sleep(2.0)
-    # Home's New Project, in the tab's own points; the shell's are a strip lower.
-    windowWidth = state(shellPort)["window"]["points"][0]
-    shell_input({"type": "mouse", "x": windowWidth / 2 - 116, "y": STRIP_HEIGHT + 190, "action": 0})
-    frame()
-    time.sleep(0.3)
-    shape = state(shellPort)["tabs"].get("frontCursorShape")
-    check("the cursor over a button of the tab's is a hand", shape == 1, shape)
-
-    # --- Settings, in the strip ---
-    # It stands at the strip's right end, left of the window's own buttons,
-    # and opens Home's settings popup in the tab in front. A tab asked for
-    # its state takes no input of the shell's for a second and a half after.
-    click(windowWidth - 162, STRIP_CENTRE)
-    time.sleep(0.6)
-    popup = state(ports[fourth])["editor"].get("popup")
-    check("Settings in the strip opens Home's settings in the tab in front", popup == "settings", popup)
+    chord(75)
+    time.sleep(0.4)
+    popup = state(portB)["editor"].get("popup")
+    check("Ctrl+K through the shell opens the palette in the tab in front", popup == "palette", popup)
     time.sleep(1.8)
-    # On the dim outside the popup, which is the tab's: a click the shell hands it.
+    shell_input({"type": "key", "key": 256, "action": 1})
+    frame()
+    time.sleep(0.1)
+    shell_input({"type": "key", "key": 256, "action": 0})
+    frame()
+    time.sleep(0.4)
+    popup = state(portB)["editor"].get("popup")
+    check("Escape through the shell closes it", popup in (None, "", "none"), popup)
+
+    # --- Settings, in the strip: Home's, the shell's ---
+    windowWidth = state(shellPort)["window"]["points"][0]
+    command(shellPort, "select_tab", {"pid": homeD})
+    time.sleep(0.3)
+    click(windowWidth - 162, STRIP_CENTRE)
+    time.sleep(0.4)
+    popup = state(shellPort)["editor"].get("popup")
+    check("Settings in the strip opens Home's settings in the shell", popup == "settings", popup)
+    # On the dim outside the popup.
     click(60, STRIP_HEIGHT + 400)
     time.sleep(0.4)
-    popup = state(ports[fourth])["editor"].get("popup")
-    check("a click through the shell closes it", popup in (None, "", "none"), popup)
+    popup = state(shellPort)["editor"].get("popup")
+    check("a click outside closes it", popup in (None, "", "none"), popup)
     answer = command(shellPort, "show_tab_settings", {})
-    popup = state(ports[fourth])["editor"].get("popup")
-    check("show_tab_settings opens it in the tab in front", answer.get("ok") and popup == "settings",
+    popup = state(shellPort)["editor"].get("popup")
+    check("show_tab_settings opens it on the tab on Home in front", answer.get("ok") and popup == "settings",
           answer.get("message", ""))
-    answer = command(shellPort, "show_tab_settings", {"pid": firstTab})
+    answer = command(shellPort, "show_tab_settings", {"pid": tabA})
     check("show_tab_settings is refused for a tab with a project open", not answer.get("ok"), answer.get("message", ""))
-    time.sleep(1.8)
-    # Held over a few frames, as a hand holds it: the popup reads the key's state a frame.
     shell_input({"type": "key", "key": 256, "action": 1})
     frame()
     time.sleep(0.1)
     shell_input({"type": "key", "key": 256, "action": 0})
     frame()
     time.sleep(0.3)
-    popup = state(ports[fourth])["editor"].get("popup")
-    check("Escape through the shell closes it", popup in (None, "", "none"), popup)
+    popup = state(shellPort)["editor"].get("popup")
+    check("Escape closes it", popup in (None, "", "none"), popup)
     call(shellPort, "/release", {})
 
-    # --- Home, in the strip ---
-    answer = command(ports[fourth], "new_project", {"title": "Home Test"})
-    check("a project made in the tab in front", answer.get("ok"), answer.get("message", ""))
-    barPicture = state(ports[fourth])["editor"].get("screen")
+    # --- Home, in the strip: the tab's process ends, a tab on Home in its place ---
+    command(shellPort, "select_tab", {"pid": tabB})
     time.sleep(1.8)
+    indexB = [tab["pid"] for tab in tabs()["tabs"]].index(tabB)
     click(24, STRIP_CENTRE)
-    time.sleep(1.2)
-    screen = state(ports[fourth])["editor"].get("screen")
-    front = [tab for tab in tabs()["tabs"] if tab["pid"] == fourth][0]
-    check("Home in the strip takes the tab in front Home", barPicture == "project" and screen == "home" and
-          front["project"] == "", "%s then %s, project %r" % (barPicture, screen, front["project"]))
+    deadline = time.time() + 10
+    while time.time() < deadline and is_alive(tabB):
+        time.sleep(0.1)
+    now = tabs()
+    placed = now["tabs"][indexB] if indexB < len(now["tabs"]) else {}
+    check("Home in the strip ends the tab in front with exit code 0, a tab on Home in its place, shown",
+          not is_alive(tabB) and exit_code(handles[tabB]) == 0 and placed.get("home") and
+          now["front"] == placed.get("pid") and now["shown"] == now["front"] and
+          state(shellPort)["editor"]["screen"] == "home", now["tabs"])
     answer = command(shellPort, "send_tab_home", {})
     check("send_tab_home is refused for a tab on Home", not answer.get("ok"), answer.get("message", ""))
-    answer = command(shellPort, "send_tab_home", {"pid": firstTab})
-    time.sleep(0.5)
-    check("send_tab_home takes a tab behind Home", answer.get("ok") and state(port)["editor"].get("screen") == "home",
-          answer.get("message", ""))
-    answer = command(port, "open_project", {"path": projectDirectory})
-    check("and its project opens in it again", answer.get("ok"), answer.get("message", ""))
+    answer, tabB, portB, milliseconds = open_from_home({"path": [project for project in
+                                                                 command(shellPort, "list_projects")["data"]["projects"]
+                                                                 if project["title"] == "Second"][0]["directory"]},
+                                                       "open_project")
+    check("open_project on the shell opens it again in that tab's place", answer.get("ok") and tabB > 0 and
+          tabs()["tabs"][indexB]["pid"] == tabB, answer.get("message", ""))
+    print("     open_project from Home, to its tab's answer: %.0f ms" % milliseconds)
+    answer = command(portB, "go_home")
+    deadline = time.time() + 10
+    while time.time() < deadline and is_alive(tabB):
+        time.sleep(0.1)
+    now = tabs()
+    check("go_home in a tab ends it, a tab on Home in its place, and names the shell's port",
+          answer.get("ok") and answer["data"].get("followAgentPort") == shellPort and not is_alive(tabB) and
+          now["tabs"][indexB]["home"], answer.get("message", ""))
+    command(shellPort, "select_tab", {"pid": now["tabs"][indexB]["pid"]})
+    answer, tabB, portB, milliseconds = open_from_home({"path": [project for project in
+                                                                 command(shellPort, "list_projects")["data"]["projects"]
+                                                                 if project["title"] == "Second"][0]["directory"]},
+                                                       "open_project")
+    check("and it opens there again", answer.get("ok"), answer.get("message", ""))
     call(shellPort, "/release", {})
 
-    # --- The folder picker, which the shell shows for a tab ---
+    # --- The folder picker, which the shell shows for Home ---
     if arguments.dialog:
+        command(shellPort, "select_tab", {"pid": homeD})
         time.sleep(1.8)
-        command(ports[fourth], "show_open_project_dialog")
+        command(shellPort, "show_open_project_dialog")
         time.sleep(1.5)
-        isAsked = state(ports[fourth])["editor"].get("openProjectDialog")
+        isAsked = state(shellPort)["editor"].get("openProjectDialog")
         shown = dialogs_of(shell["pid"])
-        check("a tab's folder picker is shown by the shell", bool(isAsked) and len(shown) >= 1,
-              "asked %s, dialogs of the shell %d, of the tab %d" % (isAsked, len(shown), len(dialogs_of(fourth))))
-        # Closed as its Cancel closes it: the shell tells the tab so.
+        check("Home's folder picker is shown by the shell", bool(isAsked) and len(shown) >= 1,
+              "asked %s, dialogs of the shell %d" % (isAsked, len(shown)))
         for dialog in shown:
             user32.PostMessageW(dialog, 0x0010, 0, 0)
         time.sleep(1.5)
-        isAsked = state(ports[fourth])["editor"].get("openProjectDialog")
-        check("the picker cancelled, the tab is told", not isAsked and len(dialogs_of(shell["pid"])) == 0,
+        isAsked = state(shellPort)["editor"].get("openProjectDialog")
+        check("the picker cancelled", not isAsked and len(dialogs_of(shell["pid"])) == 0,
               "asked %s, dialogs %d" % (isAsked, len(dialogs_of(shell["pid"]))))
 
     # --- The window resized ---
+    command(shellPort, "select_tab", {"pid": tabB})
+    time.sleep(0.6)
     frameBefore = state(shellPort)["window"]["frame"]
     command(shellPort, "set_window_frame", {"frame": [frameBefore[0], frameBefore[1], 1116, 708]})
     time.sleep(1.0)
     shellPoints = state(shellPort)["window"]["points"]
-    frontPoints = state(ports[fourth])["window"]["points"]
-    behindPoints = state(port)["window"]["points"]
+    frontPoints = state(portB)["window"]["points"]
+    behindPoints = state(portA)["window"]["points"]
     check("a resized window resizes the tab in front and a tab behind",
           shellPoints != [1280, 751] and frontPoints == [shellPoints[0], shellPoints[1] - STRIP_HEIGHT] and
           behindPoints == frontPoints, "%s, front %s, behind %s" % (shellPoints, frontPoints, behindPoints))
@@ -456,38 +515,36 @@ def main():
     # --- A second launch ---
     countBefore = len(tabs()["tabs"])
     launch = subprocess.run([executable], env=environment, cwd=os.path.dirname(executable), timeout=30)
-    time.sleep(2.0)
+    time.sleep(0.5)
     now = tabs()
-    check("a second launch ends with 0 and its tab is in front",
-          launch.returncode == 0 and len(now["tabs"]) == countBefore + 1 and now["front"] == now["shown"],
-          "exit %s, tabs %d" % (launch.returncode, len(now["tabs"])))
+    check("a second launch ends with 0 and its tab on Home is in front",
+          launch.returncode == 0 and len(now["tabs"]) == countBefore + 1 and now["front"] < 0 and
+          now["front"] == now["shown"], "exit %s, tabs %d" % (launch.returncode, len(now["tabs"])))
     fifth = now["front"]
 
     # --- Closing tabs ---
     chord(87)
-    time.sleep(1.5)
-    now = tabs()
-    check("Ctrl+W closes the tab in front, with exit code 0, and its neighbour is shown",
-          fifth not in [tab["pid"] for tab in now["tabs"]] and exit_code(handles[fifth]) == 0 and
-          now["front"] == now["shown"] and now["front"] != 0, "exit %s" % exit_code(handles[fifth]))
-    command(shellPort, "select_tab", {"pid": fourth})
     time.sleep(0.5)
-    answer = command(shellPort, "close_tab", {})
-    time.sleep(1.5)
     now = tabs()
-    check("close_tab asked of the shell closes the tab in front",
-          fourth not in [tab["pid"] for tab in now["tabs"]] and exit_code(handles[fourth]) == 0)
+    check("Ctrl+W closes the tab on Home in front, and its neighbour is shown",
+          fifth not in [tab["pid"] for tab in now["tabs"]] and now["front"] == now["shown"] and now["front"] != 0)
+    command(shellPort, "select_tab", {"pid": homeC})
+    time.sleep(0.3)
+    command(shellPort, "close_tab", {})
+    time.sleep(0.5)
+    now = tabs()
+    check("close_tab asked of the shell closes the tab in front", homeC not in [tab["pid"] for tab in now["tabs"]])
 
     # --- The tab in front killed outright ---
-    command(shellPort, "select_tab", {"pid": firstTab})
+    command(shellPort, "select_tab", {"pid": tabA})
     time.sleep(0.6)
     swapsBefore = state(shellPort)["window"]["swaps"]
-    subprocess.run(["taskkill.exe", "/F", "/PID", str(firstTab)], capture_output=True)
+    subprocess.run(["taskkill.exe", "/F", "/PID", str(tabA)], capture_output=True)
     killedAt = time.perf_counter()
     replaced = None
     while time.perf_counter() - killedAt < 5.0:
         now = tabs()
-        if now["front"] != firstTab and now["shown"] == now["front"]:
+        if now["front"] != tabA and now["shown"] == now["front"]:
             replaced = time.perf_counter() - killedAt
             break
         time.sleep(0.02)
@@ -496,14 +553,14 @@ def main():
           "%.2f s" % (replaced or -1))
     check("the shell drew throughout", swapsAfter - swapsBefore >= int((replaced or 0) * 50),
           "%d swaps" % (swapsAfter - swapsBefore))
-    ended = [tab for tab in now["tabs"] if tab["pid"] == firstTab]
+    ended = [tab for tab in now["tabs"] if tab["pid"] == tabA]
     check("the killed tab stays in the strip, marked ended", len(ended) == 1 and ended[0]["ended"])
-    answer = command(shellPort, "select_tab", {"pid": firstTab})
+    answer = command(shellPort, "select_tab", {"pid": tabA})
     time.sleep(3.0)
     now = tabs()
     reopened = [tab for tab in now["tabs"] if tab["title"] == "Tabs Test" and not tab["ended"]]
     check("the ended tab, selected, opens its project again", len(reopened) == 1 and
-          firstTab not in [tab["pid"] for tab in now["tabs"]], [tab["title"] for tab in now["tabs"]])
+          tabA not in [tab["pid"] for tab in now["tabs"]], [tab["title"] for tab in now["tabs"]])
 
     # --- The tab in front hung ---
     now = tabs()
@@ -527,7 +584,7 @@ def main():
     # --- The window's close ---
     # A tab an agent asked a moment ago is driven by it, which its record
     # says within a second.
-    busy = tabs()["tabs"][0]
+    busy = [tab for tab in tabs()["tabs"] if not tab["home"] and not tab["ended"]][0]
     command(busy["agentPort"], "list_tabs")
     time.sleep(1.3)
     answer = command(shellPort, "close_window", {})
@@ -536,7 +593,7 @@ def main():
     if arguments.keep:
         print("FAILURES: %s" % (failures if failures else "none"))
         return 1 if failures else 0
-    remaining = [tab["pid"] for tab in tabs()["tabs"] if not tab["ended"]]
+    remaining = [tab["pid"] for tab in tabs()["tabs"] if not tab["ended"] and not tab["home"]]
     command(shellPort, "close_window", {"force": True})
     deadline = time.time() + 15
     while time.time() < deadline and (shellLaunch.poll() is None or any(is_alive(tab) for tab in remaining)):
@@ -554,4 +611,9 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception:
+        # A test that broke leaves no window of its own behind.
+        command(FIRST_PORT, "close_window", {"force": True}, 10)
+        raise

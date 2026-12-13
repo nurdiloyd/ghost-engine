@@ -3255,6 +3255,11 @@ void EditorUIProjectScene::RegisterCommands()
     // either, and nowhere else (not while the export runs).
     auto projectScreens = [this]()
     {
+        if (ui.activeSceneType == EditorScene::Shell)
+        {
+            return std::string("A tab's project is in front of this window: its own agent port drives it "
+                               "(list_tabs), and a tab on Home here opens projects (select_tab it, or new_tab).");
+        }
         if (ui.activeSceneType != EditorScene::Home && ui.activeSceneType != EditorScene::Project)
         {
             return std::string("The editor is busy on another screen.");
@@ -3308,6 +3313,15 @@ void EditorUIProjectScene::RegisterCommands()
         [this](const nlohmann::json& args, CommandReply reply)
         {
             std::string path = args["path"].get<std::string>();
+            // In a window's shell Home is a tab of no process: the project
+            // opens in that tab's own process, started in its place
+            // (editor-tabs-shell.md D10).
+            TabService* tabs = Contexts::Get<TabService>();
+            if (tabs->IsShell())
+            {
+                tabs->OpenFromHomeCommand(path, std::string(), reply);
+                return;
+            }
             // A project is open in one editor at a time (editor-tabs.md D6).
             int holderPort = 0;
             bool isHolderInWindow = false;
@@ -3352,6 +3366,12 @@ void EditorUIProjectScene::RegisterCommands()
             {
                 title = "New Project";
             }
+            TabService* tabs = Contexts::Get<TabService>();
+            if (tabs->IsShell())
+            {
+                tabs->OpenFromHomeCommand(std::string(), title, reply);
+                return;
+            }
             actionTiming.openAskedAt = std::chrono::steady_clock::now();
             actionTiming.isOpenTimed = true;
             if (ui.activeSceneType == EditorScene::Project)
@@ -3367,7 +3387,9 @@ void EditorUIProjectScene::RegisterCommands()
     CommandSpec goHome;
     goHome.name = "go_home";
     goHome.description = "Leave the open project for Home, as the Home button does: a run is stopped, the game "
-                         "saved and unloaded, and a build of it given up.";
+                         "saved and unloaded, and a build of it given up. In a tab of a window this tab's process then "
+                         "ends, and a tab on Home, the shell's, takes its place (editor-tabs-shell.md D10): the "
+                         "answer's followAgentPort is the shell's port, where Home is driven from.";
     goHome.category = "project";
     add(goHome, [this](const nlohmann::json&, CommandReply reply)
     {
@@ -3375,6 +3397,16 @@ void EditorUIProjectScene::RegisterCommands()
         GoHome();
         actionTiming.goHome = FrameTiming::MillisecondsSince(startedAt);
         LogService::Log("[Timing] go_home took " + FormatMilliseconds(actionTiming.goHome) + " ms.");
+        int shellAgentPort = 0;
+        if (Contexts::Get<TabService>()->LeaveForHome(shellAgentPort))
+        {
+            reply.Succeed("Home: this tab ends, and a tab on Home takes its place, drawn by the window's shell "
+                          "(agent port " + std::to_string(shellAgentPort) + ").",
+                          {{"milliseconds", actionTiming.goHome},
+                           {"shellAgentPort", shellAgentPort},
+                           {"followAgentPort", shellAgentPort}});
+            return;
+        }
         reply.Succeed("Home.", {{"milliseconds", actionTiming.goHome}});
     });
 

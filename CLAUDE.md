@@ -133,8 +133,9 @@ longer does.
   close <name>` closes it, every tab of it; the `new-editor-window` skill has the rest. Reads
   (`--state`, `/screenshot`, a command that only reads) may be sent to any editor.
   A TAB of a window (editor-tabs.md) is an editor of its own: one an agent
-  opened with `new_tab {"background": true}` is that agent's (attach the pid
-  it answers), and the tab in front and every other tab stay off limits.
+  opened with `new_tab {"background": true, "project": <dir>}` (or
+  `"newProject": <title>`) is that agent's (attach the pid it answers), and
+  the tab in front and every other tab stay off limits.
 - TABS (editor-tabs.md, editor-tabs-shell.md): a window is a group of
   processes of one data folder. The process a launch starts is the window's
   SHELL: it owns the window, draws the tab strip (a row of tabs as tall as a
@@ -143,12 +144,20 @@ longer does.
   100 %, `EditorUIProjectScene::ShellTabStripHeight`: Home
   at its left end, which takes the tab in front back to Home and is dimmed
   while that tab is there, then the tabs, then Settings, which opens Home's
-  settings popup in the tab in front and is dimmed while that tab has a
-  project open, and the window's own buttons at its right end on Windows)
-  and, under it, the picture of the tab in front, and opens no project. A
-  tab's own bar has no Home, and begins with the view toggle, and Home in a
-  tab has no Settings button of its own. Every tab is a whole editor
-  process (`Contexts/Editor/Tabs/TabService`) whose own window is never shown:
+  settings popup and is dimmed while the tab in front has a project open,
+  and the window's own buttons at its right end on Windows) and, under it,
+  the picture of the tab in front, and opens no project. A TAB ON HOME IS NO
+  PROCESS (editor-tabs-shell.md D10, the user's word of 2026-12-13): its id
+  is below zero, and the shell draws Home itself under the strip, the one
+  Home every such tab shares, so a new tab (`+`, Ctrl+T, `new_tab`, a
+  second launch) is shown at once. Opening or making a project there starts
+  that tab's process in its place, which opens it, and Home stays drawn
+  until it has; going Home from a project (the strip's Home,
+  `send_tab_home`, `go_home` in a tab) ends the tab's process, saved as
+  close_tab saves, and puts a tab on Home in its place. A tab's own bar has
+  no Home, and begins with the view toggle. Every tab with a project is a
+  whole editor process (`Contexts/Editor/Tabs/TabService`) whose own window
+  is never shown:
   it draws its frame into a framebuffer of its own (`TabFrame`, the
   `IRemoteWindow` GLBridge asks in place of its window), hands it over in
   textures the two share (`SharedSurface`: Direct3D 11 through
@@ -158,10 +167,14 @@ longer does.
   drawn: no window is shown or hidden by it. So a tab's picture, its points
   and its `/screenshot` begin under the strip, at its own top (Play at y 20),
   and the port a launch is given (`GHOST_AGENT_PORT`, `work/agent-port`) is
-  its first tab's; the shell's agent server takes any (`work/tabs/shell.json`,
-  the endpoint file's `shell`). An agent that drives the shell drives the
+  the SHELL's (`work/tabs/shell.json`, the endpoint file's `shell`, "front"
+  while Home is shown), which answers Home's commands: its `open_project`
+  and `new_project` open the project in the tab on Home in front and answer,
+  once that tab's process has it open, with its pid and port
+  (`followAgentPort`, which the MCP tools follow; `go_home` in a tab answers
+  the shell's), and a project's tab takes any port. An agent that drives the
   window: its `/input` on the strip works the tabs, and under the strip
-  (35 points down at 100 %) it is handed to the tab in front as the user's
+  (34 points down at 100 %) it is handed to the tab in front as the user's
   hand is, which that tab refuses while an agent drives it. A tab behind
   works in full, and sleeps between frames while idle; so do the tab in
   front and the shell, untouched, drawing a frame in two seconds
@@ -169,11 +182,10 @@ longer does.
   M4 (2)), each woken at once by the other through the link. The cursor's shape,
   the cursor held for mouse look and the folder picker are asked of the shell
   by the tab. Commands, in the shell and in every tab: `new_tab`,
-  `select_tab`, `close_tab`, `move_tab`, `send_tab_home` (the strip's Home:
-  `go_home` run in that tab), `show_tab_settings` (the strip's Settings:
-  `show_home_settings` run in that tab), `close_window`, `list_tabs`, `get_state`'s
-  `tabs`. A second launch on a folder becomes a new tab and
-  ends. A project is open in one editor at a time (D6). `GHOST_TABS=off`
+  `select_tab`, `close_tab`, `move_tab`, `send_tab_home` (the strip's Home),
+  `show_tab_settings` (the strip's Settings), `close_window`, `list_tabs`
+  (a tab on Home is `home` true), `get_state`'s `tabs`. A second launch on a
+  folder becomes a new tab on Home and ends. A project is open in one editor at a time (D6). `GHOST_TABS=off`
   keeps an editor to a window of its own, with no shell, as does a machine
   whose driver cannot share textures; with it, `GHOST_OFFSCREEN_FRAME=1`
   draws the frame through its own framebuffer, to check that detour alone.

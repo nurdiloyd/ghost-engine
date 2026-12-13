@@ -158,7 +158,7 @@ theme's defaults and 100 % (`EditorUIProjectScene::ShellTabStripHeight`),
 its bottom edge a stroke in the border's colour across the window
 (`EditorUI::DrawTabStripEdge`), a panel's gap under the tabs. An
 `/input` to the shell
-counts from the window's top, so everything of the tab's is 35 points lower
+counts from the window's top, so everything of the tab's is 34 points lower
 there at 100 % (the strip and the window's top edge). In a tab the bar's
 card reaches its right edge on Windows too, the window's own buttons being
 in the strip, so the Windows x values are the macOS ones; an editor started

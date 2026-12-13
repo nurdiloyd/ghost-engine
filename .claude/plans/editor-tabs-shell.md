@@ -1,6 +1,6 @@
 # Editor tabs: one window owned by a shell (a study of Chrome's design)
 
-**Status:** active (2026-11-25): the shell is built, verified and merged into master on Windows (M1 to M7; project-engine `7094a4ff`, project-gui `6bf26ca`), and Home and Home's Settings button have moved into the strip at the user's word. Next: the Mac (S3, M8); open on Windows are the pace (M3's begin-frame), what an idle tab costs, and a machine without the extension (Q4).
+**Status:** active (2026-12-13): a tab on Home is no process but the shell's own Home (D10, M9), verified on Windows on branch `claude/fast-new-tab` and waiting for the user's word to merge. Next: the Mac (S3, M8); open on Windows are the pace (M3's begin-frame) and a machine without the extension (Q4).
 
 ## Goal
 
@@ -447,6 +447,24 @@ D1 is the user's; the rest are proposed (Claude, 2026-11-24).
   the same shell with a copy through the CPU, not a second kind of tabs.
 - **D9. The Mac is settled by spikes there** before either design is built
   for it.
+- **D10. A tab on Home is no process: Home is the shell's** (the user,
+  2026-12-13: "yedek sekme olayı olmasın, pek sevmedim. bunun yerine, home
+  sayfasının görünümü ortak bir yapıyı kullansın, içinde işleme başlanırsa
+  (mesela bir proje open edilirse, veya yeni proje yaratılırsa) o zaman
+  sekme ayrı sürecini başlatsın"). A new tab cost half a second, nearly all
+  of it a process's start (a GL context, 240 to 266 ms; the warm-up's
+  contexts, 103 to 137 ms; Log, 2026-12-13); a spare process kept ready was
+  tried and set aside by the user. So a tab on Home is an id below zero in
+  window.json's order, drawn by the shell itself under the strip
+  (`EditorUIHomeScene`, the one Home every such tab shares), and opening or
+  making a project there starts that tab's process in its place, which
+  opens it; the shell goes on drawing Home ("Opening <title>...") until that
+  process has drawn. Two answers of the user's, the same day: going Home
+  from a project ENDS the tab's process (saved as close_tab saves) and puts
+  a tab on Home in its place; and the port a launch is given is the
+  SHELL's, which answers Home's commands, its open_project and new_project
+  answering with the tab's pid and port (`followAgentPort`, which the MCP
+  tools and `dev.py open --project` follow).
 
 ## Questions for the user
 
@@ -729,6 +747,17 @@ Then the shell, chosen on 2026-11-24 (D1):
 - **M8. The Mac's halves**, after S3: IOSurface, shared memory, the shell
   as the application (Dock, menu bar, Sparkle), tabs as processes that
   never activate.
+- **M9. Home in the shell (D10).** Done 2026-12-13 on Windows:
+  `TabService` (`AddHomeTab`, `OpenFromHome`, `OpenFromHomeCommand`,
+  `LeaveForHome`, the `/home-in-place` route, `GHOST_TAB_REPLACES`, a tab's
+  `opened` mark), `ShellView::Advance` (a tab on Home shown at once, kept
+  until the project's tab has drawn), `EditorUI` (the shell's screen Home
+  while one is shown, its keys, characters and wheel its own), Home drawn
+  from `EditorUIHomeScene::ContentTop`, `ProjectService::MakeProject`,
+  `dev.py` and `ghost-mcp.py` (the shell is an editor of the window, "front"
+  while Home is shown; `followAgentPort`). Verified by `tabs-test.py`, 49
+  checks rewritten for it, and `shared-folder-test.py`, both passing
+  (build 1295 of the worktree).
 - **Later.** A tab pulled out into a window of its own, which is a second
   window of the shell's; the shell started again taking up the tabs it
   finds; the last session's tabs.
@@ -829,3 +858,22 @@ and its drawn to on screen time within 3 ms of an editor's alone.
   each: before, the first showed and the next two did not (they came in
   only with later requests); after, each showed. The tab, idle with the
   field focused, still sleeps (94 ms of CPU in 10 s).
+- 2026-12-13: the user found a new tab "aşırı yavaş". Measured with a
+  boot trace (`GHOST_BOOT_TRACE=1`, `Infrastructure/BootTrace`: each line
+  before the first swap stamped with the milliseconds since the process
+  was created), five cold tabs: 505 to 559 ms to the first swap, of which
+  the window and its GL context 240 to 266 ms (the driver's: about 100 ms
+  a process in a bare ctypes probe, the rest inside nvoglv64 waiting on its
+  own thread in wglMakeCurrent, not understood), `GLProgram::BeginWarmUp`'s
+  hidden contexts 103 to 137 ms, glfwInit 37, the rest under 20 each. A
+  spare tab kept ready showed a new tab in 48 to 74 ms but cost a process
+  of 360 MB idle; the user set it aside for D10. Built on branch
+  `claude/fast-new-tab` (M9). `tabs-test.py` (40 switches, the folder
+  picker): new_tab on Home answers in 18 to 19 ms median (31 to 35 at most)
+  where a tab took about 500; a project opened from Home answers once its
+  tab's process has opened it, 0.9 to 1.5 s with a built module; a switch
+  33 ms median as before; Home in the strip, go_home in a tab and
+  send_tab_home each end the tab with exit code 0 and leave a tab on Home
+  in its place; an idle tab behind 1.09 % of a core. The test's strip was
+  35 points where CLAUDE.md says 34 (two of its checks had failed on the
+  spare's build for that); it says 34 now.

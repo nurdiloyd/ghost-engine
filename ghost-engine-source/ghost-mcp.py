@@ -180,11 +180,13 @@ def agent_port():
 
 
 def this_checkout_port():
-    """The port of this checkout's editor, the tab in front of its window,
-    as its endpoint file says, else "": an editor takes 9090 when it is free
-    and any port when it is not (the user's word, 2026-12-13)."""
+    """The port of this checkout's editor, the one whose picture its window
+    shows (a project's tab, or the shell while a tab on Home is in front), as
+    its endpoint file says, else "": an editor takes 9090 when it is free and
+    any port when it is not (the user's word, 2026-12-13)."""
     editors = [endpoint for endpoint in read_targets() if endpoint.get("isThisCheckout")]
-    front = [endpoint for endpoint in editors if (endpoint.get("tab") or {}).get("front")]
+    front = [endpoint for endpoint in editors
+             if (endpoint.get("tab") or endpoint.get("shell") or {}).get("front")]
     chosen = (front or editors)
     return str(chosen[0]["port"]) if chosen else ""
 
@@ -624,7 +626,7 @@ def current_endpoint():
         return None
     port = agent_port()
     for endpoint in targets:
-        if endpoint.get("port") == port and not endpoint.get("shell"):
+        if endpoint.get("port") == port:
             return endpoint
     return None
 
@@ -782,10 +784,10 @@ def read_targets():
             except OSError:
                 pass
             continue
-        # A window's shell is no editor to attach to: it owns the window and
-        # draws its tabs' strip, and no project is ever open in it
-        # (editor-tabs-shell.md).
-        endpoint["isThisCheckout"] = (endpoint.get("kind") == "editor" and not endpoint.get("shell") and
+        # A window's shell owns the window, draws its tabs' strip and Home, and
+        # answers on the port the launch was given; a project opened there
+        # opens in a tab of its own (editor-tabs-shell.md D10).
+        endpoint["isThisCheckout"] = (endpoint.get("kind") == "editor" and
                                       same_directory(endpoint.get("dataDirectory", ""), WORKSPACE_DATA_DIRECTORY))
         targets.append(endpoint)
     targets.sort(key=lambda endpoint: endpoint.get("startedAt", ""))
@@ -806,7 +808,8 @@ def describe_target(endpoint):
     if tab:
         marks.append("tab in front" if tab.get("front") else "tab behind")
     if endpoint.get("shell"):
-        marks.append("its window's shell: the tab strip and the window, no project")
+        marks.append("its window's shell: the tab strip, the window and Home%s" %
+                     (", Home in front" if endpoint["shell"].get("front") else ""))
     project = (endpoint.get("project") or {}).get("title")
     return "%s %s%s: pid %s, port %s%s" % (endpoint.get("kind"), json.dumps(endpoint.get("name")),
                                             " with %s open" % json.dumps(project) if project and project != "Home" else "",
@@ -948,7 +951,33 @@ def follow_running(status, answer, started, totalSeconds):
         waitSeconds = max(1, min(COMMAND_REQUEST_SECONDS, int(totalSeconds - (time.time() - started))))
         query = urllib.parse.urlencode({"id": answer.get("id"), "timeoutSeconds": waitSeconds})
         status, answer = editor_json("/command?" + query, timeoutSeconds=waitSeconds + 15)
-    return answer_result(status, answer)
+    result = answer_result(status, answer)
+    follow_agent_port(status, answer, result)
+    return result
+
+
+def follow_agent_port(status, answer, result):
+    """An answer naming followAgentPort moves these tools there: open_project
+    or new_project on a window's shell opens the project in a tab of its own,
+    and go_home in a tab ends it and leaves Home to the shell
+    (editor-tabs-shell.md D10)."""
+    global attachedTarget
+    data = answer.get("data") if status == 200 and isinstance(answer, dict) else None
+    port = data.get("followAgentPort") if isinstance(data, dict) else None
+    if not isinstance(port, int) or port <= 0 or port == agent_port():
+        return
+    target = None
+    for endpoint in read_targets():
+        if endpoint.get("port") == port:
+            target = endpoint
+    if target is None:
+        target = {"kind": "editor", "name": "tab", "pid": data.get("pid"), "port": port}
+    attachedTarget = target
+    if mcpServer is not None:
+        mcpServer.refresh_tools()
+    result["content"].append({"type": "text",
+                              "text": "These tools now talk to pid %s on port %d (attach editor goes back to this "
+                                      "checkout's window)." % (target.get("pid"), port)})
 
 
 def save_png(png, path):

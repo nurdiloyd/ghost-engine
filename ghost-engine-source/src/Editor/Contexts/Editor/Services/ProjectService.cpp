@@ -526,6 +526,19 @@ bool ProjectService::OpenProject(size_t index)
 // moment it is activated.
 void ProjectService::CreateProject(const std::string& requestedTitle)
 {
+    SavedProject createdProject = WriteNewProject(requestedTitle);
+    std::lock_guard<std::mutex> lock(projectMutex);
+    StashActiveProjectLocked();
+    ActivateLocked(createdProject);
+}
+
+std::string ProjectService::MakeProject(const std::string& requestedTitle)
+{
+    return WriteNewProject(requestedTitle).directory;
+}
+
+ProjectService::SavedProject ProjectService::WriteNewProject(const std::string& requestedTitle)
+{
     std::string title = LimitTitle(requestedTitle);
     std::string projectDirectory = LocalDataService::MakeProjectDirectory(title);
     if (projectDirectory.empty())
@@ -560,10 +573,7 @@ void ProjectService::CreateProject(const std::string& requestedTitle)
         std::ofstream sceneOut(std::filesystem::path(projectDirectory) / "scene.json", std::ios::binary);
         sceneOut << SceneParser::SerializeSpec(scene);
     }
-
-    std::lock_guard<std::mutex> lock(projectMutex);
-    StashActiveProjectLocked();
-    ActivateLocked(createdProject);
+    return createdProject;
 }
 
 std::string ProjectService::ActiveProjectModulePath()
