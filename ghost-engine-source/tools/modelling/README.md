@@ -346,7 +346,7 @@ part's own map lays them, the model's wired into the box. A node moved
 there is moved on the part's own map (its `recipe-map.json`,
 `move_graph_node` with `<part's node>/<its node>`), and the part's box
 takes them with it. The part's card says where its work stands and has
-two buttons, "its steps" (the part's own step map) and "its graph". The
+no buttons since the engine's D44: its box's `enter` leads to the part. The
 reading asks for an open part's recipe with `recipe <set> --json
 --inside <part's node>,...`, told under the part's `graph`.
 

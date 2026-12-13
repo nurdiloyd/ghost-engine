@@ -2508,7 +2508,6 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
 void EditorUIProjectScene::DrawModellingGraphCard(float leftX, float rightX, float top, float bottom)
 {
     modelling.graphCardRect = glm::vec4(0.0f);
-    modelling.graphCardEscapeRect = glm::vec4(0.0f);
     if (modelling.graphCard.empty())
     {
         return;
@@ -2581,8 +2580,8 @@ void EditorUIProjectScene::DrawModellingGraphCard(float leftX, float rightX, flo
         return;
     }
     bool isGroup = row != nullptr && TextAt(*row, "runs") == "group";
-    // A set's part: its card says where the part's own work stands and
-    // leads to it, its steps and, when its build is a recipe, its graph.
+    // A set's part: its card says where the part's own work stands; its
+    // box's enter leads to it (D42).
     const nlohmann::json* partOf =
         row != nullptr && row->contains("part") && (*row)["part"].is_object() ? &(*row)["part"] : nullptr;
     const nlohmann::json& said = row != nullptr ? *row : *plain;
@@ -2593,8 +2592,7 @@ void EditorUIProjectScene::DrawModellingGraphCard(float leftX, float rightX, flo
     float smallScale = Theme::LabelScale * 0.85f;
     float textX = inset + Theme::TextInset;
     float textWidth = cardWidth - (inset + Theme::TextInset) * 2.0f;
-    const float buttonsRow = partOf != nullptr ? 30.0f : 0.0f;
-    const float headHeight = 36.0f + buttonsRow;
+    const float headHeight = 36.0f;
 
     // Its lines, laid out again when the node, the reading or the width
     // changes.
@@ -2807,7 +2805,7 @@ void EditorUIProjectScene::DrawModellingGraphCard(float leftX, float rightX, flo
     float boxWidth = anchor["rect"][2].get<float>();
     const float gap = 14.0f;
     float wanted = headHeight + modelling.graphCardContent + inset * 2.0f;
-    float cardHeight = std::min(std::max(wanted, 160.0f + buttonsRow), bottom - top);
+    float cardHeight = std::min(std::max(wanted, 160.0f), bottom - top);
     float cardX = rightX - cardWidth;
     if (boxX + boxWidth + gap + cardWidth <= rightX)
     {
@@ -2826,57 +2824,17 @@ void EditorUIProjectScene::DrawModellingGraphCard(float leftX, float rightX, flo
     BendGUI::DrawDropShadow(card.x, card.y, card.z, card.w, Theme::MenuShadow, 18.0f, 6.0f, Theme::RadiusPanel);
     BendGUI::DrawPanel(card.x, card.y, card.z, card.w, Theme::Background, Theme::RadiusPanel, Theme::StrokeRegular,
                        Theme::BorderLight);
-    // Its head: the state's dot, the node's id, and Esc.
-    float headY = card.y + (headHeight - buttonsRow) * 0.5f + 2.0f;
-    const std::string escape = "Esc";
-    float escapeWidth = ChipWidth(escape, smallScale, Theme::TextInset);
-    float escapeX = card.x + card.z - inset - escapeWidth;
-    float escapeY = std::round(headY - Theme::HeightButtonSmall * 0.5f);
-    bool isShut = BendGUI::DrawButton(escapeX, escapeY, escapeWidth, Theme::HeightButtonSmall, Theme::Button,
-                                      Theme::ButtonHover, Theme::RadiusButtonSmall, 0.0f, Theme::Border);
-    BendGUI::DrawText(escape, escapeX + Theme::TextInset,
-                      BendGUI::GetCenteredTextBaseline(escapeY + Theme::HeightButtonSmall * 0.5f, smallScale), smallScale,
-                      Theme::TextGray);
-    modelling.graphCardEscapeRect = glm::vec4(escapeX, escapeY, escapeWidth, Theme::HeightButtonSmall);
+    // Its head: the state's dot and the node's id. Escape, a click on its
+    // box again or on the bare map shut it.
+    float headY = card.y + headHeight * 0.5f + 2.0f;
     float titleX = card.x + inset + Theme::TextInset;
     DrawStateDot(titleX, headY - 4.0f, 8.0f, TextAt(anchor, "word"));
     float titleScale = Theme::LabelScale * 1.1f;
-    float titleRoom = escapeX - Theme::PanelGap - (titleX + 14.0f);
+    float titleRoom = card.x + card.z - inset - Theme::TextInset - (titleX + 14.0f);
     std::vector<std::string> shownTitle = BendGUI::WrapText(modelling.graphCard, std::max(titleRoom, 20.0f), titleScale,
                                                             BendGUI::TextWrapMode::Ellipsis);
     BendGUI::DrawText(shownTitle.empty() ? std::string() : shownTitle.front(), titleX + 14.0f,
                       BendGUI::GetCenteredTextBaseline(headY, titleScale), titleScale, Theme::TextLightGray);
-
-    // A part's buttons, under its head: its steps (the part's own step
-    // map) and, when its build is a recipe, its graph.
-    modelling.graphCardButtons = nlohmann::json::array();
-    nlohmann::json pressedButton;
-    if (partOf != nullptr)
-    {
-        std::string partObject = TextAt(*partOf, "object");
-        float buttonX = card.x + inset + Theme::TextInset;
-        float buttonY = std::round(card.y + headHeight - buttonsRow + (buttonsRow - Theme::HeightButtonSmall) * 0.5f - 2.0f);
-        auto button = [&](const std::string& said, const nlohmann::json& args)
-        {
-            float buttonWidth = ChipWidth(said, smallScale, Theme::TextInset);
-            if (BendGUI::DrawButton(buttonX, buttonY, buttonWidth, Theme::HeightButtonSmall, Theme::Button,
-                                    Theme::ButtonHover, Theme::RadiusButtonSmall, 0.0f, Theme::Border))
-            {
-                pressedButton = args;
-            }
-            BendGUI::DrawText(said, buttonX + Theme::TextInset,
-                              BendGUI::GetCenteredTextBaseline(buttonY + Theme::HeightButtonSmall * 0.5f, smallScale),
-                              smallScale, Theme::TextLightGray);
-            modelling.graphCardButtons.push_back(
-                {{"text", said}, {"args", args}, {"rect", RectJson(buttonX, buttonY, buttonWidth, Theme::HeightButtonSmall)}});
-            buttonX += buttonWidth + 6.0f;
-        };
-        button("its steps", {{"object", partObject}});
-        if (partOf->contains("recipe") && (*partOf)["recipe"].is_string())
-        {
-            button("its graph", {{"object", partObject}, {"graph", true}});
-        }
-    }
 
     // Its lines, scrolling inside it.
     float contentTop = card.y + headHeight;
@@ -2898,14 +2856,6 @@ void EditorUIProjectScene::DrawModellingGraphCard(float leftX, float rightX, flo
     }
     BendGUI::EndScrollView();
     BendGUI::EndLayer();
-    if (isShut)
-    {
-        Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"graphCard", ""}}, "click");
-    }
-    else if (pressedButton.is_object())
-    {
-        Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", pressedButton, "click");
-    }
 }
 
 nlohmann::json EditorUIProjectScene::ModellingGraphState() const
@@ -2924,8 +2874,6 @@ nlohmann::json EditorUIProjectScene::ModellingGraphState() const
     state["openGroups"] = modelling.openGroups;
     state["card"] = modelling.graphCard;
     state["cardRect"] = rect(modelling.graphCardRect);
-    state["cardEscape"] = rect(modelling.graphCardEscapeRect);
-    state["cardButtons"] = modelling.graphCard.empty() ? nlohmann::json::array() : modelling.graphCardButtons;
     state["cardLines"] = modelling.graphCardLines.size();
     state["scale"] = modelling.graphScale;
     state["scroll"] = modelling.graphScroll;

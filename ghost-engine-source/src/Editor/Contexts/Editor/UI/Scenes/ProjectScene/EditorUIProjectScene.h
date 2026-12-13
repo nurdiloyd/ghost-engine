@@ -1049,8 +1049,6 @@ private:
         std::map<std::string, glm::vec2> graphInnerOffsets;
         std::map<std::string, glm::vec2> graphInnerOrigins;
         int graphInsideAsked = -1;
-        // A part's card's buttons, as drawn: its steps, its graph.
-        nlohmann::json graphCardButtons = nlohmann::json::array();
         std::string graphCard;
         float graphScroll = 0.0f;
         float graphCardScroll = 0.0f;
@@ -1138,7 +1136,6 @@ private:
         // boxes that overlap (both 0 when it reads whole).
         glm::vec4 graphRect = glm::vec4(0.0f);
         glm::vec4 graphCardRect = glm::vec4(0.0f);
-        glm::vec4 graphCardEscapeRect = glm::vec4(0.0f);
         nlohmann::json graphBoxes = nlohmann::json::array();
         nlohmann::json graphWires = nlohmann::json::array();
         nlohmann::json graphExtras = nlohmann::json::object();

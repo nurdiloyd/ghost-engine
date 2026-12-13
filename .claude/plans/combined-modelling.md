@@ -1,8 +1,8 @@
 # Intelligence Combined Modelling
 
 **Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D42 are on master (last merge d2fc862,
-version 1274). D43, the step map drawn as the build's graph, is built and verified on `claude/step-map-graph`
-and waits on the user's word to merge; the head's own next step stays set aside by the user.
+version 1274). D43, the step map drawn as the build's graph, and D44, a graph card without buttons, are built and verified on
+`claude/step-map-graph` and wait on the user's word to merge; the head's own next step stays set aside by the user.
 
 ## Problem
 
@@ -330,6 +330,11 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   build's box has `graph` when its build is a recipe, opening the recipe's graph, and Escape comes back.
   The tools tell the map as `detail`'s `steps_graph` (`combine.StepsGraph`), and the two-row map
   (`DrawModellingStepMap`) is gone.
+- **D44 A graph's card has no buttons.** (The user, 2026-12-13: "esc ve its steps tuşlarını kaldıralım",
+  of a part's card in the set's graph.) A box's card on the graph is its dot, its id and its lines:
+  Esc is gone from its head, and a part's "its steps" and "its graph" with it, since `enter` (D42)
+  leads to the part and the bar's path back to its steps. Escape, a click on the box again or on the
+  bare map shut it (`layout.graph` keeps `card` and `cardRect`, and no `cardEscape` or `cardButtons`).
 
 ## The design
 
@@ -1527,3 +1532,6 @@ Of the plan as first written:
   back and removed the file; the build's `graph` chip opened the recipe's graph and Escape came back;
   the wheel zoomed it to 244 %. The first build's tab fell when the map was shown: the steps were
   pointed at inside a copy `value()` made, and an unread detail was read as an object.
+- 2026-12-13: D44, on `claude/step-map-graph`: the graph card's Esc and a part's "its steps" and "its graph"
+  taken off. Verified in the worktree's editor (1274): eyes' card in the Sand Officer's graph drawn with its
+  head alone and its lines under it, and Escape shut it (`layout.graph.card` empty after).

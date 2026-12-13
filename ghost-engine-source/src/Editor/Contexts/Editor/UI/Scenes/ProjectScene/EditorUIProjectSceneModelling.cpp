@@ -3308,7 +3308,6 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
     {
         DrawModellingGraph(leftX, rightX - leftX, top, bottom, true);
         modelling.graphCardRect = glm::vec4(0.0f);
-        modelling.graphCardEscapeRect = glm::vec4(0.0f);
         modelling.mapRect = modelling.graphRect;
         for (const nlohmann::json& box : modelling.graphBoxes)
         {
@@ -3327,7 +3326,6 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
     {
         modelling.graphRect = glm::vec4(0.0f);
         modelling.graphCardRect = glm::vec4(0.0f);
-        modelling.graphCardEscapeRect = glm::vec4(0.0f);
         modelling.graphBoxes = nlohmann::json::array();
         modelling.graphWires = nlohmann::json::array();
         modelling.graphExtras = nlohmann::json::object();
