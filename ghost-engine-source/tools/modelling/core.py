@@ -536,7 +536,8 @@ class Object:
         return step.outputs
 
     def Assembly(self):
-        """Where each part sits in the set: {part: {"at": [x, y, z] metres, "turn": degrees about up}}, the set's
+        """Where each part sits in the set: {part: {"at": [x, y, z] metres, "turn": degrees about up, or about x, y
+        and z, and "mirror": "x" for a twin stood again mirrored across the set's middle (placing.py)}}, the set's
         axes as its sheet's (long, deep, high, its foot at the origin); a part that stands more than once (the
         campus's forecourt side, before each wing) has a list of such places.  Places() reads either."""
         path = self.PathOf("assembly")
@@ -552,9 +553,11 @@ class Object:
             return []
         return list(entry) if isinstance(entry, list) else [entry]
 
-    def PlacePart(self, part, at, turn=0.0, again=False):
+    def PlacePart(self, part, at, turn=0.0, again=False, mirror=False):
         """A part's place in this set's assembly, written to assembly.json: its only one, or with `again` one more
-        beside those it has (the same model stood twice)."""
+        beside those it has (the same model stood twice).  `turn` is degrees about up, or three about x, y and z in
+        that order (a part tilted to a face it sits on, the Sand Officer's eyes in their hollows); `mirror` stands
+        the part again, mirrored across the set's middle (a pair of one model, a left of a right)."""
         if part not in self.Parts():
             raise PipelineError("{0} is not a part of {1}: its parts are {2}".format(
                 part, self.name, ", ".join(self.Parts()) or "none yet"))
@@ -562,7 +565,16 @@ class Object:
         if len(at) != 3:
             raise PipelineError("a part's place is three numbers in metres: along, across, up")
         parts = self.Assembly()
-        place = {"at": [round(value, 4) for value in at], "turn": round(float(turn), 3)}
+        if isinstance(turn, (list, tuple)):
+            if len(turn) == 1:
+                turn = turn[0]
+            elif len(turn) != 3:
+                raise PipelineError("a part's turn is one number, degrees about up, or three, about x, y and z")
+        turned = [round(float(value), 3) for value in turn] if isinstance(turn, (list, tuple)) \
+            else round(float(turn), 3)
+        place = {"at": [round(value, 4) for value in at], "turn": turned}
+        if mirror:
+            place["mirror"] = "x"
         places = (self.Places(parts.get(part)) if again else []) + [place]
         parts[part] = places[0] if len(places) == 1 else places
         path = self.PathOf("assembly")
@@ -570,7 +582,7 @@ class Object:
         with open(path, "w", encoding="utf-8", newline="\n") as file:
             file.write(json.dumps({"parts": {name: parts[name] for name in sorted(parts)}}, indent=1) + "\n")
         self.Log("assembly", ("placed again " if again else "placed ") + part, at=place["at"], turn=place["turn"],
-                 places=len(places))
+                 mirror=bool(mirror), places=len(places))
         self.Save()
 
     def PartsNotReady(self, step):
