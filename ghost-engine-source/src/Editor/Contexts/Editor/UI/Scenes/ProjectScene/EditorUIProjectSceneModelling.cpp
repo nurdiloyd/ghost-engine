@@ -3587,7 +3587,8 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
     // The pointer and the Scene camera: the window keeps it from the camera
     // but where the stage is, and its button.
     sidePanelCards.resize(coversBefore);
-    if (hasStage && !modelling.hasOpenPicture)
+    GameHost* stageHost = Contexts::Get<GameHost>();
+    if (hasStage && !modelling.hasOpenPicture && stageHost != nullptr && stageHost->IsModelStageDrawn())
     {
         auto cover = [this](float x, float y, float width, float height)
         {
@@ -3606,8 +3607,9 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
     }
     else
     {
-        // No stage: the game is drawn nowhere, and the whole window keeps
-        // the pointer from the Scene camera, where the viewport last was.
+        // No stage, or one not up yet: the game is drawn nowhere, and the
+        // whole window keeps the pointer from the Scene camera, where the
+        // viewport last was (D51).
         sidePanelCards.push_back({0.0f, 0.0f, window, (float)win_h});
     }
 
@@ -4310,7 +4312,10 @@ void EditorUIProjectScene::DrawModellingStage(const glm::vec4& rect)
     // card of its own, as DrawGamePanel draws it into the viewport, so the
     // pointer turns and zooms it there as there (GameHost reads the
     // pointer against where the game was last drawn); the corners masked
-    // round after it, the card's border drawn again over it.
+    // round after it, the card's border drawn again over it. Only the stage
+    // is ever drawn here: while it is not up (its model still being read,
+    // or not to be shown, as a set's parts not all baked), the card is
+    // empty and the game's world is drawn nowhere (combined-modelling.md D51).
     float radius = Theme::RadiusPanel;
     BendGUI::DrawPanel(rect.x, rect.y, rect.z, rect.w, Theme::SceneBackground, radius);
     GameHost* host = Contexts::Get<GameHost>();
@@ -4321,7 +4326,8 @@ void EditorUIProjectScene::DrawModellingStage(const glm::vec4& rect)
     int windowHeight = 0;
     windowService->GetFramebufferSize(&framebufferWidth, &framebufferHeight);
     windowService->GetBridge()->GetWindowSize(&windowWidth, &windowHeight);
-    if (host != nullptr && framebufferWidth > 0 && framebufferHeight > 0 && windowWidth > 0 && windowHeight > 0)
+    if (host != nullptr && host->IsModelStageDrawn() && framebufferWidth > 0 && framebufferHeight > 0 &&
+        windowWidth > 0 && windowHeight > 0)
     {
         float scaleX = (float)framebufferWidth / (float)windowWidth;
         float scaleY = (float)framebufferHeight / (float)windowHeight;

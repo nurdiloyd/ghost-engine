@@ -1,7 +1,7 @@
 # Intelligence Combined Modelling
 
 **Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D49 are on master (last merge 4bb3941,
-version 1274). D50, no Esc on a step's card or the new object's form, is built and verified on `claude/cards-without-esc` and waits on the user's word to merge; the head's own next step stays set aside by the user.
+version 1274). D50, no Esc on a step's card or the new object's form, and D51, never the game's world in Modelling, are built and verified on `claude/cards-without-esc` and wait on the user's word to merge; the head's own next step stays set aside by the user.
 
 ## Problem
 
@@ -375,6 +375,12 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   card the two share (`DrawModellingCard`) has no Esc button, and `layout.cardEscape` is gone: Escape,
   a click on its node again or on the map outside it shut a step's card, and Escape or the form's
   Cancel the form.
+- **D51 Never the game's world in Modelling.** (The user, 2026-12-13: "burda neden oyun dünyası
+  yükleniyor. modeling kısmında asla yüklenmesin", of place's card showing the game's ground.) The
+  model stage card drew the Scene view whatever it held, so until the stage was up (its scene and
+  models still being read, or a view refused) it showed the game's world. It draws only while
+  `GameHost::IsModelStageDrawn` (now public): until then the card is empty, with its chip saying
+  what it shows or why not, and the whole window keeps the pointer from the Scene camera.
 
 ## The design
 
@@ -1602,3 +1608,5 @@ Of the plan as first written:
 - 2026-12-13: D47 to D49 and the build popup's D5 merged into master (4192907, 4bb3941). D50, on
   `claude/cards-without-esc`: verified in the worktree's editor (1274) by pictures of bake's card and the
   new object's form, neither with Esc; Escape shut each (`cardOpen` false, `form` none after it).
+- 2026-12-13: D51 on the same branch: place's card for the Sand Officer pictured on its first frame
+  (the stage empty, no game ground) and a moment later (the set's parts on the grey stage).

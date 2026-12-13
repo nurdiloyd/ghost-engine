@@ -221,6 +221,10 @@ public:
     IGame* OpenModelStage(const std::string& directory);
     void ShowModelStage(bool shown);
     bool IsModelStageShown() const;
+    // Whether the Scene view draws the model stage in the game's place now:
+    // shown, loaded, and the Scene view the one shown. Modelling draws its
+    // stage only then, never the game's world (combined-modelling.md D51).
+    bool IsModelStageDrawn() const;
 
     // Start the loop. What the run changes, it keeps: this is a player's run,
     // the game itself, and what it builds is what Save writes on the way out.
@@ -366,9 +370,6 @@ private:
     // called wherever that world stops being the one it was selected in.
     void ClearSelection();
 
-    // Whether the Scene view draws the model stage in the game's place now:
-    // shown, loaded, and the Scene view the one shown.
-    bool IsModelStageDrawn() const;
     // Takes the stage out of the Scene view and drops it, its objects with
     // it: the project is closing, or the app.
     void DropModelStage();
