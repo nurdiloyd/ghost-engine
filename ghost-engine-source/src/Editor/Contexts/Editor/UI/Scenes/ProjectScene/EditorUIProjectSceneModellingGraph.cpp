@@ -252,8 +252,8 @@ namespace
         bool canOpen = false;
         bool isOpenPart = false;
         // The build step's box on the step map (D43), when its build is a
-        // recipe: its graph chip opens that graph.
-        bool hasGraphChip = false;
+        // recipe: its double click opens that graph (D57).
+        bool opensGraph = false;
         // A box of the objects' map (D45): an object, + New or Assets, the
         // name it shows when it is not its id, its state as the map says it
         // (waiting, working, failed, placed, next) and its word.
@@ -552,10 +552,6 @@ namespace
         {
             title += 6.0f * scale + ChipWidth("enter", measure.smallScale, 5.0f * scale);
         }
-        if (box.hasGraphChip)
-        {
-            title += 6.0f * scale + ChipWidth("graph", measure.smallScale, 5.0f * scale);
-        }
         float subtitle = BendGUI::GetTextWidth(BoxSubtitle(box, insideCount), measure.smallScale);
         float widestIn = 0.0f;
         float widestOut = 0.0f;
@@ -846,12 +842,11 @@ nlohmann::json EditorUIProjectScene::ModellingObjectsGraph()
 void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, float bottom, bool isSteps,
                                               bool isObjects)
 {
-    // The objects' map and an object's step map stand on the project map's
-    // ground, with no card, under the bar too (D46, D47, D52, D53); the
-    // recipe's graph keeps its card.
-    const bool isOnGround = isObjects || isSteps;
-    // The map's cell: a map on the ground has its dots' (D48, D53).
-    const float graphGrid = isOnGround ? ModellingPanel::ObjectsGrid : ModellingPanel::GraphGrid;
+    // Every map of Modelling, the objects', an object's steps and the
+    // build's recipe, stands on the project map's ground, with no card,
+    // under the bar too, and its cell is the dots' (D46 to D48, D52, D53,
+    // D58).
+    const float graphGrid = ModellingPanel::MapGrid;
     // Last frame's boxes: a press is on the one that was drawn under it.
     const nlohmann::json boxesBefore = std::move(modelling.graphBoxes);
     modelling.graphBoxes = nlohmann::json::array();
@@ -882,20 +877,12 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         BendGUI::DrawText(shown, at, BendGUI::GetCenteredTextBaseline(centreY, scale), scale, color);
     };
 
-    if (isOnGround)
-    {
-        // The objects' map and the step map stand on the project map's
-        // ground (D46, D53): no card, the viewport's colour edge to edge
-        // from the window's top, under the bar too, on every frame, the
-        // ones before the map is read included (D56).
-        BendGUI::DrawPanel(x, 0.0f, width, top + height, Theme::SceneBackground);
-        BendGUI::BeginRoundedClip(x, top, width, height, 0.0f);
-        sidePanelCards.push_back({x, top, width, height});
-    }
-    else
-    {
-        BeginSidePanelCard(x, top, width, height);
-    }
+    // The project map's ground (D46, D53, D58): no card, the viewport's
+    // colour edge to edge from the window's top, under the bar too, on every
+    // frame, the ones before the map is read included (D56).
+    BendGUI::DrawPanel(x, 0.0f, width, top + height, Theme::SceneBackground);
+    BendGUI::BeginRoundedClip(x, top, width, height, 0.0f);
+    sidePanelCards.push_back({x, top, width, height});
     modelling.graphRect = glm::vec4(x, top, width, height);
 
     const nlohmann::json told = isSteps     ? ModellingStepsGraph()
@@ -909,18 +896,12 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     bool hasRecipe = isRead && graph.contains("recipe") && graph["recipe"].is_string();
     if (!isRead || !hasRecipe)
     {
-        if (isOnGround)
-        {
-            // Its dots up to the window's top while it is read, as after,
-            // out of the map's clip, which begins under the bar.
-            BendGUI::EndRoundedClip();
-            DrawGraphGround(x, 0.0f, width, top + height, 22.0f, glm::vec2(x + 11.0f, top + 22.0f), 0.09f, true, 0.0f);
-            BendGUI::BeginRoundedClip(x, top, width, height, 0.0f);
-        }
-        else
-        {
-            DrawGraphGround(x, top, width, height, 22.0f, glm::vec2(x + 11.0f, top + 22.0f), 0.09f);
-        }
+        // Its dots up to the window's top while it is read, as after, out
+        // of the map's clip, which begins under the bar.
+        BendGUI::EndRoundedClip();
+        DrawGraphGround(x, 0.0f, width, top + height, graphGrid, glm::vec2(x + graphGrid * 0.5f, top + graphGrid),
+                        0.09f, true, 0.0f);
+        BendGUI::BeginRoundedClip(x, top, width, height, 0.0f);
         std::string said = isObjects ? std::string("Reading the objects...")
                                      : "Reading " + modelling.chosenObject + (isSteps ? "'s steps..." : "'s recipe...");
         glm::vec4 color = Theme::TextGray;
@@ -1024,7 +1005,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         if (node.contains("step") && node["step"].is_object())
         {
             box.isStep = true;
-            box.hasGraphChip = isSteps && id == "build" && ModellingObjectHasRecipe();
+            box.opensGraph = isSteps && id == "build" && ModellingObjectHasRecipe();
             box.isTurn = node["step"].value("turn", false);
             box.isMade = node["step"].value("made", false);
         }
@@ -2006,9 +1987,9 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         }
         float fine = std::clamp((spacing - 10.0f) / 10.0f, 0.0f, 1.0f);
         glm::vec2 through(originX - layoutLeast.x * scale, originY - layoutLeast.y * scale);
-        DrawGraphGround(x, top, width, height, spacing, through, ground * fine, isOnGround);
-        DrawGraphGround(x, top, width, height, spacing * 2.0f, through, ground * (1.0f - fine), isOnGround);
-        if (isOnGround && top > 0.0f)
+        DrawGraphGround(x, top, width, height, spacing, through, ground * fine, true);
+        DrawGraphGround(x, top, width, height, spacing * 2.0f, through, ground * (1.0f - fine), true);
+        if (top > 0.0f)
         {
             // Under the top bar too (D47): the ground goes on up to the
             // window's top, its dots in the same rows, and the bar draws only
@@ -2181,7 +2162,6 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     }
     // The boxes.
     std::string clickedBox;
-    bool isGraphChipPressed = false;
     std::string enteredBox;
     std::string toggledGroup;
     bool isToggledOpen = true;
@@ -2243,27 +2223,6 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         float titleRight = box.x + box.width - padding;
         // Its chips at the right of its first line: a part's enter, a
         // group's open, and model.
-        nlohmann::json graphChip;
-        if (box.hasGraphChip)
-        {
-            // The build's graph, from its step's box (D43).
-            const std::string graphWord = "graph";
-            float chipWidth = ChipWidth(graphWord, measure.smallScale, 5.0f * scale);
-            float chipHeight = std::round(14.0f * scale);
-            float chipX = titleRight - chipWidth;
-            float chipY = lineOne - chipHeight * 0.5f;
-            if (BendGUI::DrawButton(chipX, chipY, chipWidth, chipHeight, Theme::Background, Theme::ButtonHover,
-                                    Theme::RadiusButtonSmall, Theme::StrokeRegular, Theme::BorderLight) &&
-                isPointerOverArea)
-            {
-                isGraphChipPressed = true;
-            }
-            BendGUI::DrawText(graphWord, chipX + 5.0f * scale,
-                              BendGUI::GetCenteredTextBaseline(lineOne, measure.smallScale), measure.smallScale,
-                              Theme::TextLightGray);
-            graphChip = RectJson(chipX, chipY, chipWidth, chipHeight);
-            titleRight = chipX - 6.0f * scale;
-        }
         nlohmann::json enterChip;
         if (box.isPart)
         {
@@ -2409,9 +2368,9 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
             shown["inside"] = insideCount[box.id];
             shown["open"] = groupChip;
         }
-        if (box.hasGraphChip)
+        if (box.opensGraph)
         {
-            shown["graph"] = graphChip;
+            shown["opensGraph"] = true;
         }
         if (box.isObject)
         {
@@ -2468,7 +2427,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     if (modelling.graphHeadingRect.z > 0.0f)
     {
         BendGUI::DrawPanel(modelling.graphHeadingRect.x, modelling.graphHeadingRect.y, modelling.graphHeadingRect.z,
-                           modelling.graphHeadingRect.w, WithAlphaOf(isOnGround ? Theme::SceneBackground : Theme::Background, 0.88f), Theme::RadiusButton);
+                           modelling.graphHeadingRect.w, WithAlphaOf(Theme::SceneBackground, 0.88f), Theme::RadiusButton);
     }
     float headingY = top + inset;
     float aboutY = headingY + headingLine * 0.5f;
@@ -2594,7 +2553,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         // One ground under the legend and the buttons, so a box drawn under
         // them does not read through.
         BendGUI::DrawPanel(legendLeft, legendTop, x + width - 2.0f - legendLeft, bottom - 2.0f - legendTop,
-                           WithAlphaOf(isOnGround ? Theme::SceneBackground : Theme::Background, 0.88f), Theme::RadiusButton);
+                           WithAlphaOf(Theme::SceneBackground, 0.88f), Theme::RadiusButton);
     }
     nlohmann::json legend = nlohmann::json::array();
     for (size_t index = 0; index < legendCount; index++)
@@ -2721,10 +2680,6 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     {
         commands->Execute("move_graph_node", {{"auto", true}, {"steps", isSteps}, {"objects", isObjects}}, "click");
     }
-    else if (isGraphChipPressed)
-    {
-        commands->Execute("show_modelling_panel", {{"graph", true}}, "click");
-    }
     else if (!enteredBox.empty())
     {
         commands->Execute("show_modelling_panel", {{"enter", enteredBox}}, "click");
@@ -2784,10 +2739,32 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         // A step's box opens the step's own card, Approve and Fix on it: the
         // breakdown's in the build's graph (D41), every step's on the step
         // map (D43); its click again shuts it.
-        bool isOpen = modelling.isStepCardOpen &&
-                      (modelling.chosenStep == clickedBox ||
-                       (isSteps && clickedBox == "build" && modelling.chosenStep == "breakdown"));
-        commands->Execute("show_modelling_panel", {{"step", isOpen ? "" : clickedBox}}, "click");
+        // The build's box, when its build is a recipe, pressed twice in a
+        // short while opens its graph (D57), as a part's is entered.
+        bool opensGraph = false;
+        for (const GraphBox& box : boxes)
+        {
+            if (box.id == clickedBox && box.opensGraph)
+            {
+                opensGraph = true;
+            }
+        }
+        auto now = std::chrono::steady_clock::now();
+        bool isSecondPress = opensGraph && modelling.lastPressedPart == clickedBox &&
+                             now - modelling.lastPressedPartAt < std::chrono::milliseconds(400);
+        modelling.lastPressedPart = opensGraph && !isSecondPress ? clickedBox : std::string();
+        modelling.lastPressedPartAt = now;
+        if (isSecondPress)
+        {
+            commands->Execute("show_modelling_panel", {{"graph", true}}, "double click");
+        }
+        else
+        {
+            bool isOpen = modelling.isStepCardOpen &&
+                          (modelling.chosenStep == clickedBox ||
+                           (isSteps && clickedBox == "build" && modelling.chosenStep == "breakdown"));
+            commands->Execute("show_modelling_panel", {{"step", isOpen ? "" : clickedBox}}, "click");
+        }
     }
     else if (!clickedBox.empty() && !isDragLetGo)
     {
