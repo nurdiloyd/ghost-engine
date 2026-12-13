@@ -1,7 +1,7 @@
 # The project as a flow
 
-**Status:** active (2026-12-14): D19 to D24 are on master; D25, the Game's map on the project's map's
-ground, is on `claude/game-map-as-project-map`.
+**Status:** active (2026-12-14): D19 to D25 are on master; D26, the bar still while a card grows into
+its screen, is on `claude/scene-enter-still-bar`.
 
 ## Problem
 
@@ -796,6 +796,14 @@ rectangle, so each stage is checked by commands and numbers.
   apart from the window's top, going on under the bar's card, which floats on them), its heading
   only the summing line at the project's map's place (the name is the bar's last crumb), its
   columns within the project's map's margins.
+- **D26 The bar is the screen's being gone to, and stays on top** (the user, 2026-12-14: "bu
+  sayfadayken scene node'una girdiğimde, topBand flick'liyor", of entering the Scene from the Game's
+  map, then "bar'ın altında durdurmak yerine, bar üstte kalsın, geçiş altından devam etsin"). For the
+  0.2 s a card grew into its screen (M2 c) the bar was the map's, and it became the viewport's only at
+  the end, its toggle, Play and buttons popping in. It is now the screen's being gone to from the
+  frame it is asked for (`flow.isShown`, `IsGameMapShown`, not the maps drawn under the growing card),
+  going in and coming back alike; the card still grows over the whole window, under the bar, which
+  is drawn after it.
 
 Each stage is checked on Sands in this branch's editor (its campus a set of seven, its water tank,
 its air tanks and the rest placed) and on the test project's `flow_crate`, with nothing shortened
@@ -1056,3 +1064,8 @@ nodes fit with their title rows alone.
   copy of the Sand Officer's project at 1280 x 720: pictures of the Game's map and the project's map
   side by side show the same ground, dots under the bar and heading line; Build's card opened under
   its node, and the Scene's Open went into the viewport and back.
+- 2026-12-14: D26, on `claude/scene-enter-still-bar`. A first try that stopped the growing card under
+  the bar was undone at the user's word. Verified in the worktree's editor (1293) on a copy of the
+  Sand Officer's project: pictures taken as fast as the agent server gives them from the Scene's
+  click show the viewport's bar (path, Scene and Game, Play, the four buttons) from the first frame,
+  over the card still growing on the Game's map, and going back the map's bar from the first frame.

@@ -1513,7 +1513,8 @@ float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float 
         }
     }
     // In the Game's viewport its name is the way back to its own map (D16).
-    bool isGameViewport = !isModelling && !IsGameMapDrawn();
+    // The screen gone to, as the bar is (D26).
+    bool isGameViewport = !isModelling && !IsGameMapShown();
     // The chosen object by its title, as the panel names it, and its set:
     // its detail's once read, its row's in the objects' list before, so the
     // path is the same from the frame it is chosen on (combined-modelling.md
