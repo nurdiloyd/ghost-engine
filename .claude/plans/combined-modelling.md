@@ -1,7 +1,7 @@
 # Intelligence Combined Modelling
 
-**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D59 are on master (version 1282);
-D60, no `open` on a set's part, is on `claude/parts-without-open`; the head's own next step stays set aside by the user.
+**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D60 are on master; D61, the bar still while a part
+is entered, is on `claude/enter-without-flicker`; the head's own next step stays set aside by the user.
 
 ## Problem
 
@@ -447,6 +447,13 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   takes only a group now and says to enter a part; `layout.graph` has no `openParts` or `grounds`,
   a part's box no `open` or `isOpen` (its `recipe` stays), and `move_graph_node` no
   `<part's node>/<its node>`.
+- **D61 Entering a part keeps the bar still.** (The user, 2026-12-13: "bu sayfadan enter'a basıp
+  bir node'un içine girdiğimizde tobBand flick'liyor", of a set's build graph.) The bar's path was
+  built from the part's detail, which is read on a thread: for its first frames it read `<node> /
+  <part's id>`, with no set and no `build`, then the whole path, and the map showed the part's steps
+  being read and then its recipe. The path takes the part's title and set from its row in the
+  objects' list until its detail is read, and a graph asked for is drawn as the graph, read as it
+  is; so the path is whole and the map in one waiting state from the frame the part is entered on.
 
 ## The design
 
@@ -1707,3 +1714,7 @@ Of the plan as first written:
   `enter`, the head's too (`recipe` true, no `open` in `layout.graph`); `show_modelling_panel
   {"group": "head"}` refused, saying to enter it; `{"enter": "head"}` entered the head and read
   its own graph (which that copy's tools could not read: its `nurbs_head` type is Sands' own).
+- 2026-12-13: D61 on `claude/enter-without-flicker`. Verified in the worktree's editor (1283) on
+  the Sand Officer: screenshots taken back to back as `enter` ran for head (its graph) and body (its
+  steps) showed the path whole from the first changed frame to the last, where before it went
+  through `Sand Officer / sand_officer_head` first, and the map in one reading state.
