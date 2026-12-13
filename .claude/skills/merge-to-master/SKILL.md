@@ -121,15 +121,15 @@ stepped, no editor is built or closed, and step 5 opens nothing: the
 merge is pushed as it is, and the user is told the build was skipped
 and why. When in doubt, build.
 
-**Built already** — skip it the same way when these sources were built
-before: `python ghost-engine-source/dev.py verified check engine-build
---rev HEAD` says `verified` (every successful `dev.py build` writes down
-the content it built; a branch made from the current master and built
-after its last commit gives its merge that same content). Push at once,
-then build the master editor at the number it holds and open it, for the
-editor in the checkout's archive/releases (ghost-engine-workspace/export on a Mac) to run what master holds; nothing waits on it.
+**Every other merge steps the number** (the user, 2026-12-13: "Evet,
+değiştir", asked why merges of editor code left it at 1274): a merge that
+brings anything a build reads gets a number of its own, even when its
+sources were built already (`python ghost-engine-source/dev.py verified
+check engine-build --rev HEAD` says `verified`, as it does for a branch
+made from the current master and built after its last commit). That
+check only says the build will succeed; it never skips this step.
 
-Otherwise the merge is pushed only once master builds. First move the submodule to
+The merge is pushed only once master builds. First move the submodule to
 what the merge records, since the build fetches only an empty one: `git
 submodule update --init --recursive`. Then step the number (the
 `increase-version` skill: `python ghost-engine-source/next-version.py`),

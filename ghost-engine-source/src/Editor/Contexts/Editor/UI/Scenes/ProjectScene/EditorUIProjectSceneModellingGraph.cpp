@@ -1996,12 +1996,14 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
             // Under the top bar too (D47): the ground goes on up to the
             // window's top, its dots in the same rows, and the bar draws only
             // its card over it. The strip reaches four points into the map,
-            // where the map's own dots begin.
+            // where the map's own dots begin. The boxes and wires go on up
+            // under it as well, cut at the window's top and not the bar's
+            // bottom (D52), so they show around the bar's card as the dots do.
             BendGUI::EndRoundedClip();
             BendGUI::DrawPanel(x, 0.0f, width, top, Theme::SceneBackground);
             DrawGraphGround(x, 0.0f, width, top + 8.0f, spacing, through, ground * fine, true, 0.0f);
             DrawGraphGround(x, 0.0f, width, top + 8.0f, spacing * 2.0f, through, ground * (1.0f - fine), true, 0.0f);
-            BendGUI::BeginRoundedClip(x, top, width, height, 0.0f);
+            BendGUI::BeginRoundedClip(x, 0.0f, width, top + height, 0.0f);
             modelling.isGroundUnderBar = true;
         }
     }
