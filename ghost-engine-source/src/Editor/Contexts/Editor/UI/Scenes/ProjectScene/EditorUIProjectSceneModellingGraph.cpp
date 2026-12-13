@@ -846,8 +846,12 @@ nlohmann::json EditorUIProjectScene::ModellingObjectsGraph()
 void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, float bottom, bool isSteps,
                                               bool isObjects)
 {
-    // The map's cell: the objects' map's is its dots' (D48).
-    const float graphGrid = isObjects ? ModellingPanel::ObjectsGrid : ModellingPanel::GraphGrid;
+    // The objects' map and an object's step map stand on the project map's
+    // ground, with no card, under the bar too (D46, D47, D52, D53); the
+    // recipe's graph keeps its card.
+    const bool isOnGround = isObjects || isSteps;
+    // The map's cell: a map on the ground has its dots' (D48, D53).
+    const float graphGrid = isOnGround ? ModellingPanel::ObjectsGrid : ModellingPanel::GraphGrid;
     // Last frame's boxes: a press is on the one that was drawn under it.
     const nlohmann::json boxesBefore = std::move(modelling.graphBoxes);
     modelling.graphBoxes = nlohmann::json::array();
@@ -878,10 +882,11 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         BendGUI::DrawText(shown, at, BendGUI::GetCenteredTextBaseline(centreY, scale), scale, color);
     };
 
-    if (isObjects)
+    if (isOnGround)
     {
-        // The objects' map stands on the project map's ground (D46): no
-        // card, the viewport's colour edge to edge under the bar.
+        // The objects' map and the step map stand on the project map's
+        // ground (D46, D53): no card, the viewport's colour edge to edge
+        // under the bar.
         BendGUI::DrawPanel(x, top, width, height, Theme::SceneBackground);
         BendGUI::BeginRoundedClip(x, top, width, height, 0.0f);
         sidePanelCards.push_back({x, top, width, height});
@@ -903,7 +908,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     bool hasRecipe = isRead && graph.contains("recipe") && graph["recipe"].is_string();
     if (!isRead || !hasRecipe)
     {
-        DrawGraphGround(x, top, width, height, 22.0f, glm::vec2(x + 11.0f, top + 22.0f), 0.09f, isObjects);
+        DrawGraphGround(x, top, width, height, 22.0f, glm::vec2(x + 11.0f, top + 22.0f), 0.09f, isOnGround);
         std::string said = isObjects ? std::string("Reading the objects...")
                                      : "Reading " + modelling.chosenObject + (isSteps ? "'s steps..." : "'s recipe...");
         glm::vec4 color = Theme::TextGray;
@@ -1989,9 +1994,9 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         }
         float fine = std::clamp((spacing - 10.0f) / 10.0f, 0.0f, 1.0f);
         glm::vec2 through(originX - layoutLeast.x * scale, originY - layoutLeast.y * scale);
-        DrawGraphGround(x, top, width, height, spacing, through, ground * fine, isObjects);
-        DrawGraphGround(x, top, width, height, spacing * 2.0f, through, ground * (1.0f - fine), isObjects);
-        if (isObjects && top > 0.0f)
+        DrawGraphGround(x, top, width, height, spacing, through, ground * fine, isOnGround);
+        DrawGraphGround(x, top, width, height, spacing * 2.0f, through, ground * (1.0f - fine), isOnGround);
+        if (isOnGround && top > 0.0f)
         {
             // Under the top bar too (D47): the ground goes on up to the
             // window's top, its dots in the same rows, and the bar draws only
@@ -2452,7 +2457,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     if (modelling.graphHeadingRect.z > 0.0f)
     {
         BendGUI::DrawPanel(modelling.graphHeadingRect.x, modelling.graphHeadingRect.y, modelling.graphHeadingRect.z,
-                           modelling.graphHeadingRect.w, WithAlphaOf(isObjects ? Theme::SceneBackground : Theme::Background, 0.88f), Theme::RadiusButton);
+                           modelling.graphHeadingRect.w, WithAlphaOf(isOnGround ? Theme::SceneBackground : Theme::Background, 0.88f), Theme::RadiusButton);
     }
     float headingY = top + inset;
     float aboutY = headingY + headingLine * 0.5f;
@@ -2578,7 +2583,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         // One ground under the legend and the buttons, so a box drawn under
         // them does not read through.
         BendGUI::DrawPanel(legendLeft, legendTop, x + width - 2.0f - legendLeft, bottom - 2.0f - legendTop,
-                           WithAlphaOf(isObjects ? Theme::SceneBackground : Theme::Background, 0.88f), Theme::RadiusButton);
+                           WithAlphaOf(isOnGround ? Theme::SceneBackground : Theme::Background, 0.88f), Theme::RadiusButton);
     }
     nlohmann::json legend = nlohmann::json::array();
     for (size_t index = 0; index < legendCount; index++)

@@ -1,7 +1,7 @@
 # Intelligence Combined Modelling
 
-**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D49 are on master (last merge 4bb3941,
-version 1274). D50, no Esc on a step's card or the new object's form, D51, never the game's world in Modelling, and D52, the objects' map's boxes under the top bar, are built and verified on `claude/cards-without-esc` and wait on the user's word to merge; the head's own next step stays set aside by the user.
+**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D52 are on master (last merge 1c3eb35,
+version 1275). D53, the step map on the objects' map's ground, and D54, the top bar over the project's map, are on `claude/step-map-like-objects`, waiting on the user's word to merge; the head's own next step stays set aside by the user.
 
 ## Problem
 
@@ -386,6 +386,21 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   only the dots under the bar: the boxes and wires were still cut at the bar's bottom. They are cut
   at the window's top now, so they go on under the bar and show around its card, as the dots do; the
   card (D49) stays solid over them.
+- **D53 An object's step map stands on the objects' map's ground.** (The user, 2026-12-13: "model'in
+  içine girdiğimizdeki sayfanın yapısı ve görünümü de modeling sayfasındaki ile aynı olsun", of the
+  Sand Officer's step map beside the objects' map.) The step map is drawn as the objects' map is: no
+  card around it, the viewport's colour edge to edge, the project map's dots and its cell, 22 points
+  (`ObjectsGrid`, `move_graph_node` with `steps` snapping to it), every box whole cells of them, and
+  its ground, boxes and wires going on under the top bar, whose card floats on them (D46 to D49, D52).
+  A step placed by hand before this keeps where it was put until it is moved again. The recipe's graph
+  keeps its card and its 16-point grid. This takes back D46's "the step map keeps its card".
+- **D54 The project's map has the top bar too.** (The user, 2026-12-13: "bu sayfada da diğerlerindeki
+  gibi topBand olsun", of the project's map in a tab, which had no bar since 2026-12-09.) Its card
+  floats on the map's dots as on the objects' and step maps (D49), with no band: the dots go on
+  under it in the same rows. It holds the map's glyph and the project's title (`DrawMapBarCrumb`,
+  `flow.bar.name`), where the path starts, and the code's question; no right end. The map's heading
+  stays under it, where the title is renamed. `IsBarDropped` is gone, and `BarBottom` is the card's
+  bottom everywhere. This takes back project-flow.md's "over the map a tab has no bar at all".
 
 ## The design
 
@@ -1617,3 +1632,7 @@ Of the plan as first written:
   (the stage empty, no game ground) and a moment later (the set's parts on the grey stage).
 - 2026-12-13: D52 on the same branch: the objects' map at 160 % moved up until the Sand Officer's
   box crossed the bar, pictured: its border and text show above and beside the bar's card.
+- 2026-12-13: D53 and D54 on `claude/step-map-like-objects`, verified in the worktree's editor (1275) on a
+  copy of the Sand Officer's project: the step map pictured with no card, the map's dots and the bar's
+  card floating on them; the project's map pictured with the bar's card over its dots, holding its glyph
+  and title, the heading under it.

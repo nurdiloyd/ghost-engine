@@ -1144,8 +1144,8 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
             return;
         }
         // To the nearest point of the map's grid: no box stands off it (the
-        // objects' map's own cell, D48).
-        const float grid = isObjects ? ModellingPanel::ObjectsGrid : ModellingPanel::GraphGrid;
+        // objects' map's and the step map's cell is their dots', D48, D53).
+        const float grid = isObjects || isSteps ? ModellingPanel::ObjectsGrid : ModellingPanel::GraphGrid;
         std::map<std::string, glm::vec2> places;
         nlohmann::json placesAsked = nlohmann::json::object();
         if (hasPlaces)
@@ -3382,7 +3382,8 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
     }
     else if (isStepsGraph)
     {
-        DrawModellingGraph(leftX, rightX - leftX, top, bottom, true);
+        // On the project map's ground too, as the objects' map (D53).
+        DrawModellingGraph(0.0f, window, (float)topOffset, (float)win_h, true);
         modelling.graphCardRect = glm::vec4(0.0f);
         modelling.mapRect = modelling.graphRect;
         for (const nlohmann::json& box : modelling.graphBoxes)

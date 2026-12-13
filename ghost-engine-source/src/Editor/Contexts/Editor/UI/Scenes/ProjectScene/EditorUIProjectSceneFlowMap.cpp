@@ -376,12 +376,20 @@ void EditorUIProjectScene::DrawProjectFlow(int win_w, int win_h)
     float top = BarBottom();
 
     // The ground: the viewport's colour and a faint grid of dots, each row
-    // one dashed curve of dots a point and a fifth long.
+    // one dashed curve of dots a point and a fifth long, going on under the
+    // top bar in the same rows, where its card floats on them with no band
+    // (D54, as the objects' map's, D47, D49).
     BendGUI::DrawPanel(0.0f, 0.0f, width, height, Theme::SceneBackground);
     const float spacing = 22.0f;
     const float dot = 1.2f;
     glm::vec4 dotColor = Mixed(Theme::SceneBackground, Theme::TextGray, 0.13f);
-    for (float y = top + spacing; y < height; y += spacing)
+    modelling.isGroundUnderBar = true;
+    float firstRow = top + spacing;
+    while (firstRow - spacing > 4.0f)
+    {
+        firstRow -= spacing;
+    }
+    for (float y = firstRow; y < height; y += spacing)
     {
         glm::vec2 start(spacing * 0.5f - dot * 0.5f, y);
         glm::vec2 end(width, y);
@@ -1471,6 +1479,33 @@ namespace
         line(7.0f, 7.4f, 7.0f, 8.6f);
     }
 
+}
+
+float EditorUIProjectScene::DrawMapBarCrumb(float startX, float buttonY, float buttonHeight, float maxRight)
+{
+    const float scale = kTopBarTextScale;
+    const float padding = 8.0f;
+    const float glyphSize = 14.0f;
+    const float glyphGap = 6.0f;
+    float centreY = buttonY + buttonHeight * 0.5f;
+    std::string title;
+    {
+        ProjectService* projectService = Contexts::Get<ProjectService>();
+        std::lock_guard<std::mutex> lock(projectService->projectMutex);
+        title = projectService->activeProjectTitle;
+    }
+    if (title.empty())
+    {
+        title = "Project";
+    }
+    float titleRoom = std::max(maxRight - startX - padding * 2.0f - glyphSize - glyphGap, 48.0f);
+    std::string shownTitle = Fitted(title, titleRoom, scale);
+    flow.barName = title;
+    DrawFlowGlyph(startX + padding, centreY - glyphSize * 0.5f, Theme::TextLightGray);
+    float textX = startX + padding + glyphSize + glyphGap;
+    BendGUI::DrawText(shownTitle, textX, BendGUI::GetCenteredTextBaseline(centreY, scale), scale,
+                      Theme::TextLightGray);
+    return textX + BendGUI::GetTextWidth(shownTitle, scale) + padding;
 }
 
 float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float buttonHeight, float maxRight)

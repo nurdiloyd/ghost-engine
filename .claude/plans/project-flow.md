@@ -217,8 +217,10 @@ only on the user's word.
   the name, and Play in the middle; Modelling's has neither. The right end carries the small flow
   (`DrawFlowBarNodes`: six dots in D3's order in their states' colours, the workspace's named, each
   a button that runs `open_node`), then the gizmos, Mute, Adjust and Export. The modelling cube is
-  gone. Over the map a tab has no bar at all (2026-12-09, the user's word: Mute, Adjust and Export
-  first, then the band, `IsBarDropped`); a window of its own keeps one holding only Home and
+  gone. Over the map a tab had no bar at all from 2026-12-09 (the user's word: Mute, Adjust and Export
+  first, then the band, `IsBarDropped`) to 2026-12-13, when the user asked for it back
+  (combined-modelling.md D54: its card floats on the map's dots, holding the map's glyph and the
+  project's title); a window of its own keeps one holding only Home and
   the code's question: the map's heading carries the title, and the title's field (renaming the
   project, which was in the bar) moved there. `get_state`'s `flow.bar` gives the bar's name and
   each button's rectangle. Verified in this branch's editor (port 9098, Windows): 9 checks on the
