@@ -1,7 +1,7 @@
 # Intelligence Combined Modelling
 
-**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D52 are on master (last merge 1c3eb35,
-version 1275). D53, the step map on the objects' map's ground, and D54, the top bar over the project's map, are on `claude/step-map-like-objects`, waiting on the user's word to merge; the head's own next step stays set aside by the user.
+**Status:** active (2026-12-13): G1 to G12, S1 to S4 and D40 to D54 are on master (last merge da13760,
+version 1276). D55, the graph's path ending in the node's name, is on `claude/graph-path-node-name`, waiting on the user's word to merge; the head's own next step stays set aside by the user.
 
 ## Problem
 
@@ -401,6 +401,12 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   `flow.bar.name`), where the path starts, and the code's question; no right end. The map's heading
   stays under it, where the title is renamed. `IsBarDropped` is gone, and `BarBottom` is the card's
   bottom everywhere. This takes back project-flow.md's "over the map a tab has no bar at all".
+- **D55 The build graph's path ends in the node's name.** (The user, 2026-12-13: "direkt … / the Sand
+  Officer / Build olsun. içine girdiğimiz node'un adı", asking why the graph chip seemed to open two
+  steps at once.) G10's path, `<object> / build: <state> / graph`, read as two levels, since D43 opens
+  the graph from the step map's build box with no card between. It ends `<object> / build` now, the
+  node entered by its name as its box says it; the object is still the way back to the step map, and
+  `flow.bar.buttons.step` is gone. The build's state is on its box and the breakdown's in the graph.
 
 ## The design
 
@@ -1636,3 +1642,6 @@ Of the plan as first written:
   copy of the Sand Officer's project: the step map pictured with no card, the map's dots and the bar's
   card floating on them; the project's map pictured with the bar's card over its dots, holding its glyph
   and title, the heading under it.
+- 2026-12-13: D55 on `claude/graph-path-node-name`, verified in the worktree's editor (1277) on the copy
+  of the Sand Officer's project: with the build graph shown, `flow.bar.name` read "Sand Officer / the Sand
+  Officer / build", its buttons `map`, `modelling` and `object`, and the picture's path ended in build.
