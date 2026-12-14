@@ -4980,6 +4980,31 @@ void main()
 }
 )GLSL";
 
+    // A mesh file's triangles' edges over its surface (RasterDebug's
+    // partEdges): each point drawn a thousandth of the way to the eye, which
+    // moves it nowhere on the screen, so an edge is not lost in the faces it
+    // lies between.
+    const char* kPartEdgesVertexShader = R"GLSL(
+#version 330 core
+layout(location = 0) in vec3 aPos;
+uniform mat4 u_mvp;
+uniform vec4 u_eyeInClip;
+void main()
+{
+    gl_Position = mix(u_mvp * vec4(aPos, 1.0), u_eyeInClip, 0.001);
+}
+)GLSL";
+
+    const char* kPartEdgesFragmentShader = R"GLSL(
+#version 330 core
+layout(location = 0) out vec4 FragColor;
+uniform vec3 u_color;
+void main()
+{
+    FragColor = vec4(u_color, 1.0);
+}
+)GLSL";
+
     // The screen's albedo (photoreal.md M4a), drawn by a program of its own
     // (M6c): what the object program's albedo branch wrote, to the bit — the
     // same colour, image laid on as the object program lays it, metal and
@@ -6349,10 +6374,17 @@ void main()
         return glm::vec4(EncodeSrgb(product), entityColor.a);
     }
 
+    // What every part is drawn in while its own look is off (plainParts).
+    const glm::vec3 PlainPartColor(0.72f);
+
     // A mesh file's part in the entity's colour: the part's base colour (glTF's
     // is linear already) tinted by the entity's, as a section's is.
     glm::vec4 PartColor(const glm::vec4& entityColor, const MeshMaterial& own)
     {
+        if (RasterDebug().plainParts)
+        {
+            return glm::vec4(PlainPartColor, entityColor.a);
+        }
         glm::vec3 product = DecodeSrgb(glm::vec3(entityColor)) * own.baseColor;
         return glm::vec4(EncodeSrgb(product), entityColor.a);
     }
@@ -6720,6 +6752,8 @@ void main()
         float alphaCutoff = -1.0f;
         bool isDoubleSided = false;
         bool isBlended = false;
+        // Made of a mesh's own part, not of the entity's numbers.
+        bool isFilePart = false;
         // A file's part's soft light (E113); none without one.
         glm::vec3 softLight = glm::vec3(0.0f);
         glm::mat3 uvTransform = glm::mat3(1.0f);
@@ -6794,6 +6828,7 @@ void main()
     EntityMaterial PartMaterial(const EntityMaterial& entity, const MeshMaterial& own, AssetService& assets)
     {
         EntityMaterial material;
+        material.isFilePart = true;
         material.roughness = std::isfinite(own.roughness) ? std::clamp(own.roughness, 0.0f, 1.0f) : 1.0f;
         material.metallic = std::isfinite(own.metallic) ? std::clamp(own.metallic, 0.0f, 1.0f) : 0.0f;
         material.normalScale = std::isfinite(own.normalScale) ? own.normalScale : 1.0f;
@@ -7598,6 +7633,15 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
             material.metallicRoughnessMap = 0;
             material.emissiveMap = 0;
             material.occlusionMap = 0;
+        }
+        if (debug.plainParts && material.isFilePart)
+        {
+            texture = 0;
+            float opacity = material.opacity;
+            material = EntityMaterial();
+            material.opacity = opacity;
+            material.roughness = 0.7f;
+            material.isDoubleSided = shown.isDoubleSided;
         }
         glUniform1f(locRoughness, material.roughness);
         glUniform3fv(locEmissive, 1, glm::value_ptr(material.emissive));
@@ -8413,6 +8457,81 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         if (debug.wireframe)
         {
             glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+        }
+        if (debug.partEdges)
+        {
+            RenderTiming::Pass edgesPass("part edges");
+            // Made when first asked for and kept for the process: no game's
+            // picture has it.
+            static const GLuint edgesProgram =
+                GLProgram::LinkProgram(kPartEdgesVertexShader, kPartEdgesFragmentShader, "SceneRenderer/part edges");
+            GLint objectProgram = 0;
+            glGetIntegerv(GL_CURRENT_PROGRAM, &objectProgram);
+            glUseProgram(edgesProgram);
+            GLint locEdgesMvp = glGetUniformLocation(edgesProgram, "u_mvp");
+            glUniform4fv(glGetUniformLocation(edgesProgram, "u_eyeInClip"), 1,
+                         glm::value_ptr(viewProjection * glm::vec4(cameraEye, 1.0f)));
+            // Dark on the plain grey; over a model's own colours, which may be
+            // as dark, a bright one few are painted in.
+            glm::vec3 edgeColor = debug.plainParts ? glm::vec3(0.02f) : glm::vec3(0.1f, 0.85f, 0.9f);
+            glUniform3fv(glGetUniformLocation(edgesProgram, "u_color"), 1, glm::value_ptr(edgeColor));
+            // Seen through by how small the triangles are on the screen, so a
+            // model of many, or one far off, keeps its shape and colours
+            // under its edges, and they come out as the camera closes in.
+            GLboolean wasBlendingEdges = glIsEnabled(GL_BLEND);
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
+            glDepthMask(GL_FALSE);
+            // The alpha may be the fill's share, the occlusion's to read.
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
+            glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+            SetBackFacesCulled(false);
+            for (entt::entity entity : renderView)
+            {
+                const PlacedObject* placed = PlacedObjectAt(static_cast<unsigned int>(entt::to_entity(entity)));
+                if (placed == nullptr || placed->generated != nullptr ||
+                    (placed->way != PlacedObject::Way::Alone && placed->way != PlacedObject::Way::Instanced))
+                {
+                    continue;
+                }
+                const Mesh& mesh = (placed->mesh != nullptr)
+                                       ? *placed->mesh
+                                       : meshLibrary.ForName(renderView.get<MeshRendererComponent>(entity).meshName);
+                // A cube or a ball of the library's has no parts.
+                if (mesh.sections.empty())
+                {
+                    continue;
+                }
+                glm::mat4 model = EntityModel(renderView.get<TransformComponent>(entity));
+                float strength = 0.7f;
+                if (mesh.hasBounds && mesh.indexCount > 0)
+                {
+                    // A triangle's side in pixels, were the model a ball of
+                    // its box's size with its triangles spread evenly over it.
+                    glm::vec3 center = glm::vec3(model * glm::vec4((mesh.boundsMin + mesh.boundsMax) * 0.5f, 1.0f));
+                    float radius = glm::length(glm::mat3(model) * (mesh.boundsMax - mesh.boundsMin)) * 0.5f;
+                    float away = std::max(glm::length(center - cameraEye) - radius, radius * 0.1f);
+                    float radiusPixels = radius * projection[1][1] * static_cast<float>(targetHeight) * 0.5f /
+                                         std::max(away, 1e-4f);
+                    float sidePixels = radiusPixels * 5.0f / std::sqrt(static_cast<float>(mesh.indexCount) / 3.0f);
+                    strength = std::clamp(sidePixels / 40.0f, 0.1f, 0.7f);
+                }
+                glBlendColor(0.0f, 0.0f, 0.0f, strength);
+                glm::mat4 mvp = viewProjection * model;
+                glUniformMatrix4fv(locEdgesMvp, 1, GL_FALSE, glm::value_ptr(mvp));
+                glBindVertexArray(mesh.vao);
+                DrawMeshIndices(0, mesh.indexCount);
+            }
+            glBindVertexArray(0);
+            glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            glDepthMask(GL_TRUE);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            if (!wasBlendingEdges)
+            {
+                glDisable(GL_BLEND);
+            }
+            glUseProgram(static_cast<GLuint>(objectProgram));
         }
 
         // The contact shadows, before the occlusion sets the alpha back.

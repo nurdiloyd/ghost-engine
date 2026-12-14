@@ -72,6 +72,9 @@ namespace
         // scene's, only the host's clear, so the stage's is the clear.
         bool hasBackground = false;
         glm::vec4 background = glm::vec4(0.0f);
+        // How it is drawn (SetModelStageLook).
+        bool hasEdges = false;
+        bool isPlain = false;
     };
 
     // "#RRGGBB" as the clear's encoded colour; false for anything else.
@@ -1602,7 +1605,17 @@ void GameHost::RenderActiveGame(const GameViewport& viewport, const glm::vec4& b
         PictureCompleteness::BeginFrame();
         {
             FrameTiming::Section renderSection("game: render");
+            RasterDebugSettings& debug = RasterDebug();
+            bool hadEdges = debug.partEdges;
+            bool wasPlain = debug.plainParts;
+            if (isStageDrawn)
+            {
+                debug.partEdges = modelStage.hasEdges;
+                debug.plainParts = modelStage.isPlain;
+            }
             drawnGame->Render(targetViewport, frame);
+            debug.partEdges = hadEdges;
+            debug.plainParts = wasPlain;
         }
         PictureCompleteness::EndFrame();
 
@@ -1771,6 +1784,12 @@ void GameHost::ShowModelStage(bool shown)
     }
     modelStage.isShown = shown;
     LogService::Log(shown ? "[GameHost] The model stage is shown." : "[GameHost] The model stage is taken away.");
+}
+
+void GameHost::SetModelStageLook(bool hasEdges, bool isPlain)
+{
+    modelStage.hasEdges = hasEdges;
+    modelStage.isPlain = isPlain;
 }
 
 bool GameHost::IsModelStageShown() const

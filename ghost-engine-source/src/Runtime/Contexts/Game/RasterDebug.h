@@ -216,6 +216,14 @@ struct RasterDebugSettings
     // RGBA8 as before; one already in keeps its format until it is loaded
     // again (the project opened again).
     bool textureCompression = true;
+    // A mesh file's parts all in one plain grey, with none of their images,
+    // metal or glow: a model's shape alone, as the model stage shows it with
+    // its textures off. What is in no file's material is left as it is.
+    bool plainParts = false;
+    // A mesh file's triangles' edges drawn over its surface, the nearest
+    // ones only, as the model stage shows its wire. Unlike `wireframe`, the
+    // surface stays and hides what is behind it.
+    bool partEdges = false;
 };
 
 RasterDebugSettings& RasterDebug();

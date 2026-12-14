@@ -2283,7 +2283,8 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         "bake, review, place) shows it on the model stage, the Scene view at the card's top, turned and zoomed there "
         "as in the viewport; stage lays it over the map with the card at the window's right (\"map\") or puts it "
         "back (\"card\"), as its button does and Escape puts it back; choosing an object or a step puts it back "
-        "too. picture opens one of the step's pictures over the map beside the card, by its path as the step lists "
+        "too. wire draws its triangles' edges over the model and textures false draws it in one plain grey, as the stage's "
+        "two buttons do. picture opens one of the step's pictures over the map beside the card, by its path as the step lists "
         "it, as a click on it does (\"\" or Escape shuts it); "
         "grid shows the sheet's centimetres; review shows the review's sheet and model wiped, blended or alone, wipe "
         "where its line stands. An object built by a recipe (combined-modelling.md G3) has its build's graph: graph "
@@ -2319,6 +2320,11 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                            {"enum", {"card", "map"}},
                            {"description", "Where the model stage stands while a model is on view: at the step "
                                            "card's top (card) or over the map, the card beside it (map)."}}},
+                {"wire", Property("boolean", "Whether the model stage draws the model's triangles' edges over it, as "
+                                             "its Wire button does. Kept from one object to the next.")},
+                {"textures", Property("boolean", "Whether the model stage draws the model in its own colours and "
+                                                 "images (true) or in one plain grey, its shape alone (false), as "
+                                                 "its Textures button does. Kept from one object to the next.")},
                 {"graph", Property("boolean", "The chosen object's build graph (its recipe.json) shown in the step "
                                               "map's place (true), or the step map again (false). Refused for an "
                                               "object whose build is a build script alone.")},
@@ -2359,7 +2365,8 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         bool shown = args.contains("show") ? args["show"].get<bool>() : !modelling.isOpen;
         // Anything chosen in it keeps it open, or opens it.
         if (args.contains("object") || args.contains("step") || args.contains("picture") || args.contains("grid") ||
-            args.contains("review") || args.contains("wipe") || args.contains("stage") || args.contains("node") ||
+            args.contains("review") || args.contains("wipe") || args.contains("stage") || args.contains("wire") ||
+            args.contains("textures") || args.contains("node") ||
             args.contains("graph") || args.contains("graphCard") || args.contains("group") ||
             args.contains("graphZoom") || args.contains("graphAt") || args.contains("graphSelected") ||
             args.contains("enter") || args.contains("leave"))
@@ -2464,6 +2471,12 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                 return;
             }
             modelling.isStageLaidOver = stage == "map";
+        }
+        if (args.contains("wire") || args.contains("textures"))
+        {
+            modelling.hasStageWire = args.value("wire", modelling.hasStageWire);
+            modelling.hasStageTextures = args.value("textures", modelling.hasStageTextures);
+            Contexts::Get<GameHost>()->SetModelStageLook(modelling.hasStageWire, !modelling.hasStageTextures);
         }
         if (args.contains("object"))
         {
@@ -3617,6 +3630,8 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
     modelling.stepCardRect = card;
     modelling.cardAnchor = hasCard ? anchorName : "";
     modelling.stageButtonRect = glm::vec4(0.0f);
+    modelling.stageWireRect = glm::vec4(0.0f);
+    modelling.stageTexturesRect = glm::vec4(0.0f);
     modelling.cardHeadRect = glm::vec4(0.0f);
     modelling.cardDetailRect = glm::vec4(0.0f);
     if (hasCard && isLaidOver)
@@ -3708,8 +3723,11 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
         cover(0.0f, stage.y + stage.w, window, windowHeight - (stage.y + stage.w));
         cover(0.0f, stage.y, stage.x, stage.w);
         cover(stage.x + stage.z, stage.y, window - (stage.x + stage.z), stage.w);
-        const glm::vec4& button = modelling.stageButtonRect;
-        cover(button.x, button.y, button.z, button.w);
+        for (const glm::vec4& button :
+             {modelling.stageButtonRect, modelling.stageWireRect, modelling.stageTexturesRect})
+        {
+            cover(button.x, button.y, button.z, button.w);
+        }
     }
     else
     {
@@ -4511,6 +4529,34 @@ void EditorUIProjectScene::DrawModellingStage(const glm::vec4& rect)
     {
         Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"stage", "map"}}, "click");
     }
+
+    // How its model is drawn, at its foot: a button for its wire and one for
+    // its textures, each outlined while it is on.
+    float lookX = rect.x + inset;
+    float lookY = rect.y + rect.w - inset - chipHeight;
+    auto lookButton = [&](const std::string& label, const char* argument, bool isOn, glm::vec4& outRect)
+    {
+        float width = std::round(BendGUI::GetTextWidth(label, Theme::LabelScale) + Theme::TextInset * 2.0f);
+        outRect = glm::vec4(lookX, lookY, width, chipHeight);
+        sidePanelCards.push_back({lookX, lookY, width, chipHeight});
+        bool isClicked = BendGUI::DrawButton(lookX, lookY, width, chipHeight, isOn ? Theme::ButtonHover : Theme::Button,
+                                             Theme::ButtonHover, Theme::RadiusButtonSmall,
+                                             isOn ? Theme::StrokeRegular : 0.0f, isOn ? Theme::Selection : Theme::Border);
+        BendGUI::DrawText(label, lookX + Theme::TextInset,
+                          BendGUI::GetCenteredTextBaseline(lookY + chipHeight * 0.5f, Theme::LabelScale),
+                          Theme::LabelScale, isOn ? Theme::TextLightGray : Theme::TextGray);
+        lookX += width + Theme::PanelGap;
+        if (isClicked)
+        {
+            Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"show", true}, {argument, !isOn}},
+                                                      "click");
+        }
+    };
+    if (host != nullptr && host->IsModelStageDrawn())
+    {
+        lookButton("Wire", "wire", modelling.hasStageWire, modelling.stageWireRect);
+        lookButton("Textures", "textures", modelling.hasStageTextures, modelling.stageTexturesRect);
+    }
 }
 
 void EditorUIProjectScene::DrawModellingCard(const glm::vec4& card, const glm::vec4& stage, const std::string& title,
@@ -4637,6 +4683,10 @@ nlohmann::json EditorUIProjectScene::ModellingPanelState() const
                        {"stage", rect(modelling.stageRect)},
                        {"stageButton", rect(modelling.stageButtonRect)},
                        {"laidOver", modelling.isStageLaidOver},
+                       {"wireButton", rect(modelling.stageWireRect)},
+                       {"texturesButton", rect(modelling.stageTexturesRect)},
+                       {"wire", modelling.hasStageWire},
+                       {"textures", modelling.hasStageTextures},
                        {"graph", ModellingGraphState()}};
     std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
     nlohmann::json rows = nlohmann::json::array();
