@@ -471,6 +471,11 @@ namespace
     const float DotsRow = 12.0f;
     const float DotStep = 8.0f;
 
+    // The cells of the grid a box of an objects' map is wide, whatever the
+    // map holds, so every project map's objects are drawn alike
+    // (combined-modelling.md D68): a longer title or word is shortened.
+    const float ObjectBoxCells = 8.0f;
+
     // A step's condition in the steps' colours, as the step map's nodes are.
     glm::vec4 StepColor(const std::string& condition)
     {
@@ -1477,7 +1482,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     }
 
     // THE LAYOUT (G7), in the map's units: every box as wide as the widest,
-    // taken up to the grid, and as tall as the cells that hold it (G12); a
+    // taken up to the grid (an objects' map's ObjectBoxCells, D68), and as tall as the cells that hold it (G12); a
     // column a box's width and three cells on from the one before; down a
     // column each box on the grid's next line that leaves it half a cell
     // under the one above, which is a cell; the columns centred on the
@@ -1503,7 +1508,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
             MeasureBox(box, box.kind == "group" ? insideCount[box.id] : 0, measure);
             widest = std::max(widest, box.width);
         }
-        float widthInUnits = std::ceil(widest / scale / grid) * grid;
+        float widthInUnits = isObjects ? ObjectBoxCells * grid : std::ceil(widest / scale / grid) * grid;
         float boxWidth = std::round(widthInUnits * scale);
         for (GraphBox& box : boxes)
         {
