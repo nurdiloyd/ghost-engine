@@ -2472,13 +2472,13 @@ vec4 GroundLayerPebbleAt(vec2 ground, float metresPerPixel, out vec2 slope, out 
             slope *= 2.0 / steepest;
         }
     }
-    vec2 cast = -u_sunDirection.xz / max(u_sunDirection.y, 0.05) * height;
-    float castLength = length(cast);
+    vec2 castAlong = -u_sunDirection.xz / max(u_sunDirection.y, 0.05) * height;
+    float castLength = length(castAlong);
     if (castLength > 2.0 * halfLength)
     {
-        cast *= 2.0 * halfLength / castLength;
+        castAlong *= 2.0 * halfLength / castLength;
     }
-    vec2 fromShadow = offset - 0.6 * cast;
+    vec2 fromShadow = offset - 0.6 * castAlong;
     float inShadow = length(vec2(dot(fromShadow, along) / halfLength, dot(fromShadow, across) / halfWidth));
     shadow = shown * 0.85 * (1.0 - smoothstep(0.6, 1.25, inShadow)) * (1.0 - covered) * step(0.0, u_sunDirection.y);
     foot = shown * 0.45 * (1.0 - smoothstep(1.0, 1.5, reach)) * (1.0 - covered);
@@ -2617,13 +2617,13 @@ vec2 GroundLayerCrumbAt(vec2 ground, float metresPerPixel, out vec2 slope, out f
             slope *= 2.0 / steepest;
         }
     }
-    vec2 cast = -u_sunDirection.xz / max(u_sunDirection.y, 0.05) * height;
-    float castLength = length(cast);
+    vec2 castAlong = -u_sunDirection.xz / max(u_sunDirection.y, 0.05) * height;
+    float castLength = length(castAlong);
     if (castLength > 2.0 * radius)
     {
-        cast *= 2.0 * radius / castLength;
+        castAlong *= 2.0 * radius / castLength;
     }
-    float inShadow = length(offset - 0.6 * cast) / radius;
+    float inShadow = length(offset - 0.6 * castAlong) / radius;
     shadow = shown * 0.7 * (1.0 - smoothstep(0.6, 1.25, inShadow)) * (1.0 - covered) * step(0.0, u_sunDirection.y);
     foot = shown * 0.4 * (1.0 - smoothstep(1.0, 1.5, reach)) * (1.0 - covered);
     return vec2(0.82 + 0.3 * GroundLayerHash(square + ivec2(59, 401)), covered);
@@ -14796,7 +14796,9 @@ std::string SceneRenderer::ClusteredLampsHeader() const
     {
         return std::string();
     }
-    return "#extension GL_ARB_shader_storage_buffer_object : require\n#define GHOST_CLUSTERED_LAMPS 1\n";
+    return "#extension GL_ARB_shader_storage_buffer_object : require\n"
+           "#extension GL_ARB_shader_image_load_store : enable\n#extension GL_ARB_shading_language_420pack : enable\n"
+           "#define GHOST_CLUSTERED_LAMPS 1\n";
 #endif
 }
 

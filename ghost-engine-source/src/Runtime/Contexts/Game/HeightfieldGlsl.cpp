@@ -126,21 +126,21 @@ bool HeightfieldIsBeyond(vec2 ground)
 }
 
 // A bend's share of the shore: none before it, the line after it, a
-// parabola over `half` either side.
-float HeightfieldBeyondRamp(float at, float half, out float slope)
+// parabola over `halfWidth` either side.
+float HeightfieldBeyondRamp(float at, float halfWidth, out float slope)
 {
-    if (at <= -half)
+    if (at <= -halfWidth)
     {
         slope = 0.0;
         return 0.0;
     }
-    if (at >= half)
+    if (at >= halfWidth)
     {
         slope = 1.0;
         return at;
     }
-    slope = (at + half) / (2.0 * half);
-    return (at + half) * (at + half) / (4.0 * half);
+    slope = (at + halfWidth) / (2.0 * halfWidth);
+    return (at + halfWidth) * (at + halfWidth) / (4.0 * halfWidth);
 }
 
 // The ground `past` metres out from a side whose nearest point stands at
@@ -335,12 +335,12 @@ float HeightfieldCubicValue(vec2 ground, out bool isDetail)
         for (int column = 0; column < 4; column++)
         {
             ivec2 offset = ivec2(column - 1, row - 1);
-            float sample = (layer >= 0)
+            float sampled = (layer >= 0)
                                ? base + texelFetch(u_heightfieldDetailSamples, ivec3(cornerWithin + offset, layer), 0).r
                                : HeightfieldDetailTexel(corner + offset).r;
-            lowest = min(lowest, sample);
-            highest = max(highest, sample);
-            rowValue += weightsX[column] * sample;
+            lowest = min(lowest, sampled);
+            highest = max(highest, sampled);
+            rowValue += weightsX[column] * sampled;
         }
         value += weightsZ[row] * rowValue;
     }
@@ -429,7 +429,7 @@ float HeightfieldFineShare(vec2 ground)
 
 // How far a fine node's ground has given way to the detail's at a point, 0
 // its own to 2 the detail's: by how little of the ground there is drawn from
-// the fine samples (`shared`, handed back); by the point's distance from the
+// the fine samples (`finePart`, handed back); by the point's distance from the
 // eye, measured to the samples' height there (one read, the same in every
 // pass); and by how near it lies to one of the eight nodes round its own
 // that is not drawn fine. `point` is in fine quads from the node's corner;
@@ -438,10 +438,10 @@ float HeightfieldFineShare(vec2 ground)
 // (-X, +Z) and (+X, +Z). A point two nodes share is given the same by both.
 // Ground with no share has given way whole whatever else: nothing else is
 // read for it.
-float HeightfieldFineCoarsen(vec2 point, vec2 ground, float mask, out float shared)
+float HeightfieldFineCoarsen(vec2 point, vec2 ground, float mask, out float finePart)
 {
-    shared = HeightfieldFineShare(ground);
-    if (shared <= 0.0)
+    finePart = HeightfieldFineShare(ground);
+    if (finePart <= 0.0)
     {
         return 2.0;
     }
@@ -462,7 +462,7 @@ float HeightfieldFineCoarsen(vec2 point, vec2 ground, float mask, out float shar
     far = ((bits & 64) != 0) ? min(far, max(point.x, high.y)) : far;
     far = ((bits & 128) != 0) ? min(far, max(high.x, high.y)) : far;
     float given = max(away, 1.0 - clamp(far / kHeightfieldFineBand, 0.0, 1.0));
-    return 2.0 * max(given, smoothstep(0.02, 0.98, 1.0 - shared));
+    return 2.0 * max(given, smoothstep(0.02, 0.98, 1.0 - finePart));
 }
 
 // `grid` is a point of the node's grid, 0 to kHeightfieldPatchQuads a side;
@@ -569,9 +569,9 @@ vec3 HeightfieldFineVertex(vec2 grid, vec4 node, vec4 place)
     vec2 index = first + grid;
     vec2 ground = node.xy + (index * perQuad) * quadMetres + offset;
     vec4 levelMorph = vec4(u_heightfieldFineMorph, 0.0, 0.0);
-    float shared = 0.0;
-    float coarsen = HeightfieldFineCoarsen(grid, ground, place.z, shared);
-    if (shared <= 0.0)
+    float finePart = 0.0;
+    float coarsen = HeightfieldFineCoarsen(grid, ground, place.z, finePart);
+    if (finePart <= 0.0)
     {
         // None of the four detail samples round it has a share, and so
         // nowhere between them has: both slides are whole, onto the
@@ -582,11 +582,11 @@ vec3 HeightfieldFineVertex(vec2 grid, vec4 node, vec4 place)
     {
         index -= fract(index * 0.5) * 2.0 * min(coarsen, 1.0);
         ground = node.xy + (index * perQuad) * quadMetres + offset;
-        coarsen = HeightfieldFineCoarsen(index - first, ground, place.z, shared);
+        coarsen = HeightfieldFineCoarsen(index - first, ground, place.z, finePart);
         vec2 wide = index * 0.5;
         index = (wide - fract(wide * 0.5) * 2.0 * clamp(coarsen - 1.0, 0.0, 1.0)) * 2.0;
         ground = node.xy + (index * perQuad) * quadMetres + offset;
-        coarsen = HeightfieldFineCoarsen(index - first, ground, place.z, shared);
+        coarsen = HeightfieldFineCoarsen(index - first, ground, place.z, finePart);
     }
     if (coarsen >= 2.0)
     {
