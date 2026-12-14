@@ -476,6 +476,10 @@ namespace
     // (combined-modelling.md D68): a longer title or word is shortened.
     const float ObjectBoxCells = 8.0f;
 
+    // A step map's box's, the same way (D69): what a step reads and makes
+    // are the same files in every object, and 10 cells hold their names.
+    const float StepBoxCells = 10.0f;
+
     // A step's condition in the steps' colours, as the step map's nodes are.
     glm::vec4 StepColor(const std::string& condition)
     {
@@ -1482,7 +1486,8 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     }
 
     // THE LAYOUT (G7), in the map's units: every box as wide as the widest,
-    // taken up to the grid (an objects' map's ObjectBoxCells, D68), and as tall as the cells that hold it (G12); a
+    // taken up to the grid (an objects' map's ObjectBoxCells, D68, and a
+    // step map's StepBoxCells, D69), and as tall as the cells that hold it (G12); a
     // column a box's width and three cells on from the one before; down a
     // column each box on the grid's next line that leaves it half a cell
     // under the one above, which is a cell; the columns centred on the
@@ -1508,7 +1513,8 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
             MeasureBox(box, box.kind == "group" ? insideCount[box.id] : 0, measure);
             widest = std::max(widest, box.width);
         }
-        float widthInUnits = isObjects ? ObjectBoxCells * grid : std::ceil(widest / scale / grid) * grid;
+        float cellsWide = isObjects ? ObjectBoxCells : isSteps ? StepBoxCells : std::ceil(widest / scale / grid);
+        float widthInUnits = cellsWide * grid;
         float boxWidth = std::round(widthInUnits * scale);
         for (GraphBox& box : boxes)
         {

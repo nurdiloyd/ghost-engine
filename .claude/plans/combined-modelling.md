@@ -496,7 +496,12 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   yerde node genişlikleri farklı?", of two Modelling nodes' maps, then "evet, sabitle".) They were as
   wide as the map's widest (G7), so a long title in one widened all of its boxes: 8 cells beside
   another map's 7. A box is 8 cells (176 units) now, which holds every title there is, and a longer
-  title or word is cut with an ellipsis. The step maps and the build's graphs keep G7's width.
+  title or word is cut with an ellipsis. The build's graphs keep G7's width, and
+  the step maps did until D69.
+- **D69 A step map's boxes are of one width in every object.** (The user, 2026-12-14: "adım
+  haritasındaki kutuları da sabitle".) 10 cells (220 units), what all of Sands' 24 objects' step maps
+  came to by G7, so nothing looks different today; a longer word no longer widens an object's map, and
+  is cut with an ellipsis.
 
 ## The design
 
@@ -1786,3 +1791,6 @@ Of the plan as first written:
   Verified in the worktree's editor (1302) on Sands: the Modelling map's 13 boxes and the Sand
   Officer map's 2 all 8 cells, no overlap and no text cut; a title of 47 letters was shortened, its
   box still 8.
+- 2026-12-14: D69 on the same branch name: a step map's boxes 10 cells wide in every object. Verified
+  in the worktree's editor on Sands: the step maps of all 24 objects measured before and after, 11
+  boxes each, 10 cells in both, no text cut.
