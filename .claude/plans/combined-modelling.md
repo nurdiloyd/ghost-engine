@@ -492,6 +492,11 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   kaldıralım", of the stage laid over by D66.) Laid over, the stage shows only its file at its top
   left; Escape or `show_modelling_panel {"stage": "card"}` gives the card back, and `layout`'s
   `stageButton` is none. In the card the stage keeps its "Over the map".
+- **D68 An objects' map's boxes are of one width in every map.** (The user, 2026-12-14: "neden bu iki
+  yerde node genişlikleri farklı?", of two Modelling nodes' maps, then "evet, sabitle".) They were as
+  wide as the map's widest (G7), so a long title in one widened all of its boxes: 8 cells beside
+  another map's 7. A box is 8 cells (176 units) now, which holds every title there is, and a longer
+  title or word is cut with an ellipsis. The step maps and the build's graphs keep G7's width.
 
 ## The design
 
@@ -1777,3 +1782,7 @@ Of the plan as first written:
 - 2026-12-14: D67 on the same branch: no Back on the stage laid over. Verified in the worktree's
   editor (1295) on the same cube: laid over, the page pictured with the model and its file only,
   `layout.stageButton` none; Escape gave the card back, its stage with "Over the map".
+- 2026-12-14: D68 on `vigilant-lederberg-0b08ea`: an objects' map's boxes 8 cells wide in every map.
+  Verified in the worktree's editor (1302) on Sands: the Modelling map's 13 boxes and the Sand
+  Officer map's 2 all 8 cells, no overlap and no text cut; a title of 47 letters was shortened, its
+  box still 8.
