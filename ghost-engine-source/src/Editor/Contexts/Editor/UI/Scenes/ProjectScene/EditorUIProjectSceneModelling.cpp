@@ -7,6 +7,7 @@
 // on from any thread.
 
 #include "Contexts/Editor/UI/Scenes/ProjectScene/EditorUIProjectScene.h"
+#include "Contexts/Editor/UI/Scenes/ProjectScene/ModelFileBox.h"
 
 #include "BendGUI.h"
 #include "Contexts/Editor/UI/Theme.h"
@@ -960,10 +961,12 @@ namespace
 std::string EditorUIProjectScene::WriteModelStage(std::string& outProblem)
 {
     nlohmann::ordered_json floor = {
+        // Its top at 0, where a model stands: the engine's cube is two units
+        // high, so it goes down by its whole scale.
         {"name", "Floor"},
         {"components",
          nlohmann::ordered_json::array(
-             {{{"type", "Transform"}, {"x", 0.0}, {"y", -0.05}, {"z", 0.0}, {"scaleX", 400.0}, {"scaleY", 0.1},
+             {{{"type", "Transform"}, {"x", 0.0}, {"y", -0.1}, {"z", 0.0}, {"scaleX", 400.0}, {"scaleY", 0.1},
                {"scaleZ", 400.0}},
               {{"type", "MeshRenderer"}, {"mesh", "cube.obj"}, {"color", "#8F8E8A"}, {"roughness", 1.0}}})}};
     nlohmann::ordered_json scene = {
@@ -1921,7 +1924,8 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         "editor's own, a grey floor under a plain sun and sky, drawn in the Scene view in the game's place "
         "(modelling-pipeline.md D8), never in the game's world, so nothing is written into scene.json or the project, "
         "the game's objects, selection and Scene camera stay as they were, and no undo step is made. Its baked model "
-        "(once its bake has run, before or after its review), at the stage's middle or at position, turned about "
+        "(once its bake has run, before or after its review), at the stage's middle or at position, raised until it "
+        "stands on the floor when it goes below it (lifted, metres), turned about "
         "up by turn degrees; a set with parts true shows its parts' bakes where its assembly puts them. model names "
         "a GLB file to show instead of the object's bake (the modelling panel's, from the open project's folder), "
         "with size its length, depth and height for the camera. The Scene camera is the "
@@ -2143,6 +2147,12 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                 HideShownModels(*shownIn);
                 double x = at[0].get<double>();
                 double y = at[1].get<double>();
+                // One model stood on its foot (a hand tool's is below its origin, its grip); a set stands as its
+                // assembly has it.
+                ModelFileBox box;
+                bool hasBox = !apart && ReadModelFileBox(models.front().baked, box);
+                double lifted = hasBox ? box.LiftOntoFloor() : 0.0;
+                y += lifted;
                 double z = at[2].get<double>();
                 std::string problem;
                 std::string shownName;
@@ -2196,7 +2206,19 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                 double height = size[2];
                 double largest = std::max({size[0], size[1], size[2]});
                 glm::vec3 focus(static_cast<float>(x), static_cast<float>(y + height * 0.5), static_cast<float>(z));
-                float distance = static_cast<float>(std::max(1.0, largest * 2.2));
+                if (hasBox)
+                {
+                    // By the model itself: it may lie another way, and stand elsewhere, than its sheet's size says.
+                    glm::vec3 center = box.Center();
+                    double turnRadians = glm::radians(turn);
+                    focus = glm::vec3(static_cast<float>(x + center.x * std::cos(turnRadians) +
+                                                         center.z * std::sin(turnRadians)),
+                                      static_cast<float>(y + center.y),
+                                      static_cast<float>(z - center.x * std::sin(turnRadians) +
+                                                         center.z * std::cos(turnRadians)));
+                    largest = std::max({box.Size().x, box.Size().y, box.Size().z});
+                }
+                float distance = static_cast<float>(largest * 2.2);
                 if (frame)
                 {
                     host->PlaceSceneCamera(focus, static_cast<float>(turn + 35.0), 18.0f, distance);
@@ -2208,6 +2230,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                               {{"shown", shownModels},
                                {"meshes", meshes},
                                {"position", nlohmann::json::array({x, y, z})},
+                               {"lifted", lifted},
                                {"size", size},
                                {"focus", nlohmann::json::array({focus.x, focus.y, focus.z})},
                                {"distance", camera.Distance()},

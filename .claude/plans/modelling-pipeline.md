@@ -708,3 +708,14 @@ by piece).
   pipeline from its Resources' `tools/modelling/` too, as the shipping one does, and no longer from the
   checkout it was built from (`GHOST_ENGINE_SOURCE_DIR` is gone): a pipeline fix reaches an editor with
   its next build. `$GHOST_ENGINE` still points either at a checkout.
+- 2026-12-14, at the user's "kaşık modeli neden gözükmüyor?" and "evet, üçünü de yap": small models seen
+  on the model stage. The stage's floor had its top at 5 cm, its cube taken for one unit high where the
+  engine's is two, so Sands' Issue Spoon (3.2 cm) lay wholly under it and every model stood 5 cm sunk;
+  it is at 0 now. A model that goes below the floor is raised onto it (`view_model`'s `lifted`, the
+  objects' pictures too): a hand tool placed by its grip goes 2.4 cm below its origin. Its box is read
+  from the file (`ModelFileBox`), and the camera looks at that box from 2.2 times its longest side; a
+  skinned model is shown by its object's size, as before. Every Scene view's camera comes to 0.1 m (1 m
+  before), its near plane coming in with it within a metre. The objects' pictures are drawn again once
+  (`RenderRevision`). Verified in an editor of this branch's own with Sands open: the spoon as placed,
+  turned 90 degrees, as baked and from 0.2 m, the spatula, the toolbox, the Sand Officer and the campus's
+  water wing all whole on the floor; the spoon's picture on the objects' map drawn. Not run: a Mac.

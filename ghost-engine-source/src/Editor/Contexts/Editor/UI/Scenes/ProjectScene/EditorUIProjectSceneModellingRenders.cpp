@@ -9,6 +9,7 @@
 // panel's own stage shows is touched.
 
 #include "Contexts/Editor/UI/Scenes/ProjectScene/EditorUIProjectScene.h"
+#include "Contexts/Editor/UI/Scenes/ProjectScene/ModelFileBox.h"
 
 #include "Contexts/Contexts.h"
 #include "Contexts/Game/AssetService.h"
@@ -58,6 +59,10 @@ namespace
     constexpr float RenderPitchDegrees = 18.0f;
     // The room left around the model, of its own size.
     constexpr float RenderMargin = 1.08f;
+    // Raised when what the pictures show of the same model changes, so the
+    // ones drawn before are drawn again: 2, the model stood on the stage's
+    // floor, its foot sunk 5 cm before.
+    const std::string RenderRevision = "r2";
 
     std::string TextOf(const nlohmann::json& object, const char* key)
     {
@@ -171,10 +176,13 @@ namespace
             }
         }
 
+        // Stood on the floor, as view_model stands it.
+        ModelFileBox box;
+        float lifted = ReadModelFileBox(job.model, box) ? box.LiftOntoFloor() : 0.0f;
         nlohmann::json object = {
             {"name", "Model"},
             {"components",
-             nlohmann::json::array({{{"type", "Transform"}, {"x", 0.0}, {"y", 0.0}, {"z", 0.0}},
+             nlohmann::json::array({{{"type", "Transform"}, {"x", 0.0}, {"y", lifted}, {"z", 0.0}},
                                     {{"type", "MeshRenderer"}, {"mesh", job.meshName}, {"color", "#FFFFFF"}}})}};
         std::string shownName;
         if (!stage.ShowObject(object.dump(), shownName, outProblem))
@@ -360,7 +368,7 @@ void EditorUIProjectScene::UpdateModellingRenders()
         }
         if (!render.isChecked)
         {
-            render.picture = (folder / (name + "-" + version + ".png")).generic_string();
+            render.picture = (folder / (name + "-" + version + "-" + RenderRevision + ".png")).generic_string();
             std::error_code error;
             render.isMade = std::filesystem::is_regular_file(render.picture, error);
             render.isChecked = true;

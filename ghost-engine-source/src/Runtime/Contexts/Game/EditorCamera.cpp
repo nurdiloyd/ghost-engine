@@ -33,15 +33,17 @@ namespace
     // proportional: a step feels the same whether you are close in or far out.
     constexpr float DollyFactorPerStep = 0.88f;
 
-    constexpr float MinimumDistance = 1.0f;
+    // Close enough for a thing in the hand, a spoon, to fill the view.
+    constexpr float MinimumDistance = 0.1f;
     constexpr float MaximumDistance = 2000.0f;
 
     // The clip planes follow the distance, so zooming out never cuts the world
     // off at a fixed range: the far plane stays this many distances out, and
     // the near one this fraction of the distance in, which keeps the ratio of
     // the two, and with it the depth buffer's precision, the same at any zoom.
-    // Neither comes closer than the Game view's planes, so up close nothing
-    // changes.
+    // Neither comes closer than the Game view's planes, but for the near one
+    // within a metre, which comes in with the distance, or it would cut what
+    // the camera is put close to.
     constexpr float FarPlanePerDistance = 10.0f;
     constexpr float NearPlanePerDistance = 0.001f;
 
@@ -267,7 +269,7 @@ glm::vec3 EditorCamera::EyePosition() const
 
 float EditorCamera::NearPlane() const
 {
-    return std::max(World::CameraNear, distance * NearPlanePerDistance);
+    return std::max(World::CameraNear * std::min(distance, 1.0f), distance * NearPlanePerDistance);
 }
 
 float EditorCamera::FarPlane() const
