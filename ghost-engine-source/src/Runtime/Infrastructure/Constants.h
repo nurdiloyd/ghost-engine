@@ -400,10 +400,10 @@ public:
 
         // A worktree's checkout has a .git FILE that names the repository's;
         // the main checkout has the folder itself.
-        std::filesystem::path workspaceDirectory = DevelopmentWorkspaceDirectory(bundlePath);
+        std::filesystem::path checkoutDirectory = DevelopmentCheckoutDirectory(bundlePath);
         std::error_code checkError;
-        return !workspaceDirectory.empty() &&
-               std::filesystem::is_regular_file(workspaceDirectory.parent_path() / ".git", checkError);
+        return !checkoutDirectory.empty() &&
+               std::filesystem::is_regular_file(checkoutDirectory / ".git", checkError);
     }
 
     // Whether whoever started this process gave it a data folder of its own
@@ -555,19 +555,44 @@ private:
     // up from the bundle. Empty when neither is there.
     static std::filesystem::path DevelopmentWorkspaceDirectory(const std::filesystem::path& bundlePath)
     {
-        std::filesystem::path resourcesPath = BundleResourcesPath();
-        std::ifstream workspaceFile(resourcesPath / "development-workspace.txt");
-        std::string workspaceLine;
-        if (workspaceFile && std::getline(workspaceFile, workspaceLine))
+        std::filesystem::path workspaceDirectory = NamedWorkspaceDirectory();
+        std::error_code directoryError;
+        if (!workspaceDirectory.empty() && std::filesystem::is_directory(workspaceDirectory, directoryError))
         {
-            std::error_code directoryError;
-            if (!workspaceLine.empty() && std::filesystem::is_directory(workspaceLine, directoryError))
-            {
-                return std::filesystem::path(workspaceLine);
-            }
+            return workspaceDirectory;
         }
 
         return FindWorkspaceDirectory(bundlePath.parent_path());
+    }
+
+    // The checkout the development build was built in, the folder its
+    // workspace is in, whether the workspace is there or not: a Windows
+    // build lies in the checkout's archive/releases and keeps its data
+    // elsewhere, so a fresh worktree has no workspace. Empty when neither
+    // the build's resources nor the folders above the bundle name one.
+    static std::filesystem::path DevelopmentCheckoutDirectory(const std::filesystem::path& bundlePath)
+    {
+        std::filesystem::path checkoutDirectory = NamedWorkspaceDirectory().parent_path();
+        std::error_code directoryError;
+        if (!checkoutDirectory.empty() && std::filesystem::is_directory(checkoutDirectory, directoryError))
+        {
+            return checkoutDirectory;
+        }
+
+        return FindWorkspaceDirectory(bundlePath.parent_path()).parent_path();
+    }
+
+    // The workspace the build wrote into the bundle's resources
+    // (development-workspace.txt), there or not; empty when it names none.
+    static std::filesystem::path NamedWorkspaceDirectory()
+    {
+        std::ifstream workspaceFile(BundleResourcesPath() / "development-workspace.txt");
+        std::string workspaceLine;
+        if (workspaceFile && std::getline(workspaceFile, workspaceLine))
+        {
+            return std::filesystem::path(workspaceLine);
+        }
+        return std::filesystem::path();
     }
 
     // The data folder a Windows development build names in its resources

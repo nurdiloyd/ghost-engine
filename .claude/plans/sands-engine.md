@@ -842,7 +842,8 @@ the editor's `work/agent-port` there too, and could not listen.
   window, `dev.py open`) or built from a git worktree (its checkout's
   `.git` a file) keeps them apart in `work/game-saves/<project id>/`
   (`KeepsGameSavesApart`), so another session's Play never reads or clears
-  the developer's. `run_export` still gives its run a folder of its own.
+  the developer's. The checkout is the one the build names, whether its
+  `ghost-engine-workspace` is there or not (2026-12-14, the Log). `run_export` still gives its run a folder of its own.
 - **What was there before** is kept: the first time, the editor moves its
   Play's `work/game-saves/<project id>/` into `<title>-dev/saves/` while
   that does not exist (`MoveFormerGameSaves`), and a development player
@@ -11633,3 +11634,24 @@ Moved here as it stood, since a Status is rewritten and not added to:
   in its own export, 19 of 518,400 pixels differ, by at most 2 of 255
   (the JPEG's), besides the hint's words at the bottom; two runs of each
   the same. Not run: a Mac; Cities; a GPU of another maker.
+
+### 2026-12-14: a worktree's Play kept out of the developer's saves (E7a)
+
+- **What was wrong:** a worktree's editor played in the developer's
+  `%LOCALAPPDATA%\desert-sweepers-dev\saves`, found while a Sands tool was
+  tried in one. `KeepsGameSavesApart` looked for the checkout's `.git`
+  beside `ghost-engine-workspace`, and took a build whose workspace was not
+  there for the main checkout's; since Windows builds lie in
+  `archive/releases` with their data elsewhere (2026-12-13), a fresh
+  worktree has no workspace.
+- **Done:** `Constants::DevelopmentCheckoutDirectory`, the checkout the
+  build's resources name, there with or without its workspace. Where a
+  Mac's data is (`DevelopmentWorkspaceDirectory`) is as it was.
+- **Verified:** `Constants.h` before and after, compiled into a program in
+  a made-up bundle: of a worktree and a main checkout, each with the
+  workspace and without, only the worktree without one changed, from
+  shared to apart; the main checkout shares in both, and `GHOST_DATA_DIR`
+  keeps apart in all. In this worktree's own editor, built with no
+  workspace beside it, Sands' Play names a save under
+  `Ghost Engine Dev (<name>)/work/game-saves/`, and the developer's
+  folder is as it was, file for file. Not run: a Mac.
