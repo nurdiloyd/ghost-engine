@@ -227,6 +227,11 @@ public:
     IGame* OpenModelStage(const std::string& directory);
     void ShowModelStage(bool shown);
     bool IsModelStageShown() const;
+    // How the stage draws what stands on it: its triangles' edges over it,
+    // and its parts' own colours and images or one plain grey
+    // (RasterDebug's partEdges and plainParts, set for the stage's picture
+    // alone). Kept while the editor runs, whatever model is shown.
+    void SetModelStageLook(bool hasEdges, bool isPlain);
     // Whether the Scene view draws the model stage in the game's place now:
     // shown, loaded, and the Scene view the one shown. Modelling draws its
     // stage only then, never the game's world (combined-modelling.md D51).

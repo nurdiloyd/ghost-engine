@@ -880,6 +880,13 @@ private:
         // Its rectangle and its button's as last drawn, empty when it was
         // not.
         bool isStageLaidOver = false;
+        // How the stage draws its model: its triangles' edges over it, and
+        // its textures or one plain grey, its two buttons at the stage's foot;
+        // kept from one object to the next.
+        bool hasStageWire = false;
+        bool hasStageTextures = true;
+        glm::vec4 stageWireRect = glm::vec4(0.0f);
+        glm::vec4 stageTexturesRect = glm::vec4(0.0f);
         // Whether the chosen step's card is open (project-flow.md M6 b, c): an
         // object opens on its step map across the window, a step's click
         // opens its card beside its node, and Escape, a click on the step

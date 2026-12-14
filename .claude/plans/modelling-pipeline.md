@@ -719,3 +719,14 @@ by piece).
   (`RenderRevision`). Verified in an editor of this branch's own with Sands open: the spoon as placed,
   turned 90 degrees, as baked and from 0.2 m, the spatula, the toolbox, the Sand Officer and the campus's
   water wing all whole on the floor; the spoon's picture on the objects' map drawn. Not run: a Mac.
+- 2026-12-15, at the user's "bu sayfada mesh'i wired halde görme seçeneği ekleyelim. ayrıca, texture'sız
+  görme seçeneği de": two buttons at the model stage's foot, in the card and over the map. Wire draws
+  the model's triangles' edges over its surface (the nearest ones, what is behind hidden); Textures,
+  on at first, off draws every part in one plain grey with no image, metal or glow. Either alone or
+  both, kept from one object to the next while the editor runs; `show_modelling_panel`'s `wire` and
+  `textures`, get_state's `layout` the same and the buttons' places. The edges are cyan over the
+  model's own colours and dark over the grey, fainter the smaller its triangles are on the screen, so a
+  dense model keeps its shape. In the renderer they are RasterDebug's `partEdges` and `plainParts`, set
+  by `GameHost::SetModelStageLook` for the stage's picture alone. Verified in an editor of this
+  branch's own with Sands open: the buttons clicked on and off, the camera not moved by it; the spoon
+  from afar and from 0.2 m, the toolbox and the rigged Sand Officer in the looks. Not run: a Mac.
