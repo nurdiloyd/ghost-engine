@@ -447,7 +447,8 @@ namespace
         return type + "  -  " + BoxWord(box);
     }
 
-    // The box's sizes at a scale: as wide as its words need, never cut.
+    // The box's sizes at a scale; its width is its map's (ObjectBoxCells,
+    // StepBoxCells, GraphBoxCells).
     struct GraphMeasure
     {
         float scale = 1.0f;
@@ -479,6 +480,10 @@ namespace
     // A step map's box's, the same way (D69): what a step reads and makes
     // are the same files in every object, and 10 cells hold their names.
     const float StepBoxCells = 10.0f;
+
+    // A build's graph's box's (D70): 7 cells hold the names the recipes give
+    // their nodes and the node types their ports.
+    const float GraphBoxCells = 7.0f;
 
     // A step's condition in the steps' colours, as the step map's nodes are.
     glm::vec4 StepColor(const std::string& condition)
@@ -536,22 +541,12 @@ namespace
         return std::round(BendGUI::GetTextWidth(text, scale) + padding * 2.0f);
     }
 
-    void MeasureBox(GraphBox& box, size_t insideCount, const GraphMeasure& measure)
+    void MeasureBox(GraphBox& box, const GraphMeasure& measure)
     {
         float scale = measure.scale;
         float padding = measure.padding;
         box.rowHeight = std::round(15.0f * scale);
         box.headerHeight = std::round(padding + 16.0f * scale + 14.0f * scale + 4.0f * scale);
-        float title = 12.0f * scale + BendGUI::GetTextWidth(BoxLabel(box), measure.labelScale);
-        if (box.isModel)
-        {
-            title += 6.0f * scale + ChipWidth("model", measure.smallScale, 4.0f * scale);
-        }
-        if (box.kind == "group")
-        {
-            title += 6.0f * scale + ChipWidth("open", measure.smallScale, 5.0f * scale);
-        }
-        float subtitle = BendGUI::GetTextWidth(BoxSubtitle(box, insideCount), measure.smallScale);
         float widestIn = 0.0f;
         float widestOut = 0.0f;
         for (const GraphPort& port : box.inputs)
@@ -564,17 +559,14 @@ namespace
         }
         box.widestIn = widestIn;
         box.widestOut = widestOut;
-        float ports = widestIn + widestOut + 16.0f * scale;
         box.dotsHeight = box.dots.empty() ? 0.0f : std::round(DotsRow * scale);
         box.headerHeight += box.dotsHeight;
-        float dotsWidth = (float)box.dots.size() * DotStep * scale;
         box.titleHeight = box.headerHeight;
         box.pictureSide = box.picturePath.empty() ? 0.0f : std::round(PictureSide * scale);
         if (box.pictureSide > 0.0f)
         {
             box.headerHeight += box.pictureSide + std::round(5.0f * scale);
         }
-        box.width = std::ceil(padding * 2.0f + std::max({title, subtitle, ports, box.pictureSide, dotsWidth}));
         size_t rows = std::max(box.inputs.size(), box.outputs.size());
         box.height = std::round(box.headerHeight + box.rowHeight * (float)rows + padding);
         if (measure.grid > 0.0f)
@@ -1485,9 +1477,9 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         }
     }
 
-    // THE LAYOUT (G7), in the map's units: every box as wide as the widest,
-    // taken up to the grid (an objects' map's ObjectBoxCells, D68, and a
-    // step map's StepBoxCells, D69), and as tall as the cells that hold it (G12); a
+    // THE LAYOUT (G7), in the map's units: every box as wide as its
+    // kind of map has them (ObjectBoxCells, StepBoxCells, GraphBoxCells; D68
+    // to D70), a longer word cut, and as tall as the cells that hold it (G12); a
     // column a box's width and three cells on from the one before; down a
     // column each box on the grid's next line that leaves it half a cell
     // under the one above, which is a cell; the columns centred on the
@@ -1507,13 +1499,11 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         measure.columnGap = std::round(columnGap * scale);
         measure.rowGap = std::round(leastRowGap * scale);
         measure.grid = grid;
-        float widest = 0.0f;
         for (GraphBox& box : boxes)
         {
-            MeasureBox(box, box.kind == "group" ? insideCount[box.id] : 0, measure);
-            widest = std::max(widest, box.width);
+            MeasureBox(box, measure);
         }
-        float cellsWide = isObjects ? ObjectBoxCells : isSteps ? StepBoxCells : std::ceil(widest / scale / grid);
+        float cellsWide = isObjects ? ObjectBoxCells : isSteps ? StepBoxCells : GraphBoxCells;
         float widthInUnits = cellsWide * grid;
         float boxWidth = std::round(widthInUnits * scale);
         for (GraphBox& box : boxes)
