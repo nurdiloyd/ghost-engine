@@ -2938,6 +2938,82 @@ float GroundLinesAt(vec2 ground, vec2 metresPerPixel, float blur, out float fill
 }
 )GLSL";
 
+    // The frame's outline on the ground (sands-engine.md E114,
+    // GroundOutlineSpec): its middle in world x and z and the way forward, a
+    // unit; its halves across and along, its corners' radius and how much of
+    // it is drawn, none at 0; half the line's width, the dark edge's reach
+    // and the light's in pixels, and the most metres the light goes inward;
+    // how much of the edge and of the light is drawn, how much of the line over
+    // what stands on the ground and how far in front of the ground that may
+    // be; the ground as a plane, its height at the middle and its climbs
+    // along x and z, with how bright the line is; the side that works, across
+    // and along, and how much brighter it is there; and the two colours,
+    // linear. It is worked out last of all in main, from the point alone, so
+    // that nothing of it is held while the ground is lit (E112).
+    const char* kFragmentShaderGroundOutline = R"GLSL(
+uniform vec4 u_groundOutlinePlace;
+uniform vec4 u_groundOutlineShape;
+uniform vec4 u_groundOutlineWidths;
+uniform vec4 u_groundOutlineAmounts;
+uniform vec4 u_groundOutlineGround;
+uniform vec3 u_groundOutlineSide;
+uniform vec3 u_groundOutlineColor;
+uniform vec3 u_groundOutlineEdgeColor;
+
+// The outline over a point of the world: what the light there is multiplied
+// by (xyz, its dark edge's and what it covers) and how much of its own light
+// is added (w), in its colour. On the ground (`isGround`) it is drawn where
+// the point is; on what stands on it, where the view through the point meets
+// the ground's plane.
+vec4 GroundOutlineAt(vec3 point, bool isGround)
+{
+    vec2 at = point.xz;
+    float shown = u_groundOutlineShape.w;
+    if (!isGround)
+    {
+        vec3 ray = point - u_cameraPosition;
+        vec2 climb = u_groundOutlineGround.yz;
+        float over = point.y - u_groundOutlineGround.x - dot(climb, point.xz - u_groundOutlinePlace.xy);
+        float falls = dot(climb, ray.xz) - ray.y;
+        float further = over / max(falls, 0.00001);
+        at += ray.xz * further;
+        float through = length(ray) * further;
+        bool isBefore = falls > 0.00001 && over > 0.0 && through < u_groundOutlineAmounts.w;
+        shown *= isBefore ? u_groundOutlineAmounts.z * (1.0 - smoothstep(0.8, 1.0, through / u_groundOutlineAmounts.w)) : 0.0;
+    }
+    // What a pixel spans of the ground, before anything turns on the point.
+    vec2 pixelAcross = dFdx(at);
+    vec2 pixelUp = dFdy(at);
+    vec2 forward = u_groundOutlinePlace.zw;
+    vec2 right = vec2(-forward.y, forward.x);
+    vec2 from = at - u_groundOutlinePlace.xy;
+    vec2 here = vec2(dot(from, right), dot(from, forward));
+    // The distance from the edge, under 0 inside, and the way out of it.
+    vec2 past = abs(here) - (u_groundOutlineShape.xy - u_groundOutlineShape.z);
+    vec2 corner = max(past, vec2(0.0));
+    float fromCorner = length(corner);
+    float outside = fromCorner + min(max(past.x, past.y), 0.0) - u_groundOutlineShape.z;
+    vec2 way = (fromCorner > 0.0) ? corner / fromCorner : ((past.x > past.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
+    way *= vec2((here.x < 0.0) ? -1.0 : 1.0, (here.y < 0.0) ? -1.0 : 1.0);
+    vec2 wayOut = right * way.x + forward * way.y;
+    float pixel = max(length(vec2(dot(wayOut, pixelAcross), dot(wayOut, pixelUp))), 0.000001);
+    float pixels = outside / pixel;
+    float beside = max(abs(pixels) - u_groundOutlineWidths.x, 0.0);
+    float line = clamp(u_groundOutlineWidths.x + 0.5 - abs(pixels), 0.0, 1.0) * min(2.0 * u_groundOutlineWidths.x, 1.0);
+    float edge = beside / max(u_groundOutlineWidths.y, 0.0001);
+    float dark = isGround ? u_groundOutlineAmounts.x * exp(-edge * edge) : 0.0;
+    float inward = min(u_groundOutlineWidths.z * pixel, u_groundOutlineWidths.w);
+    float light = (isGround && outside < 0.0) ? clamp(1.0 + outside / max(inward, 0.000001), 0.0, 1.0) : 0.0;
+    light *= light * u_groundOutlineAmounts.y;
+    float side = u_groundOutlineSide.z * smoothstep(0.3, 0.85, dot(way, u_groundOutlineSide.xy));
+    light = min(light * (1.0 + side), 1.0);
+    // The light first, the dark edge over it and the line over both.
+    float own = light * (1.0 - dark * shown) * (1.0 - line) + line * (1.0 + 0.5 * side);
+    float left = (1.0 - light * shown) * (1.0 - line * shown);
+    return vec4(mix(vec3(1.0), u_groundOutlineEdgeColor, dark * shown) * left, own * shown);
+}
+)GLSL";
+
     // A road on the ground under a layer (sands-engine.md E81, GroundLayerSpec's road):
     // a point of its middle in world x and z with its way, a unit; its half
     // width, its lines' width, how far in from the edge a side line's middle
@@ -4910,6 +4986,17 @@ void main()
     if (u_hasEmissiveMap == 1)
     {
         emissive = emissive * DecodeSrgb(texture(u_emissiveMap, st).rgb);
+    }
+    // The outline on the ground (E114), a glow of its own like the one above:
+    // no shade, tint or occlusion takes from it.
+    // A road laid on the ground as a mesh is the ground there.
+    bool isOutlineGround = u_hasGroundLayer == 1 || u_groundRoadMesh == 1;
+    if (u_groundOutlineShape.w > 0.0 && (isOutlineGround || u_groundOutlineAmounts.z > 0.0))
+    {
+        vec4 outline = GroundOutlineAt(vWorldPosition, isOutlineGround);
+        vec3 levelLight = u_ambient + kSunStrength * max(u_sunDirection.y, 0.0) * u_sunIntensity * u_sunColor;
+        lit *= outline.rgb;
+        emissive = emissive * outline.rgb + u_groundOutlineColor * levelLight * (u_groundOutlineGround.w * outline.w);
     }
     vec3 seen = AerialPerspective(lit + emissive, vWorldPosition, u_cameraPosition);
     float hazed = 0.0;
@@ -6925,6 +7012,7 @@ void SceneRenderer::EnsureResources()
                                        ToneCurveGlsl::Srgb() + kFragmentShaderBeforeToneMap + ToneCurveGlsl::ToneMap() +
                                        AerialPerspectiveGlsl::Source() + kFragmentShaderLaidOn +
                                        kFragmentShaderGroundLayer + kFragmentShaderGroundLines +
+                                       kFragmentShaderGroundOutline +
                                        kFragmentShaderGroundRoad + kFragmentShaderHeightfieldFine + kFragmentShaderAfterToneMap;
     const char* const objectProgramLabel = "SceneRenderer/object";
     shaderProgram =
@@ -7248,6 +7336,14 @@ void SceneRenderer::EnsureResources()
     groundLayerLocations.linesRoundDashes = glGetUniformLocation(shaderProgram, "u_groundLinesRoundDashes");
     groundLayerLocations.linesBrightness = glGetUniformLocation(shaderProgram, "u_groundLinesBrightness");
     groundLayerLocations.linesSoft = glGetUniformLocation(shaderProgram, "u_groundLinesSoft");
+    groundOutlineLocations.place = glGetUniformLocation(shaderProgram, "u_groundOutlinePlace");
+    groundOutlineLocations.shape = glGetUniformLocation(shaderProgram, "u_groundOutlineShape");
+    groundOutlineLocations.widths = glGetUniformLocation(shaderProgram, "u_groundOutlineWidths");
+    groundOutlineLocations.amounts = glGetUniformLocation(shaderProgram, "u_groundOutlineAmounts");
+    groundOutlineLocations.ground = glGetUniformLocation(shaderProgram, "u_groundOutlineGround");
+    groundOutlineLocations.side = glGetUniformLocation(shaderProgram, "u_groundOutlineSide");
+    groundOutlineLocations.color = glGetUniformLocation(shaderProgram, "u_groundOutlineColor");
+    groundOutlineLocations.edgeColor = glGetUniformLocation(shaderProgram, "u_groundOutlineEdgeColor");
     // The entity's texture is on unit 0 for good; the shadow map's unit is
     // handed over each frame by SunShadowMap::BindReceiver.
     glUseProgram(shaderProgram);
@@ -8073,6 +8169,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
     glUniform1f(locExposure, light.exposure);
     glUniform1i(locToneMapping, toneMapping);
     glUniform1f(locKeepColor, keepColor);
+    UseGroundOutline(targetHeight);
     glm::vec3 drawnAmbient = light.ambient * style.fillStrength;
     glUniform3fv(locAmbient, 1, glm::value_ptr(drawnAmbient));
     glUniform1i(locHasBounce, style.hasBounce ? 1 : 0);
@@ -10906,6 +11003,7 @@ void SceneRenderer::UpdateGroundLayers(const glm::vec3& cameraEye)
     }
     // The lines' window is laid round the camera (E55).
     groundLinesEye = cameraEye;
+    groundOutline.reset();
 
     entt::registry& registry = scene.GetRegistry();
     auto carriers = registry.view<GroundLayerComponent>();
@@ -10917,6 +11015,10 @@ void SceneRenderer::UpdateGroundLayers(const glm::vec3& cameraEye)
             continue;
         }
         GroundLayer& layer = *carried.layer;
+        if (!groundOutline.has_value() && layer.HasOutline())
+        {
+            groundOutline = layer.Outline();
+        }
         // The chunks nearest the camera keep their texels (E3c).
         layer.FocusOn(cameraEye.x, cameraEye.z);
         // Taken whether or not there is a copy yet, so a new copy, which is
@@ -11874,6 +11976,35 @@ void SceneRenderer::UseGroundLines(const GroundLayer& layer)
     glUniform1i(groundLayerLocations.linesRoundDashes, lines.roundDashes ? 1 : 0);
     glUniform1f(groundLayerLocations.linesBrightness, lines.brightness);
     glUniform1f(groundLayerLocations.linesSoft, lines.softMetres);
+}
+
+void SceneRenderer::UseGroundOutline(int targetHeight)
+{
+    // set_raster_debug's groundLines off draws the ground without it, as
+    // without its lines (E55).
+    if (!groundOutline.has_value() || !RasterDebug().groundLines)
+    {
+        glUniform4f(groundOutlineLocations.shape, 1.0f, 1.0f, 0.0f, 0.0f);
+        return;
+    }
+    const GroundOutlineSpec& outline = *groundOutline;
+    // Its widths are points of a view 1,080 high.
+    const float pixelsPerPoint = static_cast<float>(targetHeight) / 1080.0f;
+    glUniform4f(groundOutlineLocations.place, outline.middleX, outline.middleZ, outline.forwardX, outline.forwardZ);
+    glUniform4f(groundOutlineLocations.shape, outline.halfAcrossMetres, outline.halfAlongMetres, outline.cornerMetres,
+                outline.opacity);
+    glUniform4f(groundOutlineLocations.widths, 0.5f * outline.linePoints * pixelsPerPoint,
+                outline.edgePoints * pixelsPerPoint, outline.lightPoints * pixelsPerPoint,
+                0.5f * std::min(outline.halfAcrossMetres, outline.halfAlongMetres));
+    glUniform4f(groundOutlineLocations.amounts, outline.edgeOpacity, outline.lightOpacity, outline.throughOpacity,
+                outline.throughMetres);
+    glUniform4f(groundOutlineLocations.ground, outline.groundHeight, outline.groundClimbX, outline.groundClimbZ,
+                outline.brightness);
+    glUniform3f(groundOutlineLocations.side, outline.sideAcross, outline.sideAlong, outline.sideMore);
+    const glm::vec3 color = DecodeSrgb(outline.color);
+    glUniform3fv(groundOutlineLocations.color, 1, glm::value_ptr(color));
+    const glm::vec3 edgeColor = DecodeSrgb(outline.edgeColor);
+    glUniform3fv(groundOutlineLocations.edgeColor, 1, glm::value_ptr(edgeColor));
 }
 
 void SceneRenderer::MakeHeightfieldPatch()

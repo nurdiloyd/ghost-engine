@@ -193,7 +193,8 @@ struct RasterDebugSettings
     bool wireframe = false;
     // A ground layer's marks (E19b). Off, it is drawn unmarked.
     bool groundMarks = true;
-    // A ground layer's lines (E55). Off, none, whatever the game wrote.
+    // A ground layer's lines (E55) and its outline (E114). Off, none,
+    // whatever the game wrote.
     bool groundLines = true;
     // A ground layer's contour lines (E66b). Off, none, whatever the game
     // wrote.

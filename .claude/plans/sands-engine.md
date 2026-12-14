@@ -1,6 +1,6 @@
 # Sands — what the engine gains for it
 
-**Status:** E113, a model material's own soft light, for Sands' D251, is merged into master (2026-12-14, module ABI 212); before it E109, a ground layer's crumbs strewn out from its edge in drifts, E110, its large ripples calmed from afar and its small ones lifted under a low sun, and E111, its road dusted from afar, for Sands' G90 c, d and f, and E112, a ground layer's smooth cover read with no array of sixteen (on an RTX 2070 SUPER Sands' ground pass 12.8 to 16.3 ms where 30.5 to 33.0, the picture the same), for Sands' G87 p8, are merged into master (module ABI 207); E106 to E108 (G89) before them, and everything is told in the Log.
+**Status:** E114, one unbroken outline on a ground layer's ground, for Sands' G94, is built on branch `highlight-quality-improvement-f729ab` (2026-12-15, module ABI 213), not merged; E113, a model material's own soft light, for Sands' D251, is merged into master (2026-12-14, module ABI 212); before it E109, a ground layer's crumbs strewn out from its edge in drifts, E110, its large ripples calmed from afar and its small ones lifted under a low sun, and E111, its road dusted from afar, for Sands' G90 c, d and f, and E112, a ground layer's smooth cover read with no array of sixteen (on an RTX 2070 SUPER Sands' ground pass 12.8 to 16.3 ms where 30.5 to 33.0, the picture the same), for Sands' G87 p8, are merged into master (module ABI 207); E106 to E108 (G89) before them, and everything is told in the Log.
 
 ## Problem
 
@@ -9475,6 +9475,30 @@ table has.
     share hides.
   A material that says none is drawn as it was; module ABI 212.
 
+- **E114 An outline on a ground layer's ground (2026-12-15, for Sands'
+  G94; branch `highlight-quality-improvement-f729ab`).** Sands drew where
+  a tool will cut as a ring of crisp flat puffs (E55), 32 strips and more.
+  A line a pixel wide broke into dots there: a crisp puff is cut inside
+  its own edge, so one half a pixel either side of its middle covers a
+  pixel by half at the most and by nothing where the middle passes
+  between two; and the strips met beside a square corner and not on it.
+  - `GroundOutlineSpec` and `GroundLayer::SetOutline`, `ClearOutline`,
+    `OutlineProblem`: a rectangle with round corners, a circle where they
+    are as wide as its halves, about a place and a way on the ground. The
+    object program draws it on the ground by each pixel's distance from
+    its edge: a line, a dark edge beside it and a light fading inward
+    from it, their widths points of a view 1,080 high, so they are as
+    wide near the camera as far from it. Its light is its own, put on
+    after the ground's shade, tint and occlusion. One side may be
+    brighter (`sideAcross`, `sideAlong`, `sideMore`).
+  - What stands on the ground hides it, or shows `throughOpacity` of the
+    line where it stands no farther than `throughMetres` before the
+    ground, taken there as a plane the game gives.
+  - It is worked out last in `main`, from the point alone, and nothing of
+    it is held while the ground is lit (E112). A road laid as a mesh is
+    ground to it. `set_raster_debug`'s `groundLines` turns it off too.
+  A layer with no outline is drawn as it was; module ABI 213.
+
 ## Acceptance
 
 - Every item is generic: nothing in the engine names Sands.
@@ -11685,3 +11709,19 @@ Moved here as it stood, since a Status is rewritten and not added to:
   had been about half as bright; the side in the shade as clear as the one
   in the sun; by night brighter than before and still of the night. Not
   run: a Mac; Cities; the frame's cost (one uniform, a branch on it).
+
+### 2026-12-15: an outline on a ground layer's ground (E114)
+
+- **Why:** the user, of the ring Sands drew where a tool will cut:
+  "highlight çok kalitesiz duruyor"; of three drawn on its frames, the
+  line with a thin light inside it ("B, ince ışıklı").
+- **Done:** the entry E114 above.
+- **Verified** in this worktree's editor (GE 1307) with Sands' branch
+  against it: the line whole on sand, clay and a road's mesh, round a
+  6 cm circle and a 1.6 m one, from 1.7 to 4.5 m, by day and by night,
+  before and behind what stands on it. On an RTX 5080 at 1,920 by 1,080
+  the ground's pass differs by at most 0.02 ms with the outline and
+  without it; a build with its GLSL taken out drew the pass in 2.25 ms
+  where this one drew it in 2.29, less than two runs of one build differ.
+  Not run: a Mac; Cities; a slower GPU, where the object program's
+  registers told before (E112).
