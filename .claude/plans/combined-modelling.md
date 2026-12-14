@@ -496,12 +496,15 @@ Proposed with the graph on 2026-12-11, following from D13 to D17; the user's to 
   yerde node genişlikleri farklı?", of two Modelling nodes' maps, then "evet, sabitle".) They were as
   wide as the map's widest (G7), so a long title in one widened all of its boxes: 8 cells beside
   another map's 7. A box is 8 cells (176 units) now, which holds every title there is, and a longer
-  title or word is cut with an ellipsis. The build's graphs keep G7's width, and
-  the step maps did until D69.
+  title or word is cut with an ellipsis. The step maps (D69) and the
+  build's graphs (D70) followed.
 - **D69 A step map's boxes are of one width in every object.** (The user, 2026-12-14: "adım
   haritasındaki kutuları da sabitle".) 10 cells (220 units), what all of Sands' 24 objects' step maps
   came to by G7, so nothing looks different today; a longer word no longer widens an object's map, and
   is cut with an ellipsis.
+- **D70 A build's graph's boxes are of one width in every graph.** (The user, 2026-12-14: "yapım
+  grafiğindeki kutuları da sabitle".) 7 cells (154 units), what every graph there is came to by G7; a
+  longer name is cut with an ellipsis, its whole on its card. No map reckons its widest box any more.
 
 ## The design
 
@@ -1794,3 +1797,9 @@ Of the plan as first written:
 - 2026-12-14: D69 on the same branch name: a step map's boxes 10 cells wide in every object. Verified
   in the worktree's editor on Sands: the step maps of all 24 objects measured before and after, 11
   boxes each, 10 cells in both, no text cut.
+- 2026-12-14: D70 on the same branch name: a build's graph's boxes 7 cells wide in every graph, and the
+  reckoning of a map's widest box gone. Verified in the worktree's editor (1305) on Sands: the Field
+  Office campus's and the Sand Officer's graphs and the head's kept recipe (30 boxes, put back in its
+  place for the test) 7 cells before and after, no text cut, at zoom 0.4, 1 and 2.5; two names of that
+  recipe made long were cut, their boxes still 7, the whole name on the card. The 24 step maps as they
+  were. Not tried: a graph with a group in it, since no recipe has one.
