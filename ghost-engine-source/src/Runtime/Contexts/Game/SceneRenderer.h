@@ -4,6 +4,7 @@
 #include "Contexts/Game/AtmosphereBuilder.h"
 #include "Contexts/Game/CameraLook.h"
 #include "Contexts/Game/CloudVolume.h"
+#include "Contexts/Game/GroundLayer.h"
 #include "Contexts/Game/Heightfield.h"
 #include "Contexts/Game/HeightfieldGlsl.h"
 #include "Contexts/Game/IGame.h"
@@ -21,6 +22,7 @@
 #include <glm/glm.hpp>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -661,6 +663,24 @@ private:
     // round where the camera stood when the layers were last updated.
     void UseGroundLines(const GroundLayer& layer);
     glm::vec3 groundLinesEye = glm::vec3(0.0f);
+
+    // The frame's outline on the ground (E114): the first its layers have,
+    // found as they are updated, and handed to the object program once a
+    // frame, since what stands on the ground is drawn with it too.
+    struct GroundOutlineLocations
+    {
+        GLint place = -1;
+        GLint shape = -1;
+        GLint widths = -1;
+        GLint amounts = -1;
+        GLint ground = -1;
+        GLint side = -1;
+        GLint color = -1;
+        GLint edgeColor = -1;
+    };
+    GroundOutlineLocations groundOutlineLocations;
+    std::optional<GroundOutlineSpec> groundOutline;
+    void UseGroundOutline(int targetHeight);
 
     // The GPU copy of a heightfield (Heightfield.h, sands-engine.md E3b), by
     // its id: its samples, an R16 texture, and the heights every node of

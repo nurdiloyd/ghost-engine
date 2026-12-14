@@ -1185,6 +1185,65 @@ void GroundLayer::ClearLineCells()
     std::fill(lineCells.begin(), lineCells.end(), static_cast<std::uint16_t>(0));
 }
 
+std::string GroundLayer::OutlineProblem(const GroundOutlineSpec& outline)
+{
+    if (!std::isfinite(outline.middleX) || !std::isfinite(outline.middleZ) || !std::isfinite(outline.groundHeight) ||
+        !std::isfinite(outline.groundClimbX) || !std::isfinite(outline.groundClimbZ))
+    {
+        return "A ground layer's outline's middle and the ground under it are numbers.";
+    }
+    const float forward = std::sqrt(outline.forwardX * outline.forwardX + outline.forwardZ * outline.forwardZ);
+    const float side = std::sqrt(outline.sideAcross * outline.sideAcross + outline.sideAlong * outline.sideAlong);
+    if (!(std::fabs(forward - 1.0f) < 0.01f) || !(std::fabs(side - 1.0f) < 0.01f))
+    {
+        return "A ground layer's outline's way forward and the side that works are units.";
+    }
+    if (!std::isfinite(outline.halfAcrossMetres) || outline.halfAcrossMetres <= 0.0f ||
+        !std::isfinite(outline.halfAlongMetres) || outline.halfAlongMetres <= 0.0f ||
+        !(outline.cornerMetres >= 0.0f) ||
+        outline.cornerMetres > std::min(outline.halfAcrossMetres, outline.halfAlongMetres))
+    {
+        return "A ground layer's outline is wider and longer than nothing, its corners no wider than its lesser half.";
+    }
+    if (!IsFraction(outline.color.r) || !IsFraction(outline.color.g) || !IsFraction(outline.color.b) ||
+        !IsFraction(outline.edgeColor.r) || !IsFraction(outline.edgeColor.g) || !IsFraction(outline.edgeColor.b))
+    {
+        return "A ground layer's outline has colour channels 0 to 1.";
+    }
+    if (!IsFraction(outline.opacity) || !IsFraction(outline.edgeOpacity) || !IsFraction(outline.lightOpacity) ||
+        !IsFraction(outline.throughOpacity))
+    {
+        return "A ground layer's outline's opacities are 0 to 1.";
+    }
+    if (!(outline.brightness >= 0.0f) || outline.brightness > 4.0f || !(outline.sideMore >= 0.0f) ||
+        outline.sideMore > 4.0f)
+    {
+        return "A ground layer's outline is 0 to 4 times as bright as level ground in the sun, and a side of it up to "
+               "4 times more.";
+    }
+    if (!(outline.linePoints >= 0.0f) || outline.linePoints > 64.0f || !(outline.edgePoints >= 0.0f) ||
+        outline.edgePoints > 64.0f || !(outline.lightPoints >= 0.0f) || outline.lightPoints > 256.0f)
+    {
+        return "A ground layer's outline's line and dark edge are 0 to 64 points wide and its light 0 to 256.";
+    }
+    if (!(outline.throughMetres >= 0.0f) || !std::isfinite(outline.throughMetres))
+    {
+        return "A ground layer's outline is seen through 0 or more metres.";
+    }
+    return "";
+}
+
+bool GroundLayer::SetOutline(const GroundOutlineSpec& outline)
+{
+    if (!OutlineProblem(outline).empty())
+    {
+        return false;
+    }
+    outlineSpec = outline;
+    hasOutline = true;
+    return true;
+}
+
 std::uint16_t GroundLayer::LineCellAt(int cellX, int cellZ) const
 {
     if (cellX < 0 || cellZ < 0 || cellX >= lineSpec.cellsX || cellZ >= lineSpec.cellsZ)

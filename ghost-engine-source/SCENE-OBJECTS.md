@@ -446,7 +446,11 @@ calmer — and faded out before `MarkReachMetres`; and its marks may be pressed
 `pressedMarkMetres`), written as the marks are (`WritePressedMarks`,
 `ClearPressedMarks`), read between their centres and not cut, the depth's slope
 lighting the groove a tyre left, its floor smooth and up to `pressedMarkShade`
-darker, the ground not lowered. It may have lines (E55): painted on all of its
+darker, the ground not lowered. It may have one outline (E114): a rectangle
+with round corners, or a circle, drawn on the ground as one line however fine,
+with a dark edge and a light inside it, where a tool will touch it
+(`GroundOutlineSpec`, `GroundLayer::SetOutline`, said again as it moves). It may
+have lines (E55): painted on all of its
 object's ground, the layer and the bare ground alike, between the cells of a
 grid of their own (`GroundLinesSpec`, `GroundLayer::SetLines`), each cell two
 bytes the game writes (`SetLineCell`: how strongly its edges are drawn, an edge

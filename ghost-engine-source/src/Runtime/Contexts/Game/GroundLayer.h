@@ -61,6 +61,10 @@
 // It may have LINES (sands-engine.md E55): lines painted on the ground
 // between the cells of a grid of their own, as a game marks out its plots,
 // its fields or its lots (GroundLinesSpec, SetLines, SetLineCell).
+//
+// It may have an OUTLINE (sands-engine.md E114): one rounded rectangle drawn
+// on the ground round a place, as a game shows what a tool will touch
+// (GroundOutlineSpec, SetOutline).
 enum class GroundLayerChunkState : std::uint8_t
 {
     Full,
@@ -714,6 +718,65 @@ struct GroundLinesSpec
     float softMetres = 0.0f;
 };
 
+// One outline on a ground layer's ground (sands-engine.md E114): the edge of
+// a rectangle with round corners (a circle where the corner is as wide as
+// both halves) about a place, drawn by the object program on the ground as it
+// is drawn there, each pixel by its distance from the edge, so the line is
+// one shape with no pieces: whole round every corner and over every ripple,
+// and as wide on the picture near the camera as far from it. A dark edge
+// beside the line parts it from light ground, and a light inside it fades
+// toward the middle. What stands on the ground hides it, unless it is seen
+// through. The game says it again whenever it moves, every frame if it likes:
+// nothing is uploaded for it but these numbers. Raster only.
+struct GroundOutlineSpec
+{
+    // Its middle in world metres and the way forward on the ground, a unit
+    // along world X and Z; half its width across that way and half its length
+    // along it, and its corners' radius, no more than the lesser half.
+    float middleX = 0.0f;
+    float middleZ = 0.0f;
+    float forwardX = 0.0f;
+    float forwardZ = -1.0f;
+    float halfAcrossMetres = 0.5f;
+    float halfAlongMetres = 0.5f;
+    float cornerMetres = 0.0f;
+    // How much of it is drawn, 0 (nothing) to 1.
+    float opacity = 1.0f;
+    // The line's and the light's colour, a "#RRGGBB"'s channels, 0 to 1, lit
+    // by its own light whatever shades the ground: `brightness` times that
+    // colour on level ground in the sun.
+    glm::vec3 color = glm::vec3(1.0f);
+    float brightness = 1.0f;
+    // Widths on the picture, in points of a view 1,080 points high, so it
+    // looks the same at every size of the picture: the line's, how far the
+    // dark edge reaches to either side of it, and how far inward the light
+    // does, though never farther than half of the lesser half.
+    float linePoints = 2.0f;
+    float edgePoints = 1.5f;
+    float lightPoints = 14.0f;
+    // What the dark edge multiplies the ground's light by where it is whole,
+    // and how much of it and of the light is drawn, 0 to 1.
+    glm::vec3 edgeColor = glm::vec3(0.1f, 0.05f, 0.03f);
+    float edgeOpacity = 0.5f;
+    float lightOpacity = 0.3f;
+    // A side that works: the way, across (right positive) and along, a unit,
+    // and how much brighter the line and the light are on the side facing
+    // it, 0 none.
+    float sideAcross = 0.0f;
+    float sideAlong = 1.0f;
+    float sideMore = 0.0f;
+    // Seen through what stands on the ground: how much of the line is drawn
+    // over it, 0 (none, it hides the line) to 1, where it stands
+    // no farther than this in front of the ground along the view. There the
+    // ground is taken as a plane: its height at the outline's middle and how
+    // it climbs a metre along X and along Z.
+    float throughOpacity = 0.0f;
+    float throughMetres = 0.5f;
+    float groundHeight = 0.0f;
+    float groundClimbX = 0.0f;
+    float groundClimbZ = 0.0f;
+};
+
 class GroundLayer
 {
 public:
@@ -960,6 +1023,17 @@ public:
     // the high one; 0 outside the grid.
     std::uint16_t LineCellAt(int cellX, int cellZ) const;
 
+    // Why the spec cannot draw an outline (E114), or "" when it can.
+    static std::string OutlineProblem(const GroundOutlineSpec& outline);
+    // The outline drawn from the next frame on, in place of the one before.
+    // False, and nothing changed, for a spec with an OutlineProblem. A frame
+    // draws one: the first of its layers' that has any.
+    bool SetOutline(const GroundOutlineSpec& outline);
+    // No outline.
+    void ClearOutline() { hasOutline = false; }
+    bool HasOutline() const { return hasOutline; }
+    const GroundOutlineSpec& Outline() const { return outlineSpec; }
+
 private:
     void NoteChange(int chunkIndex, const GroundLayerRectangle& rectangle);
     GroundLayerRectangle WholeChunk() const;
@@ -1052,4 +1126,8 @@ private:
     // along +Z, as LineCellAt says them.
     GroundLinesSpec lineSpec;
     std::vector<std::uint16_t> lineCells;
+
+    // The outline (E114), drawn while there is one.
+    GroundOutlineSpec outlineSpec;
+    bool hasOutline = false;
 };

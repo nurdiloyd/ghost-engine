@@ -1623,7 +1623,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
         "or `heightfieldPixelNormals` (lit per pixel from the rises baked beside its detail; off, from its normal at "
         "the vertices) or `heightfieldSmoothNormals` (lit where it has no detail from a cubic spline through its "
         "samples in twos, a slope with no step of the samples' lattice in it; off, from the samples half a sample "
-        "either way, a brink's light a line that steps with the lattice), or `groundMarks` (a ground layer's marks; off, unmarked), or `groundLines` (a ground layer's lines; off, "
+        "either way, a brink's light a line that steps with the lattice), or `groundMarks` (a ground layer's marks; off, unmarked), or `groundLines` (a ground layer's lines and its outline; off, "
         "none), or `groundContours` (a ground layer's contour lines; off, none), or `ambientOcclusion` (the "
         "scene's ambient occlusion; off, none), or `skinning` (an Animator's pose skinned and drawn; off, every rigged "
         "mesh in its rest pose), or `textureCompression` (a mesh's own maps block compressed as they load, a colour map BC1 or BC3, a metal-roughness map and a normal map BC5; off, every texture loaded from then on RGBA8, one already in kept as it is until the project is opened again); and on again. Each is optional; everything on is the picture a game ships. "
