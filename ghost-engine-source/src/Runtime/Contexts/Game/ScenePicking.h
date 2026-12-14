@@ -1,5 +1,6 @@
 #pragma once
 #include "Infrastructure/Components.h"
+#include "Infrastructure/MeshVertex.h"
 
 #include <entt/entt.hpp>
 #include <glm/glm.hpp>
@@ -54,25 +55,43 @@ namespace ScenePicking
     bool RayHitsGeneratedMesh(const glm::vec3& origin, const glm::vec3& direction, const TransformComponent& transform,
                               const GeneratedMeshComponent& generated, float& outDistance);
 
-    // The nearest object a ray meets within maxDistance, through the box its
-    // scale spans, turned as the object is — a sphere through the box that
-    // bounds it, which is how the editor has always picked one. An object
-    // drawn with a mesh its game made is met where its triangles are instead,
-    // since its scale is no box around it, and one drawn with a heightfield
-    // where its ground is (Heightfield.h). `ignored` is never met.
-    bool Raycast(entt::registry& registry, const glm::vec3& origin, const glm::vec3& direction,
-                 float maxDistance, entt::entity ignored, RayHit& outHit);
+    // Whether a ray meets the triangles of a mesh file, three vertices a
+    // triangle (AssetService::MeshVerticesForName), as a Transform places
+    // them, and how far along it first does: an arch is met by its posts and
+    // not by its opening. Both faces count.
+    bool RayHitsMeshVertices(const glm::vec3& origin, const glm::vec3& direction, const TransformComponent& transform,
+                             const std::vector<MeshVertex>& vertices, float& outDistance);
 
-    // The box a mesh file is drawn within, in its own space (SceneRenderer::
-    // MeshBox), for the editor's pick; false when there is none.
-    using MeshBoxLookup = std::function<bool(const std::string&, glm::vec3&, glm::vec3&)>;
+    // What the renderer and the project's assets know of what is drawn, for
+    // the editor's pick. Any of them may be empty, and may answer no.
+    struct DrawnShapes
+    {
+        // The box a mesh file is drawn within, in its own space
+        // (SceneRenderer::MeshBox).
+        std::function<bool(const std::string&, glm::vec3&, glm::vec3&)> meshBox;
+        // A mesh file's triangles, three vertices each; null for one that has
+        // none on the CPU (the library's cube and sphere, one still loading),
+        // which is met by its box.
+        std::function<const std::vector<MeshVertex>*(const std::string&)> meshVertices;
+        // The box of the line a text draws, in its object's own space and
+        // unscaled, since its scale is no part of what is drawn.
+        std::function<bool(const TextRendererComponent&, glm::vec3&, glm::vec3&)> textBox;
+    };
 
-    // The same, with the boxes the renderer draws
-    // mesh files within: an object drawn with one is met by that box as its
-    // Transform places, turns and scales it, rather than by its scale's, so
-    // a model built at its own size (a vehicle of Sands', a glTF file) is
-    // picked where it is drawn. The library's cube and sphere span -1 to 1,
-    // so an object drawn with either is met exactly as before.
+    // What a click selects: what is seen where it lands. The nearest object
+    // DRAWN there is found first, each by what it draws: a heightfield by its
+    // ground, a mesh by its triangles, a posed one by its pose's box, a text
+    // by its line, a system of mesh particles by its particles. An object
+    // that draws nothing (a marker, a lamp, a camera) is met by the box its
+    // scale spans, and is picked when it stands in front of what is drawn, but
+    // never when the camera is inside its box, nor when what is drawn there
+    // is. Two are seen through, and picked by their box only where nothing
+    // else is met, never from inside it: a system of puffs (dust, smoke),
+    // since dust blown about the whole scene took every click, and an
+    // invisible wall (a Collider on an object that draws nothing), since the
+    // walls put round a building stand a little out from it and hid the
+    // ground beside it. Those are selected in the Hierarchy. `ignored` is
+    // never met.
     bool Raycast(entt::registry& registry, const glm::vec3& origin, const glm::vec3& direction,
-                 float maxDistance, entt::entity ignored, const MeshBoxLookup& meshBox, RayHit& outHit);
+                 float maxDistance, entt::entity ignored, const DrawnShapes& shapes, RayHit& outHit);
 }

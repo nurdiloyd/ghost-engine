@@ -430,11 +430,15 @@ Long-form comments: SceneSpec.h, SceneService.h, SceneRenderer.h, Input.h, Agent
   the physics world, which meets only entities with a Collider, as the shape
   each is, the asking behaviour's own entity left out. The editor's pick is its
   own code and not physics (`ScenePicking::Raycast`, jolt-physics.md D11): it
-  meets every object, drawn or not, by the box its scale spans, turned as it
-  is. A turned box is met by carrying the ray into its own frame; one with no
+  selects what is seen where the click lands, a mesh file by its triangles, and
+  an object that draws nothing (a marker, a lamp) by the box its scale spans,
+  turned as it is, when it stands in front of that; never one whose box the
+  camera is inside. Puffs (dust) and invisible walls are clicked through, and
+  selected in the Hierarchy or where nothing else is met (2026-12-15: dust
+  blown over a whole scene took every click). A turned box is met by carrying the ray into its own frame; one with no
   turn keeps the arithmetic it always had, so picking it cannot change
-  (2026-09-26). The editor's pick and outline
-  take an object drawn with a mesh file by the box that mesh is drawn within,
+  (2026-09-26). The editor's outline, and its pick where the triangles are not
+  to be had, take an object drawn with a mesh file by the box that mesh is drawn within,
   as its Transform places it (`SceneRenderer::MeshBox`), since a model is built
   at its own size: the cube and the sphere span -1 to 1, so theirs is the
   scale's box as before (scene-objects.md M6).

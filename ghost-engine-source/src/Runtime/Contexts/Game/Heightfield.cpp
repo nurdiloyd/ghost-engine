@@ -574,8 +574,12 @@ float Heightfield::UnraisedHeightAt(float x, float z) const
 
 bool Heightfield::RayHit(const glm::vec3& origin, const glm::vec3& direction, float& outDistance) const
 {
-    // Where the ray is inside the box the heightfield can fill.
-    glm::vec3 boxMinimum(spec.originX, Lowest(), spec.originZ);
+    // Where the ray is inside the box the heightfield can fill, its floor put
+    // a little under the lowest sample: level ground at the very lowest is the
+    // box's own floor, and a ray that ended there ended a rounding above it as
+    // often as under it, and met nothing.
+    const float floorMarginMetres = 0.01f;
+    glm::vec3 boxMinimum(spec.originX, Lowest() - floorMarginMetres, spec.originZ);
     glm::vec3 boxMaximum(spec.originX + static_cast<float>(spec.samplesX - 1) * spec.sampleMetres, Highest(),
                          spec.originZ + static_cast<float>(spec.samplesZ - 1) * spec.sampleMetres);
     float enter = 0.0f;

@@ -657,21 +657,56 @@ void SceneGame::UseBehaviours(const ghost::ModuleBehaviours& behaviours)
     scene->UseBehaviours(behaviours);
 }
 
+// The box of the line a text draws, measured, its own size and aligned about
+// the origin, in its object's own space: what it is outlined and picked by.
+// As thin as a sprite is authored, so its outline is the line's rectangle and
+// not a box. False for a text that draws nothing.
+static bool TextLineBox(SceneRenderer& renderer, const TextRendererComponent& text, glm::vec3& outMinimum,
+                        glm::vec3& outMaximum)
+{
+    float size = std::max(text.size, 0.0f);
+    float width = renderer.MeasureText(text) * size;
+    float centerX = 0.0f;
+    GhostText::TextAlign align = GhostText::TextLayout::AlignNamed(text.align);
+    if (align == GhostText::TextAlign::Left)
+    {
+        centerX = width * 0.5f;
+    }
+    else if (align == GhostText::TextAlign::Right)
+    {
+        centerX = -width * 0.5f;
+    }
+    glm::vec3 center(centerX, 0.0f, 0.0f);
+    glm::vec3 halfExtents(width * 0.5f, size * 0.5f, size * 0.01f);
+    outMinimum = center - halfExtents;
+    outMaximum = center + halfExtents;
+    return width > 0.0f;
+}
+
 bool SceneGame::Pick(const SceneRay& ray, std::string& outName) const
 {
-    // The ray a behaviour's Scene::Raycast casts, meeting every object rather
-    // than only colliders: an object with nothing to draw and nothing to
-    // collide as is still one the editor has to be able to select.
+    // What is drawn where the ray lands, or an object that draws nothing in
+    // front of it, which the editor has still to be able to select
+    // (ScenePicking::Raycast).
     entt::registry& registry = scene->GetRegistry();
     ScenePicking::RayHit hit;
     SceneRenderer* drawer = renderer.get();
-    ScenePicking::MeshBoxLookup meshBox = [drawer](const std::string& meshName, glm::vec3& outMinimum,
-                                                   glm::vec3& outMaximum)
+    ScenePicking::DrawnShapes shapes;
+    shapes.meshBox = [drawer](const std::string& meshName, glm::vec3& outMinimum, glm::vec3& outMaximum)
     {
         return drawer->MeshBox(meshName, outMinimum, outMaximum);
     };
+    shapes.meshVertices = [](const std::string& meshName)
+    {
+        unsigned long long generation = 0;
+        return Contexts::Get<AssetService>()->MeshVerticesForName(meshName, generation);
+    };
+    shapes.textBox = [drawer](const TextRendererComponent& text, glm::vec3& outMinimum, glm::vec3& outMaximum)
+    {
+        return TextLineBox(*drawer, text, outMinimum, outMaximum);
+    };
     if (!ScenePicking::Raycast(registry, ray.origin, ray.direction, std::numeric_limits<float>::infinity(),
-                               entt::null, meshBox, hit))
+                               entt::null, shapes, hit))
     {
         return false;
     }
@@ -905,22 +940,11 @@ bool SceneGame::ReadBounds(const std::string& name, ObjectBounds& outBounds) con
     const TextRendererComponent* text = registry.try_get<TextRendererComponent>(entity);
     if (text != nullptr && render == nullptr && !registry.all_of<SpriteRendererComponent>(entity))
     {
-        float size = std::max(text->size, 0.0f);
-        float width = renderer->MeasureText(*text) * size;
-        float centerX = 0.0f;
-        GhostText::TextAlign align = GhostText::TextLayout::AlignNamed(text->align);
-        if (align == GhostText::TextAlign::Left)
-        {
-            centerX = width * 0.5f;
-        }
-        else if (align == GhostText::TextAlign::Right)
-        {
-            centerX = -width * 0.5f;
-        }
-        outBounds.center += outBounds.rotation * glm::vec3(centerX, 0.0f, 0.0f);
-        // As thin as a sprite is authored, so the outline is the line's
-        // rectangle and not a box.
-        outBounds.halfExtents = glm::vec3(width * 0.5f, size * 0.5f, size * 0.01f);
+        glm::vec3 lineMinimum(0.0f);
+        glm::vec3 lineMaximum(0.0f);
+        TextLineBox(*renderer, *text, lineMinimum, lineMaximum);
+        outBounds.center += outBounds.rotation * (0.5f * (lineMinimum + lineMaximum));
+        outBounds.halfExtents = 0.5f * (lineMaximum - lineMinimum);
     }
     return true;
 }
