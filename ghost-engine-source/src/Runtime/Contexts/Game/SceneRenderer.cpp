@@ -332,6 +332,9 @@ uniform vec3 u_cameraPosition;
 // every entity as it was before it could say.
 uniform float u_roughness;
 uniform vec3 u_emissive;
+// A soft white light from above in place of the scene's own (E113): its share,
+// and how bright it is on a face turned down and on one turned up.
+uniform vec3 u_softLight;
 // The rest of the material (photoreal.md M3a), each default leaving the entity
 // as it was: 0 is a dielectric; no normal map is the mesh's own normal; no
 // metallic-roughness map leaves both as the numbers say. The maps are data,
@@ -2472,13 +2475,13 @@ vec4 GroundLayerPebbleAt(vec2 ground, float metresPerPixel, out vec2 slope, out 
             slope *= 2.0 / steepest;
         }
     }
-    vec2 cast = -u_sunDirection.xz / max(u_sunDirection.y, 0.05) * height;
-    float castLength = length(cast);
+    vec2 castAlong = -u_sunDirection.xz / max(u_sunDirection.y, 0.05) * height;
+    float castLength = length(castAlong);
     if (castLength > 2.0 * halfLength)
     {
-        cast *= 2.0 * halfLength / castLength;
+        castAlong *= 2.0 * halfLength / castLength;
     }
-    vec2 fromShadow = offset - 0.6 * cast;
+    vec2 fromShadow = offset - 0.6 * castAlong;
     float inShadow = length(vec2(dot(fromShadow, along) / halfLength, dot(fromShadow, across) / halfWidth));
     shadow = shown * 0.85 * (1.0 - smoothstep(0.6, 1.25, inShadow)) * (1.0 - covered) * step(0.0, u_sunDirection.y);
     foot = shown * 0.45 * (1.0 - smoothstep(1.0, 1.5, reach)) * (1.0 - covered);
@@ -2617,13 +2620,13 @@ vec2 GroundLayerCrumbAt(vec2 ground, float metresPerPixel, out vec2 slope, out f
             slope *= 2.0 / steepest;
         }
     }
-    vec2 cast = -u_sunDirection.xz / max(u_sunDirection.y, 0.05) * height;
-    float castLength = length(cast);
+    vec2 castAlong = -u_sunDirection.xz / max(u_sunDirection.y, 0.05) * height;
+    float castLength = length(castAlong);
     if (castLength > 2.0 * radius)
     {
-        cast *= 2.0 * radius / castLength;
+        castAlong *= 2.0 * radius / castLength;
     }
-    float inShadow = length(offset - 0.6 * cast) / radius;
+    float inShadow = length(offset - 0.6 * castAlong) / radius;
     shadow = shown * 0.7 * (1.0 - smoothstep(0.6, 1.25, inShadow)) * (1.0 - covered) * step(0.0, u_sunDirection.y);
     foot = shown * 0.4 * (1.0 - smoothstep(1.0, 1.5, reach)) * (1.0 - covered);
     return vec2(0.82 + 0.3 * GroundLayerHash(square + ivec2(59, 401)), covered);
@@ -4690,6 +4693,19 @@ void main()
         vec3 filled = surface * (1.0 - metallic) * fill;
         lit = lit + shadeAmount * (1.0 - roadUntinted) * filled * (shadeTint - vec3(1.0));
     }
+    // A material's soft light (E113): a share of what the scene's light made
+    // of it, its warm shade with it, given up for a white light from above, as
+    // a figure is lit in a studio, so a blue one is as clear in the shade as in
+    // the sun. As strong as the light on level ground, so it falls with the
+    // day and a night does not make a lantern of it; a quarter of that light's
+    // own colour, so it still belongs to the hour.
+    if (u_softLight.x > 0.0)
+    {
+        vec3 levelLight = u_ambient + kSunStrength * max(u_sunDirection.y, 0.0) * u_sunIntensity * u_sunColor;
+        vec3 whitened = mix(vec3(dot(levelLight, vec3(0.2126, 0.7152, 0.0722))), levelLight, 0.25);
+        float turnedUp = 0.5 + 0.5 * normal.y;
+        lit = mix(lit, surface * whitened * mix(u_softLight.y, u_softLight.z, turnedUp), u_softLight.x);
+    }
 )GLSL"
     // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
     R"GLSL(    // A ground layer's own colour in the shade (E69): where the sun does not
@@ -6704,6 +6720,8 @@ void main()
         float alphaCutoff = -1.0f;
         bool isDoubleSided = false;
         bool isBlended = false;
+        // A file's part's soft light (E113); none without one.
+        glm::vec3 softLight = glm::vec3(0.0f);
         glm::mat3 uvTransform = glm::mat3(1.0f);
     };
 
@@ -6791,6 +6809,7 @@ void main()
         material.occlusionStrength =
             std::isfinite(own.occlusionStrength) ? std::clamp(own.occlusionStrength, 0.0f, 1.0f) : 1.0f;
         material.isDoubleSided = own.isDoubleSided;
+        material.softLight = own.softLight;
         material.uvOffset = entity.uvOffset;
         material.uvTransform = UvOffsetOf(entity.uvOffset) * UvTransformOf(own);
         if (own.alphaMode == MeshMaterial::AlphaMode::Mask)
@@ -7011,6 +7030,7 @@ void SceneRenderer::EnsureResources()
     locCameraPosition = glGetUniformLocation(shaderProgram, "u_cameraPosition");
     locRoughness = glGetUniformLocation(shaderProgram, "u_roughness");
     locEmissive = glGetUniformLocation(shaderProgram, "u_emissive");
+    locSoftLight = glGetUniformLocation(shaderProgram, "u_softLight");
     locFrontFacesOnly = glGetUniformLocation(shaderProgram, "u_frontFacesOnly");
     locAlphaIsFillShare = glGetUniformLocation(shaderProgram, "u_alphaIsFillShare");
     objectHazeAndClouds = FindHazeAndClouds(shaderProgram);
@@ -7581,6 +7601,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         }
         glUniform1f(locRoughness, material.roughness);
         glUniform3fv(locEmissive, 1, glm::value_ptr(material.emissive));
+        glUniform3fv(locSoftLight, 1, glm::value_ptr(material.softLight));
         glUniform1f(locMetallic, material.metallic);
         glUniform1f(locNormalScale, material.normalScale);
         glUniform1i(locHasNormalMap, (material.normalMap != 0) ? 1 : 0);
@@ -14796,7 +14817,9 @@ std::string SceneRenderer::ClusteredLampsHeader() const
     {
         return std::string();
     }
-    return "#extension GL_ARB_shader_storage_buffer_object : require\n#define GHOST_CLUSTERED_LAMPS 1\n";
+    return "#extension GL_ARB_shader_storage_buffer_object : require\n"
+           "#extension GL_ARB_shader_image_load_store : enable\n#extension GL_ARB_shading_language_420pack : enable\n"
+           "#define GHOST_CLUSTERED_LAMPS 1\n";
 #endif
 }
 

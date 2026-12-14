@@ -9,6 +9,7 @@
 
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cstdio>
@@ -240,6 +241,20 @@ namespace
             converted.alphaMode = MeshMaterial::AlphaMode::Blend;
         }
         converted.isDoubleSided = material.double_sided;
+        if (material.extras.data != nullptr)
+        {
+            nlohmann::json extras = nlohmann::json::parse(material.extras.data, nullptr, false);
+            auto readNumber = [&extras](const char* name, float most, float& outNumber)
+            {
+                if (extras.is_object() && extras.contains(name) && extras[name].is_number())
+                {
+                    outNumber = std::clamp(extras[name].get<float>(), 0.0f, most);
+                }
+            };
+            readNumber("softLight", 1.0f, converted.softLight.x);
+            readNumber("softLightBelow", 8.0f, converted.softLight.y);
+            readNumber("softLightAbove", 8.0f, converted.softLight.z);
+        }
         if (material.occlusion_texture.texture != nullptr)
         {
             converted.occlusionTexture = TextureName(material.occlusion_texture, imageNames, data, skipped);

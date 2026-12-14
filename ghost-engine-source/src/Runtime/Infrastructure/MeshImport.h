@@ -43,6 +43,12 @@ struct MeshMaterial
     AlphaMode alphaMode = AlphaMode::Opaque;
     float alphaCutoff = 0.5f;
     bool isDoubleSided = false;
+    // A soft white light from above that the part is lit by in place of the
+    // scene's own, the share x of it (sands-engine.md E113): how bright a face
+    // turned down (y) and one turned up (z) is, against level ground's light.
+    // The material's extras say it: "softLight", "softLightBelow" and
+    // "softLightAbove".
+    glm::vec3 softLight = glm::vec3(0.0f, 0.5f, 1.5f);
     // KHR_texture_transform of the base colour's image, which every image
     // of the part is laid on by: its UVs (as the file has them, V down)
     // scaled, turned counter-clockwise by radians and moved.
@@ -59,6 +65,7 @@ struct MeshMaterial
                emissiveTexture == other.emissiveTexture && occlusionTexture == other.occlusionTexture &&
                occlusionStrength == other.occlusionStrength && alphaMode == other.alphaMode &&
                alphaCutoff == other.alphaCutoff && isDoubleSided == other.isDoubleSided &&
+               softLight == other.softLight &&
                uvOffset == other.uvOffset && uvScale == other.uvScale && uvRotation == other.uvRotation;
     }
     bool operator!=(const MeshMaterial& other) const { return !(*this == other); }
