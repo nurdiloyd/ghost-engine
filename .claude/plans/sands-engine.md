@@ -1,6 +1,6 @@
 # Sands — what the engine gains for it
 
-**Status:** E113, a model material's own soft light, for Sands' D251, is on branch `claude/unruffled-archimedes-a748e0` (2026-12-14, module ABI 212), its merge asked for; before it E109, a ground layer's crumbs strewn out from its edge in drifts, E110, its large ripples calmed from afar and its small ones lifted under a low sun, and E111, its road dusted from afar, for Sands' G90 c, d and f, and E112, a ground layer's smooth cover read with no array of sixteen (on an RTX 2070 SUPER Sands' ground pass 12.8 to 16.3 ms where 30.5 to 33.0, the picture the same), for Sands' G87 p8, are merged into master (module ABI 207); E106 to E108 (G89) before them, and everything is told in the Log.
+**Status:** E113, a model material's own soft light, for Sands' D251, is merged into master (2026-12-14, module ABI 212); before it E109, a ground layer's crumbs strewn out from its edge in drifts, E110, its large ripples calmed from afar and its small ones lifted under a low sun, and E111, its road dusted from afar, for Sands' G90 c, d and f, and E112, a ground layer's smooth cover read with no array of sixteen (on an RTX 2070 SUPER Sands' ground pass 12.8 to 16.3 ms where 30.5 to 33.0, the picture the same), for Sands' G87 p8, are merged into master (module ABI 207); E106 to E108 (G89) before them, and everything is told in the Log.
 
 ## Problem
 
