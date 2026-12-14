@@ -387,8 +387,9 @@ public:
     // exists.
 
     // What the ray hits first, if anything. What answers is the game's to say:
-    // the AI scene answers for every object, drawn or not, because an invisible
-    // wall or an empty marker is still something the editor has to select.
+    // the scene answers with what is seen there, or an empty marker in front of
+    // it, and with dust or an invisible wall only where nothing else is
+    // (ScenePicking::Raycast).
     virtual bool Pick(const SceneRay& ray, std::string& outName) const { return false; }
 
     // The box around an object, turned as the object is, for the editor to
