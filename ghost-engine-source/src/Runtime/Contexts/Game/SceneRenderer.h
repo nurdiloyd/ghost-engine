@@ -1033,6 +1033,7 @@ private:
     GLint locCameraPosition = -1;
     GLint locRoughness = -1;
     GLint locEmissive = -1;
+    GLint locSoftLight = -1;
     GLint locMetallic = -1;
     GLint locHasNormalMap = -1;
     GLint locNormalMap = -1;

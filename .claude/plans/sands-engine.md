@@ -1,6 +1,6 @@
 # Sands — what the engine gains for it
 
-**Status:** nothing open (2026-12-10): E109, a ground layer's crumbs strewn out from its edge in drifts, E110, its large ripples calmed from afar and its small ones lifted under a low sun, and E111, its road dusted from afar, for Sands' G90 c, d and f, and E112, a ground layer's smooth cover read with no array of sixteen (on an RTX 2070 SUPER Sands' ground pass 12.8 to 16.3 ms where 30.5 to 33.0, the picture the same), for Sands' G87 p8, are merged into master (module ABI 207); E106 to E108 (G89) before them, and everything is told in the Log.
+**Status:** E113, a model material's own soft light, for Sands' D251, is on branch `claude/unruffled-archimedes-a748e0` (2026-12-14, module ABI 212), its merge asked for; before it E109, a ground layer's crumbs strewn out from its edge in drifts, E110, its large ripples calmed from afar and its small ones lifted under a low sun, and E111, its road dusted from afar, for Sands' G90 c, d and f, and E112, a ground layer's smooth cover read with no array of sixteen (on an RTX 2070 SUPER Sands' ground pass 12.8 to 16.3 ms where 30.5 to 33.0, the picture the same), for Sands' G87 p8, are merged into master (module ABI 207); E106 to E108 (G89) before them, and everything is told in the Log.
 
 ## Problem
 
@@ -9458,6 +9458,23 @@ table has.
     it, with no array, in the same order.
   The picture is the same (below); no field, no ABI.
 
+- **E113 A model material's own soft light (2026-12-14, for Sands' D251;
+  branch `claude/unruffled-archimedes-a748e0`).** Sands' figure, a vivid
+  blue one, was half as bright in the desert as in the studio light it was
+  drawn and modelled in: the desert's sun is warm and its shade warmer,
+  and a blue surface gives little of either back. Paint alone cannot
+  answer it, since white paint is the brightest there is.
+  - A glTF material's extras say it: `softLight` (0 to 1, the share),
+    `softLightBelow` and `softLightAbove` (0 to 8, how bright a face turned
+    down and one turned up is). `GltfLoader` reads them into
+    `MeshMaterial::softLight`, and the object shader gives that share of
+    what the scene's light made of the part up for a light from above.
+  - The light is as strong as the scene's on level ground, so it falls
+    with the day, and keeps a quarter of its colour. The part still casts
+    and takes no less shadow on others; its own shadowed side is what the
+    share hides.
+  A material that says none is drawn as it was; module ABI 212.
+
 ## Acceptance
 
 - Every item is generic: nothing in the engine names Sands.
@@ -11655,3 +11672,16 @@ Moved here as it stood, since a Status is rewritten and not added to:
   workspace beside it, Sands' Play names a save under
   `Ghost Engine Dev (<name>)/work/game-saves/`, and the developer's
   folder is as it was, file for file. Not run: a Mac.
+
+### 2026-12-14: a model material's own soft light (E113)
+
+- **Why:** the user, of Sands' Sand Officer beside Meshy's picture of it:
+  "hala referansdaki gibi berrak, aydınlık durmuyor", and of the trial
+  with this light: "anladım, güzel. merge and push".
+- **Done:** the entry E113 above.
+- **Verified** in this worktree's editor (GE 1301, Debug) with Sands'
+  branch against it, the figure held at one place and hour: the head's
+  side, top to bottom, within about 15 of 255 of Meshy's preview where it
+  had been about half as bright; the side in the shade as clear as the one
+  in the sun; by night brighter than before and still of the night. Not
+  run: a Mac; Cities; the frame's cost (one uniform, a branch on it).
