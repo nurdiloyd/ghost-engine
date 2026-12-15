@@ -1716,7 +1716,11 @@ class KindTests(unittest.TestCase):
                  {"hold": "small", "head": ["bowl"], "handle": ["stem"], "down": "under"},
                  {"hold": "broom", "head": ["head"], "handle": ["pole"], "down": "-z"},
                  {"hold": "small", "head": ["bowl"], "handle": ["stem"], "rail": True},
-                 {"hold": "small", "head": ["bowl"], "handle": ["stem"], "tips": [0, 0, 0]})
+                 {"hold": "small", "head": ["bowl"], "handle": ["stem"], "tips": [0, 0, 0]},
+                 {"hold": "broom", "head": ["head"], "handle": ["pole"], "apart": {"head": ["head"]}},
+                 {"hold": "broom", "head": ["head"], "handle": ["pole"], "apart": ["head", "pole"]},
+                 {"hold": "broom", "head": ["head"], "handle": ["pole"], "apart": {"Head": ["head"], "pole": ["pole"]}},
+                 {"hold": "broom", "head": ["head"], "handle": ["pole"], "apart": {"head": [], "pole": ["pole"]}})
         for hold in wrong:
             spoon.data["hold"] = hold
             with self.assertRaises(PipelineError, msg=json.dumps(hold)):
@@ -1735,6 +1739,15 @@ class KindTests(unittest.TestCase):
         auger.data["hold"] = {"hold": "broom", "head": ["screw"], "handle": ["rail"], "rail": True}
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(runners.PlaceTool(auger, dry_run=True), {})
+        # A tool whose pieces the game moves apart (Sands' shovel, about its swivel) names them.
+        shovel = Object.Create("shovel", "the shovel", "shovel", None, (1.3, 0.6, 1.0), 4500, root=self.root,
+                               kind="tool")
+        shovel.data["hold"] = {"hold": "broom", "head": ["scoop"], "handle": ["handle"],
+                               "apart": {"scoop": ["scoop"], "handle": ["handle"]}}
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            self.assertEqual(runners.PlaceTool(shovel, dry_run=True), {})
+        self.assertIn('"apart": {"scoop": ["scoop"], "handle": ["handle"]}', printed.getvalue())
 
     def test_a_character_is_placed_from_its_rig_by_the_projects_tool(self):
         # Sands' G88 e: the baked figure is rigged and animated outside the pipeline (Tripo); the place step
