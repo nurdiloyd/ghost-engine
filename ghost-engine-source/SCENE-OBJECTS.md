@@ -441,7 +441,12 @@ own data into the `GroundLayer` it keeps, and raster only. It may have marks
 (`markTexelsPerChunkSide`) kept for the `residentMarkChunks` nearest the camera
 (`TakeWantedMarkChunks`, `WriteMarks`, `ClearMarks`), read between their centres
 and cut at half, drawn as fresh sand — no ripples, `markShade` darker, its grain
-calmer — and faded out before `MarkReachMetres`; and its marks may be pressed
+calmer — and faded out before `MarkReachMetres`; a mark, read between their
+centres before it is cut, may say how far the ground changed there (E119:
+`markFullMetres` at 255), and the layer is then drawn under a dry crust
+`deepCrustMetres` thick in a colour of its own beneath, `deepColor` taken up
+to `deepAmount` over `deepFadeMetres`, on its steep faces too, none where it
+is wet; and its marks may be pressed
 (E19e): a second byte a mark, how deep the ground is pressed there (255 at
 `pressedMarkMetres`), written as the marks are (`WritePressedMarks`,
 `ClearPressedMarks`), read between their centres and not cut, the depth's slope

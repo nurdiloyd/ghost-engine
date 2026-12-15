@@ -1,6 +1,6 @@
 # Sands — what the engine gains for it
 
-**Status:** E118, a smaller export (BC7 where it belongs, its models' images left in the texture cache alone), is merged into master (2026-12-15, GE 1312, module ABI 214 kept): Sands' export 304 MB zipped where 696; its meshes' compression (c) was measured and dropped; E117, a vehicle's wheels turning as it goes under its rolling drag, for Sands' Sand Kart whose wheels stood still, is merged into master (2026-12-15, GE 1311, module ABI 214 kept); E115 and E116, a ParticleSystem's puffs turned, lit from six ways and moved by their own motion, for Sands' G96, are merged into master (2026-12-15, GE 1310, module ABI 214), and everything before them is told in the Log.
+**Status:** E119, a ground layer's colour beneath its dry crust read off its marks, for Sands' damp sand under its cuts (G101), is built and seen on its branch `claude/sand-color-layers-516fa6` (2026-12-16, module ABI 215), not merged; E118, a smaller export (BC7 where it belongs, its models' images left in the texture cache alone), is merged into master (2026-12-15, GE 1312, module ABI 214 kept): Sands' export 304 MB zipped where 696; its meshes' compression (c) was measured and dropped; E117, a vehicle's wheels turning as it goes under its rolling drag, for Sands' Sand Kart whose wheels stood still, is merged into master (2026-12-15, GE 1311, module ABI 214 kept); E115 and E116, a ParticleSystem's puffs turned, lit from six ways and moved by their own motion, for Sands' G96, are merged into master (2026-12-15, GE 1310, module ABI 214), and everything before them is told in the Log.
 
 ## Problem
 
@@ -9656,6 +9656,29 @@ table has.
     export (gltfpack's work, or the editor's own), and a look that the
     quantized normals shade as before. Asked which, the user: "c'yi
     bırak, a ve b'yi master'a birleştir".
+- **E119 A ground layer's colour beneath its dry crust, read off its marks
+  (2026-12-16; branch `claude/sand-color-layers-516fa6`; Sands' G101,
+  D258).** Sands asked what if the sand under where it is dug were
+  another colour, and its user chose damp sand beneath, set on a
+  prototype: a 1.75 cm dry crust, a 1.75 cm fade, #D97A3A 0.7 of the way.
+  - A mark already says how far the ground changed (Sands writes a
+    sheet's 3 cm as 229 of 255), so the layer needs no new data: the
+    game says how far a whole mark is (`GroundLayerSpec::markFullMetres`,
+    0 none), and the look says the colour (`deepColor`, `deepAmount` 0
+    to 2, `deepCrustMetres`, `deepFadeMetres`; the Inspector's
+    "Beneath").
+  - The shader reads the mark as read between its texels before it is
+    cut at half (`GroundLayerMarkAt`'s `changed`), faded with it, on the
+    layer's steep faces too, where it is not multiplied by the cover: a
+    cut's wall is then its own depth under the ground as it stood, dry at
+    its top. The colour is multiplied by `deepColor` against `color`,
+    channel by channel, raised to the share (`smoothstep` from the crust
+    to the crust and the fade, times `deepAmount`), as `wetColor`'s shade
+    is worked out; none where it is wet, which is its wet colour then.
+  - What a mark cannot say: changes past a whole mark are all as deep,
+    a raised change is as deep as a cut one, and none is drawn past
+    where the marks fade.
+  - Module ABI 215 (the look and the spec grew).
 
 ## Acceptance
 
@@ -11961,3 +11984,19 @@ Moved here as it stood, since a Status is rewritten and not added to:
   Every editor's `texture-cache` is encoded again once, as an editor
   first draws a project after it (`kEncoderVersion` 4); the files kept
   by 3 stay on disk, unread, until deleted by hand.
+
+### 2026-12-16: a ground layer's colour beneath its dry crust (E119)
+
+- **Why:** Sands' user: "oyunda kazıdığımız yerin altındaki kum farklı
+  renkte olsa?", then "A'yı dene" (damp sand beneath) and the numbers
+  they set on its prototype.
+- **Done:** the entry E119 above; SCENE-OBJECTS.md's marks.
+- **Verified** in this worktree's editor (GE 1313, ABI 215) with Sands'
+  `claude/sand-color-layers-516fa6`: spoon passes, a shovel's lane of
+  one and two passes, a hole to the clay and a vacuum's crater cut by
+  `game_stroke`, shot with `deepAmount` 0 and 0.7 from the same place at
+  10:00 in the sun, close and from further, and at 17:18 in a dune's
+  shade: the cuts' floors and walls a deeper warm orange, a thin dry band
+  at the walls' tops; wet all over (`game_weather` wetness 1) the two
+  pictures differ by at most 6 of 255. Not measured: its cost, a few
+  operations a pixel on marked sand alone; not seen: a Mac.

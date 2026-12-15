@@ -362,6 +362,22 @@ struct GroundLayerLook
     // until it does. Raster only.
     glm::vec3 wetColor = glm::vec3(-1.0f);
     float dropMetres = 0.025f;
+    // Beneath (sands-engine.md E119): what the layer is under its dry crust,
+    // shown where its marks say it was cut or laid anew, as sand dug into is
+    // damp. A mark says how far the ground changed there, its whole value the
+    // spec's `markFullMetres` (the game's to say). Through the first
+    // `deepCrustMetres` of that the layer keeps its own colour; over the next
+    // `deepFadeMetres` its colour is multiplied, channel by channel, by
+    // `deepColor` against `color` raised to up to `deepAmount` (0 none, 1
+    // `deepColor` itself, up to 2 deeper still the same way), every colour of
+    // its own taken alike, as wetColor takes them. Its steep faces too, so a
+    // cut's wall shows its dry crust at the top and the colour beneath under
+    // it. None where it is wet, which is its wet colour then, and none
+    // without marks or past where they fade out. Raster only.
+    glm::vec3 deepColor = glm::vec3(1.0f);
+    float deepAmount = 0.0f;
+    float deepCrustMetres = 0.0f;
+    float deepFadeMetres = 0.02f;
     // Dry (sands-engine.md E54): what keeps a smooth layer from reading as
     // clay or dough, raster, each none at its default:
     // - `grainRelief`: the layer is rough at the size of a pixel wherever it
@@ -626,6 +642,10 @@ struct GroundLayerSpec : GroundLayerLook
     int residentMarkChunks = 16;
     // How deep a pressed mark of 127 is (`pressedMarkShade`).
     float pressedMarkMetres = 0.0f;
+    // How far the ground changed where a mark is whole, 255 (`deepColor`,
+    // E119): a mark's value is that change in proportion, as far as 255
+    // reaches. 0, the marks say nothing of it and nothing is drawn beneath.
+    float markFullMetres = 0.0f;
     // Where a layer's sides begin (`coversSides`, `standsOnLevelGround`).
     float sidesFromMetres = 0.0f;
     // The road's line (`roadColor`): its half width (0, none), a point on it

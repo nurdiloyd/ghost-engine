@@ -1062,6 +1062,12 @@ uniform float u_groundLayerWetness;
 uniform float u_groundLayerDrying;
 uniform vec3 u_groundLayerWetShade;
 uniform float u_groundLayerDropMetres;
+// Beneath (sands-engine.md E119): what its colour is multiplied by where it
+// was cut deep, channel by channel; and how far (x, 0 none), under how thick
+// a crust (y) and over how deep a fade (z), in metres, with how far the ground
+// changed where a mark is whole (w).
+uniform vec3 u_groundLayerDeepShade;
+uniform vec4 u_groundLayerDeep;
 
 // Between four texels' centres: plusX is +X of the first, plusZ +Z of it.
 float GroundLayerBlend(float first, float plusX, float plusZ, float plusBoth, vec2 within)
@@ -1204,7 +1210,11 @@ vec2 GroundLayerMarksNear(vec2 position)
 // smoothly from one mark to the next, read only where the ground is pressed.
 // Both fade out with the marks, and the slope as a mark shrinks under a
 // pixel too, where it would only flicker.
-float GroundLayerMarkAt(vec2 ground, float distance, vec2 metresPerPixel, out float pressed, out vec2 pressedSlope)
+// A mark, cut at half so its edge is crisp; `changed` is its value as read,
+// faded with it, how far the ground changed there as a share of a whole mark
+// (E119).
+float GroundLayerMarkAt(vec2 ground, float distance, vec2 metresPerPixel, out float pressed, out vec2 pressedSlope,
+                        out float changed)
 {
     float fade = 1.0 - smoothstep(0.8 * u_groundLayerMarkReach, u_groundLayerMarkReach, distance);
     vec2 value = vec2(0.0);
@@ -1225,6 +1235,7 @@ float GroundLayerMarkAt(vec2 ground, float distance, vec2 metresPerPixel, out fl
         }
     }
     pressed = (u_groundLayerHasPressedMarks == 1) ? value.y : 0.0;
+    changed = value.x;
     float edge = max(fwidth(value.x) * 0.5, 0.001);
     return smoothstep(0.5 - edge, 0.5 + edge, value.x);
 }
@@ -3821,6 +3832,7 @@ void main()
     float groundShade = 0.0;
     float groundLip = 0.0;
     float groundMark = 0.0;
+    float groundChanged = 0.0;
     float groundPressed = 0.0;
     vec2 groundPressedSlope = vec2(0.0);
     vec2 groundSlope = vec2(0.0);
@@ -3997,7 +4009,8 @@ void main()
         }
         groundShade = max(groundLip * u_groundLayerEdgeShade * beside, groundLipShade);
         groundMark = groundCover * GroundLayerMarkAt(vWorldPosition.xz, length(vWorldPosition.xz - u_cameraPosition.xz),
-                                                     fwidth(vWorldPosition.xz), groundPressed, groundPressedSlope);
+                                                     fwidth(vWorldPosition.xz), groundPressed, groundPressedSlope,
+                                                     groundChanged);
         groundPressed *= groundCover;
         // Where a heightfield's fine ground is drawn, a game may have pressed
         // its marks into the fine ground itself (E91b): its slope is the
@@ -4360,6 +4373,18 @@ void main()
             groundWet = min(groundWhole, 1.0) * GroundLayerWetAt(vWorldPosition.xz, groundMetresPerPixel,
                                                                  groundRippleCrest);
             groundSurface = groundSurface * mix(vec3(1.0), u_groundLayerWetShade, groundWet);
+        }
+        // Beneath (E119): where it was cut or laid anew, by how far its marks
+        // say the ground changed there, the colour under its dry crust; on its
+        // steep faces too, where the change read between the marks is the
+        // wall's own height under the ground as it stood, so a cut's wall is
+        // dry at its top. None where it is wet, which is its wet colour then.
+        if (u_groundLayerDeep.x > 0.0 && groundChanged > 0.0)
+        {
+            float changedMetres = groundChanged * u_groundLayerDeep.w;
+            float deep = u_groundLayerDeep.x * smoothstep(u_groundLayerDeep.y, u_groundLayerDeep.y + u_groundLayerDeep.z,
+                                                          changedMetres);
+            groundSurface *= mix(pow(u_groundLayerDeepShade, vec3(deep)), vec3(1.0), clamp(groundWet, 0.0, 1.0));
         }
         roughness = mix(roughness, u_groundLayerRoughness, groundWhole);
         metallic = metallic * (1.0 - groundWhole);
@@ -7300,6 +7325,8 @@ void SceneRenderer::EnsureResources()
     groundLayerLocations.drying = glGetUniformLocation(shaderProgram, "u_groundLayerDrying");
     groundLayerLocations.wetShade = glGetUniformLocation(shaderProgram, "u_groundLayerWetShade");
     groundLayerLocations.dropMetres = glGetUniformLocation(shaderProgram, "u_groundLayerDropMetres");
+    groundLayerLocations.deepShade = glGetUniformLocation(shaderProgram, "u_groundLayerDeepShade");
+    groundLayerLocations.deep = glGetUniformLocation(shaderProgram, "u_groundLayerDeep");
     groundLayerLocations.speckle = glGetUniformLocation(shaderProgram, "u_groundLayerSpeckle");
     groundLayerLocations.specklePixels = glGetUniformLocation(shaderProgram, "u_groundLayerSpecklePixels");
     groundLayerLocations.speckleReach = glGetUniformLocation(shaderProgram, "u_groundLayerSpeckleReach");
@@ -11852,6 +11879,13 @@ bool SceneRenderer::UseGroundLayer(const GroundLayer& layer)
     glUniform1f(groundLayerLocations.drying, layer.Drying());
     glUniform3fv(groundLayerLocations.wetShade, 1, glm::value_ptr(wetShade));
     glUniform1f(groundLayerLocations.dropMetres, spec.dropMetres);
+    // E119: the colour beneath against the layer's own, as the wet one is;
+    // none unless it is taken some of the way and the marks say how deep.
+    glm::vec3 deepShade = glm::clamp(DecodeSrgb(spec.deepColor) / glm::max(linear, glm::vec3(0.0001f)), 0.0f, 2.0f);
+    const bool isDeepShown = spec.deepAmount > 0.0f && spec.markFullMetres > 0.0f && layer.HasMarks();
+    glUniform3fv(groundLayerLocations.deepShade, 1, glm::value_ptr(deepShade));
+    glUniform4f(groundLayerLocations.deep, isDeepShown ? spec.deepAmount : 0.0f, spec.deepCrustMetres,
+                spec.deepFadeMetres, spec.markFullMetres);
     // E56: where it flows, as the game last said: the spots nearest the
     // camera, nearest first, as many as the program takes; how far its grain
     // runs in a period and the share of this period gone, worked out in
