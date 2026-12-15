@@ -25,6 +25,11 @@ and the game's numbers, in the model's metres and the game's axes (x right, y up
 tool's tips (the middle of its head's underside) and sole (its head's middle, half width, half length and how far
 its lowest point is under the middle), a broom's socket and grip (the handle's ends, the head's first).
 
+"apart" names the pieces the game moves apart from one another (Sands' shovel, its scoop turned to the way it
+goes and its handle to the hands, about a swivel between them): {"scoop": ["scoop"], "handle": ["handle"]} also
+writes <asset>-scoop.glb and <asset>-handle.glb beside the whole, each of those objects alone in the same frame,
+and the hold.json names them under "apart".
+
     blender -b --factory-startup --python place_tool.py -- <baked.glb> <assets/models/tool-x.glb> '<"hold">'
 """
 import json
@@ -197,6 +202,17 @@ def Place(model, target, hold):
     bpy.ops.export_scene.gltf(filepath=target, export_format="GLB", use_selection=True, export_apply=True,
                               export_yup=True, export_image_format="AUTO", export_materials="EXPORT",
                               export_texcoords=True, export_normals=True, export_tangents=True)
+    for piece, names in sorted(hold.get("apart", {}).items()):
+        bpy.ops.object.select_all(action="DESELECT")
+        alone = Named(objects, names)
+        for obj in alone:
+            obj.select_set(True)
+        bpy.context.view_layer.objects.active = alone[0]
+        path = "{0}-{1}.glb".format(os.path.splitext(target)[0], piece)
+        bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=True,
+                                  export_yup=True, export_image_format="AUTO", export_materials="EXPORT",
+                                  export_texcoords=True, export_normals=True, export_tangents=True)
+        placed.setdefault("apart", {})[piece] = os.path.basename(path)
     with open(os.path.splitext(target)[0] + ".hold.json", "w", encoding="utf-8", newline="\n") as file:
         json.dump(placed, file, indent=2)
         file.write("\n")

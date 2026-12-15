@@ -594,7 +594,15 @@ def HoldProblem(hold):
         return "\"down\" is {0!r} (a small tool's, one of {1})".format(hold["down"], ", ".join(TOOL_AXES))
     if "rail" in hold and (hold["hold"] != "broom" or not isinstance(hold["rail"], bool)):
         return "\"rail\" is {0!r} (a broom's, true or false)".format(hold["rail"])
-    unknown = sorted(set(hold) - {"hold", "head", "handle", "grip", "down", "rail"})
+    if "apart" in hold:
+        apart = hold["apart"]
+        if (not isinstance(apart, dict) or len(apart) < 2
+                or not all(isinstance(piece, str) and piece.isalpha() and piece.islower() for piece in apart)
+                or not all(isinstance(names, list) and names and all(isinstance(name, str) and name for name in names)
+                           for names in apart.values())):
+            return "\"apart\" is {0!r} (two or more pieces, each a lower-case word naming a list of its build's " \
+                   "objects)".format(apart)
+    unknown = sorted(set(hold) - {"hold", "head", "handle", "grip", "down", "rail", "apart"})
     if unknown:
         return "it says {0}, which the place step does not read".format(", ".join(unknown))
     return None
@@ -610,8 +618,9 @@ def PlaceTool(thing, dry_run):
     if problem:
         raise PipelineError("a tool is placed by how it is held: object.json's \"hold\" says \"hold\" (small or "
                             "broom), \"head\" and \"handle\" (lists of its build's objects), and may say \"grip\" "
-                            "(objects), \"down\" (a small tool's, an axis as built: -z unless said) and \"rail\" "
-                            "(a broom's grab rail); " + problem)
+                            "(objects), \"down\" (a small tool's, an axis as built: -z unless said), \"rail\" "
+                            "(a broom's grab rail) and \"apart\" (pieces the game moves apart, each written alone "
+                            "as <asset>-<piece>.glb); " + problem)
     target = thing.PathOf("asset")
     Call(thing, "place", [Blender(thing.root), "-b", "--factory-startup", "--python-exit-code", "1", "--python",
                           project.Tool("place_tool.py"), "--", thing.PathOf("bake_model"), target,
@@ -620,7 +629,10 @@ def PlaceTool(thing, dry_run):
         return {}
     with open(os.path.splitext(target)[0] + ".hold.json", encoding="utf-8") as file:
         placed = json.load(file)
-    return {"bytes": os.path.getsize(target), "hold": placed}
+    answer = {"bytes": os.path.getsize(target), "hold": placed}
+    for piece, name in placed.get("apart", {}).items():
+        answer.setdefault("apart_bytes", {})[piece] = os.path.getsize(os.path.join(os.path.dirname(target), name))
+    return answer
 
 
 CHARACTER_FRONTS = ("+x", "-x", "+z", "-z")
