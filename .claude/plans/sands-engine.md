@@ -1,6 +1,6 @@
 # Sands — what the engine gains for it
 
-**Status:** E118, a smaller export (BC7 where it belongs, its models' images left in the texture cache alone, its meshes compressed), is being built on branch `claude/funny-torvalds-1dc8bb` (2026-12-15): stages a and b done, c next; E117, a vehicle's wheels turning as it goes under its rolling drag, for Sands' Sand Kart whose wheels stood still, is merged into master (2026-12-15, GE 1311, module ABI 214 kept); E115 and E116, a ParticleSystem's puffs turned, lit from six ways and moved by their own motion, for Sands' G96, are merged into master (2026-12-15, GE 1310, module ABI 214), and everything before them is told in the Log.
+**Status:** E118, a smaller export (BC7 where it belongs, its models' images left in the texture cache alone, its meshes compressed), is being built on branch `claude/funny-torvalds-1dc8bb` (2026-12-15): stages a and b done (Sands' export 304 MB zipped where 696), c measured and waiting on the user; E117, a vehicle's wheels turning as it goes under its rolling drag, for Sands' Sand Kart whose wheels stood still, is merged into master (2026-12-15, GE 1311, module ABI 214 kept); E115 and E116, a ParticleSystem's puffs turned, lit from six ways and moved by their own motion, for Sands' G96, are merged into master (2026-12-15, GE 1310, module ABI 214), and everything before them is told in the Log.
 
 ## Problem
 
@@ -9644,10 +9644,17 @@ table has.
     the hash and count of its image. Run, its player read all 320 images
     it drew as shipped (a new game started, the Issue Spoon drawn), with
     no error, and quit with exit code 0.
-  - **c) Meshes compressed (EXT_meshopt_compression).** meshoptimizer's
-    decoder in the runtime's glTF loader, its encoder in the export:
-    the export's models' vertex, index and animation buffers
-    compressed without loss, the file read as before.
+  - **c) Meshes compressed (EXT_meshopt_compression), waiting on the
+    user.** Measured with gltfpack 1.3 on the 144 models b leaves (76 MB,
+    39.9 MB deflated): compressed without loss (`-noq`, its vertices
+    reordered as well) they deflate to 34.6 MB, 5 MB off a download of
+    304; with KHR_mesh_quantization's 8 to 16 bit normals, tangents and
+    weights (positions and UVs kept float, gltfpack's `-vpf -vtf`), to
+    15.1 MB, 25 MB off it (8 %). Without loss is not worth a decoder; the
+    25 MB needs meshoptimizer's decoder and its filters in the runtime's
+    glTF loader, quantized attributes read there, and an encoder at the
+    export (gltfpack's work, or the editor's own), and a look that the
+    quantized normals shade as before. Asked of the user which.
 
 ## Acceptance
 
