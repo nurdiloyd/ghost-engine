@@ -12,7 +12,9 @@ Sands' tools/art/tool-from-parts.py did for Tripo's parts:
   when said (an axis of the model as built: a spoon's bowl lies in its handle's line), else the way the head stands
   off that line when it does by more than a twentieth of the handle's length (bristles under a brush), else the
   model's -z (the tool lying as its sheet draws it). The grip is the "grip" objects' middle when named, else 37 %
-  of the handle's length in from its far end.
+  of the handle's length in from its far end. "along" (an axis of the model as built, the way from its grip to its
+  head) sets the line the tool points along instead of the handle's ends: a spatula whose blade lies at a slant to
+  the line from its cap to its edge points along its blade, so the blade lies level in the game's frame.
 - **broom** (a push broom, a squeegee): its head standing on the sand, its handle rising back towards the player.
   The head's middle at the origin on the ground (the head's lowest point), the handle's ends rising towards +z,
   turned about up alone, so the ground stays level. "rail" reads a grab rail (two arms and a bar across): its
@@ -149,6 +151,8 @@ def Place(model, target, hold):
     head_end, far_end = (first, second) if nearer else (second, first)
     length = (head_end - far_end).length
 
+    if "along" in hold:
+        far_end = head_end - Vector(AXES[hold["along"]]) * length
     if way == "broom":
         rising = far_end - head_end
         rising.z = 0.0
