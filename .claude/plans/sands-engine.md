@@ -1,6 +1,6 @@
 # Sands — what the engine gains for it
 
-**Status:** E115, a ParticleSystem's puffs turned, lit from six ways and in the light a surface beside them takes, and E116, its puffs moved by the engine from a motion set in the Inspector and previewed in the stopped Scene view, for Sands' G96, are built on branch `claude/particle-fx-evaluation-a4a270` (module ABI 214), not merged; E114, one unbroken outline on a ground layer's ground, for Sands' G94, is merged into master (2026-12-15, module ABI 213), and everything before it is told in the Log.
+**Status:** E115, a ParticleSystem's puffs turned, lit from six ways and in the light a surface beside them takes, and E116, its puffs moved by the engine from a motion set in the Inspector and previewed in the stopped Scene view, for Sands' G96, are merged into master (2026-12-15, GE 1310, module ABI 214); E114, one unbroken outline on a ground layer's ground, for Sands' G94, is merged into master (2026-12-15, module ABI 213), and everything before it is told in the Log.
 
 ## Problem
 
@@ -11795,4 +11795,6 @@ Moved here as it stood, since a Status is rewritten and not added to:
   picture between them); the Wheel Kick selected in the stopped Scene
   view throwing about thirty puffs that move from frame to frame. Not
   run: a Mac (four picture units from 12, which a Mac's sixteen hold);
-  Cities.
+  Cities. Merged into master at the user's "Evet, merge et", with Sands'
+  G96 (GE 1310); the performance guard kept its first baseline on this
+  machine and compared nothing.
