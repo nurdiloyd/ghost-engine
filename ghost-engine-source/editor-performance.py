@@ -1888,10 +1888,18 @@ def command_check(arguments, measureParser):
         json.dump(current, handle, indent=1)
     print("Wrote " + output)
     if arguments.keep or not os.path.isfile(keptPath):
+        if os.path.isfile(keptPath):
+            # --keep over a baseline: say which one it replaced, not that there was none.
+            with open(keptPath, encoding="utf-8") as handle:
+                replaced = json.load(handle)
+            why = "--keep replaced the baseline of build %s, %s, %s" % (
+                replaced.get("version"), (replaced.get("commit") or "")[:8], replaced.get("started"))
+        else:
+            why = "there was no baseline before it"
         os.makedirs(os.path.dirname(keptPath), exist_ok=True)
         shutil.copyfile(output, keptPath)
-        print("Kept as the baseline: %s (build %s, %s). Nothing was compared: there was no baseline before "
-              "it." % (keptPath, current["version"], current["commit"][:8]))
+        print("Kept as the baseline: %s (build %s, %s). Nothing was compared: %s." % (
+            keptPath, current["version"], current["commit"][:8], why))
         return 0
     with open(keptPath, encoding="utf-8") as handle:
         baseline = json.load(handle)
