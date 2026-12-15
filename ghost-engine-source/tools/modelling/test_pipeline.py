@@ -1715,6 +1715,8 @@ class KindTests(unittest.TestCase):
                  {"hold": "small", "head": ["bowl"], "handle": ["stem"], "grip": "grip"},
                  {"hold": "small", "head": ["bowl"], "handle": ["stem"], "down": "under"},
                  {"hold": "broom", "head": ["head"], "handle": ["pole"], "down": "-z"},
+                 {"hold": "small", "head": ["bowl"], "handle": ["stem"], "along": "forward"},
+                 {"hold": "broom", "head": ["head"], "handle": ["pole"], "along": "x"},
                  {"hold": "small", "head": ["bowl"], "handle": ["stem"], "rail": True},
                  {"hold": "small", "head": ["bowl"], "handle": ["stem"], "tips": [0, 0, 0]},
                  {"hold": "broom", "head": ["head"], "handle": ["pole"], "apart": {"head": ["head"]}},
@@ -1726,7 +1728,7 @@ class KindTests(unittest.TestCase):
             with self.assertRaises(PipelineError, msg=json.dumps(hold)):
                 runners.PlaceTool(spoon, dry_run=True)
         spoon.data["hold"] = {"hold": "small", "head": ["bowl"], "handle": ["stem", "bowl"], "grip": ["grip"],
-                              "down": "y"}
+                              "down": "y", "along": "x"}
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed):
             self.assertEqual(runners.Place(spoon, dry_run=True), {})
@@ -1735,6 +1737,7 @@ class KindTests(unittest.TestCase):
         self.assertIn(spoon.PathOf("bake_model"), said)
         self.assertIn(spoon.PathOf("asset"), said)
         self.assertIn('"down": "y"', said)
+        self.assertIn('"along": "x"', said)
         auger = Object.Create("auger", "the auger", "auger", None, (1.5, 0.3, 1.0), 6000, root=self.root, kind="tool")
         auger.data["hold"] = {"hold": "broom", "head": ["screw"], "handle": ["rail"], "rail": True}
         with contextlib.redirect_stdout(io.StringIO()):
