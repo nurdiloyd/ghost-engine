@@ -1,6 +1,6 @@
 # Sands — what the engine gains for it
 
-**Status:** E115, a ParticleSystem's puffs turned, lit from six ways and in the light a surface beside them takes, and E116, its puffs moved by the engine from a motion set in the Inspector and previewed in the stopped Scene view, for Sands' G96, are merged into master (2026-12-15, GE 1310, module ABI 214); E114, one unbroken outline on a ground layer's ground, for Sands' G94, is merged into master (2026-12-15, module ABI 213), and everything before it is told in the Log.
+**Status:** E117, a vehicle's wheels turning as it goes under its rolling drag, for Sands' Sand Kart whose wheels stood still, is built on branch `sand-kart-wheels-issue-5d8c0b` and measured (2026-12-15, GE 1310), waiting on the user's word to merge; E115 and E116, a ParticleSystem's puffs turned, lit from six ways and moved by their own motion, for Sands' G96, are merged into master (2026-12-15, GE 1310, module ABI 214), and everything before them is told in the Log.
 
 ## Problem
 
@@ -9553,6 +9553,35 @@ table has.
     the scene.
   Module ABI 214, with E115.
 
+- **E117 Wheels that turn under the rolling drag (2026-12-15, for Sands'
+  vehicles; branch `sand-kart-wheels-issue-5d8c0b`).** The user: "sand
+  kart'ın tekerleri dönmüyor?". Measured in Sands: the Sand Kart driven
+  19 m at up to 7 m/s, its wheel's roll 0 degrees all the way, its steer
+  and its spring written. A vehicle's rolling drag (`rollingDrag`) was a
+  touch of every brake, always on, and Jolt locks a wheel whose brake is
+  more than its turning's worth in a step: a standing wheel has none, so
+  no wheel of any vehicle with a motor of its own ever turned, and every
+  one slid. With the drag at 0 the Sand Kart's wheel turned.
+  - Rolling at `kRollsFreeFrom` (0.3 m/s) or faster with no foot on the
+    brake, the drag is a force at each wheel on the ground, against the
+    way the ground goes by under it, the torque its brake share was over
+    its radius, by no more than its tyre grips with there
+    (`PhysicsWorld::DriveVehicle`); Jolt's brake is given nothing, and the
+    wheels turn with the ground. Slower, or under the foot brake, the drag
+    is the brake's touch as before, which holds a vehicle standing on a
+    slope; a wheel the hand brake holds takes none of the force.
+  - A wheel's inertia is a share of the vehicle's mass
+    (`kWheelsInertiaShare`, all its wheels a thousandth of it) and not
+    Jolt's 0.9 kg m2 for any wheel. With Jolt's, the Sand Kart (450 kg)
+    took 2.93 s to nine tenths of its top where 2.53, its wheels a load
+    the motor spun up.
+  - Measured by Sands' motion sheet (its four vehicles, the same game,
+    master's engine against this one): every row within about 1 % (the
+    Sand Kart's pull 31.30 m and 31.28, its roll 10.50 and 10.49, its
+    stop 4.48 and 4.52; the Dune Brush's stop 16.08 and 16.16; the Dune
+    Auger's roll 20.82 and 20.79); its wheels' rims at the vehicle's
+    speed, their slip along 0. No header changed; module ABI 214 stays.
+
 ## Acceptance
 
 - Every item is generic: nothing in the engine names Sands.
@@ -11798,3 +11827,20 @@ Moved here as it stood, since a Status is rewritten and not added to:
   Cities. Merged into master at the user's "Evet, merge et", with Sands'
   G96 (GE 1310); the performance guard kept its first baseline on this
   machine and compared nothing.
+
+### 2026-12-15: wheels that turn under the rolling drag (E117)
+
+- **Why:** the user, of Sands' Sand Kart: "sand kart'ın tekerleri
+  dönmüyor?"; of two fixes offered (the game turning the drawn tyre by
+  the speed, or the engine's drag made a force), "2".
+- **Done:** the entry E117 above.
+- **Verified** in this worktree's editor (GE 1310) with Sands' master
+  against it: the Sand Kart's wheel turning and its rim at the kart's
+  speed (2.66 m/s and 2.66 backing, 5.80 and 5.80 ahead); the motion
+  sheet of the four vehicles, master's engine and this one, every row
+  within about 1 %. Two tries before it are told in the entry: the drag
+  as a torque against each wheel's turning (a heavy vehicle lost most of
+  its drag through Jolt's light wheel, the Dune Auger rolling 91 m where
+  21), and the force on a wheel the hand brake held as well (the Dune
+  Brush stopping in 14.1 m where 16.1). Not run: a Mac; Cities; a
+  guest's view in a room, whose wheels the game turns by the speed.
