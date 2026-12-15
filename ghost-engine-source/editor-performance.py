@@ -598,6 +598,12 @@ def write_project_list(windowDirectory, paths):
 # --- The window ----------------------------------------------------------------
 
 class Window:
+    """A window of its own: a shell, which takes the port the launch is given
+    and draws Home, and its tabs, each project opened a process of its own
+    (editor-tabs-shell.md D10). `port` is the agent port of what the window
+    shows: the shell's while it shows Home, the project's tab's once one is
+    open (follow), the shell's again once that tab went Home."""
+
     def __init__(self, name, debug):
         self.name = name
         self.debug = debug
@@ -679,7 +685,18 @@ class Window:
         self.port = int(portMatch.group(1))
         self.shellPid = int(pidMatch.group(1)) if pidMatch else None
         self.read_shell()
+        if self.shellPort is None:
+            self.shellPort = self.port
         return seconds
+
+    def follow(self, answer):
+        """Where an answer sends the window's driving: open_project on the
+        shell answers with the project's tab's port, go_home in a tab with
+        the shell's (followAgentPort). Answers the port now driven."""
+        port = (answer.get("data") or {}).get("followAgentPort")
+        if isinstance(port, int) and port > 0:
+            self.port = port
+        return self.port
 
     def read_shell(self):
         for attempt in range(40):
@@ -738,7 +755,7 @@ class Window:
         the editor for the next open; answers the seconds until every process ended."""
         processIds = self.processes()
         startedAt = time.perf_counter()
-        command(self.port, "close_window", {"force": True}, 30)
+        command(self.shellPort or self.port, "close_window", {"force": True}, 30)
         for processId in processIds:
             wait_for_exit(processId, 30000)
         self.port = None
@@ -748,20 +765,33 @@ class Window:
         if self.port is not None:
             self.quit()
 
+    def picture_pixels(self):
+        """The pixels a project's picture has: the tab's own while one is
+        driven; on Home the shell's window less its tab strip, the part a
+        tab's picture takes when one opens."""
+        if self.port and self.shellPort and self.port != self.shellPort:
+            return state(self.port)["window"]["pixels"]
+        window = state(self.shellPort or self.port)["window"]
+        strip = int(round(TAB_STRIP_POINTS * (window.get("contentScale") or 1.0))) if self.shellPort else 0
+        return [window["pixels"][0], window["pixels"][1] - strip]
+
     def size(self, width, height):
         """Sizes the shell's window so the tab's picture is width x height pixels,
-        as near as the desktop lets it; answers the tab's pixels."""
+        as near as the desktop and its scale let it; answers the tab's pixels.
+        set_window_size takes points, a pixel being the display's scale of one."""
         target = self.shellPort or self.port
-        askedWidth, askedHeight = width, height + (TAB_STRIP_POINTS if self.shellPort else 0)
+        scale = state(target)["window"].get("contentScale") or 1.0
+        askedWidth = width / scale
+        askedHeight = height / scale + (TAB_STRIP_POINTS if self.shellPort else 0)
         pixels = None
-        for attempt in range(3):
-            command(target, "set_window_size", {"points": [askedWidth, askedHeight]})
+        for attempt in range(4):
+            command(target, "set_window_size", {"points": [int(round(askedWidth)), int(round(askedHeight))]})
             time.sleep(0.6)
-            pixels = state(self.port)["window"]["pixels"]
+            pixels = self.picture_pixels()
             if pixels[0] == width and pixels[1] == height:
                 break
-            askedWidth += width - pixels[0]
-            askedHeight += height - pixels[1]
+            askedWidth += (width - pixels[0]) / scale
+            askedHeight += (height - pixels[1]) / scale
         return pixels
 
 
@@ -881,15 +911,40 @@ class Run:
     # --- Helpers on the open window ---
 
     def open_project(self, path, port=None):
-        port = port or self.window.port
-        answer = command(port, "open_project", {"path": path}, 900)
+        """Opens the project and answers the port that drives it: on the
+        shell (the window on Home) it opens in a tab of its own, whose port
+        the answer names (followAgentPort); in a project's tab, in that tab.
+        Without `port` the window follows it. Code new to the window waits on
+        trust: the tab's state says so (the shell's answer leaves it out), and
+        trust_code there builds it."""
+        asked = port or self.window.port
+        answer = command(asked, "open_project", {"path": path}, 900)
         data = answer.get("data") or {}
-        if not answer.get("ok") and data.get("trustPending"):
-            data = require(command(port, "trust_code", {}, 900), "trust_code " + path)
-        elif not answer.get("ok"):
-            raise RuntimeError("open_project %s: %s" % (path, answer.get("message")))
-        command(port, "wait_for_assets", {}, 600)
-        return data
+        tabPort = data.get("followAgentPort") or asked
+        if port is None:
+            self.window.port = tabPort
+        if not answer.get("ok"):
+            if not (data.get("trustPending") or self.trust_pending(tabPort)):
+                raise RuntimeError("open_project %s: %s" % (path, answer.get("message")))
+            require(command(tabPort, "trust_code", {}, 900), "trust_code " + path)
+        command(tabPort, "wait_for_assets", {}, 600)
+        return tabPort
+
+    def trust_pending(self, port):
+        try:
+            return bool(state(port)["editor"]["build"].get("trustPending"))
+        except (OSError, ValueError, KeyError, TypeError):
+            return False
+
+    def go_home(self, port=None):
+        """go_home where the window is driven (or on `port`): a project's tab
+        ends and the shell draws Home; answers the port Home is driven from."""
+        asked = port or self.window.port
+        answer = command(asked, "go_home")
+        home = (answer.get("data") or {}).get("followAgentPort") or asked
+        if port is None or port == self.window.port:
+            self.window.port = home
+        return home
 
     def scene_view(self, port=None):
         port = port or self.window.port
@@ -915,8 +970,7 @@ class Run:
         self.window.shut()
 
     def s2_map(self):
-        port = self.window.port
-        self.open_project(self.fixtures.template)
+        port = self.open_project(self.fixtures.template)
         command(port, "show_flow", {"shown": True})
         self.measure("S2", "map")
         command(port, "play")
@@ -927,10 +981,9 @@ class Run:
         command(port, "show_flow", {"shown": False})
 
     def s3_to_s5_objects(self):
-        port = self.window.port
-        width, height = self.project_layout()
         for count in OBJECT_COUNTS:
-            self.open_project(self.fixtures.objects(count))
+            port = self.open_project(self.fixtures.objects(count))
+            width, height = self.project_layout()
             self.scene_view()
             command(port, "select_object", {"object": ""})
             self.measure("S3", "%d objects" % count)
@@ -947,11 +1000,10 @@ class Run:
             self.measure("S5", "%d objects, scrolled" % count)
 
     def s6_game_view(self):
-        port = self.window.port
         projects = [("template", self.fixtures.template)] + ([("Desert Sweepers", self.fixtures.sands)]
                                                              if self.fixtures.sands else [])
         for label, path in projects:
-            self.open_project(path)
+            port = self.open_project(path)
             command(port, "show_flow", {"shown": False})
             command(port, "set_view", {"view": "game"})
             self.measure("S6", "%s, stopped" % label)
@@ -963,8 +1015,7 @@ class Run:
         if not self.fixtures.sands:
             self.notes.append("S8: no --sands, skipped")
             return
-        port = self.window.port
-        self.open_project(self.fixtures.sands)
+        port = self.open_project(self.fixtures.sands)
         require(command(port, "show_modelling_panel", {"show": True, "object": ""}), "show_modelling_panel")
         self.measure("S8", "objects' map")
         models = (command(port, "list_models").get("data") or {}).get("objects") or []
@@ -992,8 +1043,7 @@ class Run:
         time.sleep(0.3)
 
     def s9_popups(self):
-        port = self.window.port
-        self.open_project(self.fixtures.template)
+        port = self.open_project(self.fixtures.template)
         self.scene_view()
         for label, name, args in [("command palette", "show_command_palette", {}),
                                   ("Adjust with the sky's colour picker", "show_sky_color_picker", {}),
@@ -1004,7 +1054,7 @@ class Run:
             else:
                 self.notes.append("S9 %s: %s" % (label, answer.get("message")))
             self.close_popups(port)
-        command(port, "go_home")
+        port = self.go_home()
         for label, name, args in [("Home's settings", "show_home_settings", {}),
                                   ("Home's settings with a colour picker", "show_color_picker",
                                    {"name": "Background"})]:
@@ -1042,8 +1092,7 @@ class Run:
         return summary
 
     def s10_hands(self):
-        port = self.window.port
-        self.open_project(self.fixtures.objects(1000))
+        port = self.open_project(self.fixtures.objects(1000))
         self.scene_view()
         width, height = self.project_layout()
         viewport = state(port)["game"]["viewport"]
@@ -1143,9 +1192,8 @@ class Run:
         return centreX, centreY
 
     def s11_edits(self):
-        port = self.window.port
         for count in OBJECT_COUNTS[1:]:
-            self.open_project(self.fixtures.objects(count))
+            port = self.open_project(self.fixtures.objects(count))
             self.scene_view()
             timings = {"edit": [], "undo": [], "redo": []}
             savesBefore = state(port)["editor"]["timing"].get("saves") or 0
@@ -1203,13 +1251,17 @@ class Run:
             firstFrames = self.window.first_frame_milliseconds(self.window.openedAt)
             openAnswer = command(port, "open_project", {"path": self.fixtures.objects(100)}, 900)
             openData = openAnswer.get("data") or {}
+            # The project opens in a tab of its own, driven by its port (D10).
+            port = self.window.follow(openAnswer)
             command(port, "wait_for_assets", {}, 300)
             timing = state(port)["editor"]["timing"]
             build = command(port, "build", {}, 900).get("data") or {}
             play = command(port, "play").get("data") or {}
             time.sleep(1.0)
             stop = command(port, "stop").get("data") or {}
-            home = command(port, "go_home").get("data") or {}
+            homeAnswer = command(port, "go_home")
+            home = homeAnswer.get("data") or {}
+            self.window.follow(homeAnswer)
             quit = self.window.quit()
             rows.append({"launchSeconds": round(launch, 3),
                          "firstFrameMs": max(firstFrames) if firstFrames else None, "openToLoadedMs": openData.get("milliseconds"),
@@ -1249,9 +1301,8 @@ class Run:
         return False
 
     def s13_tabs(self):
-        port = self.window.port
+        port = self.go_home()
         shellPort = self.window.shellPort or port
-        command(port, "go_home")
         self.measure("S13", "1 tab, Home")
         added = []
         for wanted in [2, 4]:
@@ -1262,14 +1313,15 @@ class Run:
             self.measure("S13", "%d tabs, the front one on Home, the rest behind idle" % wanted)
         behind = added[0]
         if behind.get("port"):
-            self.open_project(self.fixtures.template, port=behind["port"])
-            command(behind["port"], "show_flow", {"shown": False})
-            command(behind["port"], "set_view", {"view": "game"})
-            command(behind["port"], "play")
+            behindPort = self.open_project(self.fixtures.template, port=behind["port"])
+            behind["port"] = behindPort
+            command(behindPort, "show_flow", {"shown": False})
+            command(behindPort, "set_view", {"view": "game"})
+            command(behindPort, "play")
             time.sleep(self.arguments.play_settle)
             self.measure("S13", "4 tabs, one behind playing")
-            command(behind["port"], "stop")
-            command(behind["port"], "go_home")
+            command(behindPort, "stop")
+            command(behindPort, "go_home")
         else:
             self.notes.append("S13: new_tab gave no port: %s" % behind)
         ownPid = state(port)["tabs"]["self"]
@@ -1329,14 +1381,13 @@ class Run:
         self.record("S14", variant, result)
 
     def s14_untouched(self):
-        port = self.window.port
         seconds = self.arguments.untouched_seconds
         shellWindow = top_level_window_of(self.window.shellPid) if self.window.shellPid else None
         for where in ["Home", "a project's Scene view"]:
             if where == "Home":
-                command(port, "go_home")
+                port = self.go_home()
             else:
-                self.open_project(self.fixtures.objects(100))
+                port = self.open_project(self.fixtures.objects(100))
                 self.scene_view()
             self.untouched("%s, in front" % where, seconds)
             cover = {}
@@ -1372,23 +1423,25 @@ class Run:
                 time.sleep(2.0)
 
             self.untouched("%s, a tab behind another" % where, seconds, tab_in_front, tab_closed)
-        command(port, "go_home")
+        self.go_home()
 
     def s15_soak(self):
-        port = self.window.port
-        command(port, "go_home")
+        """Open, play, stop and Home over and over: each open is a tab's
+        process that Home ends (D10), so what lives through the loop, and
+        is sampled, is the shell's."""
+        port = self.go_home()
         endAt = time.perf_counter() + self.arguments.soak_seconds
         startedAt = time.perf_counter()
         samples = []
-        tabPid = state(port)["tabs"]["self"]
+        shellPid = state(port)["tabs"]["self"]
         while time.perf_counter() < endAt:
-            command(port, "open_project", {"path": self.fixtures.objects(100)}, 300)
-            command(port, "play")
+            tabPort = self.window.follow(command(port, "open_project", {"path": self.fixtures.objects(100)}, 300))
+            command(tabPort, "play")
             time.sleep(1.0)
-            command(port, "stop")
-            command(port, "go_home")
+            command(tabPort, "stop")
+            port = self.go_home()
             time.sleep(0.5)
-            samples.append((time.perf_counter() - startedAt, process_private_bytes(tabPid)))
+            samples.append((time.perf_counter() - startedAt, process_private_bytes(shellPid)))
         megabytes = [value / 1048576.0 for seconds, value in samples if value]
         slope = None
         if len(samples) > 4:
@@ -1433,15 +1486,15 @@ class Run:
         self.record("S16", variant, summary)
 
     def s16_hitches(self):
-        port = self.window.port
         # A build that compiles: the template's Game.cpp given a new comment
         # while its project is closed, then opened and its code trusted.
-        command(port, "go_home")
+        port = self.go_home()
         gameSource = os.path.join(self.fixtures.objects(1000), "src", "Game.cpp")
         with open(gameSource, "a", encoding="utf-8", newline="\n") as handle:
             handle.write("\n// editor-performance S16 %s\n" % datetime.datetime.now().isoformat())
         opened = command(port, "open_project", {"path": self.fixtures.objects(1000)}, 600)
-        if (opened.get("data") or {}).get("trustPending"):
+        port = self.window.follow(opened)
+        if (opened.get("data") or {}).get("trustPending") or self.trust_pending(port):
             self.scene_view()
             self.longest_frames_while("while a build runs (1000 objects)",
                                       lambda: command(port, "trust_code", {}, 600), self.arguments.hitch_seconds)
@@ -1452,7 +1505,7 @@ class Run:
             # the open a user meets every day: the game loading and its
             # assets arriving, not half a minute of compiling.
             self.open_project(self.fixtures.sands)
-            command(port, "go_home")
+            self.go_home()
             time.sleep(1.0)
             self.longest_frames_while("while Desert Sweepers opens and its assets arrive",
                                       lambda: self.open_project(self.fixtures.sands), self.arguments.hitch_seconds)
@@ -1515,10 +1568,10 @@ class Run:
         except Exception as failure:
             self.notes.append("%s stopped: %s" % (name, failure))
             print("  %s stopped: %s" % (name, failure), flush=True)
-            release_input(self.window.port)
             try:
+                release_input(self.window.port)
                 command(self.window.port, "stop")
-                command(self.window.port, "go_home")
+                self.go_home()
             except Exception:
                 pass
 
@@ -1700,10 +1753,27 @@ CHECK_ROWS = {
 }
 
 
+def main_checkout():
+    """The repository's main checkout (its common git directory's folder),
+    this one when that cannot be read."""
+    common = git_output("rev-parse", "--path-format=absolute", "--git-common-dir")
+    return os.path.dirname(os.path.normpath(common)) if common else REPOSITORY_ROOT
+
+
 def baseline_path(build):
-    """The kept baseline of this machine and build: numbers are a machine's."""
+    """The kept baseline of this machine and build: numbers are a machine's.
+    Kept in the main checkout's workspace, which every worktree's check
+    reads: a worktree's own goes with it when it is removed, and the next
+    branch's check would find none and compare nothing."""
     machine = re.sub(r"[^A-Za-z0-9_-]", "_", os.environ.get("COMPUTERNAME") or "machine")
-    return os.path.join(RUNS_DIRECTORY, "baseline-%s-%s.json" % (machine, build))
+    return os.path.join(main_checkout(), "ghost-engine-workspace", "editor-performance",
+                        "baseline-%s-%s.json" % (machine, build))
+
+
+def stopped_scenarios(run):
+    """The notes of a run's scenarios that stopped before they measured
+    (Run.guarded): a check that holds one has not measured the editor."""
+    return [note for note in run.get("notes") or [] if re.match(r"S\d+ stopped: ", note)]
 
 
 def primary(value):
@@ -1802,6 +1872,15 @@ def command_check(arguments, measureParser):
             return 2
         with open(output, encoding="utf-8") as handle:
             runs.append(json.load(handle))
+        stopped = stopped_scenarios(runs[-1])
+        if stopped:
+            # Nothing kept, nothing compared: a scenario that stopped measured
+            # nothing, and a check that went on would pass on the rest.
+            for note in stopped:
+                print("STOPPED " + note)
+            print("A scenario stopped before it measured (launch %d, %s): nothing was checked." % (launch + 1,
+                                                                                                  output))
+            return 1
     current = best_of(runs)
     current["check"] = {"launches": arguments.launches, "scenarios": arguments.scenarios, "size": arguments.size}
     output = os.path.join(RUNS_DIRECTORY, "%s-%s-%s-check.json" % (stamp, build, current["version"]))
@@ -1809,8 +1888,10 @@ def command_check(arguments, measureParser):
         json.dump(current, handle, indent=1)
     print("Wrote " + output)
     if arguments.keep or not os.path.isfile(keptPath):
+        os.makedirs(os.path.dirname(keptPath), exist_ok=True)
         shutil.copyfile(output, keptPath)
-        print("Kept as the baseline: %s (build %s, %s)" % (keptPath, current["version"], current["commit"][:8]))
+        print("Kept as the baseline: %s (build %s, %s). Nothing was compared: there was no baseline before "
+              "it." % (keptPath, current["version"], current["commit"][:8]))
         return 0
     with open(keptPath, encoding="utf-8") as handle:
         baseline = json.load(handle)
@@ -1825,10 +1906,25 @@ def command_check(arguments, measureParser):
             scenario, variant[:44], label, "%.3f" % before if before is not None else "new", after,
             "  WORSE" if isWorse else "",
             ("launches " + ", ".join("%.3f" % reading for reading in readings)) if readings else ""))
+    # A row the baseline holds that this check did not measure is not passed.
+    def plain(variant):
+        return re.sub(r" \(got [^)]*\)", "", variant)
+
+    for scenario, variants in baseline["results"].items():
+        measured = {plain(name): value for name, value in current["results"].get(scenario, {}).items()}
+        for variant in variants:
+            if headline(measured.get(plain(variant))) or not headline(variants[variant]):
+                continue
+            if variant.startswith("Desert Sweepers") and not arguments.sands:
+                # The Sands checkout the baseline was measured with is gone.
+                print("NOTE %s %s: not measured, no Sands checkout (--sands)" % (scenario, variant))
+                continue
+            worse += 1
+            print("  %-4s %-44s not measured  MISSING" % (scenario, variant[:44]))
     for note in current.get("notes") or []:
         print("NOTE " + note)
     if worse:
-        print("%d row(s) worse than the baseline past their margins." % worse)
+        print("%d row(s) worse than the baseline past their margins, or not measured." % worse)
         return 1
     print("Nothing worse than the baseline past its margin.")
     return 0
