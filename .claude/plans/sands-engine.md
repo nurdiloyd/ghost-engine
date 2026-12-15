@@ -1,6 +1,6 @@
 # Sands — what the engine gains for it
 
-**Status:** E117, a vehicle's wheels turning as it goes under its rolling drag, for Sands' Sand Kart whose wheels stood still, is built on branch `sand-kart-wheels-issue-5d8c0b` and measured (2026-12-15, GE 1310), waiting on the user's word to merge; E115 and E116, a ParticleSystem's puffs turned, lit from six ways and moved by their own motion, for Sands' G96, are merged into master (2026-12-15, GE 1310, module ABI 214), and everything before them is told in the Log.
+**Status:** E117, a vehicle's wheels turning as it goes under its rolling drag, for Sands' Sand Kart whose wheels stood still, is merged into master (2026-12-15, GE 1311, module ABI 214 kept); E115 and E116, a ParticleSystem's puffs turned, lit from six ways and moved by their own motion, for Sands' G96, are merged into master (2026-12-15, GE 1310, module ABI 214), and everything before them is told in the Log.
 
 ## Problem
 
@@ -11844,3 +11844,4 @@ Moved here as it stood, since a Status is rewritten and not added to:
   21), and the force on a wheel the hand brake held as well (the Dune
   Brush stopping in 14.1 m where 16.1). Not run: a Mac; Cities; a
   guest's view in a room, whose wheels the game turns by the speed.
+  Merged into master at the user's "devam et" (GE 1311).
