@@ -355,6 +355,18 @@ std::string GroundLayer::Problem(const GroundLayerSpec& spec)
     {
         return "A ground layer's drop is wider than nothing.";
     }
+    // E119: the colour beneath, of channels 0 to 1, taken 0 to 2 of the way,
+    // under a crust of 0 to 1 metre and over a fade wider than nothing.
+    if (!IsFraction(spec.deepColor.r) || !IsFraction(spec.deepColor.g) || !IsFraction(spec.deepColor.b) ||
+        !std::isfinite(spec.deepAmount) || spec.deepAmount < 0.0f || spec.deepAmount > 2.0f ||
+        !std::isfinite(spec.deepCrustMetres) || spec.deepCrustMetres < 0.0f || spec.deepCrustMetres > 1.0f ||
+        !std::isfinite(spec.deepFadeMetres) || spec.deepFadeMetres <= 0.0f || spec.deepFadeMetres > 1.0f ||
+        !std::isfinite(spec.markFullMetres) || spec.markFullMetres < 0.0f)
+    {
+        return "A ground layer's colour beneath has channels 0 to 1 and is taken 0 (none) to 2 of the way, under a "
+               "crust of 0 to 1 metre and over a fade wider than nothing and at most a metre; a whole mark says a "
+               "change of 0 metres (nothing) or more.";
+    }
     return "";
 }
 
