@@ -182,6 +182,14 @@ namespace
     constexpr JPH::uint kSleepingWheelTestSteps = 30;
     constexpr float kAwakeWheelTestRadii = 0.25f;
     constexpr int kMostAwakeWheelTestSteps = 4;
+    // The speed along a vehicle's facing, metres a second, from which its
+    // rolling drag slows its wheels' turning and no longer holds them with
+    // its brake (PhysicsWorld::DriveVehicle): a wheel of 0.3 m turns once
+    // in some six seconds at it, too slowly to be seen stood still.
+    constexpr float kRollsFreeFrom = 0.3f;
+    // How much of a vehicle's mass its wheels' turning holds, all of them
+    // together (PhysicsWorld::AddVehicle).
+    constexpr float kWheelsInertiaShare = 0.001f;
     // How near two vertices are one, where an edge shared by two triangles
     // is told from a real one (Jolt's enhanced internal edge removal).
     constexpr float kSharedVertexMetres = 0.002f;
@@ -733,8 +741,9 @@ struct PhysicsWorld::Implementation final : public JPH::ContactListener
         // constraint's own function, and written only outside one.
         std::shared_ptr<std::vector<std::pair<float, float>>> grips;
         // What slows it with no pedal: the share of its speed along its
-        // facing lost a second, and the brake every wheel is held with for
-        // its rolling drag, as a share of a full brake.
+        // facing lost a second, and its rolling drag as a share of every
+        // wheel's full brake (a torque against its turning, or its brake,
+        // DriveVehicle).
         float drag = 0.0f;
         float rollingBrake = 0.0f;
         // How far each wheel's suspension hangs with nothing under it.
@@ -2188,6 +2197,7 @@ PhysicsWorld::VehicleId PhysicsWorld::AddVehicle(const Vehicle& vehicle)
     {
         return 0;
     }
+    float bodyMass = 1.0f / std::max(body->GetMotionProperties()->GetInverseMass(), 1.0e-6f);
 
     JPH::VehicleConstraintSettings settings;
     settings.mUp = JPH::Vec3::sAxisY();
@@ -2257,6 +2267,16 @@ PhysicsWorld::VehicleId PhysicsWorld::AddVehicle(const Vehicle& vehicle)
         made->mSuspensionSpring.mDamping = std::max(wheel.suspensionDamping, 0.0f);
         made->mRadius = std::max(wheel.radius, 0.01f);
         made->mWidth = std::max(wheel.width, 0.01f);
+        // Its turning's inertia: the wheels together a thousandth of what
+        // the vehicle's mass holds along, and not Jolt's 0.9 kg m2 for any
+        // wheel. Now that the wheels turn, a heavy wheel on a light vehicle
+        // was a load its motor spun up (a Sands' Sand Kart of 450 kg 6 %
+        // slower from rest), and a front wheel's brake too weak to stop it
+        // turning in a step held it rolling at its best grip, where it had
+        // slid: so a brake locks the wheels it locked, and the vehicle
+        // gathers speed as it did while they never turned.
+        made->mInertia = kWheelsInertiaShare * bodyMass * made->mRadius * made->mRadius /
+                         static_cast<float>(vehicle.wheels.size());
         made->mMaxSteerAngle = wheel.steers ? vehicle.maxSteerRadians : 0.0f;
         float brakeTorque = std::max(vehicle.maxBrakeTorque, 0.0f);
         made->mMaxBrakeTorque = brakeTorque * std::max(wheel.brake, 0.0f);
@@ -2378,7 +2398,6 @@ PhysicsWorld::VehicleId PhysicsWorld::AddVehicle(const Vehicle& vehicle)
         settings.mAntiRollBars.push_back(bar);
     }
 
-    float bodyMass = 1.0f / std::max(body->GetMotionProperties()->GetInverseMass(), 1.0e-6f);
     float drivenRadius = driven.empty() ? 0.3f
                                         : std::max(vehicle.wheels[static_cast<std::size_t>(driven.front())].radius, 0.01f);
     bool hasMotor = vehicle.topSpeed > 0.0f && !driven.empty();
@@ -2517,12 +2536,25 @@ void PhysicsWorld::DriveVehicle(VehicleId vehicle, float throttle, float steerin
     float forward = clamped(throttle, -1.0f, 1.0f);
     float right = clamped(steering, -1.0f, 1.0f);
     float held = clamped(brake, 0.0f, 1.0f);
-    // The rolling drag is a touch of every brake, under whatever the
-    // driver's foot adds. A vehicle with a motor of its own gives Jolt's
-    // engine no pedal: its gearbox stays out of gear and its wheels roll.
-    controller->SetDriverInput(found->second.hasMotor ? 0.0f : forward, right,
-                               std::min(held + found->second.rollingBrake, 1.0f), handbrake ? 1.0f : 0.0f);
     const Implementation::Entry* entry = implementation->Find(found->second.body);
+    const JPH::Body* chassis =
+        (entry != nullptr) ? implementation->system.GetBodyLockInterfaceNoLock().TryGetBody(entry->jolt) : nullptr;
+    JPH::Vec3 ahead = (chassis != nullptr) ? chassis->GetRotation() * (-JPH::Vec3::sAxisZ()) : -JPH::Vec3::sAxisZ();
+    float speedAhead = (chassis != nullptr) ? chassis->GetLinearVelocity().Dot(ahead) : 0.0f;
+
+    // The rolling drag: slower than kRollsFreeFrom, or under the driver's
+    // foot, a touch of every brake, which holds a vehicle standing on a
+    // slope. Faster, with no foot on the brake, a push against it where each
+    // wheel stands (below), and the wheels free to turn: a brake of any
+    // torque holds a wheel that is not turning (Jolt locks one whose brake
+    // is more than its turning's worth in a step, and a standing wheel has
+    // none), so a vehicle always under it slid on wheels that never turned
+    // and drew them so. A vehicle with a motor of its own gives Jolt's
+    // engine no pedal: its gearbox stays out of gear and its wheels roll.
+    bool rollsFree = held <= 0.0f && std::abs(speedAhead) >= kRollsFreeFrom;
+    controller->SetDriverInput(found->second.hasMotor ? 0.0f : forward, right,
+                               rollsFree ? 0.0f : std::min(held + found->second.rollingBrake, 1.0f),
+                               handbrake ? 1.0f : 0.0f);
     if (entry == nullptr)
     {
         return;
@@ -2533,13 +2565,52 @@ void PhysicsWorld::DriveVehicle(VehicleId vehicle, float throttle, float steerin
     {
         bodyInterface.ActivateBody(entry->jolt);
     }
-    const JPH::Body* chassis = implementation->system.GetBodyLockInterfaceNoLock().TryGetBody(entry->jolt);
     if (chassis == nullptr || !chassis->IsDynamic())
     {
         return;
     }
-    JPH::Vec3 ahead = chassis->GetRotation() * (-JPH::Vec3::sAxisZ());
-    float speedAhead = chassis->GetLinearVelocity().Dot(ahead);
+    const JPH::VehicleConstraint& constraint = *found->second.constraint;
+    float stepOfTheSolver = World::FixedTimestep / static_cast<float>(kCollisionSteps);
+
+    // Its rolling drag rolling free, for the step about to be taken: at
+    // each wheel on the ground, the force its share of the brake would
+    // have slowed it with (that torque over the wheel's radius), against
+    // the way the ground goes by under it, by no more than its tyre grips
+    // with there; added without waking it, as its drag below. Not at a
+    // wheel its hand brake holds: there its brake took it, within what the
+    // tyre grips with, and the two together slid no further.
+    const Implementation::HeldVehicle& rolled = found->second;
+    if (rollsFree && rolled.rollingBrake > 0.0f && bodyInterface.IsActive(entry->jolt))
+    {
+        for (JPH::uint index = 0; index < constraint.GetWheels().size(); ++index)
+        {
+            const JPH::WheelWV* wheel = static_cast<const JPH::WheelWV*>(constraint.GetWheel(index));
+            std::size_t place = static_cast<std::size_t>(index);
+            if (!wheel->HasContact() || place >= rolled.radii.size() ||
+                (handbrake && wheel->GetSettings()->mMaxHandBrakeTorque > 0.0f))
+            {
+                continue;
+            }
+            float force = rolled.rollingBrake * wheel->GetSettings()->mMaxBrakeTorque / rolled.radii[place];
+            float carried = std::max(wheel->GetSuspensionLambda(), 0.0f) / stepOfTheSolver;
+            float groundFriction = bodyInterface.GetFriction(wheel->GetContactBodyID());
+            std::pair<float, float> scale = (rolled.grips != nullptr && place < rolled.grips->size())
+                                                ? (*rolled.grips)[place]
+                                                : std::make_pair(1.0f, 1.0f);
+            float gripAlong = (place < rolled.gripsAlong.size()) ? rolled.gripsAlong[place] : 1.0f;
+            float grip = std::sqrt(std::max(gripAlong * groundFriction, 0.0f)) * scale.first;
+            force = std::min(force, grip * carried);
+            JPH::Vec3 along = wheel->GetContactLongitudinal();
+            float goingBy = (chassis->GetPointVelocity(wheel->GetContactPosition()) - wheel->GetContactPointVelocity())
+                                .Dot(along);
+            if (force <= 0.0f || goingBy == 0.0f)
+            {
+                continue;
+            }
+            bodyInterface.AddForce(entry->jolt, along * ((goingBy > 0.0f) ? -force : force),
+                                   wheel->GetContactPosition(), JPH::EActivation::DontActivate);
+        }
+    }
 
     // Its drag, for the step about to be taken: against its speed along its
     // own facing, and nothing to one asleep. Added without waking it: a
@@ -2586,8 +2657,6 @@ void PhysicsWorld::DriveVehicle(VehicleId vehicle, float throttle, float steerin
     {
         return;
     }
-    const JPH::VehicleConstraint& constraint = *motor.constraint;
-    float stepOfTheSolver = World::FixedTimestep / static_cast<float>(kCollisionSteps);
     float torqueEach = std::abs(forward) * push * motor.wheelTorque / static_cast<float>(motor.driven.size());
     for (int index : motor.driven)
     {
