@@ -1493,9 +1493,14 @@ private:
         // The sun's light on a face turned to it, and the fill's.
         glm::vec3 sunLight = glm::vec3(0.0f);
         glm::vec3 fillLight = glm::vec3(0.0f);
-        // What the fill's light is multiplied by on a puff that is solid
-        // (E56): 1 and that much of the shade's tint, as the object program
-        // tints the fill's share of a surface's light.
+        // What the ground sends up (E115), as a surface takes it (E27): its
+        // colour times the fill on it, and times the sun on it, where the sun
+        // reaches it. The fill's again where the scene names no bounce.
+        glm::vec3 groundLight = glm::vec3(0.0f);
+        glm::vec3 groundSunLight = glm::vec3(0.0f);
+        // What the fill's light is multiplied by: 1 and that much of the
+        // shade's tint, as the object program tints the fill's share of a
+        // surface's light; on a solid puff since E56, on every one since E115.
         glm::vec3 fillShade = glm::vec3(1.0f);
         float exposure = 1.0f;
         int toneMapping = 0;
@@ -1523,6 +1528,8 @@ private:
         GLint sunDirection = -1;
         GLint sunLight = -1;
         GLint fillLight = -1;
+        GLint groundLight = -1;
+        GLint groundSunLight = -1;
         GLint fillShade = -1;
         GLint exposure = -1;
         GLint toneMapping = -1;
@@ -1549,7 +1556,7 @@ private:
     int puffDepthHeight = 0;
     // A frame's puffs, each where it is in the world, with its stretch there
     // (a streak's, E45), its system's softness and glow and its distance
-    // along the view, and what is handed to the GPU, sixteen floats a puff.
+    // along the view, and what is handed to the GPU (kPuffFloats a puff).
     struct SortedPuff
     {
         glm::vec3 position = glm::vec3(0.0f);
@@ -1577,6 +1584,10 @@ private:
         int imageRows = 1;
         float frame = 0.0f;
         bool litAcross = false;
+        // How far it is turned, and whether its picture is lit from six ways
+        // (E115).
+        float turn = 0.0f;
+        bool litSixWays = false;
         float depth = 0.0f;
     };
     std::vector<SortedPuff> sortedPuffs;

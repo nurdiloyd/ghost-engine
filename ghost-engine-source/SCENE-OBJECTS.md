@@ -593,7 +593,11 @@ alpha the shape and its colour times the puff's, cut into `"imageColumns"` by
 `"imageRows"` cells as a flipbook whose cell each particle's `frame` names, left
 to right and top to bottom, the fraction blending into the next, and none drawn
 until the picture is in; a `"litAcross"` one's round puffs are lit as a ball
-is, brighter on the side toward the sun and each lamp, graphics-quality.md M5),
+is, brighter on the side toward the sun and each lamp, graphics-quality.md M5;
+a `"litSixWays"` one's picture is twice as wide and holds the light that
+reaches the eye from six ways, which the sun, the sky, the ground and each lamp
+light it by, and each puff may be `turn`ed; every puff is lit by the sky from
+above and the ground's bounce from below, in the scene's shade colour, E115),
 a `"space"`, `"world"` or
 `"local"` (the object's, moving with it), and a `drawDistance`, saved; and its
 particles, a `ParticleSet` the game writes through
@@ -602,6 +606,15 @@ object is listed, picked and outlined by the box round its particles, and
 inspected (its mode and how many there are); its particles are not objects, and
 raster only; `get_state`'s `game.render.particles` counts the systems, mesh
 particles and puffs the last raster frame drew, and the streaks among the puffs.
+A puff system with a `"motion"` (E116, `ParticleMotion`, its fields folded in
+the Inspector in groups) has its puffs moved by the engine each frame of a run:
+the game throws them (`SceneService::EmitParticles` with a `ParticleThrow`:
+where, along what, which way, carried how fast, how many, how hard, how large),
+or the system throws so many a second at its object, and they grow, rise,
+drift on the wind the game sets (`SetParticleWind`), swirl, turn, cross their
+flipbook and fade as its numbers say; `ClearParticles` empties it. Selected
+in a stopped Scene view it shows itself moving, so its numbers are set by what
+they do and saved with the scene.
 
 ## Animators and joints
 

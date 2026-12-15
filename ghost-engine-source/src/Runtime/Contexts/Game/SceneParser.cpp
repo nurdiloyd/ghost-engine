@@ -1,7 +1,9 @@
 #include "Contexts/Game/SceneParser.h"
 #include "Contexts/Game/DefaultCamera.h"
 #include "Contexts/Game/GroundLayerLookFields.h"
+#include "Contexts/Game/ParticleMotionFields.h"
 #include "Contexts/Game/WorldConstants.h"
+#include "Infrastructure/HexColor.h"
 #include "Infrastructure/Particles.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -953,6 +955,66 @@ namespace
         ReadOptionalFloat(obj, "softness", edit.softness);
     }
 
+    // A ParticleSystem's motion (sands-engine.md E116) as the file gives it,
+    // onto its defaults, by ParticleMotionFields: a number held to its range, a
+    // switch, a colour as "#RRGGBB". A field it does not know, or of the wrong
+    // kind, keeps its default.
+    ParticleMotion ReadParticleMotion(const json& obj)
+    {
+        ParticleMotion motion;
+        for (const auto& item : obj.items())
+        {
+            const ParticleMotionField* field = ParticleMotionFields::Find(item.key());
+            const json& value = item.value();
+            if (field == nullptr)
+            {
+                continue;
+            }
+            if (field->number != nullptr && value.is_number())
+            {
+                motion.*(field->number) = std::clamp(value.get<float>(), field->least, field->most);
+            }
+            else if (field->toggle != nullptr && value.is_boolean())
+            {
+                motion.*(field->toggle) = value.get<bool>();
+            }
+            else if (field->color != nullptr && value.is_string())
+            {
+                GroundLayerLookFields::ParseHex(value.get<std::string>(), motion.*(field->color));
+            }
+        }
+        return motion;
+    }
+
+    // And as a scene file writes it: only the fields that are not their
+    // default.
+    ordered_json WriteParticleMotion(const ParticleMotion& motion)
+    {
+        const ParticleMotion defaults;
+        ordered_json motionJson = ordered_json::object();
+        for (const ParticleMotionField& field : ParticleMotionFields::All())
+        {
+            if (ParticleMotionFields::IsSame(field, motion, defaults))
+            {
+                continue;
+            }
+            if (field.number != nullptr)
+            {
+                motionJson[field.name] = motion.*(field.number);
+            }
+            else if (field.toggle != nullptr)
+            {
+                motionJson[field.name] = motion.*(field.toggle);
+            }
+            else
+            {
+                const glm::vec3 shown = glm::clamp(motion.*(field.color), glm::vec3(0.0f), glm::vec3(1.0f));
+                motionJson[field.name] = HexColor::Format(Vector4(shown.r, shown.g, shown.b, 1.0f));
+            }
+        }
+        return motionJson;
+    }
+
     // Its own fields, and a MeshRenderer's from the same entry: a mesh system
     // names its mesh and material as an object's MeshRenderer does.
     void ReadParticleSystemEdit(const json& obj, ParticleSystemEditSpec& edit)
@@ -972,6 +1034,11 @@ namespace
         ReadOptionalInt(obj, "imageColumns", edit.imageColumns);
         ReadOptionalInt(obj, "imageRows", edit.imageRows);
         ReadOptionalBool(obj, "litAcross", edit.litAcross);
+        ReadOptionalBool(obj, "litSixWays", edit.litSixWays);
+        if (obj.contains("motion") && obj["motion"].is_object())
+        {
+            edit.motion = ReadParticleMotion(obj["motion"]);
+        }
     }
 
     template <typename Value>
@@ -1135,6 +1202,11 @@ namespace
         MergeField(particleSystem.imageColumns, edit.imageColumns);
         MergeField(particleSystem.imageRows, edit.imageRows);
         MergeField(particleSystem.litAcross, edit.litAcross);
+        MergeField(particleSystem.litSixWays, edit.litSixWays);
+        if (edit.motion.has_value())
+        {
+            particleSystem.motion = edit.motion;
+        }
     }
 
     // A new scene's camera (DefaultCamera.h), as an object.
@@ -2079,6 +2151,14 @@ std::string SceneParser::SerializeSpec(const SceneSpec& spec)
                 if (particleSystem.litAcross)
                 {
                     particleSystemJson["litAcross"] = true;
+                }
+                if (particleSystem.litSixWays)
+                {
+                    particleSystemJson["litSixWays"] = true;
+                }
+                if (particleSystem.motion.has_value())
+                {
+                    particleSystemJson["motion"] = WriteParticleMotion(particleSystem.motion.value());
                 }
             }
             else

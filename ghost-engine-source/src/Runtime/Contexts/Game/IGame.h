@@ -684,6 +684,14 @@ public:
     // is not active is not stepped at all.
     virtual void Update(float deltaTime, const GameFrame& frame) {}
 
+    // A stopped game's object, selected in the Scene view, shown moving where it
+    // only moves in a run: a particle system with a motion, which throws its
+    // puffs while it is looked at, so its numbers are set on what they do
+    // (sands-engine.md E116). Called once a frame while the game is stopped,
+    // with an empty name for nothing; what the last one showed is put away when
+    // the name changes. True while there is something moving to draw.
+    virtual bool PreviewObject(const std::string& name, float deltaTime) { return false; }
+
     // A second update pass, after every system has had its Update. Work that has
     // to see the settled state of the frame goes here — rebuilding geometry from
     // what the tools just changed, most of all.

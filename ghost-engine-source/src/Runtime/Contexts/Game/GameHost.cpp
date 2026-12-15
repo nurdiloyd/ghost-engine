@@ -568,6 +568,11 @@ void GameHost::Update()
     {
         simulatedSeconds += deltaTime;
     }
+    else if (activeGame->PreviewObject((activeView == GameView::Scene) ? selectedObject : std::string(), deltaTime))
+    {
+        // The stopped Scene view's selected particles, moving.
+        WindowService::KeepDrawing();
+    }
     if (isStepping)
     {
         --stepsOwed;

@@ -1,6 +1,6 @@
 # Sands — what the engine gains for it
 
-**Status:** E114, one unbroken outline on a ground layer's ground, for Sands' G94, is merged into master (2026-12-15, module ABI 213); E113, a model material's own soft light, for Sands' D251, is merged into master (2026-12-14, module ABI 212); before it E109, a ground layer's crumbs strewn out from its edge in drifts, E110, its large ripples calmed from afar and its small ones lifted under a low sun, and E111, its road dusted from afar, for Sands' G90 c, d and f, and E112, a ground layer's smooth cover read with no array of sixteen (on an RTX 2070 SUPER Sands' ground pass 12.8 to 16.3 ms where 30.5 to 33.0, the picture the same), for Sands' G87 p8, are merged into master (module ABI 207); E106 to E108 (G89) before them, and everything is told in the Log.
+**Status:** E115, a ParticleSystem's puffs turned, lit from six ways and in the light a surface beside them takes, and E116, its puffs moved by the engine from a motion set in the Inspector and previewed in the stopped Scene view, for Sands' G96, are built on branch `claude/particle-fx-evaluation-a4a270` (module ABI 214), not merged; E114, one unbroken outline on a ground layer's ground, for Sands' G94, is merged into master (2026-12-15, module ABI 213), and everything before it is told in the Log.
 
 ## Problem
 
@@ -9499,6 +9499,60 @@ table has.
     ground to it. `set_raster_debug`'s `groundLines` turns it off too.
   A layer with no outline is drawn as it was; module ABI 213.
 
+- **E115 Puffs turned, lit from six ways, in a surface's light (2026-12-15,
+  for Sands' G96; branch `claude/particle-fx-evaluation-a4a270`).** The
+  user: "particle'lar genel olarak güzel durmuyor". Measured in Sands: its
+  dust's picture was sixteen unrelated blots, every puff of a system the
+  same way up, and dust lit by the sky's fill alone stood grey and khaki
+  over red sand at 16:36, which the sand beside it was not.
+  - `PuffParticle::turn`, radians about the way it is looked along. A
+    round puff's quad, picture and light across turn with it; a streak and
+    a flat one do not.
+  - `ParticleSystem.litSixWays`: its picture twice as wide as its
+    flipbook, the left half's red, green and blue the light that reaches
+    the eye from the right, above and behind, the right half's from the
+    left, below and the front, alpha the shape. Each way is read off the
+    sun's, the sky's, the ground's and each lamp's way as the turned
+    picture has it, so a puff is lit as the volume it was baked from;
+    its colour is the puff's.
+  - Every puff is lit by the sky from above and the ground's bounce from
+    below (the scene's `bounceColor`, by the sun where the ground has it),
+    as the object program lights a surface, half and half where it is lit
+    the same all over, and both in the scene's shade colour (E27). A
+    solid puff keeps its light from above.
+  - Up to four pictures are bound at once, each puff saying which is its
+    own, so puffs of that many systems among each other, back to front,
+    are one draw and not one each (Sands' dust and blown sand were 150
+    draws in a frame, now one).
+  A system that names none of it is drawn as before, its dust lit by the
+  bounce too; module ABI 214.
+
+- **E116 A ParticleSystem that moves its own puffs (2026-12-15, for
+  Sands' G96; the same branch).** Every effect of Sands' was C++: where
+  each puff is born, how it grows, rises, drifts and fades, tuned by
+  rebuilding the game. As Unity's modules:
+  - `ParticleMotion` (Particles.h), `"motion": {...}` in a puff
+    system's entry and a folded group of the Inspector's rows a field
+    (`ParticleMotionFields`, one list for the parser and the Inspector):
+    birth (so many a second at the object, the most at once, a spread),
+    life and size (grown by its age to a power), look (two colours, an
+    opacity, its fade in and out), throw (along, up, to the sides, out
+    round), air (drag toward the wind's share, rise, a swirl of eddies of
+    a size that bunch nothing, gravity), turn and frames (a spin slowing
+    with age, the flipbook's first cell and cells crossed), and a streak
+    along its way.
+  - `SceneService::EmitParticles(handle, ParticleThrow)`: a game says
+    where, along what, which way, carried how fast, how many, how hard,
+    how large and how thick; the engine moves them each frame of a run
+    (`ParticleMover`, on the system's data alone), not while a game holds
+    its bodies, in a wind the game sets (`SetParticleWind`), and writes
+    the puffs. `ClearParticles` empties a system.
+  - A stopped world's selected system shows itself moving in the Scene
+    view (`IGame::PreviewObject`), as many a second as it throws or about
+    thirty at once, so its numbers are set by what they do and saved with
+    the scene.
+  Module ABI 214, with E115.
+
 ## Acceptance
 
 - Every item is generic: nothing in the engine names Sands.
@@ -11725,3 +11779,20 @@ Moved here as it stood, since a Status is rewritten and not added to:
   where this one drew it in 2.29, less than two runs of one build differ.
   Not run: a Mac; Cities; a slower GPU, where the object program's
   registers told before (E112).
+
+### 2026-12-15: puffs turned, lit from six ways, and moved by their own motion (E115, E116)
+
+- **Why:** the user, of Sands' particles: "particle'lar genel olarak
+  güzel durmuyor" and whether the engine's system was up to the
+  industry's; after a trial in the game against Effekseer and the
+  others, "Evet, başla".
+- **Done:** the entries E115 and E116 above.
+- **Verified** in this worktree's editor (GE 1309) with Sands' branch
+  against it, driving the Sand Kart over the dunes: the wheels' dust a
+  lit, turning lump at 10:30 and the sand's own red at 16:36, where the
+  fill alone had drawn it khaki; the puffs' pass 0.06 ms on the GPU and
+  one draw for two pictures and the blown sand (it had been one a
+  picture between them); the Wheel Kick selected in the stopped Scene
+  view throwing about thirty puffs that move from frame to frame. Not
+  run: a Mac (four picture units from 12, which a Mac's sixteen hold);
+  Cities.
