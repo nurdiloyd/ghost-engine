@@ -1,6 +1,6 @@
 # Sands — what the engine gains for it
 
-**Status:** E118, a smaller export (BC7 where it belongs, its models' images left in the texture cache alone, its meshes compressed), is being built on branch `claude/funny-torvalds-1dc8bb` (2026-12-15): stage a done, b next; E117, a vehicle's wheels turning as it goes under its rolling drag, for Sands' Sand Kart whose wheels stood still, is merged into master (2026-12-15, GE 1311, module ABI 214 kept); E115 and E116, a ParticleSystem's puffs turned, lit from six ways and moved by their own motion, for Sands' G96, are merged into master (2026-12-15, GE 1310, module ABI 214), and everything before them is told in the Log.
+**Status:** E118, a smaller export (BC7 where it belongs, its models' images left in the texture cache alone, its meshes compressed), is being built on branch `claude/funny-torvalds-1dc8bb` (2026-12-15): stages a and b done, c next; E117, a vehicle's wheels turning as it goes under its rolling drag, for Sands' Sand Kart whose wheels stood still, is merged into master (2026-12-15, GE 1311, module ABI 214 kept); E115 and E116, a ParticleSystem's puffs turned, lit from six ways and moved by their own motion, for Sands' G96, are merged into master (2026-12-15, GE 1310, module ABI 214), and everything before them is told in the Log.
 
 ## Problem
 
@@ -9624,7 +9624,26 @@ table has.
     such a stub as the image it stands for, so the player finds the
     same file. An image the cache does not hold (one no material reads
     as a map, one that did not decode) stays. A player that cannot
-    read a stub's levels draws without it and says why.
+    read a stub's levels draws without it and says why
+    (`TextureDecoder`); the tracer draws without it, and a model loaded
+    again keeps the texture it drew (`AssetService`). The rewrite is
+    `GlbImages::Replace` (`Editor/Contexts/Editor/Builder/GlbImages.cpp`):
+    the JSON kept as it was but for the views' offsets and lengths, an
+    image's view given its stub only where nothing but images given the
+    same stub reads it, every view of the file's own buffer laid out
+    again at a multiple of four bytes, written beside and renamed into
+    place; `TextureBake::Bake` runs it on every core once every image
+    is in, so an image two files share is left out of both. A
+    manifest's `"exportKeepsModelImages": true` keeps the images, for a
+    game that reads them itself. Done: Sands' export from this branch's
+    editor (38 s, the whole export) left 563 images out of its 144
+    models, 72 MB where 461, the export 1.00 GB where 1.41 and 304 MB
+    deflated where 696 (export 54); every model read against
+    its source (`check_stripped.py`, the scratchpad's): its JSON the same
+    but for the layout, its other 6704 views byte for byte, each stub
+    the hash and count of its image. Run, its player read all 320 images
+    it drew as shipped (a new game started, the Issue Spoon drawn), with
+    no error, and quit with exit code 0.
   - **c) Meshes compressed (EXT_meshopt_compression).** meshoptimizer's
     decoder in the runtime's glTF loader, its encoder in the export:
     the export's models' vertex, index and animation buffers
@@ -11910,3 +11929,16 @@ Moved here as it stood, since a Status is rewritten and not added to:
   (`run_export`): "317 read as they were kept", no folder of its own
   written, `stop_export` exit 0. Not run: a Mac, and a Mac's export for
   Windows (whose bake now encodes everything itself).
+
+### 2026-12-15: the images left out of an exported model (E118 b)
+
+- **Why:** the user's "evet, başla" to E118; of Sands' export 54, 408 MB
+  of its models' 466 MB were images the player only hashes once its
+  `texture-cache` holds them.
+- **Done:** the entry E118 b above; BUILD.md's "An export's images".
+- **Verified** in this worktree's editor (GE 1311) with Sands: a Windows
+  development export (38 s, its bake taking all 530 images as kept),
+  its models checked against their sources file by file, and the export
+  run from the editor through its title into a new game: every image
+  read as shipped, none encoded, no error, exit code 0. Not run: a Mac;
+  a `.gltf` (left as it is); a project with `"exportKeepsModelImages"`.

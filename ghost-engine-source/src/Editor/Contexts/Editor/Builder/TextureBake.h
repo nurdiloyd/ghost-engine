@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <functional>
 #include <string>
+#include <vector>
 
 // An export's images, encoded before it leaves (sands-engine.md E87). A
 // player block compresses a mesh's images the first time each is shown and
@@ -30,6 +31,13 @@ namespace TextureBake
         int unreadable = 0;
         // Of the taken and the encoded, those whose levels are BC7.
         int bc7 = 0;
+        // Where the images were left out of the models (E118 b): how many
+        // were, the .glb files' bytes before and after, and each file that
+        // could not be rewritten, with why.
+        int leftOut = 0;
+        std::uintmax_t modelBytesBefore = 0;
+        std::uintmax_t modelBytesAfter = 0;
+        std::vector<std::string> notRewritten;
         // What the folder written holds, in bytes.
         std::uintmax_t bytes = 0;
         bool wasCancelled = false;
@@ -43,10 +51,14 @@ namespace TextureBake
     // and what is encoded here is kept there too, so a second export of the
     // same images encodes nothing; but only where this editor's driver and
     // the player's agree on BC7, since the editor's folder holds what its
-    // own driver takes. `isCancelled` is asked between images; `onProgress`
-    // is told a share of 0 to 1 from any of the threads. ANY THREAD but not
-    // the main one's GL: it decodes and compresses on the CPU alone.
+    // own driver takes. With `leavesImagesOut`, every .glb under
+    // `projectDirectory` then carries, in place of each image
+    // `outDirectory` holds, that image's key stub alone (E118 b): the
+    // project there must be the export's copy. `isCancelled` is asked
+    // between images; `onProgress` is told a share of 0 to 1 from any of
+    // the threads. ANY THREAD but not the main one's GL: it decodes and
+    // compresses on the CPU alone.
     Report Bake(const std::filesystem::path& projectDirectory, const std::filesystem::path& outDirectory,
-                const std::string& keptDirectory, bool takesBc7, const std::function<bool()>& isCancelled,
-                const std::function<void(float)>& onProgress);
+                const std::string& keptDirectory, bool takesBc7, bool leavesImagesOut,
+                const std::function<bool()>& isCancelled, const std::function<void(float)>& onProgress);
 }

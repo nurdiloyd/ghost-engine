@@ -46,8 +46,19 @@ namespace TextureCompression
 
     // What an image file's bytes encode to as `kind` (E65d): a hash of the
     // bytes, the kind and this encoder's version, so a changed image, a
-    // changed use or a changed encoder is another key. ANY THREAD.
+    // changed use or a changed encoder is another key. A key stub (below)
+    // gives the key of the image it stands for. ANY THREAD.
     std::uint64_t KeyOf(const std::vector<unsigned char>& encodedImage, TextureLoader::CompressionKind kind);
+
+    // What an exported model carries in place of an image whose levels its
+    // export's texture-cache holds (sands-engine.md E118 b): 32 bytes, a
+    // mark no image file begins with, then the hash of the image's bytes
+    // and their count, which is all KeyOf reads of them. ANY THREAD.
+    std::vector<unsigned char> KeyStubOf(const std::vector<unsigned char>& encodedImage);
+
+    // Whether `bytes` are such a stub, and not an image to decode. ANY
+    // THREAD.
+    bool IsKeyStub(const std::vector<unsigned char>& bytes);
 
     // Where a player's application carries its project's images already
     // encoded (E87: `texture-cache` beside the bundled project, written by

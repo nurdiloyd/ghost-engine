@@ -1029,8 +1029,11 @@ const TextureLoader::Pixels* AssetService::TexturePixelsForName(const std::strin
         {
             isDecoded = TextureLoader::Decode(filePath.string(), found->second.pixels);
         }
-        else if (embedded != embeddedImages.end() && embedded->second)
+        else if (embedded != embeddedImages.end() && embedded->second &&
+                 !TextureCompression::IsKeyStub(*embedded->second))
         {
+            // An image an export left out of its model (E118 b) is only its
+            // key: the tracer draws without it.
             isDecoded = TextureLoader::DecodeFromMemory(*embedded->second, assetName, found->second.pixels);
         }
         if (!isDecoded)
@@ -1058,9 +1061,11 @@ void AssetService::KeepEmbeddedImages(MeshImport& import)
         streaming->pendingTextures.erase(image.name);
 
         // Drawn already, from the copy this file had before: into the same
-        // texture name, as a reloaded image file is.
+        // texture name, as a reloaded image file is. An image an export left
+        // out of its model (E118 b) is its key alone, which stands for the
+        // image drawn.
         std::unordered_map<std::string, LoadedTexture>::iterator loaded = loadedTextures.find(image.name);
-        if (loaded == loadedTextures.end())
+        if (loaded == loadedTextures.end() || TextureCompression::IsKeyStub(*embeddedImages[image.name]))
         {
             continue;
         }

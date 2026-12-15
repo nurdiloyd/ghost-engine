@@ -385,7 +385,13 @@ Windows traps:
   (sands-engine.md E87), which its player reads before it encodes
   anything itself: a first start waits for none. The folder is as large
   as the images are once block compressed (Sands: 720 MB); a project's
-  manifest says `"exportEncodesTextures": false` to leave them out.
+  manifest says `"exportEncodesTextures": false` to leave them out. A
+  colour map is encoded BC7 where BC1 shows and the player's driver
+  takes it (every Windows player; sands-engine.md E118 a). The exported
+  models then carry, in place of each image the folder holds, its key
+  alone (32 bytes, E118 b): Sands' models went from 461 MB to 72 MB, its
+  export from 696 MB to 304 MB zipped. `"exportKeepsModelImages": true`
+  keeps the images in them, for a game that reads them itself.
 - **What an export ships.** The Debug CRT (`VCRUNTIME140D.dll`,
   `MSVCP140D.dll`, `ucrtbased.dll`) is installed only by the Build Tools and
   may not be redistributed, so a PC without them cannot start the Debug

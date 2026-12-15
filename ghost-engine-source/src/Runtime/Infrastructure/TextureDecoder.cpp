@@ -37,6 +37,14 @@ namespace
                 return result;
             }
         }
+        // An image an export left out of its model, whose levels are not
+        // where its key says (E118 b): nothing to decode.
+        if (encoded != nullptr && TextureCompression::IsKeyStub(*encoded))
+        {
+            result.why = "the export left this image out of its model, and its encoded levels are not in the "
+                         "export's texture-cache";
+            return result;
+        }
         result.isDecoded = TextureLoader::DecodeQuietly(job.path, encoded, result.pixels, result.why);
         if (result.isDecoded && job.compression != TextureLoader::CompressionKind::None)
         {
