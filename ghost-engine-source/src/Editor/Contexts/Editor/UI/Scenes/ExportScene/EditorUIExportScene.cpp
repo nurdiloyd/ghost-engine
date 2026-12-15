@@ -20,6 +20,7 @@
 #include "Infrastructure/Constants.h"
 #include "Infrastructure/Process.h"
 #include "Infrastructure/SaveFiles.h"
+#include "Infrastructure/TextureCompression.h"
 
 #include <algorithm>
 #include <cctype>
@@ -353,6 +354,27 @@ namespace
             return true;
         }
         return manifest["exportEncodesTextures"].get<bool>();
+    }
+
+    // Whether an export's models keep the images it encoded (sands-engine.md
+    // E118 b): they do not, unless the manifest's "exportKeepsModelImages"
+    // is true, for a project whose game reads a model's images itself. A
+    // player reads an image's bytes only to find its encoded levels by
+    // them, and a model then carries that key alone.
+    bool ExportKeepsModelImages(const std::filesystem::path& projectDirectory)
+    {
+        std::ifstream manifestIn(projectDirectory / "project.json");
+        if (!manifestIn.is_open())
+        {
+            return false;
+        }
+        nlohmann::json manifest = nlohmann::json::parse(manifestIn, nullptr, false);
+        if (!manifest.is_object() || !manifest.contains("exportKeepsModelImages") ||
+            !manifest["exportKeepsModelImages"].is_boolean())
+        {
+            return false;
+        }
+        return manifest["exportKeepsModelImages"].get<bool>();
     }
 
     std::vector<std::filesystem::path> ReadExportLeavesOut(const std::filesystem::path& projectDirectory)
@@ -1489,15 +1511,32 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
             SetStatus("Encoding the textures...");
             std::filesystem::path textureCache = destination / resourcesSubdir / Constants::BundledTextureCacheDir;
             std::filesystem::create_directories(textureCache, error);
+            // Whether the player's driver takes BC7 (sands-engine.md E118
+            // a): a Windows player asks for GL 4.6, of which it is a part
+            // (GLBridge); a Mac's, what this Mac's driver says.
+            const bool playerTakesBc7 = isForWindows || TextureCompression::DriverTakesBc7();
+            const bool leavesImagesOut = !ExportKeepsModelImages(project.directory);
             TextureBake::Report baked = TextureBake::Bake(
-                projectInBundle, textureCache, Constants::TextureCacheDir(),
+                projectInBundle, textureCache, Constants::TextureCacheDir(), playerTakesBc7, leavesImagesOut,
                 []() { return g_exportCancelled.load(); },
                 [](float share) { g_exportProgress.store(0.72f + 0.16f * share); });
             LogService::Log("[Build] Encoded " + std::to_string(baked.images) + " image(s) of " +
                             std::to_string(baked.meshFiles) + " mesh file(s) into the export: " +
                             std::to_string(baked.taken) + " as kept, " + std::to_string(baked.encoded) +
-                            " encoded now, " + std::to_string(baked.unreadable) + " left to the player; " +
-                            std::to_string(baked.bytes / (1024 * 1024)) + " MB.");
+                            " encoded now, " + std::to_string(baked.unreadable) + " left to the player, " +
+                            std::to_string(baked.bc7) + " BC7 (" + (playerTakesBc7 ? "taken" : "not taken") +
+                            " by the player); " + std::to_string(baked.bytes / (1024 * 1024)) + " MB.");
+            if (leavesImagesOut)
+            {
+                LogService::Log("[Build] Left " + std::to_string(baked.leftOut) +
+                                " encoded image(s) out of the models, which carry their keys alone: " +
+                                std::to_string(baked.modelBytesBefore / (1024 * 1024)) + " MB of .glb files, now " +
+                                std::to_string(baked.modelBytesAfter / (1024 * 1024)) + " MB.");
+                for (const std::string& notRewritten : baked.notRewritten)
+                {
+                    LogService::Log("[Build] Kept the images of " + notRewritten);
+                }
+            }
             if (isCancelled())
             {
                 return;

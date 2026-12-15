@@ -1,6 +1,6 @@
 # Sands — what the engine gains for it
 
-**Status:** E117, a vehicle's wheels turning as it goes under its rolling drag, for Sands' Sand Kart whose wheels stood still, is merged into master (2026-12-15, GE 1311, module ABI 214 kept); E115 and E116, a ParticleSystem's puffs turned, lit from six ways and moved by their own motion, for Sands' G96, are merged into master (2026-12-15, GE 1310, module ABI 214), and everything before them is told in the Log.
+**Status:** E118, a smaller export (BC7 where it belongs, its models' images left in the texture cache alone), is merged into master (2026-12-15, GE 1312, module ABI 214 kept): Sands' export 304 MB zipped where 696; its meshes' compression (c) was measured and dropped; E117, a vehicle's wheels turning as it goes under its rolling drag, for Sands' Sand Kart whose wheels stood still, is merged into master (2026-12-15, GE 1311, module ABI 214 kept); E115 and E116, a ParticleSystem's puffs turned, lit from six ways and moved by their own motion, for Sands' G96, are merged into master (2026-12-15, GE 1310, module ABI 214), and everything before them is told in the Log.
 
 ## Problem
 
@@ -9581,6 +9581,81 @@ table has.
     stop 4.48 and 4.52; the Dune Brush's stop 16.08 and 16.16; the Dune
     Auger's roll 20.82 and 20.79); its wheels' rims at the vehicle's
     speed, their slip along 0. No header changed; module ABI 214 stays.
+- **E118 A smaller export: its images left in the texture cache alone,
+  its meshes compressed (2026-12-15, for Sands' download; branch
+  `claude/funny-torvalds-1dc8bb`).** The user asked what OpenUSD,
+  meshoptimizer and glTF 2.1 would do for the engine, then to measure
+  KTX2's quality first; told the measures, "evet, başla" to the three
+  things below. Measured on Sands' export 54 (1.4 GB, ~676 MB zipped):
+  its models are 466 MB, 408 MB of it the PNG and JPEG images they
+  embed (530 of them), and the export carries the same images again
+  encoded (E87's `texture-cache`, 845 MB, 229 MB zipped). A player
+  reads an embedded image only to hash it into its cache key once the
+  cache holds it. KTX2 was measured against it on all 529 images
+  that could be compared (PSNR against the source, median / worst):
+  ETC1S fell below today's encoding on 519 of them (colour 40.2 / 25.3
+  dB where 43.4 / 31.6, normals 38.3 / 19.9 where 51.6 / 38.2) and is
+  seen in a close look; UASTC is as good (colour 50.5 / 40.6) but its
+  download, ~322 MB, is larger than leaving the images out (~240 MB),
+  so KTX2 is not taken. Three stages, one commit each:
+  - **a) BC7 where it belongs in an export.** E65's rule encodes a
+    colour map BC7 where BC1's error over it passes 3 levels a texel,
+    when the driver takes BC7. In export 54, 29 of its 212 colour and
+    data images pass it and all 29 were shipped BC1, where the editor
+    that drew them keeps 19 of them BC7. Whether the driver takes BC7
+    was read only when a texture was asked for
+    (`TextureCompression::IsAvailable`, from `AssetService`), so a
+    bake in a process that had asked for none encoded BC1, and kept
+    that in the editor's own folder, from which later bakes and loads
+    copied it. Now the bake is told it by the export, for its player
+    (`TextureBake::Bake`'s `takesBc7`: a Windows player asks for GL 4.6,
+    of which BC7 is a part; a Mac's, what the Mac's driver says,
+    `TextureCompression::DriverTakesBc7`), takes from the editor's
+    folder only where the editor's driver agrees, and says how many it
+    made BC7; `kEncoderVersion` is 4, so nothing kept before is read
+    again. Done: Sands exported from this branch's editor (GE 1311)
+    encoded its 530 images in 61 s with 30 of them BC7 (export 54: 0;
+    BC1 183, BC5 317), and its player, run, read every image it drew as
+    shipped (317, 13 of them BC7) and encoded none.
+  - **b) The images left out of an exported model.** After the bake,
+    every exported `.glb` whose image the export's `texture-cache`
+    holds under its key gets, in that image's place, a key of 32 bytes
+    (the hash of the image's bytes and their count), and `KeyOf` reads
+    such a stub as the image it stands for, so the player finds the
+    same file. An image the cache does not hold (one no material reads
+    as a map, one that did not decode) stays. A player that cannot
+    read a stub's levels draws without it and says why
+    (`TextureDecoder`); the tracer draws without it, and a model loaded
+    again keeps the texture it drew (`AssetService`). The rewrite is
+    `GlbImages::Replace` (`Editor/Contexts/Editor/Builder/GlbImages.cpp`):
+    the JSON kept as it was but for the views' offsets and lengths, an
+    image's view given its stub only where nothing but images given the
+    same stub reads it, every view of the file's own buffer laid out
+    again at a multiple of four bytes, written beside and renamed into
+    place; `TextureBake::Bake` runs it on every core once every image
+    is in, so an image two files share is left out of both. A
+    manifest's `"exportKeepsModelImages": true` keeps the images, for a
+    game that reads them itself. Done: Sands' export from this branch's
+    editor (38 s, the whole export) left 563 images out of its 144
+    models, 72 MB where 461, the export 1.00 GB where 1.41 and 304 MB
+    deflated where 696 (export 54); every model read against
+    its source (`check_stripped.py`, the scratchpad's): its JSON the same
+    but for the layout, its other 6704 views byte for byte, each stub
+    the hash and count of its image. Run, its player read all 320 images
+    it drew as shipped (a new game started, the Issue Spoon drawn), with
+    no error, and quit with exit code 0.
+  - **c) Meshes compressed (EXT_meshopt_compression), dropped.**
+    Measured with gltfpack 1.3 on the 144 models b leaves (76 MB,
+    39.9 MB deflated): compressed without loss (`-noq`, its vertices
+    reordered as well) they deflate to 34.6 MB, 5 MB off a download of
+    304; with KHR_mesh_quantization's 8 to 16 bit normals, tangents and
+    weights (positions and UVs kept float, gltfpack's `-vpf -vtf`), to
+    15.1 MB, 25 MB off it (8 %). Without loss is not worth a decoder; the
+    25 MB needs meshoptimizer's decoder and its filters in the runtime's
+    glTF loader, quantized attributes read there, and an encoder at the
+    export (gltfpack's work, or the editor's own), and a look that the
+    quantized normals shade as before. Asked which, the user: "c'yi
+    bırak, a ve b'yi master'a birleştir".
 
 ## Acceptance
 
@@ -11845,3 +11920,44 @@ Moved here as it stood, since a Status is rewritten and not added to:
   Brush stopping in 14.1 m where 16.1). Not run: a Mac; Cities; a
   guest's view in a room, whose wheels the game turns by the speed.
   Merged into master at the user's "devam et" (GE 1311).
+
+### 2026-12-15: BC7 where it belongs in an export (E118 a)
+
+- **Why:** measuring KTX2 against the engine's own encoding for Sands'
+  download, 29 of export 54's colour and data images were found past
+  E65's BC7 rule and shipped BC1, where the editor that drew them keeps
+  19 of them BC7. The user, told the three things E118 does: "evet,
+  başla".
+- **Done:** the entry E118 a above.
+- **Verified** in this worktree's editor (GE 1311) with Sands'
+  `claude/funny-torvalds-1dc8bb` (its master): a Windows development
+  export, its bake's report ("530 encoded now, 30 BC7 (taken by the
+  player)"), its `texture-cache` read file by file (BC1 183, BC5 317,
+  BC7 30; export 54's held no BC7), and the export run from the editor
+  (`run_export`): "317 read as they were kept", no folder of its own
+  written, `stop_export` exit 0. Not run: a Mac, and a Mac's export for
+  Windows (whose bake now encodes everything itself).
+
+### 2026-12-15: the images left out of an exported model (E118 b)
+
+- **Why:** the user's "evet, başla" to E118; of Sands' export 54, 408 MB
+  of its models' 466 MB were images the player only hashes once its
+  `texture-cache` holds them.
+- **Done:** the entry E118 b above; BUILD.md's "An export's images".
+- **Verified** in this worktree's editor (GE 1311) with Sands: a Windows
+  development export (38 s, its bake taking all 530 images as kept),
+  its models checked against their sources file by file, and the export
+  run from the editor through its title into a new game: every image
+  read as shipped, none encoded, no error, exit code 0. Not run: a Mac;
+  a `.gltf` (left as it is); a project with `"exportKeepsModelImages"`.
+
+### 2026-12-15: E118 merged, its meshes' compression dropped
+
+- **Why:** the user, told c's measure (5 MB off a 304 MB download
+  without loss, 25 MB with quantized normals, for a decoder, an encoder
+  and a look at the shading): "c'yi bırak, a ve b'yi master'a
+  birleştir".
+- **Done:** E118 c dropped; a and b merged into master (GE 1312).
+  Every editor's `texture-cache` is encoded again once, as an editor
+  first draws a project after it (`kEncoderVersion` 4); the files kept
+  by 3 stay on disk, unread, until deleted by hand.

@@ -465,10 +465,18 @@ namespace
     // filter, its encoder, its formats or swizzles), so the levels kept from
     // before are never read again.
     // 2: a colour map's levels averaged in linear light (graphics-quality.md
-    // M5), and the Data kind. 3: BC7 where BC1 shows, and for alpha.
-    constexpr std::uint32_t kEncoderVersion = 3;
+    // M5), and the Data kind. 3: BC7 where BC1 shows, and for alpha. 4: an
+    // export's bake told whether its player takes BC7 (sands-engine.md E118
+    // a), where it encoded BC1 unless something had been drawn first, and
+    // kept that in the editor's folder too: nothing kept by 3 is read again.
+    constexpr std::uint32_t kEncoderVersion = 4;
     constexpr std::uint32_t kKeptMagic = 0x43544547; // "GETC"
     constexpr std::uint32_t kKeptFormatVersion = 1;
+    // A key stub (E118 b): its mark, its version, a word kept at zero, the
+    // image's hash and its byte count, 32 bytes in all.
+    constexpr unsigned char kStubMark[8] = {'G', 'H', 'O', 'S', 'T', 'K', 'E', 'Y'};
+    constexpr std::uint32_t kStubVersion = 1;
+    constexpr std::size_t kStubBytes = 32;
     constexpr std::uint64_t kHashOffset = 1469598103934665603ULL;
     constexpr std::uint64_t kHashPrime = 1099511628211ULL;
 
@@ -544,6 +552,12 @@ namespace TextureCompression
     bool Compress(const TextureLoader::Pixels& pixels, TextureLoader::CompressionKind kind,
                   TextureLoader::CompressedLevels& outLevels)
     {
+        return Compress(pixels, kind, g_hasBptc.load(), outLevels);
+    }
+
+    bool Compress(const TextureLoader::Pixels& pixels, TextureLoader::CompressionKind kind, bool takesBc7,
+                  TextureLoader::CompressedLevels& outLevels)
+    {
         if (kind == TextureLoader::CompressionKind::None || pixels.width <= 0 || pixels.height <= 0 ||
             pixels.rgba.size() != static_cast<size_t>(pixels.width) * static_cast<size_t>(pixels.height) * 4)
         {
@@ -581,7 +595,7 @@ namespace TextureCompression
             // BC7 (graphics-quality.md M5) where the driver takes it: for an
             // image with alpha, at BC3's size; for one without, where BC1
             // shows, its error over the image past kBc7FromError a texel.
-            if (g_hasBptc.load() && (hasAlpha || Bc1Shows(pixels)))
+            if (takesBc7 && (hasAlpha || Bc1Shows(pixels)))
             {
                 format = BlockFormat::Bc7;
                 outLevels.internalFormat = GL_COMPRESSED_RGBA_BPTC_UNORM_ARB;
@@ -629,15 +643,53 @@ namespace TextureCompression
 {
     bool IsAvailable()
     {
-        g_hasBptc.store(GLAD_GL_ARB_texture_compression_bptc != 0);
+        g_hasBptc.store(DriverTakesBc7());
         return GLAD_GL_EXT_texture_compression_s3tc != 0;
+    }
+
+    bool DriverTakesBc7()
+    {
+        return GLAD_GL_ARB_texture_compression_bptc != 0;
+    }
+
+    bool IsKeyStub(const std::vector<unsigned char>& bytes)
+    {
+        std::uint32_t version = 0;
+        if (bytes.size() != kStubBytes || std::memcmp(bytes.data(), kStubMark, sizeof(kStubMark)) != 0)
+        {
+            return false;
+        }
+        std::memcpy(&version, bytes.data() + 8, 4);
+        return version == kStubVersion;
+    }
+
+    std::vector<unsigned char> KeyStubOf(const std::vector<unsigned char>& encodedImage)
+    {
+        std::vector<unsigned char> stub(kStubBytes, 0);
+        const std::uint64_t hash = HashBytes(encodedImage.data(), encodedImage.size(), kHashOffset);
+        const std::uint64_t size = encodedImage.size();
+        std::memcpy(stub.data(), kStubMark, sizeof(kStubMark));
+        std::memcpy(stub.data() + 8, &kStubVersion, 4);
+        std::memcpy(stub.data() + 16, &hash, 8);
+        std::memcpy(stub.data() + 24, &size, 8);
+        return stub;
     }
 
     std::uint64_t KeyOf(const std::vector<unsigned char>& encodedImage, TextureLoader::CompressionKind kind)
     {
-        std::uint64_t hash = HashBytes(encodedImage.data(), encodedImage.size(), kHashOffset);
+        std::uint64_t hash = 0;
+        std::uint64_t size = 0;
+        if (IsKeyStub(encodedImage))
+        {
+            std::memcpy(&hash, encodedImage.data() + 16, 8);
+            std::memcpy(&size, encodedImage.data() + 24, 8);
+        }
+        else
+        {
+            hash = HashBytes(encodedImage.data(), encodedImage.size(), kHashOffset);
+            size = encodedImage.size();
+        }
         unsigned char tail[16];
-        std::uint64_t size = encodedImage.size();
         std::uint32_t kindNumber = static_cast<std::uint32_t>(kind);
         std::memcpy(tail, &size, 8);
         std::memcpy(tail + 8, &kindNumber, 4);
