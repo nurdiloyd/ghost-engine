@@ -1,6 +1,6 @@
 # Sands — what the engine gains for it
 
-**Status:** E119, a ground layer's colour beneath its dry crust read off its marks, for Sands' damp sand under its cuts (G101), is built and seen on its branch `claude/sand-color-layers-516fa6` (2026-12-16, module ABI 215), not merged; E118, a smaller export (BC7 where it belongs, its models' images left in the texture cache alone), is merged into master (2026-12-15, GE 1312, module ABI 214 kept): Sands' export 304 MB zipped where 696; its meshes' compression (c) was measured and dropped; E117, a vehicle's wheels turning as it goes under its rolling drag, for Sands' Sand Kart whose wheels stood still, is merged into master (2026-12-15, GE 1311, module ABI 214 kept); E115 and E116, a ParticleSystem's puffs turned, lit from six ways and moved by their own motion, for Sands' G96, are merged into master (2026-12-15, GE 1310, module ABI 214), and everything before them is told in the Log.
+**Status:** E119, a ground layer's colour beneath its dry crust read off its marks, for Sands' damp sand under its cuts (G101), is merged into master (2026-12-16, GE 1314, module ABI 215); E118, a smaller export (BC7 where it belongs, its models' images left in the texture cache alone), is merged into master (2026-12-15, GE 1312, module ABI 214 kept): Sands' export 304 MB zipped where 696; its meshes' compression (c) was measured and dropped; E117, a vehicle's wheels turning as it goes under its rolling drag, for Sands' Sand Kart whose wheels stood still, is merged into master (2026-12-15, GE 1311, module ABI 214 kept); E115 and E116, a ParticleSystem's puffs turned, lit from six ways and moved by their own motion, for Sands' G96, are merged into master (2026-12-15, GE 1310, module ABI 214), and everything before them is told in the Log.
 
 ## Problem
 
@@ -12000,3 +12000,11 @@ Moved here as it stood, since a Status is rewritten and not added to:
   at the walls' tops; wet all over (`game_weather` wetness 1) the two
   pictures differ by at most 6 of 255. Not measured: its cost, a few
   operations a pixel on marked sand alone; not seen: a Mac.
+
+### 2026-12-16: E119 merged
+
+- **Why:** Sands' user, shown the cuts with and without it: "Evet,
+  birleştir".
+- **Done:** merged into master with Sands' G101 by merge-all (GE 1314,
+  module ABI 215); its verify built the editor, Sands' module and passed
+  the performance guard (nothing worse than the baseline).
