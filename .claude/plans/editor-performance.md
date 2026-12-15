@@ -710,8 +710,9 @@ BendGUI's sources changed) is decided with M4's last change.
 **Landed** (2026-12-10). `editor-performance.py check` measures S2, S3,
 S6, S7 and S14 at 1920 x 1080 in three launches of a window of its own
 (`--launches`), keeps each row's lowest launch, and compares it with this
-machine's kept baseline (`ghost-engine-workspace/editor-performance/
-baseline-<machine>-<build>.json`; the first check, or `--keep`, makes it,
+machine's kept baseline (the main checkout's `ghost-engine-workspace/
+editor-performance/baseline-<machine>-<build>.json`, which every
+worktree's check reads, since 2026-12-15; the first check, or `--keep`, makes it,
 and a check without `--sands` takes the Sands checkout it names). A
 row is worse past a share of its baseline with a floor: work median 25 %
 and 0.25 ms, draw calls 10 % and 2, an edit or a save 25 % and 2 ms. A
@@ -1309,3 +1310,31 @@ as noted.
   the main thread waiting in `SandsGame::Load` for the dunes' thread (S3);
   game-loads-aside.md does S4's engine half (`IGame::ContinueLoading`)
   and Sands' load over frames.
+- 2026-12-15: the guard measured nothing since the window's shell
+  (editor-tabs-shell.md D10): the launch port is the shell's, and every
+  scenario sent its project's commands there. A merge's `--verify` that
+  day had S2, S3, S6 and S14 stop ("A tab's project is in front of this
+  window"; "Not built: its code is waiting on trust", since the shell's
+  open_project answer leaves trustPending out) and kept the run as the
+  machine's first baseline, in the worktree's workspace, which went with
+  the worktree. On branch `checks-through-tabs`: open_project and go_home
+  follow `followAgentPort` and every scenario drives the port they
+  answer; trust is read from the tab's state and given there; the window
+  is sized in points by the display's scale (at 125 % it had stopped at
+  1950 x 1102 for 1920 x 1080); the baseline is kept in the main
+  checkout's workspace; `check` fails, keeping nothing, when a scenario
+  stopped, and counts a baseline row it did not measure as worse (but
+  Desert Sweepers' rows when no Sands checkout is given). Verified on a
+  throwaway branch (`checks-trial`, a comment in the engine's and in
+  Sands' sources): project-workflow's `merge_all.py --verify` built the
+  engine, Sands' module in the branch's own editor's tab ("Built in
+  35.53 s"), and ran the guard: three launches, 24 rows each (S2, S3 to
+  S5, S6, S14), no note, kept as this machine's baseline (build 1311,
+  without `--sands`). Another worktree's editor used 55 % of the GPU's 3D
+  engine throughout (the rows marked "gpu shared"), so that baseline is a
+  busy machine's: keep a new one on a quiet machine (`check --keep`). A
+  check of one launch against it then compared every row: S14 all within
+  D8's 2 %, four work medians past their margin (S2's map 0.521 → 0.838
+  ms, S3 with 10 000 objects 1.317 → 2.002, S4 with 100 and 1000 objects),
+  one launch against the lowest of three on the same build, the GPU
+  shared; exit 1, no row missing.
