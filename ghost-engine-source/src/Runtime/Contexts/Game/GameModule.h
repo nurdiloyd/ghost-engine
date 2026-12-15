@@ -25,7 +25,7 @@
 // They carry GHOST_MODULE_EXPORT on the declarations here and on the
 // definitions the macros below write: a DLL exports only what it is told to,
 // and MSVC refuses dllexport added on a later declaration only.
-#define GHOST_MODULE_ABI_VERSION 213
+#define GHOST_MODULE_ABI_VERSION 214
 
 // What a module was compiled with, on Windows: the compiler family, the
 // standard library's version, the C runtime (MD, MDd, MT or MTd), the

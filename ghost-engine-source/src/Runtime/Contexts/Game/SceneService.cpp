@@ -1,4 +1,5 @@
 #include "Contexts/Game/SceneService.h"
+#include "Contexts/Game/ParticleMover.h"
 #include "Contexts/Game/PhysicsTiming.h"
 #include "Contexts/Game/PhysicsWorld.h"
 #include "Contexts/Game/SceneBodies.h"
@@ -719,6 +720,8 @@ namespace
         particleSystem.imageColumns = std::clamp(spec.imageColumns, 1, 64);
         particleSystem.imageRows = std::clamp(spec.imageRows, 1, 64);
         particleSystem.litAcross = spec.litAcross;
+        particleSystem.litSixWays = spec.litSixWays;
+        particleSystem.motion = spec.motion;
         return particleSystem;
     }
 
@@ -740,6 +743,8 @@ namespace
         spec.imageColumns = particleSystem.imageColumns;
         spec.imageRows = particleSystem.imageRows;
         spec.litAcross = particleSystem.litAcross;
+        spec.litSixWays = particleSystem.litSixWays;
+        spec.motion = particleSystem.motion;
         return spec;
     }
 
@@ -964,6 +969,12 @@ void SceneService::Step(float deltaTime, bool playing)
         // frame reads the pose the frame draws: a prop held in a hand does
         // not trail it by a frame.
         AdvanceAnimators(deltaTime);
+        // Particles stand where they are while a game holds the world, as the
+        // bodies do.
+        if (!areBodiesHeld)
+        {
+            MoveParticles(deltaTime);
+        }
         if (areBodiesHeld)
         {
             // Held at the game's word (HoldBodies): no step, no behaviour and
@@ -1712,6 +1723,89 @@ void SceneService::PoseAnimators()
     for (entt::entity entity : animators)
     {
         PoseAnimator(entity);
+    }
+}
+
+void SceneService::MoveParticles(float deltaTime)
+{
+    particleSeconds += deltaTime;
+    // A run begins with none of what the stopped world was shown moving.
+    PreviewParticles(std::string(), 0.0f);
+    auto systems = registry.view<TransformComponent, ParticleSystemComponent>();
+    for (entt::entity entity : systems)
+    {
+        const ParticleSystemComponent& system = systems.get<ParticleSystemComponent>(entity);
+        if (system.motion.has_value() && system.mode == ParticleMode::Puff && system.particles != nullptr)
+        {
+            MoveSystem(entity, system.motion.value().perSecond, deltaTime);
+        }
+    }
+}
+
+void SceneService::MoveSystem(entt::entity entity, float perSecond, float deltaTime)
+{
+    ParticleSystemComponent& system = registry.get<ParticleSystemComponent>(entity);
+    const ParticleMotion& motion = system.motion.value();
+    ParticleSet& set = *system.particles;
+    if (perSecond > 0.0f)
+    {
+        const TransformComponent& transform = registry.get<TransformComponent>(entity);
+        ParticleThrow thrown;
+        thrown.position = glm::vec3(transform.x, transform.y, transform.z);
+        thrown.way = RotationMath::ToQuat(transform.rotation) * glm::vec3(0.0f, 0.0f, -1.0f);
+        // Whole ones, the rest owed to the next frame. Throw's chance of one
+        // more is of what is left over, which is then none.
+        set.owed += std::min(perSecond * deltaTime, motion.most);
+        thrown.count = std::floor(set.owed);
+        set.owed -= thrown.count;
+        ParticleMover::Throw(motion, thrown, set);
+    }
+    ParticleMover::Step(motion, particleWind, particleSeconds, deltaTime, set);
+}
+
+bool SceneService::PreviewParticles(const std::string& name, float deltaTime)
+{
+    constexpr float kShownAtOnce = 30.0f;
+    if (name != previewedParticles)
+    {
+        ClearParticles(FindObject(previewedParticles));
+        previewedParticles = name;
+    }
+    entt::entity entity = name.empty() ? entt::entity(entt::null) : EntityOf(FindObject(name));
+    const ParticleSystemComponent* system =
+        (entity == entt::null) ? nullptr : registry.try_get<ParticleSystemComponent>(entity);
+    if (system == nullptr || !system->motion.has_value() || system->mode != ParticleMode::Puff ||
+        system->particles == nullptr)
+    {
+        return false;
+    }
+    const ParticleMotion& motion = system->motion.value();
+    const float life = std::max(motion.lifeSeconds + 0.5f * motion.lifeSecondsMore, 0.05f);
+    particleSeconds += deltaTime;
+    MoveSystem(entity, (motion.perSecond > 0.0f) ? motion.perSecond : kShownAtOnce / life, deltaTime);
+    return true;
+}
+
+int SceneService::EmitParticles(SceneObjectHandle handle, const ParticleThrow& thrown)
+{
+    entt::entity entity = EntityOf(handle);
+    ParticleSystemComponent* system =
+        (entity == entt::null) ? nullptr : registry.try_get<ParticleSystemComponent>(entity);
+    if (system == nullptr || !system->motion.has_value() || system->particles == nullptr)
+    {
+        return 0;
+    }
+    return ParticleMover::Throw(system->motion.value(), thrown, *system->particles);
+}
+
+void SceneService::ClearParticles(SceneObjectHandle handle)
+{
+    if (ParticleSet* set = Particles(handle))
+    {
+        set->meshes.clear();
+        set->puffs.clear();
+        set->moved.clear();
+        set->owed = 0.0f;
     }
 }
 

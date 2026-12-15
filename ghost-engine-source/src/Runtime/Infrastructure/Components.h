@@ -9,6 +9,7 @@
 #include <glm/glm.hpp>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -357,6 +358,19 @@ struct ParticleSystemComponent {
     // otherwise lit the same all over. A round puff facing the camera only:
     // a streak's and a flat one's light is as it was.
     bool litAcross = false;
+    // Whether its picture is lit from six ways (sands-engine.md E115): twice
+    // as wide as its flipbook, the left half's red, green and blue how much
+    // of a light from the right, from above and from behind reaches the eye
+    // off each texel, its alpha the shape; the right half's the light from
+    // the left, from below and from the front. A puff is then lit by the sun,
+    // the sky, the ground and each lamp as the volume it was baked from is,
+    // its colour the puff's. In place of litAcross; as that, a round puff
+    // facing the camera only.
+    bool litSixWays = false;
+    // How its puffs are born, move and fade where the engine moves them
+    // (sands-engine.md E116); none, the game writes them every frame. A puff
+    // system in the world's space only.
+    std::optional<ParticleMotion> motion;
     // Never null on an entity: made with it, kept when its settings are
     // written, gone with it.
     std::shared_ptr<ParticleSet> particles;

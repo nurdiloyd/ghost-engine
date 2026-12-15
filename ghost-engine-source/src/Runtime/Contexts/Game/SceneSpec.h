@@ -2,6 +2,7 @@
 #include "Contexts/Game/GroundLayer.h"
 #include "Contexts/Game/WorldConstants.h"
 #include "Infrastructure/MeshLod.h"
+#include "Infrastructure/Particles.h"
 #include "Infrastructure/Rotation.h"
 
 #include <string>
@@ -634,6 +635,13 @@ struct ParticleSystemSpec
     int imageColumns = 1;
     int imageRows = 1;
     bool litAcross = false;
+    // Whether that picture is twice as wide and holds the light of six ways,
+    // in place of its colour (sands-engine.md E115, ParticleSystemComponent).
+    bool litSixWays = false;
+    // How its puffs are born, move and fade where the engine moves them
+    // (sands-engine.md E116): `"motion": {...}` in the entry, each field of
+    // ParticleMotion where it is not the default; absent, the game's to write.
+    std::optional<ParticleMotion> motion;
 };
 
 // Which clip of its mesh's rig the object plays (skeletal-animation.md D2),
@@ -1521,6 +1529,9 @@ struct ParticleSystemEditSpec
     std::optional<int> imageColumns;
     std::optional<int> imageRows;
     std::optional<bool> litAcross;
+    std::optional<bool> litSixWays;
+    // A motion as the entry gives it, on the defaults.
+    std::optional<ParticleMotion> motion;
 };
 
 struct AnimatorEditSpec

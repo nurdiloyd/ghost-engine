@@ -134,6 +134,7 @@ public:
     void Restore() override;
 
     void Update(float deltaTime, const GameFrame& frame) override;
+    bool PreviewObject(const std::string& name, float deltaTime) override;
     void Render(const GameViewport& viewport, const GameFrame& frame) override;
 
     // The entity's Camera component and where its Transform puts it.

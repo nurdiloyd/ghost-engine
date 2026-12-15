@@ -4,6 +4,7 @@
 #include "Contexts/Game/AssetService.h"
 #include "Contexts/Game/GameHost.h"
 #include "Contexts/Game/GroundLayerLookFields.h"
+#include "Contexts/Game/ParticleMotionFields.h"
 #include "Contexts/Game/Heightfield.h"
 #include "Contexts/Game/SceneParser.h"
 #include "Contexts/Game/ScenePicking.h"
@@ -175,6 +176,57 @@ namespace
             return true;
         }
         return GroundLayerLookFields::ParseHex(field.text, color);
+    }
+
+    // A motion's rows (sands-engine.md E116): every field of it, in the group
+    // the Inspector folds it in.
+    void AppendParticleMotionFields(const ParticleMotion& motion, std::vector<ComponentField>& outFields)
+    {
+        for (const ParticleMotionField& motionField : ParticleMotionFields::All())
+        {
+            ComponentField field;
+            if (motionField.number != nullptr)
+            {
+                field = NumberField(motionField.name, motion.*(motionField.number));
+            }
+            else if (motionField.toggle != nullptr)
+            {
+                field = ToggleField(motionField.name, motion.*(motionField.toggle));
+            }
+            else
+            {
+                field = ColorField(motionField.name, GroundLayerColorText(motion.*(motionField.color)));
+            }
+            field.group = motionField.group;
+            field.least = motionField.least;
+            field.most = motionField.most;
+            outFields.push_back(field);
+        }
+    }
+
+    // A row onto a motion; false for one that is not its own or holds no value.
+    bool TakeParticleMotionField(const ComponentField& field, ParticleMotion& motion)
+    {
+        const ParticleMotionField* motionField = ParticleMotionFields::Find(field.name);
+        if (motionField == nullptr)
+        {
+            return false;
+        }
+        if (motionField->number != nullptr)
+        {
+            if (!std::isfinite(field.number))
+            {
+                return false;
+            }
+            motion.*(motionField->number) = std::clamp(field.number, motionField->least, motionField->most);
+            return true;
+        }
+        if (motionField->toggle != nullptr)
+        {
+            motion.*(motionField->toggle) = field.toggle;
+            return true;
+        }
+        return GroundLayerLookFields::ParseHex(field.text, motion.*(motionField->color));
     }
 
     // A Behaviour field as an inspector row, by what its JSON holds: a number,
@@ -1581,6 +1633,13 @@ bool SceneGame::ReadComponents(const std::string& name, std::vector<ObjectCompon
             component.fields.push_back(NumberField("imageColumns", static_cast<float>(particleSystem.imageColumns)));
             component.fields.push_back(NumberField("imageRows", static_cast<float>(particleSystem.imageRows)));
             component.fields.push_back(ToggleField("litAcross", particleSystem.litAcross));
+            component.fields.push_back(ToggleField("litSixWays", particleSystem.litSixWays));
+            // Whether the engine moves its puffs (E116), and how.
+            component.fields.push_back(ToggleField("motion", particleSystem.motion.has_value()));
+            if (particleSystem.motion.has_value())
+            {
+                AppendParticleMotionFields(particleSystem.motion.value(), component.fields);
+            }
         }
         else
         {
@@ -2018,6 +2077,26 @@ bool SceneGame::WriteComponent(const std::string& name, const ObjectComponent& c
             else if (field.name == "litAcross")
             {
                 particleSystem.litAcross = field.toggle;
+            }
+            else if (field.name == "litSixWays")
+            {
+                particleSystem.litSixWays = field.toggle;
+            }
+            else if (field.name == "motion")
+            {
+                if (!field.toggle)
+                {
+                    particleSystem.motion.reset();
+                }
+                else if (!particleSystem.motion.has_value())
+                {
+                    particleSystem.motion = ParticleMotion();
+                }
+            }
+            else if (particleSystem.mode == "puff" && particleSystem.motion.has_value() &&
+                     ParticleMotionFields::Find(field.name) != nullptr)
+            {
+                TakeParticleMotionField(field, particleSystem.motion.value());
             }
             else
             {
@@ -3590,6 +3669,11 @@ void SceneGame::Restore()
     scene->OnPlayStop();
     isRunUndoable = false;
     OnAuthoredSceneChanged();
+}
+
+bool SceneGame::PreviewObject(const std::string& name, float deltaTime)
+{
+    return scene->PreviewParticles(name, deltaTime);
 }
 
 void SceneGame::Update(float deltaTime, const GameFrame& frame)

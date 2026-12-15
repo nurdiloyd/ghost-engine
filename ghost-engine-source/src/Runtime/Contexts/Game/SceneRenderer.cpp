@@ -8929,6 +8929,8 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         puffLight.sunDirection = light.sunDirection;
         puffLight.sunLight = LightingConstants::SunStrength * light.sunIntensity * light.sunColor;
         puffLight.fillLight = light.ambient * style.fillStrength;
+        puffLight.groundLight = style.hasBounce ? style.bounce : puffLight.fillLight;
+        puffLight.groundSunLight = style.hasBounce ? style.bounceSun : glm::vec3(0.0f);
         if (style.hasShade)
         {
             puffLight.fillShade = glm::mix(glm::vec3(1.0f), style.shadeTint, style.shadeAmount);

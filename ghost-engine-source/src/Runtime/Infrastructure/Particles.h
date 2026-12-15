@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -119,15 +120,127 @@ struct PuffParticle
     // the last; the fraction blends it into the next. Read only where the
     // system has an image.
     float frame = 0.0f;
+    // How far it is turned about the way it is looked along (sands-engine.md
+    // E115), in radians, against the clock: puffs of one picture, each turned
+    // its own way, do not read as one stamp. A streak and a flat one are not.
+    float turn = 0.0f;
+};
+
+// How a puff system's puffs are born, move and fade where the engine moves
+// them (sands-engine.md E116), as Unity's ParticleSystem does by its modules:
+// numbers a scene holds and the Inspector sets, seen at once while the game
+// runs. What throws them is the game (SceneService::EmitParticles: where, which
+// way, how hard and how many) or the system itself, so many a second at its
+// object. "More" is at random, up to so much over the number beside it. Each
+// field is a line of ParticleMotionFields.cpp, which the parser and the
+// Inspector read.
+struct ParticleMotion
+{
+    // So many a second at the object while the game runs, 0 none; and the most
+    // at once, a birth past it not made.
+    float perSecond = 0.0f;
+    float most = 500.0f;
+    // Where a puff is born about its throw: within so far of it across the
+    // level, and so far over it.
+    float placeMetres = 0.0f;
+    float heightMetres = 0.0f;
+    // How long it lives, in seconds.
+    float lifeSeconds = 1.0f;
+    float lifeSecondsMore = 0.5f;
+    // From its centre to its edge as it is born and as it goes; one that grows
+    // larger lives longer, by the same chance. It grows by its age's share to
+    // the power `growth`: under 1 fast at first, as a puff of dust does.
+    float startMetres = 0.2f;
+    float startMetresMore = 0.1f;
+    float endMetres = 1.0f;
+    float endMetresMore = 0.5f;
+    float growth = 0.5f;
+    // Its colour, somewhere between the two; how much its centre covers; and
+    // the shares of its life it comes in over and goes out over.
+    glm::vec3 color = glm::vec3(1.0f);
+    glm::vec3 otherColor = glm::vec3(1.0f);
+    float opacity = 0.5f;
+    float fadeIn = 0.1f;
+    float fadeOut = 0.6f;
+    // How fast it is thrown, in metres a second: along the throw's way, up, to
+    // either side of that way, and out every way round.
+    float alongSpeed = 0.0f;
+    float alongSpeedMore = 0.0f;
+    float upSpeed = 0.5f;
+    float upSpeedMore = 0.5f;
+    float sideSpeed = 0.2f;
+    float outSpeed = 0.0f;
+    // What the air does to it: how fast it takes the air's own motion (a share
+    // a second), which is the wind's by a share, so much up, and a swirl so
+    // fast in eddies so large; and how fast it falls, in metres a second a
+    // second.
+    float drag = 1.5f;
+    float wind = 1.0f;
+    float rise = 0.2f;
+    float swirlSpeed = 0.0f;
+    float swirlMetres = 1.0f;
+    float gravity = 0.0f;
+    // Whether it is born turned any way, and how fast it turns either way, in
+    // degrees a second, slower as it ages.
+    bool turned = true;
+    float spinDegrees = 20.0f;
+    // The flipbook's cell it is born on, at random up to so many on, and how
+    // many it crosses over its life.
+    float firstFrame = 0.0f;
+    float firstFrameMore = 0.0f;
+    float framesCrossed = 0.0f;
+    // Drawn long along the way it goes, so many seconds of it either side.
+    float streakSeconds = 0.0f;
+};
+
+// One puff a motion moves.
+struct MovedPuff
+{
+    glm::vec3 position = glm::vec3(0.0f);
+    glm::vec3 velocity = glm::vec3(0.0f);
+    glm::vec3 color = glm::vec3(1.0f);
+    float age = 0.0f;
+    float life = 1.0f;
+    float startRadius = 0.2f;
+    float endRadius = 1.0f;
+    float opacity = 0.5f;
+    float turn = 0.0f;
+    float spin = 0.0f;
+    float firstFrame = 0.0f;
+};
+
+// A throw of a system with a motion's puffs (SceneService::EmitParticles).
+struct ParticleThrow
+{
+    glm::vec3 position = glm::vec3(0.0f);
+    // They are born anywhere along this, either side of the position: a
+    // brush's width. None, all at the position.
+    glm::vec3 reach = glm::vec3(0.0f);
+    // The way they are thrown, of length 1, level as a rule; none, up alone.
+    glm::vec3 way = glm::vec3(0.0f);
+    // What they are thrown with besides: the velocity of what throws them.
+    glm::vec3 carried = glm::vec3(0.0f);
+    // How many: whole puffs, and one more by the chance of what is left over.
+    float count = 1.0f;
+    // What the motion's speeds, sizes and opacity are multiplied by.
+    float strength = 1.0f;
+    float size = 1.0f;
+    float opacity = 1.0f;
 };
 
 // What a game writes into a system (SceneService::Particles): as many
 // particles as it wants drawn, in the list its mode draws — the other is not
-// read — whenever they move. The renderer reads them every raster frame.
+// read — whenever they move. The renderer reads them every raster frame. A
+// system with a motion (above) writes its puffs itself.
 struct ParticleSet
 {
     std::vector<MeshParticle> meshes;
     std::vector<PuffParticle> puffs;
+    // A system with a motion's: its puffs as they live, the share of one it
+    // still owes of so many a second, and where its random numbers stand.
+    std::vector<MovedPuff> moved;
+    float owed = 0.0f;
+    std::uint32_t seed = 2463534242u;
 };
 
 // The box round the particles a system of this mode draws, in their own space

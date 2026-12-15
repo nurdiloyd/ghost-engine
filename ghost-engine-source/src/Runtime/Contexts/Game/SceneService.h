@@ -442,6 +442,20 @@ public:
     // a game keeps the handle and asks for its set each frame (an index, as
     // every write by handle is), never the pointer.
     ParticleSet* Particles(SceneObjectHandle handle);
+    // A ParticleSystem with a motion (sands-engine.md E116): the engine moves
+    // its puffs each frame of a run, and the game only throws them, where,
+    // which way, how hard and how many (ParticleThrow). How many were thrown:
+    // none for a dead handle, a system with no motion or one at its most.
+    int EmitParticles(SceneObjectHandle handle, const ParticleThrow& thrown);
+    // Takes every particle of a system away, the game's or a motion's.
+    void ClearParticles(SceneObjectHandle handle);
+    // The wind every motion's puffs drift on, in metres a second.
+    void SetParticleWind(const glm::vec3& metresPerSecond) { particleWind = metresPerSecond; }
+    // A stopped world's system with a motion shown moving (IGame::PreviewObject):
+    // as many a second as it throws itself, or enough to have some thirty about
+    // where only the game throws them, the way its object looks. The one shown
+    // before is emptied. False for an object that has none.
+    bool PreviewParticles(const std::string& name, float deltaTime);
 
     // Skeletal animation (skeletal-animation.md D1): an object whose
     // MeshRenderer draws a rigged .glb or .gltf and which has an Animator
@@ -883,6 +897,15 @@ private:
     void RefreshAnimator(entt::entity entity, AnimatorComponent& animator);
     bool PoseAnimator(entt::entity entity);
     void AdvanceAnimators(float deltaTime);
+    // Every system with a motion (E116) moved on by a frame of the run; the
+    // wind they share, and the seconds they have been moved.
+    void MoveParticles(float deltaTime);
+    // One system's: `perSecond` thrown at its object, and all of it moved on.
+    void MoveSystem(entt::entity entity, float perSecond, float deltaTime);
+    // The system a stopped world shows moving, by name, empty for none.
+    std::string previewedParticles;
+    glm::vec3 particleWind = glm::vec3(0.0f);
+    float particleSeconds = 0.0f;
     // The Animator of a live handle's object, made to match its mesh, whose
     // rig a game may hold and write the joints of; null, with why, for a dead
     // handle, no Animator or no rig.

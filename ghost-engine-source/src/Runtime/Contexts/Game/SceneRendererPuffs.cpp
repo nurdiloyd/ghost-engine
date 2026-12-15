@@ -29,7 +29,10 @@
 // through (E60) is drawn whole through what stands within its seenThroughMetres
 // in front of a puff, and hidden behind what stands farther. A system with a
 // picture draws it over each puff's square, a flipbook's cell a puff, and one
-// lit across lights each round puff as a ball (graphics-quality.md M5).
+// lit across lights each round puff as a ball (graphics-quality.md M5). One
+// whose picture is lit from six ways lights it as the volume it was baked from,
+// a puff may be turned, and dust takes the light a surface beside it takes:
+// the sky from above, the ground from below, both in the scene's shade (E115).
 namespace
 {
     // The units the puff program reads: the sun's shadow (and its raw depth
@@ -41,8 +44,12 @@ namespace
     constexpr int kPuffCloudUnit = 3;
     // A heightfield's far shadow (TerrainShadow).
     constexpr int kPuffTerrainShadowUnit = 4;
-    // A system's picture (graphics-quality.md M5), past the air's tables.
+    // The systems' pictures (graphics-quality.md M5), past the air's tables:
+    // so many at once, so puffs of that many pictures among each other, back
+    // to front, are one draw and not one each (E115). The last units every GL
+    // has in a fragment shader.
     constexpr int kPuffImageUnit = 12;
+    constexpr int kMostPuffImages = 4;
     // Floats a puff hands the GPU: its centre and radius, its colour and
     // opacity, its batch's softness, sun glow, crispness, flatness and
     // solidness (1, 2 and 4 of one whole number; E55, E56) and own light's
@@ -50,8 +57,9 @@ namespace
     // far it is seen through what stands in front of it (E60), the cell of
     // its system's flipbook it shows and the flipbook's columns and rows
     // (graphics-quality.md M5; picture and lit across are 8 and 16 of the
-    // whole number).
-    constexpr int kPuffFloats = 20;
+    // whole number, a picture lit from six ways 32); how far it is turned and
+    // which of the draw's pictures is its own (E115), and two to spare.
+    constexpr int kPuffFloats = 24;
     constexpr int kPuffAttributes = kPuffFloats / 4;
 
     const char* kPuffVertexShader = R"GLSL(
@@ -60,6 +68,7 @@ layout(location = 1) in vec4 a_color;
 layout(location = 2) in vec4 a_style;
 layout(location = 3) in vec4 a_stretch;
 layout(location = 4) in vec4 a_through;
+layout(location = 5) in vec4 a_turn;
 uniform mat4 u_viewProjection;
 uniform vec3 u_cameraRight;
 uniform vec3 u_cameraUp;
@@ -82,6 +91,24 @@ flat out float vThinning;
 flat out float vSeenThrough;
 flat out vec4 vImage;
 flat out float vLitAcross;
+// How a puff is turned (E115), its cosine and sine; which of the draw's
+// pictures is its own; where its picture is lit from six ways, the sun's way
+// and the sky's as the turned picture has them (to its right, above it,
+// toward the eye); and the share of the sun the ground under it has.
+flat out vec2 vTurn;
+flat out float vSlot;
+flat out float vLitSixWays;
+flat out vec3 vSunWay;
+flat out vec3 vUpWay;
+flat out float vGroundSun;
+
+// A way in the world as a turned picture facing the camera has it.
+vec3 PictureWay(vec3 way)
+{
+    vec2 seen = vec2(dot(way, u_cameraRight), dot(way, u_cameraUp));
+    return vec3(seen.x * vTurn.x + seen.y * vTurn.y, seen.y * vTurn.x - seen.x * vTurn.y,
+                dot(way, cross(u_cameraRight, u_cameraUp)));
+}
 
 // A puff is a quad facing the camera, its corners from the vertex's number,
 // and the sun's shadow, and a cloud's, looked up once, at its centre: a puff
@@ -113,7 +140,9 @@ void main()
     vec2 corner = corners[gl_VertexID];
     float radius = a_puff.w;
     float halfLength = length(a_stretch.xyz);
-    vec3 world = a_puff.xyz + (u_cameraRight * corner.x + u_cameraUp * corner.y) * radius;
+    vTurn = vec2(cos(a_turn.x), sin(a_turn.x));
+    vec2 turned = vec2(corner.x * vTurn.x - corner.y * vTurn.y, corner.x * vTurn.y + corner.y * vTurn.x);
+    vec3 world = a_puff.xyz + (u_cameraRight * turned.x + u_cameraUp * turned.y) * radius;
     vCorner = corner;
     vHalfLength = 0.0;
     vThinning = 1.0;
@@ -183,10 +212,19 @@ void main()
     // Its picture's flipbook (M5): whether it has one, its cell, columns and
     // rows; and lit across, a round puff facing the camera only.
     vImage = vec4(float((flags >> 3) & 1), a_through.yzw);
-    vLitAcross = ((flags & 16) != 0 && (flags & 2) == 0 && halfLength <= 0.0) ? 1.0 : 0.0;
+    bool isRound = (flags & 2) == 0 && halfLength <= 0.0;
+    vLitAcross = ((flags & 16) != 0 && isRound) ? 1.0 : 0.0;
+    // A picture lit from six ways (E115): on a streak or a flat puff its
+    // light is the mean of them.
+    vLitSixWays = ((flags & 32) != 0) ? (isRound ? 2.0 : 1.0) : 0.0;
+    vSlot = a_turn.y;
+    vSunWay = PictureWay(u_sunDirection);
+    vUpWay = PictureWay(vec3(0.0, 1.0, 0.0));
     // And in a heightfield's far shadow (TerrainShadow): dust in a dune's
     // shade is not lit by the sun.
-    vVisibility = min(SunVisibility(a_puff.xyz, u_sunDirection), TerrainSunVisibility(a_puff.xyz)) * cloudLight;
+    float terrainSun = TerrainSunVisibility(a_puff.xyz);
+    vVisibility = min(SunVisibility(a_puff.xyz, u_sunDirection), terrainSun) * cloudLight;
+    vGroundSun = terrainSun * cloudLight;
     gl_Position = u_viewProjection * vec4(world, 1.0);
 }
 )GLSL";
@@ -205,10 +243,16 @@ flat in float vThinning;
 flat in float vSeenThrough;
 flat in vec4 vImage;
 flat in float vLitAcross;
+flat in vec2 vTurn;
+flat in float vSlot;
+flat in float vLitSixWays;
+flat in vec3 vSunWay;
+flat in vec3 vUpWay;
+flat in float vGroundSun;
 uniform vec3 u_cameraPosition;
 uniform vec3 u_cameraRight;
 uniform vec3 u_cameraUp;
-uniform sampler2D u_puffImage;
+uniform sampler2D u_puffImages[4];
 // The projection's [2][2] and [3][2], which carry a depth back to metres.
 uniform vec2 u_depthTerms;
 // The picture's depth range (DepthRange.h): 2 and 1, or 1 and 0 reversed.
@@ -219,8 +263,11 @@ uniform vec3 u_sunDirection;
 // The sun's light on a face turned to it, and the fill's.
 uniform vec3 u_sunLight;
 uniform vec3 u_fillLight;
-// What the fill's light is multiplied by on a puff that is solid (E56): 1
-// where the scene names no shade colour.
+// What the ground sends up (E115): by the fill on it, and by the sun on it.
+uniform vec3 u_groundLight;
+uniform vec3 u_groundSunLight;
+// What the fill's light is multiplied by (E56, E115): 1 where the scene names
+// no shade colour.
 uniform vec3 u_fillShade;
 uniform float u_exposure;
 uniform int u_toneMapping;
@@ -255,6 +302,32 @@ float AcrossLight(float facingCosine)
 {
     float facing = clamp(facingCosine * 0.5 + 0.5, 0.0, 1.0);
     return 0.5 + 1.5 * facing * facing;
+}
+
+// A picture lit from six ways (E115), read once a pixel in main: its left
+// half's light from the right, above and behind, its right half's from the
+// left, below and the front.
+vec3 g_lightFrom = vec3(0.5);
+vec3 g_lightFromOther = vec3(0.5);
+
+// What of a light coming from `way`, as the picture has it, reaches the eye:
+// each of the three ways it comes from by the square of its share, twice
+// over, so a puff lit the same from everywhere is about as light as one lit
+// the same all over.
+float SixWaysLight(vec3 way)
+{
+    vec3 share = way * way;
+    return 2.0 * (share.x * (way.x > 0.0 ? g_lightFrom.r : g_lightFromOther.r) +
+                  share.y * (way.y > 0.0 ? g_lightFrom.g : g_lightFromOther.g) +
+                  share.z * (way.z > 0.0 ? g_lightFromOther.b : g_lightFrom.b));
+}
+
+// A lamp's way as the picture has it, as the vertex shader gives the sun's.
+vec3 PictureWay(vec3 way)
+{
+    vec2 seen = vec2(dot(way, u_cameraRight), dot(way, u_cameraUp));
+    return vec3(seen.x * vTurn.x + seen.y * vTurn.y, seen.y * vTurn.x - seen.x * vTurn.y,
+                dot(way, cross(u_cameraRight, u_cameraUp)));
 }
 #ifdef GHOST_CLUSTERED_LAMPS
 struct Lamp
@@ -317,6 +390,10 @@ vec3 PuffLamps(vec3 position, vec3 normal, float across)
         {
             side = AcrossLight(dot(normal, toLamp) / sqrt(squared));
         }
+        if (vLitSixWays > 1.5)
+        {
+            side = SixWaysLight(PictureWay(toLamp / sqrt(squared)));
+        }
         light += lamp.color.rgb * (reach * reach * cone * side / squared);
     }
     return light;
@@ -335,31 +412,55 @@ float DepthInMetres(float depth)
     return u_depthTerms.y / (depth * u_depthScale + 1.0 - u_depthScale + u_depthTerms.x);
 }
 
+// The draw's picture that is this puff's own (E115). The slot is the puff's,
+// so the whole quad takes one branch and its mip's derivatives hold.
+vec4 PuffTexel(vec2 place)
+{
+    if (vSlot < 0.5)
+    {
+        return texture(u_puffImages[0], place);
+    }
+    if (vSlot < 1.5)
+    {
+        return texture(u_puffImages[1], place);
+    }
+    if (vSlot < 2.5)
+    {
+        return texture(u_puffImages[2], place);
+    }
+    return texture(u_puffImages[3], place);
+}
+
 // One cell of the flipbook at `across` over it, 0 to 1 left to right and
 // bottom to top: cells counted left to right from the picture's top row,
-// which a decoded picture holds at the top of its texture.
-vec4 PuffCell(float cell, vec2 across)
+// which a decoded picture holds at the top of its texture. `otherHalf` reads
+// the right half of a picture lit from six ways (E115), 0 its left.
+vec4 PuffCell(float cell, vec2 across, float otherHalf)
 {
     float columns = max(vImage.z, 1.0);
     float rows = max(vImage.w, 1.0);
     float column = mod(cell, columns);
     float row = floor(cell / columns);
     vec2 place = vec2((column + across.x) / columns, (rows - 1.0 - row + across.y) / rows);
-    return texture(u_puffImage, place);
+    if (vLitSixWays > 0.5)
+    {
+        place.x = 0.5 * (place.x + otherHalf);
+    }
+    return PuffTexel(place);
 }
 
 // The puff's picture (M5) where it is drawn: its cell, blended into the
 // next by the frame's fraction.
-vec4 PuffImage(vec2 across)
+vec4 PuffImage(vec2 across, float otherHalf)
 {
     float cells = max(vImage.z * vImage.w, 1.0);
     float frame = mod(max(vImage.y, 0.0), cells);
     float first = floor(frame);
-    vec4 shown = PuffCell(first, across);
+    vec4 shown = PuffCell(first, across, otherHalf);
     float blend = frame - first;
     if (blend > 0.001)
     {
-        shown = mix(shown, PuffCell(mod(first + 1.0, cells), across), blend);
+        shown = mix(shown, PuffCell(mod(first + 1.0, cells), across, otherHalf), blend);
     }
     return shown;
 }
@@ -383,7 +484,13 @@ void main()
     vec4 texel = vec4(1.0);
     if (hasImage)
     {
-        texel = PuffImage(vec2(vCorner.x, vCorner.y / (vHalfLength + 1.0)) * 0.5 + 0.5);
+        vec2 across = vec2(vCorner.x, vCorner.y / (vHalfLength + 1.0)) * 0.5 + 0.5;
+        texel = PuffImage(across, 0.0);
+        if (vLitSixWays > 0.5)
+        {
+            g_lightFrom = texel.rgb;
+            g_lightFromOther = PuffImage(across, 1.0).rgb;
+        }
     }
     else if (reach >= 1.0)
     {
@@ -421,8 +528,10 @@ void main()
     // where its shadow does not fall, brighter seen toward the sun by the
     // batch's glow, and the fill's. A solid one (E56) is a bit of the
     // ground: the sun's light whole, as on a face turned to it, and the
-    // fill's in the scene's shade as a surface's share of it is (the object
-    // program's E27).
+    // fill's, from above. Dust in the air is lit by the sky from above and by
+    // the ground from below, half and half where it is lit the same all over
+    // (E115), both in the scene's shade as a surface's fill is (the object
+    // program's E27): under the sky's fill alone it was grey over orange sand.
     vec3 toPuff = normalize(vWorldPosition - u_cameraPosition);
     float forward = max(dot(toPuff, u_sunDirection), 0.0);
     forward = forward * forward * forward * forward;
@@ -433,11 +542,36 @@ void main()
     if (vLitAcross > 0.5)
     {
         float onFace = min(dot(vCorner, vCorner), 1.0);
-        normal = normalize(u_cameraRight * vCorner.x + u_cameraUp * vCorner.y - toPuff * sqrt(1.0 - onFace));
+        vec2 turned = vec2(vCorner.x * vTurn.x - vCorner.y * vTurn.y, vCorner.x * vTurn.y + vCorner.y * vTurn.x);
+        normal = normalize(u_cameraRight * turned.x + u_cameraUp * turned.y - toPuff * sqrt(1.0 - onFace));
         sunAcross = AcrossLight(dot(normal, u_sunDirection));
     }
+    // How much of the sky's light and the ground's reaches the eye.
+    float fromAbove = mix(0.5, 1.0, vSolid);
+    float fromBelow = mix(0.5, 0.0, vSolid);
+    if (vLitAcross > 0.5)
+    {
+        fromAbove = 0.5 + 0.5 * normal.y;
+        fromBelow = 1.0 - fromAbove;
+    }
+    if (vLitSixWays > 0.5)
+    {
+        // The sky and the ground are wide: half of each by the way it comes
+        // from, half from every side of it.
+        float mean = (dot(g_lightFrom, vec3(1.0)) + dot(g_lightFromOther, vec3(1.0))) / 3.0;
+        sunAcross = mean;
+        fromAbove = 0.5 * mean;
+        fromBelow = 0.5 * mean;
+        if (vLitSixWays > 1.5)
+        {
+            sunAcross = SixWaysLight(vSunWay);
+            fromAbove = 0.25 * (mean + SixWaysLight(vUpWay));
+            fromBelow = 0.25 * (mean + SixWaysLight(-vUpWay));
+        }
+    }
+    vec3 ground = u_groundLight + vGroundSun * u_groundSunLight;
     vec3 light = u_sunLight * (mix(0.6, 1.0, vSolid) * vVisibility * sunAcross * (1.0 + vStyle.y * forward)) +
-                 u_fillLight * mix(vec3(1.0), u_fillShade, vSolid);
+                 (u_fillLight * fromAbove + ground * fromBelow) * u_fillShade;
     // A sprite's own light (E55): its colour as level ground in the sun is
     // lit, unshadowed, its brightness times, by its glow's share.
     if (vStyle.w > 0.0)
@@ -454,7 +588,7 @@ void main()
         light = light * mix(vec3(1.0), u_distanceTint, tinted);
     }
     vec3 albedo = DecodeSrgb(vColor.rgb);
-    if (hasImage)
+    if (hasImage && vLitSixWays < 0.5)
     {
         albedo *= DecodeSrgb(texel.rgb);
     }
@@ -505,6 +639,8 @@ bool SceneRenderer::EnsurePuffProgram()
     puffLocations.sunDirection = glGetUniformLocation(puffProgram, "u_sunDirection");
     puffLocations.sunLight = glGetUniformLocation(puffProgram, "u_sunLight");
     puffLocations.fillLight = glGetUniformLocation(puffProgram, "u_fillLight");
+    puffLocations.groundLight = glGetUniformLocation(puffProgram, "u_groundLight");
+    puffLocations.groundSunLight = glGetUniformLocation(puffProgram, "u_groundSunLight");
     puffLocations.fillShade = glGetUniformLocation(puffProgram, "u_fillShade");
     puffLocations.exposure = glGetUniformLocation(puffProgram, "u_exposure");
     puffLocations.toneMapping = glGetUniformLocation(puffProgram, "u_toneMapping");
@@ -521,12 +657,14 @@ bool SceneRenderer::EnsurePuffProgram()
     glUseProgram(puffProgram);
     glUniform1i(puffLocations.sceneDepth, kPuffDepthUnit);
     glUniform1i(puffHazeAndClouds.cloudPattern, kPuffCloudUnit);
-    glUniform1i(glGetUniformLocation(puffProgram, "u_puffImage"), kPuffImageUnit);
+    const GLint imageUnits[kMostPuffImages] = {kPuffImageUnit, kPuffImageUnit + 1, kPuffImageUnit + 2,
+                                               kPuffImageUnit + 3};
+    glUniform1iv(glGetUniformLocation(puffProgram, "u_puffImages"), kMostPuffImages, imageUnits);
     glUniform1i(glGetUniformLocation(puffProgram, "u_aerialScattering"), AerialPerspectiveGlsl::ScatteringUnit);
     glUniform1i(glGetUniformLocation(puffProgram, "u_aerialExtinction"), AerialPerspectiveGlsl::ExtinctionUnit);
     glUseProgram(static_cast<GLuint>(current));
 
-    // Five attributes a puff, read once a copy; the quad's corners are the
+    // Its attributes a puff, read once a copy; the quad's corners are the
     // vertex shader's own.
     glGenVertexArrays(1, &puffVertexArray);
     glGenBuffers(1, &puffBuffer);
@@ -639,7 +777,8 @@ void SceneRenderer::DrawPuffs(int targetWidth, int targetHeight, const PuffLight
     int streaks = 0;
     auto gather = [this, &light, &forward, &streaks](const glm::vec3& position, float radius, const glm::vec3& color,
                                                      float opacity, const glm::vec3& stretch, float frame,
-                                                     float drawDistance, const ParticleSystemComponent& system,
+                                                     float turn, float drawDistance,
+                                                     const ParticleSystemComponent& system,
                                                      GLuint image)
     {
         float halfLength = glm::length(stretch);
@@ -672,7 +811,9 @@ void SceneRenderer::DrawPuffs(int targetWidth, int targetHeight, const PuffLight
         sorted.imageColumns = system.imageColumns;
         sorted.imageRows = system.imageRows;
         sorted.frame = frame;
-        sorted.litAcross = system.litAcross;
+        sorted.litAcross = system.litAcross && !system.litSixWays;
+        sorted.turn = turn;
+        sorted.litSixWays = system.litSixWays && image != 0;
         sorted.depth = depth;
         sortedPuffs.push_back(sorted);
         if (halfLength > 0.0f)
@@ -708,8 +849,8 @@ void SceneRenderer::DrawPuffs(int targetWidth, int targetHeight, const PuffLight
         {
             for (const PuffParticle& puff : system.particles->puffs)
             {
-                gather(puff.position, puff.radius, puff.color, puff.opacity, puff.stretch, puff.frame, drawDistance,
-                       system, image);
+                gather(puff.position, puff.radius, puff.color, puff.opacity, puff.stretch, puff.frame, puff.turn,
+                       drawDistance, system, image);
             }
             continue;
         }
@@ -722,8 +863,8 @@ void SceneRenderer::DrawPuffs(int targetWidth, int targetHeight, const PuffLight
         for (const PuffParticle& puff : system.particles->puffs)
         {
             gather(glm::vec3(model * glm::vec4(puff.position, 1.0f)), puff.radius * largestScale, puff.color,
-                   puff.opacity, glm::vec3(model * glm::vec4(puff.stretch, 0.0f)), puff.frame, drawDistance, system,
-                   image);
+                   puff.opacity, glm::vec3(model * glm::vec4(puff.stretch, 0.0f)), puff.frame, puff.turn,
+                   drawDistance, system, image);
         }
     }
     LastRasterObjects().puffs = static_cast<int>(sortedPuffs.size());
@@ -753,21 +894,55 @@ void SceneRenderer::DrawPuffs(int targetWidth, int targetHeight, const PuffLight
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(drawFramebuffer));
     glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(readFramebuffer));
 
+    // In runs of at most kMostPuffImages pictures (E115), back to front as
+    // sorted: each run a draw, its pictures bound to the units one after
+    // another, each puff saying which is its own. A frame of dots and four
+    // pictures among each other is one run and one draw.
+    struct PuffRun
+    {
+        size_t start = 0;
+        GLuint images[kMostPuffImages] = {};
+        int imageCount = 0;
+    };
+    std::vector<PuffRun> runs(1);
     puffUpload.resize(sortedPuffs.size() * kPuffFloats);
     float* written = puffUpload.data();
-    for (const SortedPuff& sorted : sortedPuffs)
+    for (size_t index = 0; index < sortedPuffs.size(); ++index)
     {
+        const SortedPuff& sorted = sortedPuffs[index];
+        int slot = 0;
+        if (sorted.image != 0)
+        {
+            PuffRun& run = runs.back();
+            while (slot < run.imageCount && run.images[slot] != sorted.image)
+            {
+                ++slot;
+            }
+            if (slot == kMostPuffImages)
+            {
+                runs.emplace_back();
+                runs.back().start = index;
+                slot = 0;
+            }
+            PuffRun& own = runs.back();
+            if (slot == own.imageCount)
+            {
+                own.images[slot] = sorted.image;
+                own.imageCount++;
+            }
+        }
         const float values[kPuffFloats] = {sorted.position.x, sorted.position.y, sorted.position.z, sorted.radius,
                                            sorted.color.r,    sorted.color.g,    sorted.color.b,
                                            std::min(sorted.opacity, 1.0f), sorted.softMetres, sorted.sunGlow,
                                            (sorted.crisp ? 1.0f : 0.0f) + (sorted.flat ? 2.0f : 0.0f) +
                                                (sorted.solid ? 4.0f : 0.0f) + (sorted.image != 0 ? 8.0f : 0.0f) +
-                                               (sorted.litAcross ? 16.0f : 0.0f),
+                                               (sorted.litAcross ? 16.0f : 0.0f) + (sorted.litSixWays ? 32.0f : 0.0f),
                                            sorted.glow,
                                            sorted.stretch.x,  sorted.stretch.y,  sorted.stretch.z, sorted.brightness,
                                            sorted.seenThroughMetres, sorted.frame,
                                            static_cast<float>(sorted.imageColumns),
-                                           static_cast<float>(sorted.imageRows)};
+                                           static_cast<float>(sorted.imageRows),
+                                           sorted.turn, static_cast<float>(slot), 0.0f, 0.0f};
         std::copy(values, values + kPuffFloats, written);
         written += kPuffFloats;
     }
@@ -809,6 +984,8 @@ void SceneRenderer::DrawPuffs(int targetWidth, int targetHeight, const PuffLight
     glUniform3fv(puffLocations.sunDirection, 1, glm::value_ptr(light.sunDirection));
     glUniform3fv(puffLocations.sunLight, 1, glm::value_ptr(light.sunLight));
     glUniform3fv(puffLocations.fillLight, 1, glm::value_ptr(light.fillLight));
+    glUniform3fv(puffLocations.groundLight, 1, glm::value_ptr(light.groundLight));
+    glUniform3fv(puffLocations.groundSunLight, 1, glm::value_ptr(light.groundSunLight));
     glUniform3fv(puffLocations.fillShade, 1, glm::value_ptr(light.fillShade));
     // The lamps' clusters (M5), as the object program reads them.
     const bool hasPuffLamps = areLampsClustered && clusterProgram != 0 && !frameLamps.empty();
@@ -855,35 +1032,33 @@ void SceneRenderer::DrawPuffs(int targetWidth, int targetHeight, const PuffLight
     glDisable(GL_CULL_FACE);
     glDepthMask(GL_FALSE);
     glBindVertexArray(puffVertexArray);
-    // In runs of one picture (M5), back to front as sorted: each run's copies
-    // read from its first, its picture bound; a frame of dots alone is one
-    // run and one draw.
+    // Each run's copies read from its first, its pictures bound.
     glBindBuffer(GL_ARRAY_BUFFER, puffBuffer);
-    size_t runStart = 0;
-    while (runStart < sortedPuffs.size())
+    for (size_t runIndex = 0; runIndex < runs.size(); ++runIndex)
     {
-        size_t runEnd = runStart + 1;
-        while (runEnd < sortedPuffs.size() && sortedPuffs[runEnd].image == sortedPuffs[runStart].image)
-        {
-            ++runEnd;
-        }
+        const PuffRun& run = runs[runIndex];
+        const size_t runStart = run.start;
+        const size_t runEnd = (runIndex + 1 < runs.size()) ? runs[runIndex + 1].start : sortedPuffs.size();
         for (int attribute = 0; attribute < kPuffAttributes; ++attribute)
         {
             glVertexAttribPointer(attribute, 4, GL_FLOAT, GL_FALSE, kPuffFloats * sizeof(float),
                                   reinterpret_cast<const void*>((runStart * kPuffFloats + attribute * 4) *
                                                                 sizeof(float)));
         }
-        glActiveTexture(GL_TEXTURE0 + kPuffImageUnit);
-        glBindTexture(GL_TEXTURE_2D, sortedPuffs[runStart].image);
+        for (int slot = 0; slot < kMostPuffImages; ++slot)
+        {
+            glActiveTexture(GL_TEXTURE0 + kPuffImageUnit + slot);
+            glBindTexture(GL_TEXTURE_2D, run.images[slot]);
+        }
         glActiveTexture(GL_TEXTURE0);
         glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, static_cast<GLsizei>(runEnd - runStart));
-        runStart = runEnd;
     }
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindVertexArray(0);
     lightTarget.UseLightAlone();
 
-    for (int unit : {kPuffDepthUnit, kPuffCloudUnit, kPuffImageUnit})
+    for (int unit : {kPuffDepthUnit, kPuffCloudUnit, kPuffImageUnit, kPuffImageUnit + 1, kPuffImageUnit + 2,
+                     kPuffImageUnit + 3})
     {
         glActiveTexture(GL_TEXTURE0 + unit);
         glBindTexture(GL_TEXTURE_2D, 0);
