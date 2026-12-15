@@ -368,7 +368,7 @@ marks a run whose machine was busy.
 | S10 | Hands: orbit, a gizmo drag, a scroll, typing in a field | 1 000 objects | C2, C7, C8 |
 | S11 | A hundred edits, undos and redos by command | 100, 1 000, 10 000 objects | C9 |
 | S12 | Launch, open, build (cached), play, stop, go Home, quit | five times each | the durations |
-| S13 | Tabs: 1, 2, 4; a tab behind idle and with a run going; a switch | | C11, tabs' open items |
+| S13 | Tabs: 1, 2, 4 on Home; a project's tab behind with a run going and idle; a switch to it | | C11, tabs' open items |
 | S14 | Sixty seconds untouched, from outside: in front, behind another window, minimised, a tab behind | Home; a project | C1 |
 | S15 | Ten minutes of open, play, stop, Home | | memory that never comes back |
 | S16 | The longest frames while a build runs, an answer streams, assets arrive | Desert Sweepers | hitches |
@@ -1338,3 +1338,20 @@ as noted.
   ms, S3 with 10 000 objects 1.317 → 2.002, S4 with 100 and 1000 objects),
   one launch against the lowest of three on the same build, the GPU
   shared; exit 1, no row missing.
+- 2026-12-15: the baseline was kept again on a quiet machine (`check
+  --keep`, build 1312, three launches, no other editor running, two rows
+  of about seventy marked busy), and `check --keep` over a kept baseline
+  now names the one it replaced instead of saying there was none. S13
+  still took a tab on Home for a process: since D10 (editor-tabs-shell.md)
+  such a tab is the shell's, an id below zero with the shell's port, so
+  `new_tab` gave no port to open the project in, the switch went to the
+  shell's own pid, and `processes()` and `frames_by_pace()` counted the
+  Home tabs as processes. Now S13 measures 1, 2 and 4 tabs on Home, closes
+  one of the tabs behind and makes a project's tab behind in its place
+  (`new_tab` with the template and `background`), measures it playing and
+  stopped, and times the switch between the Home tab in front and it; the
+  window's processes leave the tabs on Home out. Verified by `measure
+  --scenarios S13` with this branch's script on master's build 1312 (only
+  Python changed): every row measured, no note; 1, 2 and 4 tabs on Home
+  0.171 / 0.176 / 0.179 ms of work, one behind playing 0.219, behind
+  stopped 0.176, a switch 35.9 ms median (60.1 max over 10).

@@ -726,7 +726,8 @@ class Window:
         if self.shellPid and self.shellPort:
             ports[self.shellPid] = self.shellPort
         for tab in self.tabs():
-            if not tab.get("ended") and tab.get("agentPort"):
+            # A tab on Home is no process (D10): its port is the shell's, counted above.
+            if not tab.get("ended") and not tab.get("home") and tab.get("agentPort"):
                 ports[tab["pid"]] = tab["agentPort"]
         counts = {}
         for processId, port in ports.items():
@@ -741,7 +742,7 @@ class Window:
 
     def processes(self):
         processIds = [self.shellPid] if self.shellPid else []
-        processIds += [tab["pid"] for tab in self.tabs() if not tab.get("ended")]
+        processIds += [tab["pid"] for tab in self.tabs() if not tab.get("ended") and not tab.get("home")]
         return sorted(set(processIds))
 
     def close(self):
@@ -1301,47 +1302,67 @@ class Run:
         return False
 
     def s13_tabs(self):
+        """Tabs (D10, editor-tabs-shell.md): a tab on Home is no process but
+        the shell's Home, an id below zero with no port of its own, so the
+        tabs behind on Home cost the window nothing; a project's tab is a
+        process, made behind by new_tab with its project, and the switch is
+        timed between the Home tab in front and that one."""
         port = self.go_home()
         shellPort = self.window.shellPort or port
+        frontHome = next((tab["pid"] for tab in self.window.tabs() if tab.get("front")), None)
         self.measure("S13", "1 tab, Home")
         added = []
         for wanted in [2, 4]:
             while len(added) + 1 < wanted:
-                data = require(command(port, "new_tab", {"background": True}, 120), "new_tab")
-                added.append({"pid": data.get("pid"), "port": data.get("port") or data.get("agentPort")})
+                data = require(command(shellPort, "new_tab", {"background": True}, 120), "new_tab")
+                added.append(data.get("pid"))
             self.wait_until_calm()
-            self.measure("S13", "%d tabs, the front one on Home, the rest behind idle" % wanted)
-        behind = added[0]
-        if behind.get("port"):
-            behindPort = self.open_project(self.fixtures.template, port=behind["port"])
-            behind["port"] = behindPort
+            self.measure("S13", "%d tabs, the front one on Home, the rest behind on Home" % wanted)
+        # One of the tabs behind becomes a project's: a Home tab behind
+        # cannot open one (open_project opens in the tab in front), so it is
+        # closed and a project's tab made behind in its place.
+        command(shellPort, "close_tab", {"pid": added.pop(0)}, 60)
+        answer = command(shellPort, "new_tab", {"project": self.fixtures.template, "background": True}, 900)
+        data = answer.get("data") or {}
+        behindPid = data.get("pid")
+        behindPort = data.get("agentPort")
+        if not answer.get("ok") or not behindPort:
+            self.notes.append("S13: new_tab with a project gave no tab: %s" % answer.get("message"))
+            behindPid = None
+        else:
+            if self.trust_pending(behindPort):
+                require(command(behindPort, "trust_code", {}, 900), "trust_code " + self.fixtures.template)
+            command(behindPort, "wait_for_assets", {}, 600)
             command(behindPort, "show_flow", {"shown": False})
             command(behindPort, "set_view", {"view": "game"})
             command(behindPort, "play")
             time.sleep(self.arguments.play_settle)
-            self.measure("S13", "4 tabs, one behind playing")
+            self.measure("S13", "4 tabs, one behind playing", port=shellPort)
             command(behindPort, "stop")
-            command(behindPort, "go_home")
-        else:
-            self.notes.append("S13: new_tab gave no port: %s" % behind)
-        ownPid = state(port)["tabs"]["self"]
+            self.wait_until_calm()
+            self.measure("S13", "4 tabs, one behind with its project open", port=shellPort)
         switches = []
-        for index in range(self.arguments.switches):
-            target = behind["pid"] if index % 2 == 0 else ownPid
-            startedAt = time.perf_counter()
-            answer = command(shellPort, "select_tab", {"pid": target}, 30)
-            switches.append((time.perf_counter() - startedAt) * 1000.0)
-            if not answer.get("ok"):
-                self.notes.append("S13 switch: %s" % answer.get("message"))
-                break
-            time.sleep(0.4)
-        command(shellPort, "select_tab", {"pid": ownPid}, 30)
-        self.record("S13", "a switch, select_tab's round trip", {
-            "median": round(statistics.median(switches), 3), "max": round(max(switches), 3), "count": len(switches),
-            "line": "median %.1f ms, max %.1f ms over %d" % (statistics.median(switches), max(switches),
-                                                             len(switches))})
-        for tab in added:
-            command(shellPort, "close_tab", {"pid": tab["pid"], "force": True}, 60)
+        if behindPid and frontHome:
+            for index in range(self.arguments.switches):
+                target = behindPid if index % 2 == 0 else frontHome
+                startedAt = time.perf_counter()
+                answer = command(shellPort, "select_tab", {"pid": target}, 30)
+                switches.append((time.perf_counter() - startedAt) * 1000.0)
+                if not answer.get("ok"):
+                    self.notes.append("S13 switch: %s" % answer.get("message"))
+                    break
+                time.sleep(0.4)
+            command(shellPort, "select_tab", {"pid": frontHome}, 30)
+        elif not frontHome:
+            self.notes.append("S13: no tab in front on Home to switch from")
+        if switches:
+            self.record("S13", "a switch, select_tab's round trip", {
+                "median": round(statistics.median(switches), 3), "max": round(max(switches), 3),
+                "count": len(switches),
+                "line": "median %.1f ms, max %.1f ms over %d" % (statistics.median(switches), max(switches),
+                                                                 len(switches))})
+        for tabId in ([behindPid] if behindPid else []) + added:
+            command(shellPort, "close_tab", {"pid": tabId, "force": True}, 60)
         time.sleep(2.0)
 
     def untouched(self, variant, seconds, setUp=None, tearDown=None, frontPid=None):
