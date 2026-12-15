@@ -28,20 +28,25 @@ namespace TextureBake
         int taken = 0;
         int encoded = 0;
         int unreadable = 0;
+        // Of the taken and the encoded, those whose levels are BC7.
+        int bc7 = 0;
         // What the folder written holds, in bytes.
         std::uintmax_t bytes = 0;
         bool wasCancelled = false;
     };
 
     // Encodes the images of every .glb and .gltf under `projectDirectory`
-    // into `outDirectory`, on as many threads as the computer has but one.
-    // What `keptDirectory` (the editor's Constants::TextureCacheDir) already
-    // holds of them is copied, and what is encoded here is kept there too,
-    // so a second export of the same images encodes nothing. `isCancelled`
-    // is asked between images; `onProgress` is told a share of 0 to 1 from
-    // any of the threads. ANY THREAD but not the main one's GL: it decodes
-    // and compresses on the CPU alone.
+    // into `outDirectory`, on as many threads as the computer has but one,
+    // a colour map BC7 where it shows BC1 and `takesBc7` says the player's
+    // driver takes it (sands-engine.md E118 a). What `keptDirectory` (the
+    // editor's Constants::TextureCacheDir) already holds of them is copied,
+    // and what is encoded here is kept there too, so a second export of the
+    // same images encodes nothing; but only where this editor's driver and
+    // the player's agree on BC7, since the editor's folder holds what its
+    // own driver takes. `isCancelled` is asked between images; `onProgress`
+    // is told a share of 0 to 1 from any of the threads. ANY THREAD but not
+    // the main one's GL: it decodes and compresses on the CPU alone.
     Report Bake(const std::filesystem::path& projectDirectory, const std::filesystem::path& outDirectory,
-                const std::string& keptDirectory, const std::function<bool()>& isCancelled,
+                const std::string& keptDirectory, bool takesBc7, const std::function<bool()>& isCancelled,
                 const std::function<void(float)>& onProgress);
 }

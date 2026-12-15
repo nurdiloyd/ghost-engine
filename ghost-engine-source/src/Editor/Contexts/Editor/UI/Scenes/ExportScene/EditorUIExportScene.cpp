@@ -20,6 +20,7 @@
 #include "Infrastructure/Constants.h"
 #include "Infrastructure/Process.h"
 #include "Infrastructure/SaveFiles.h"
+#include "Infrastructure/TextureCompression.h"
 
 #include <algorithm>
 #include <cctype>
@@ -1489,15 +1490,20 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
             SetStatus("Encoding the textures...");
             std::filesystem::path textureCache = destination / resourcesSubdir / Constants::BundledTextureCacheDir;
             std::filesystem::create_directories(textureCache, error);
+            // Whether the player's driver takes BC7 (sands-engine.md E118
+            // a): a Windows player asks for GL 4.6, of which it is a part
+            // (GLBridge); a Mac's, what this Mac's driver says.
+            const bool playerTakesBc7 = isForWindows || TextureCompression::DriverTakesBc7();
             TextureBake::Report baked = TextureBake::Bake(
-                projectInBundle, textureCache, Constants::TextureCacheDir(),
+                projectInBundle, textureCache, Constants::TextureCacheDir(), playerTakesBc7,
                 []() { return g_exportCancelled.load(); },
                 [](float share) { g_exportProgress.store(0.72f + 0.16f * share); });
             LogService::Log("[Build] Encoded " + std::to_string(baked.images) + " image(s) of " +
                             std::to_string(baked.meshFiles) + " mesh file(s) into the export: " +
                             std::to_string(baked.taken) + " as kept, " + std::to_string(baked.encoded) +
-                            " encoded now, " + std::to_string(baked.unreadable) + " left to the player; " +
-                            std::to_string(baked.bytes / (1024 * 1024)) + " MB.");
+                            " encoded now, " + std::to_string(baked.unreadable) + " left to the player, " +
+                            std::to_string(baked.bc7) + " BC7 (" + (playerTakesBc7 ? "taken" : "not taken") +
+                            " by the player); " + std::to_string(baked.bytes / (1024 * 1024)) + " MB.");
             if (isCancelled())
             {
                 return;

@@ -21,15 +21,27 @@ namespace TextureCompression
     // RGTC's BC5 is GL 3.0's own, so every GL this runs on has it.
     bool IsAvailable();
 
+    // Whether this process's driver takes BC7 (ARB_texture_compression_bptc,
+    // GL 4.2's own), as it said when GL was loaded: what IsAvailable notes
+    // for Compress, read without waiting for a texture to be asked for
+    // (sands-engine.md E118 a). ANY THREAD once GL is loaded.
+    bool DriverTakesBc7();
+
     // Decoded pixels into their whole mip chain, each level the mean of two by
     // two texels of the one above as glGenerateMipmap makes it, encoded as
     // `kind` says: a colour map BC1 where every texel's alpha is 255 and BC3
     // where any is not; a metal-roughness map's green and blue as BC5's red
     // and green, swizzled back to green and blue, its red and alpha read as
     // one; a normal map's red and green as BC5's, its blue read as zero for
-    // a shader to rebuild. False for pixels that are not a whole image, or a
-    // kind of None.
+    // a shader to rebuild. A colour map is BC7 instead where the driver takes
+    // it (as IsAvailable noted) and BC1 shows, or it has alpha. False for
+    // pixels that are not a whole image, or a kind of None.
     bool Compress(const TextureLoader::Pixels& pixels, TextureLoader::CompressionKind kind,
+                  TextureLoader::CompressedLevels& outLevels);
+
+    // The same, BC7 where `takesBc7` lets it, for levels encoded for another
+    // driver than this process's: an export's, for its player (E118 a).
+    bool Compress(const TextureLoader::Pixels& pixels, TextureLoader::CompressionKind kind, bool takesBc7,
                   TextureLoader::CompressedLevels& outLevels);
 
     // What an image file's bytes encode to as `kind` (E65d): a hash of the

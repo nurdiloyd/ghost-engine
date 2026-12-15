@@ -28,10 +28,13 @@ namespace
 namespace TextureBake
 {
     Report Bake(const std::filesystem::path& projectDirectory, const std::filesystem::path& outDirectory,
-                const std::string& keptDirectory, const std::function<bool()>& isCancelled,
+                const std::string& keptDirectory, bool takesBc7, const std::function<bool()>& isCancelled,
                 const std::function<void(float)>& onProgress)
     {
         Report report;
+        // The editor's folder, where its driver takes BC7 as the player's
+        // does; none where they differ (a Mac's export for Windows).
+        const std::string kept = (TextureCompression::DriverTakesBc7() == takesBc7) ? keptDirectory : std::string();
         std::vector<std::filesystem::path> meshFiles;
         std::error_code error;
         for (std::filesystem::recursive_directory_iterator entry(projectDirectory, error), end; entry != end;
@@ -102,24 +105,26 @@ namespace TextureBake
                             continue;
                         }
                         TextureLoader::CompressedLevels levels;
-                        if (TextureCompression::ReadKept(keptDirectory, key, levels))
+                        if (TextureCompression::ReadKept(kept, key, levels))
                         {
                             const bool isWritten = TextureCompression::Keep(out, key, levels);
                             std::lock_guard<std::mutex> lock(guard);
                             (isWritten ? report.taken : report.unreadable)++;
+                            report.bc7 += (isWritten && levels.format == "BC7") ? 1 : 0;
                             continue;
                         }
                         TextureLoader::Pixels pixels;
                         std::string why;
                         const bool isMade = TextureLoader::DecodeQuietly(std::string(), &image.encoded, pixels, why) &&
-                                            TextureCompression::Compress(pixels, kind, levels) &&
+                                            TextureCompression::Compress(pixels, kind, takesBc7, levels) &&
                                             TextureCompression::Keep(out, key, levels);
-                        if (isMade && !keptDirectory.empty())
+                        if (isMade && !kept.empty())
                         {
-                            TextureCompression::Keep(keptDirectory, key, levels);
+                            TextureCompression::Keep(kept, key, levels);
                         }
                         std::lock_guard<std::mutex> lock(guard);
                         (isMade ? report.encoded : report.unreadable)++;
+                        report.bc7 += (isMade && levels.format == "BC7") ? 1 : 0;
                     }
                 }
                 const int done = filesDone.fetch_add(1) + 1;
