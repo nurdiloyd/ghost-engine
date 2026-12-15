@@ -532,6 +532,13 @@ void TabService::Update()
             openedMark = {{"project", Environment("GHOST_TAB_OPEN")},
                           {"ok", openRequestReply.Succeeded()},
                           {"message", openRequestReply.Message()}};
+            // Code waiting on trust is told too, so the shell's answer says
+            // it as the tab's own open_project does (trust_code on the tab).
+            nlohmann::json openedData = openRequestReply.Data();
+            if (openedData.is_object() && openedData.value("trustPending", false))
+            {
+                openedMark["trustPending"] = true;
+            }
             WriteOwnRecord();
         }
         // The tab the window is to show hands its frames over at once,
@@ -1960,6 +1967,10 @@ void TabService::OpenFromHomeCommand(const std::string& project, const std::stri
                                {"agentPort", record.agentPort},
                                {"followAgentPort", record.agentPort},
                                {"project", opened.value("project", std::string())}};
+        if (opened.value("trustPending", false))
+        {
+            data["trustPending"] = true;
+        }
         std::string message = opened.value("message", std::string());
         std::string where = " (in its own tab, pid " + std::to_string(started) + ", agent port " +
                             std::to_string(record.agentPort) + ": attach it to drive the project)";

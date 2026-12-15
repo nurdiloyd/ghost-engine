@@ -916,8 +916,8 @@ class Run:
         shell (the window on Home) it opens in a tab of its own, whose port
         the answer names (followAgentPort); in a project's tab, in that tab.
         Without `port` the window follows it. Code new to the window waits on
-        trust: the tab's state says so (the shell's answer leaves it out), and
-        trust_code there builds it."""
+        trust: the answer says so (the shell's too, from the tab's record),
+        else the tab's state does, and trust_code there builds it."""
         asked = port or self.window.port
         answer = command(asked, "open_project", {"path": path}, 900)
         data = answer.get("data") or {}

@@ -167,7 +167,8 @@ public:
     std::string HomeOpeningTitle() const;
     // open_project and new_project asked of the shell: the project opened
     // in the tab on Home in front, answered once that tab's process has
-    // opened it (its record's "opened" mark), with its pid and agent port.
+    // opened it (its record's "opened" mark), with its pid and agent port,
+    // and trustPending when its code waits on trust there.
     void OpenFromHomeCommand(const std::string& project, const std::string& title, CommandReply reply);
     // A tab's go_home: this tab's process ends, and a tab on Home takes its
     // place (asked of the shell). The shell's agent port, to which an agent
