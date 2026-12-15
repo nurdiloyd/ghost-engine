@@ -8,11 +8,13 @@ Sands' tools/art/tool-from-parts.py did for Tripo's parts:
 - **small** (a spoon, a spatula): lying on the sand where the player aims, or held up in the view. Its grip at the
   origin, the tool pointing down -z (the game's) from the grip to its head, the side that touches the sand down
   (-y). The handle's line runs between the middles of the "handle" objects' points at either end (3 % of them
-  each, the line found again from those ends); its end nearer the "head" objects is the head's. Down is "down"
+  each, the line found again from those ends; each place counted once, though the texture's seams split it); its end nearer the "head" objects is the head's. Down is "down"
   when said (an axis of the model as built: a spoon's bowl lies in its handle's line), else the way the head stands
   off that line when it does by more than a twentieth of the handle's length (bristles under a brush), else the
   model's -z (the tool lying as its sheet draws it). The grip is the "grip" objects' middle when named, else 37 %
-  of the handle's length in from its far end.
+  of the handle's length in from its far end. "along" (an axis of the model as built, the way from its grip to its
+  head) sets the line the tool points along instead of the handle's ends: a spatula whose blade lies at a slant to
+  the line from its cap to its edge points along its blade, so the blade lies level in the game's frame.
 - **broom** (a push broom, a squeegee): its head standing on the sand, its handle rising back towards the player.
   The head's middle at the origin on the ground (the head's lowest point), the handle's ends rising towards +z,
   turned about up alone, so the ground stays level. "rail" reads a grab rail (two arms and a bar across): its
@@ -53,9 +55,21 @@ def Named(objects, names):
     return found
 
 
+# Points closer than this are one place: a baked model's vertices are split along its texture's seams, which need
+# not fall alike on its two sides, so a mean of them all would lean to the side with more seams and turn a
+# symmetric tool aside (the Issue Spatula's handle line, 0.86 mm off its middle at the blade, 0.14 degrees).
+SAME_PLACE = 1e-5
+
+
 def Points(objects):
+    """The objects' places, each once, however many vertices share it."""
     from mathutils import Vector
-    return [Vector(vertex.co) for obj in objects for vertex in obj.data.vertices]
+    places = {}
+    for obj in objects:
+        for vertex in obj.data.vertices:
+            key = tuple(round(value / SAME_PLACE) for value in vertex.co)
+            places.setdefault(key, Vector(vertex.co))
+    return list(places.values())
 
 
 def Middle(points):
@@ -137,6 +151,8 @@ def Place(model, target, hold):
     head_end, far_end = (first, second) if nearer else (second, first)
     length = (head_end - far_end).length
 
+    if "along" in hold:
+        far_end = head_end - Vector(AXES[hold["along"]]) * length
     if way == "broom":
         rising = far_end - head_end
         rising.z = 0.0

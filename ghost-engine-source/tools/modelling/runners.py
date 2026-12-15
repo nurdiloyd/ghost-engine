@@ -592,6 +592,8 @@ def HoldProblem(hold):
             return "\"{0}\" is {1!r}".format(key, names)
     if "down" in hold and (hold["hold"] != "small" or hold["down"] not in TOOL_AXES):
         return "\"down\" is {0!r} (a small tool's, one of {1})".format(hold["down"], ", ".join(TOOL_AXES))
+    if "along" in hold and (hold["hold"] != "small" or hold["along"] not in TOOL_AXES):
+        return "\"along\" is {0!r} (a small tool's, one of {1})".format(hold["along"], ", ".join(TOOL_AXES))
     if "rail" in hold and (hold["hold"] != "broom" or not isinstance(hold["rail"], bool)):
         return "\"rail\" is {0!r} (a broom's, true or false)".format(hold["rail"])
     if "apart" in hold:
@@ -602,7 +604,7 @@ def HoldProblem(hold):
                            for names in apart.values())):
             return "\"apart\" is {0!r} (two or more pieces, each a lower-case word naming a list of its build's " \
                    "objects)".format(apart)
-    unknown = sorted(set(hold) - {"hold", "head", "handle", "grip", "down", "rail", "apart"})
+    unknown = sorted(set(hold) - {"hold", "head", "handle", "grip", "down", "along", "rail", "apart"})
     if unknown:
         return "it says {0}, which the place step does not read".format(", ".join(unknown))
     return None
@@ -618,7 +620,8 @@ def PlaceTool(thing, dry_run):
     if problem:
         raise PipelineError("a tool is placed by how it is held: object.json's \"hold\" says \"hold\" (small or "
                             "broom), \"head\" and \"handle\" (lists of its build's objects), and may say \"grip\" "
-                            "(objects), \"down\" (a small tool's, an axis as built: -z unless said), \"rail\" "
+                            "(objects), \"down\" (a small tool's, an axis as built: -z unless said), \"along\" "
+                            "(a small tool's, the axis it points along from grip to head), \"rail\" "
                             "(a broom's grab rail) and \"apart\" (pieces the game moves apart, each written alone "
                             "as <asset>-<piece>.glb); " + problem)
     target = thing.PathOf("asset")
