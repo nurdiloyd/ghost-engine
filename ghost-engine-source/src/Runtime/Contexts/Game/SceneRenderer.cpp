@@ -7831,6 +7831,16 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
     // One entity: a named mesh in one draw, or a part at a time in the
     // materials its file gave them (photoreal.md M3b), or a game-made one a
     // section at a time, each section in its own colour times the entity's.
+    // Which parts of a mesh file drawMesh draws: all of them, or, for an
+    // entity drawn with what is seen through, its opaque parts first and its
+    // see-through ones after (the see-through pass below).
+    enum class PartsDrawn
+    {
+        All,
+        Opaque,
+        SeenThrough
+    };
+    PartsDrawn partsDrawn = PartsDrawn::All;
     auto drawMesh = [&](const Mesh* mesh, const GeneratedMeshComponent* generated, const glm::mat4& model,
                         const glm::vec4& color, GLuint texture, const EntityMaterial& material) {
         glm::mat4 mvp = viewProjection * model;
@@ -7856,7 +7866,20 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
             AssetService* assets = Contexts::Get<AssetService>();
             for (const MeshSection& section : mesh->sections)
             {
-                if (section.materialIndex < 0 || section.materialIndex >= static_cast<int>(mesh->materials.size()))
+                const bool hasOwn =
+                    section.materialIndex >= 0 && section.materialIndex < static_cast<int>(mesh->materials.size());
+                if (partsDrawn != PartsDrawn::All)
+                {
+                    const bool isSeenThrough =
+                        hasOwn ? (mesh->materials[section.materialIndex].alphaMode == MeshMaterial::AlphaMode::Blend ||
+                                  mesh->materials[section.materialIndex].transmission > 0.0f)
+                               : (material.opacity < 1.0f || material.transmission > 0.0f);
+                    if (isSeenThrough != (partsDrawn == PartsDrawn::SeenThrough))
+                    {
+                        continue;
+                    }
+                }
+                if (!hasOwn)
                 {
                     useMaterial(texture, material);
                     glUniform4fv(locColor, 1, glm::value_ptr(color));
@@ -8945,6 +8968,22 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
             }
             if (!draw.isSprite)
             {
+                // A mesh file's opaque parts hide one another and what is
+                // behind them as they do in the opaque pass, depth-written
+                // (a squeegee's grip and the pads on it, its clear wand and
+                // chamber its only see-through parts); then its see-through
+                // ones over them.
+                if (draw.generated == nullptr && draw.mesh != nullptr && !draw.mesh->sections.empty())
+                {
+                    glDepthMask(GL_TRUE);
+                    partsDrawn = PartsDrawn::Opaque;
+                    drawMesh(draw.mesh, draw.generated, draw.model, draw.color, draw.texture, draw.material);
+                    glDepthMask(GL_FALSE);
+                    partsDrawn = PartsDrawn::SeenThrough;
+                    drawMesh(draw.mesh, draw.generated, draw.model, draw.color, draw.texture, draw.material);
+                    partsDrawn = PartsDrawn::All;
+                    continue;
+                }
                 drawMesh(draw.mesh, draw.generated, draw.model, draw.color, draw.texture, draw.material);
                 continue;
             }
