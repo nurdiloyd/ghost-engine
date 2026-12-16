@@ -1,6 +1,6 @@
 # Sands — what the engine gains for it
 
-**Status:** E119, a ground layer's colour beneath its dry crust read off its marks, for Sands' damp sand under its cuts (G101), is merged into master (2026-12-16, GE 1314, module ABI 215); E118, a smaller export (BC7 where it belongs, its models' images left in the texture cache alone), is merged into master (2026-12-15, GE 1312, module ABI 214 kept): Sands' export 304 MB zipped where 696; its meshes' compression (c) was measured and dropped; E117, a vehicle's wheels turning as it goes under its rolling drag, for Sands' Sand Kart whose wheels stood still, is merged into master (2026-12-15, GE 1311, module ABI 214 kept); E115 and E116, a ParticleSystem's puffs turned, lit from six ways and moved by their own motion, for Sands' G96, are merged into master (2026-12-15, GE 1310, module ABI 214), and everything before them is told in the Log.
+**Status:** E121, dust that shades the ground and itself and puffs that are long balls, for Sands' wheel dust (G105), is merged into master (2026-12-16, module ABI 216); E119, a ground layer's colour beneath its dry crust read off its marks, for Sands' damp sand under its cuts (G101), is merged into master (2026-12-16, GE 1314, module ABI 215); E118, a smaller export (BC7 where it belongs, its models' images left in the texture cache alone), is merged into master (2026-12-15, GE 1312, module ABI 214 kept): Sands' export 304 MB zipped where 696; its meshes' compression (c) was measured and dropped; E117, a vehicle's wheels turning as it goes under its rolling drag, for Sands' Sand Kart whose wheels stood still, is merged into master (2026-12-15, GE 1311, module ABI 214 kept); E115 and E116, a ParticleSystem's puffs turned, lit from six ways and moved by their own motion, for Sands' G96, are merged into master (2026-12-15, GE 1310, module ABI 214), and everything before them is told in the Log.
 
 ## Problem
 
@@ -12062,3 +12062,7 @@ Moved here as it stood, since a Status is rewritten and not added to:
   (d2c796c, 44e3731), and a puff's `longerEnd` (c56f59d), made and taken out
   again, since nothing uses them; they are in this branch's history. The
   engine is what E121's entry says.
+
+### 2026-12-16: E121 merged
+
+- Merged into master at the user's "evet, ikisini de master'a birleştirip gönder", with Sands' branch of the same name.
