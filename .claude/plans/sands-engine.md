@@ -12053,3 +12053,12 @@ Moved here as it stood, since a Status is rewritten and not added to:
   Cost on an RTX 5080 at 1473 x 829 (mean, 1,250 puffs): the map 0.24 to
   0.30 ms of the GPU and 0.03 of the CPU. Not measured: a slower graphics
   card; not seen: a Mac, whose GL must blend RGBA32F.
+
+### 2026-12-16: ribbons of dust tried and taken out (E121)
+
+- **Why:** Sands' user found puffs too much in pieces, then drove every
+  version made and chose the long balls of the entry before this.
+- **Done:** a third particle mode, whole ribbons of dust marched through
+  (d2c796c, 44e3731), and a puff's `longerEnd` (c56f59d), made and taken out
+  again, since nothing uses them; they are in this branch's history. The
+  engine is what E121's entry says.
