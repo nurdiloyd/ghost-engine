@@ -1602,7 +1602,7 @@ bool SceneGame::ReadComponents(const std::string& name, std::vector<ObjectCompon
         mode.name = "mode";
         mode.kind = ComponentField::Kind::Choice;
         mode.text = particleSystem.mode;
-        mode.choices = {"mesh", "puff", "ribbon"};
+        mode.choices = {"mesh", "puff"};
         component.fields.push_back(mode);
         ComponentField space;
         space.name = "space";
@@ -1618,22 +1618,7 @@ bool SceneGame::ReadComponents(const std::string& name, std::vector<ObjectCompon
         ParticleModeFromName(particleSystem.mode, drawn);
         count.text = std::to_string((particles != nullptr) ? ParticleCount(*particles, drawn) : 0);
         component.fields.push_back(count);
-        if (particleSystem.mode == "ribbon")
-        {
-            // A ribbon is dust, with a motion (E121): how it is lit, and how
-            // it moves.
-            component.fields.push_back(NumberField("drawDistance", particleSystem.meshRenderer.drawDistance));
-            component.fields.push_back(NumberField("softMetres", particleSystem.softMetres));
-            component.fields.push_back(NumberField("sunGlow", particleSystem.sunGlow));
-            component.fields.push_back(NumberField("dustShade", particleSystem.dustShade));
-            component.fields.push_back(NumberField("nearMetres", particleSystem.nearMetres));
-            component.fields.push_back(ToggleField("motion", particleSystem.motion.has_value()));
-            if (particleSystem.motion.has_value())
-            {
-                AppendParticleMotionFields(particleSystem.motion.value(), component.fields);
-            }
-        }
-        else if (particleSystem.mode == "puff")
+        if (particleSystem.mode == "puff")
         {
             component.fields.push_back(NumberField("drawDistance", particleSystem.meshRenderer.drawDistance));
             component.fields.push_back(NumberField("softMetres", particleSystem.softMetres));
@@ -2118,7 +2103,7 @@ bool SceneGame::WriteComponent(const std::string& name, const ObjectComponent& c
                     particleSystem.motion = ParticleMotion();
                 }
             }
-            else if (particleSystem.mode != "mesh" && particleSystem.motion.has_value() &&
+            else if (particleSystem.mode == "puff" && particleSystem.motion.has_value() &&
                      ParticleMotionFields::Find(field.name) != nullptr)
             {
                 TakeParticleMotionField(field, particleSystem.motion.value());

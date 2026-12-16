@@ -9680,12 +9680,12 @@ table has.
     where the marks fade.
   - Module ABI 215 (the look and the spec grew).
 
-- **E121 Dust with a body: ribbons of it, and the shade it casts
+- **E121 Dust with a body: it casts shade, and a puff may be a long ball
   (2026-12-16; branch `claude/awesome-tereshkova-105954`; Sands' G105,
   D261).** Sands' user gave a video of a stylised desert drive and asked for
   its dust. What ours lacked was not a particle's numbers: the video's dust
-  is whole ribbons from the tyre to where they fade, which wave, and it
-  darkens the ground under it and between them.
+  darkens the ground under it and between its ropes, and its lumps are long
+  and solid from every side.
   - **The shade** (`DustShadow`, as `TerrainShadow` is made and read): the
     dust near the camera seen from the sun, 768 texels a side over 16 to
     192 m, each puff adding its optical depth, that times how far toward the
@@ -9699,58 +9699,14 @@ table has.
     none) is how much a whole puff's middle takes; dust in a thing's shadow
     is lit by as much of the sun as it takes, from the dust beside it, since
     by the ground's bounce alone it was red on orange sand.
-  - **Ribbons** (a ParticleSystem's mode `"ribbon"`, as Unity's trails in
-    their ribbon mode; `ParticleMover`'s `HoldRibbon` and `StepRibbons`,
-    `SceneRendererRibbons.cpp`). Puffs laid however close are still puffs:
-    where they spread, their edges show one behind another. The game holds a
-    ribbon's head each frame by a name of its own (`ParticleThrow::ribbon`);
-    the engine lets go of a place behind it every `placeEveryMetres`, moves
-    the places as it does puffs (drag, wind, swirl, growth, fade), and lets
-    the ribbon go whole once it is not held for a frame, so dust never
-    stands apart from what throws it. `lays` puts a ribbon's places down all
-    in one frame, a ring's.
-  - **Drawn as one body:** a strip through the places by a centripetal
-    Catmull-Rom line, facing the camera, and every pixel of it walked through
-    the tube of dust round that line in nine steps at the most, each taking
-    how much dust is there, how much of the sun gets to it through the rest
-    (what dust lies at three places on the sun's way), and whether the ground
-    or a hull stands before it, so it closes round a tyre.
-  - **A body, not a veil.** It first thinned from its middle to its edge,
-    with folds fourteen times as long as wide and a fade over its whole life,
-    and the user saw gauze in it ("daha yakın ama bu sefer de fazla tül gibi duruyor"). So: whole dust to a little under
-    its edge, 0.42 of its radius deep; the edge billows (round heads with
-    creases between, smaller on larger, from a 64-texel volume), swept back
-    1.4 radii at the rim as dust in a wake is; and age wears it from the edge
-    inward to tufts (`fold` to `foldEnd`) rather than thinning it. With a
-    hard edge and no small billows it was wax. The billows are laid by how
-    far along the ribbon each place was let go, in a ribbon of size 1's
-    metres, so a ribbon twice as large has them twice as long, and a little
-    across the noise as they go along it, so they never repeat
-    (`foldMetres`, `foldsAcross`, `foldSpeed`, `rollDegrees`).
-  - **Its shade is deeper, not paler**: what light comes out of thick dust
-    has gone from grain to grain and taken its colour each time. Where the
-    sun gives little of the light there is, some of the sand's colour lies on
-    it (more than a third, and it was red at sunset).
-  - **What tore it, and what mended it.** The ribbon's way read over one step
-    turned it inside out where it bent within its own width: each place's is
-    read over its radius either way. Looked at along its length a strip has
-    no side to stand on and was drawn as a fan of blades: each place's side
-    is the mean of those about it, three times over, kept on one side. Where
-    a strip still folds on the view (its edge turning back farther than its
-    middle goes on, or the ribbon, seen along its length, coming back) it is
-    faded whole, and drawn out from there: a fold's edge is a hard line, which
-    a film showed beside a wheel that slid or stopped once the dust was
-    thick. A thin one's shade was a row of beads: its casters are drawn out
-    along it over one another. And what throws one must not throw it on
-    ahead along its own way, or it folds on itself.
-  - **`nearMetres`**: a puff or a ribbon fades within so far of the camera.
-  - The light both are lit by is one source, `PuffGlsl`, taken out of the
-    puffs' program, and handed over by `UsePuffLight`.
-  - Before ribbons it had puffs that were long balls and flipbooks of several
-    lumps (`longer`, `books`), made for the game's ropes of puffs and taken
-    out, unused, when those went; never in master.
-  - `set_raster_debug`'s `dustShadows`; `get_state`'s
-    `game.render.particles` counts `ribbons` and `ribbonPlaces`. Module ABI 216 (the component, the
+  - **A long ball** (the motion's `longer`): an ellipse as wide as the puff
+    and as long as its axis is seen, lying the way it was thrown for as long
+    as it lives, its picture laid along it, turned about or over and a
+    little aslant by its turn, and lit from six ways. A streak (E45) seen
+    along its line is a thin card, and six-way light had no way on it.
+  - **Books** (`books`, `bookFrames`): several lumps in one flipbook.
+  - **`nearMetres`**: a puff fades within so far of the camera.
+  - `set_raster_debug`'s `dustShadows`. Module ABI 216 (the component, the
     motion and the spec grew). E120 is another branch's.
   - Raster only; a system in an object's own space casts none.
 
@@ -12097,44 +12053,3 @@ Moved here as it stood, since a Status is rewritten and not added to:
   Cost on an RTX 5080 at 1473 x 829 (mean, 1,250 puffs): the map 0.24 to
   0.30 ms of the GPU and 0.03 of the CPU. Not measured: a slower graphics
   card; not seen: a Mac, whose GL must blend RGBA32F.
-
-### 2026-12-16: a long ball gathers as it goes (E121)
-
-- **Why:** Sands' user, of its ropes of dust: "daha temiz, doğal
-  hissettirmeli, smooth". Beside the tyres of their video new dust is drawn
-  out and has no lumps, and gathers as it slows.
-- **Done:** the motion's `longerEnd`, and `ParticleThrow::along`, the way
-  what throws it went; the entry E121 above, SCENE-OBJECTS.md.
-- **Verified** in this worktree's editor (GE 1314, ABI 216) with Sands'
-  G105 e: its vehicles' ropes smooth behind the tyres and folded farther
-  back, from three cameras and frame after frame.
-
-### 2026-12-16: ribbons of dust (E121)
-
-- **Why:** Sands' user, of its ropes made of long puffs: "hala yeterince iyi
-  değil. tekerlek'lerdeki efektler çok kopuk. arkadaki kum efekti de tane
-  tane duruyor hala, süzülen, dalgalanan şeritler gibi değiller,
-  referanstaki gibi".
-- **Done:** the mode `"ribbon"` and its renderer, the entry E121 above; the
-  long balls and the books, which nothing used any more, taken out;
-  SCENE-OBJECTS.md, architecture.md.
-- **Verified** in this worktree's editor (GE 1314, ABI 216) with Sands' G105
-  f: its vehicles driven, slid, stopped and dropped, from the driver's
-  camera, above and low beside the wheels, at 10:00, 16:24, 17:48 and 22:30,
-  and a 14 s route filmed from the three: no ribbon torn, none popping
-  (measured frame against frame). Cost on an RTX 5080 at 1473 x 829 (mean):
-  the puffs' pass with 1,126 places in it 0.81 ms where 1,861 puffs took 1.2
-  to 1.4, the shade's map 0.06 to 0.08. Not measured: a slower graphics card;
-  not seen: a Mac.
-
-### 2026-12-16: ribbons of dust get a body (E121)
-
-- **Why:** Sands' user, of the ribbons: "daha yakın ama bu sefer de fazla tül gibi duruyor".
-- **Done:** whole dust to a little under its edge, billows in the place of
-  folds drawn out along it, worn from the edge inward as it ages, its shade
-  deeper than its light side; a ribbon's folds as long as it is large
-  (`RibbonPlace::size`). The entry E121 above.
-- **Verified** in this worktree's editor (GE 1314, ABI 216) with Sands' G105
-  g, over the same drives as the entry before this, and at 7:00 and 17:18. Cost on
-  an RTX 5080 at 1473 x 829 (mean): the puffs' pass 1.0 to 1.2 ms where the thin ribbons took 0.67 to 0.81; 1.8 to 2.3 with four other editors drawing on the same card, so not a figure to hold to. Not
-  measured: a slower graphics card; not seen: a Mac.

@@ -104,7 +104,7 @@ what this file says, change it here, in the same commit.
   far shadow, a dune's on the next and a far ridge's on the ground near
   by, from a map of the height over each point of its ground above which
   the sun is seen, made again as the sun moves (`TerrainShadow`,
-  graphics-quality.md M3; `set_raster_debug`'s `terrainShadows`), and the shade dust casts (`DustShadow`, sands-engine.md E121; `dustShadows`; the dust itself, its puffs in `SceneRendererPuffs.cpp` and its ribbons in `SceneRendererRibbons.cpp`, lit by the one `PuffGlsl`) — the sun, the fill light and the Game
+  graphics-quality.md M3; `set_raster_debug`'s `terrainShadows`), and the shade dust casts (`DustShadow`, sands-engine.md E121; `dustShadows`) — the sun, the fill light and the Game
   view's sky are the scene's own `environment`, defaulting to the engine's, and
   its `lighting` (`"raster"`, or `"pathTraced"`: path traced wherever the Mac
   can, raster anywhere else (path-tracing.md) — paths of up to 3 bounces lit

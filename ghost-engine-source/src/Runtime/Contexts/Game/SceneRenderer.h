@@ -1549,12 +1549,6 @@ private:
         GLint aerialRadianceScale = -1;
         GLint pixelMetres = -1;
     };
-    static void FindPuffLocations(GLuint program, PuffLocations& locations);
-    // Hands a program that draws dust the frame's light, its shadows, its
-    // lamps, its air and its depth, all bound where PuffGlsl reads them.
-    void UsePuffLight(GLuint program, const PuffLocations& locations, const CameraLooks::Locations& cameraLook,
-                      const HazeAndCloudLocations& hazeAndClouds, const PuffLight& light, int targetWidth,
-                      int targetHeight);
     PuffLocations puffLocations;
     CameraLooks::Locations puffLook;
     HazeAndCloudLocations puffHazeAndClouds;
@@ -1603,54 +1597,16 @@ private:
         // (E115).
         float turn = 0.0f;
         bool litSixWays = false;
-        // How near the camera it fades away, and how much of the sun's light
-        // its system's dust takes (E121).
+        // Whether its stretch makes it a long ball and not a streak, how near
+        // the camera it fades away, and how much of the sun's light its
+        // system's dust takes (E121).
+        bool longBall = false;
         float nearMetres = 0.0f;
         float dustShade = 0.0f;
         float depth = 0.0f;
     };
     std::vector<SortedPuff> sortedPuffs;
     std::vector<float> puffUpload;
-
-    // Ribbons of dust (sands-engine.md E121), in SceneRendererRibbons.cpp: each
-    // one body from its tail to its head, its places joined by a smooth line
-    // and every pixel of it marched through, drawn before the puffs, the
-    // farther ribbon first. GatherRibbons lays the frame's out to be uploaded
-    // and says whether there are any.
-    struct RibbonDraw
-    {
-        const ParticleSystemComponent* system = nullptr;
-        // Its first segment in the upload and how many it has, how far off it
-        // is along the view, and where its folds start.
-        int start = 0;
-        int segments = 0;
-        float depth = 0.0f;
-        float seed = 0.0f;
-    };
-    void GatherRibbonCasters(const ParticleRibbon& ribbon, float dustShade);
-    void StandRibbon(const std::vector<RibbonPlace>& places, const glm::vec3& eye);
-    bool GatherRibbons(const PuffLight& light);
-    void DrawRibbons(int targetWidth, int targetHeight, const PuffLight& light);
-    bool EnsureRibbonProgram();
-    void ReleaseRibbons();
-    std::vector<RibbonDraw> ribbonDraws;
-    std::vector<float> ribbonUpload;
-    // Which way the strip of the ribbon at hand stands out at each place, and
-    // before the pass that smooths it.
-    std::vector<glm::vec3> ribbonBesides;
-    std::vector<glm::vec3> ribbonBesidesBefore;
-    // How much of it is drawn there, and before the pass that smooths it.
-    std::vector<float> ribbonFades;
-    std::vector<float> ribbonFadesBefore;
-    PuffLocations ribbonLocations;
-    CameraLooks::Locations ribbonLook;
-    HazeAndCloudLocations ribbonHazeAndClouds;
-    GLuint ribbonProgram = 0;
-    bool hasRibbonProgramFailed = false;
-    GLuint ribbonVertexArray = 0;
-    GLuint ribbonBuffer = 0;
-    // The folds: noise through a volume that repeats.
-    GLuint ribbonFoldTexture = 0;
 
     // A pass over the finished Game view (sands-engine.md E38), in
     // SceneRendererPost.cpp: the camera's bloom in a raster frame, spread

@@ -444,10 +444,8 @@ public:
     ParticleSet* Particles(SceneObjectHandle handle);
     // A ParticleSystem with a motion (sands-engine.md E116): the engine moves
     // its puffs each frame of a run, and the game only throws them, where,
-    // which way, how hard and how many (ParticleThrow). Of a ribbon system
-    // (E121) it holds the head of the ribbon the throw names. How many were
-    // thrown, or places along it let go: none for a dead handle, a system with
-    // no motion or one at its most.
+    // which way, how hard and how many (ParticleThrow). How many were thrown:
+    // none for a dead handle, a system with no motion or one at its most.
     int EmitParticles(SceneObjectHandle handle, const ParticleThrow& thrown);
     // Takes every particle of a system away, the game's or a motion's.
     void ClearParticles(SceneObjectHandle handle);
