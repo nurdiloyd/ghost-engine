@@ -596,6 +596,11 @@ def HoldProblem(hold):
         return "\"along\" is {0!r} (a small tool's, one of {1})".format(hold["along"], ", ".join(TOOL_AXES))
     if "rail" in hold and (hold["hold"] != "broom" or not isinstance(hold["rail"], bool)):
         return "\"rail\" is {0!r} (a broom's, true or false)".format(hold["rail"])
+    if "back" in hold and (hold["hold"] != "broom" or hold["back"] not in ("x", "-x", "y", "-y")):
+        return "\"back\" is {0!r} (a broom's, one of x, -x, y, -y)".format(hold["back"])
+    if "axle" in hold and (hold["hold"] != "broom" or not isinstance(hold["axle"], list) or not hold["axle"]
+                           or not all(isinstance(name, str) and name for name in hold["axle"])):
+        return "\"axle\" is {0!r} (a broom's, a list of its build's objects)".format(hold["axle"])
     if "apart" in hold:
         apart = hold["apart"]
         if (not isinstance(apart, dict) or len(apart) < 2
@@ -604,7 +609,7 @@ def HoldProblem(hold):
                            for names in apart.values())):
             return "\"apart\" is {0!r} (two or more pieces, each a lower-case word naming a list of its build's " \
                    "objects)".format(apart)
-    unknown = sorted(set(hold) - {"hold", "head", "handle", "grip", "down", "along", "rail", "apart"})
+    unknown = sorted(set(hold) - {"hold", "head", "handle", "grip", "down", "along", "rail", "apart", "back", "axle"})
     if unknown:
         return "it says {0}, which the place step does not read".format(", ".join(unknown))
     return None

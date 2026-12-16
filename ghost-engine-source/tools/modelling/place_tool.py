@@ -19,7 +19,11 @@ Sands' tools/art/tool-from-parts.py did for Tripo's parts:
   The head's middle at the origin on the ground (the head's lowest point), the handle's ends rising towards +z,
   turned about up alone, so the ground stays level. "rail" reads a grab rail (two arms and a bar across): its
   socket the middle of the handle's points nearest the head (6 % of their spread in distance from it), its grip
-  the middle of the farthest, the bar's two ends.
+  the middle of the farthest, the bar's two ends. "back" (an axis of the model as built) is the way the handle
+  leans back towards the player for one built standing straight up, which the game lays back about a knuckle
+  (Sands' squeegee): the model is turned about up so that way runs back, and its handle stays upright. "axle"
+  names the objects whose middle is the knuckle's axle, written as the hold.json's "axle", where the game tilts
+  the handle back.
 
 It writes <asset>.glb (the object's asset) and <asset>.hold.json beside it: the hold, the head's footprint in
 millimetres (halfWidthMillimetres across, halfDepthMillimetres along the view: the Core's brush), the tool's size,
@@ -156,8 +160,13 @@ def Place(model, target, hold):
     if way == "broom":
         rising = far_end - head_end
         rising.z = 0.0
-        if rising.length < 1e-6:
-            raise SystemExit("place_tool: the handle stands straight up; a broom's rises back towards the player")
+        if "back" in hold:
+            rising = Vector(AXES[hold["back"]])
+            rising.z = 0.0
+            if rising.length < 1e-6:
+                raise SystemExit("place_tool: \"back\" is up or down; name the axis the handle leans back along")
+        elif rising.length < 1e-6:
+            raise SystemExit("place_tool: the handle stands straight up; say which way it leans back (\"back\")")
         # Turned about up so the handle runs back, Blender's -y (the game's +z).
         angle = math.atan2(-rising.x, -rising.y)
         turn = Matrix.Rotation(angle, 4, "Z")
@@ -205,6 +214,8 @@ def Place(model, target, hold):
     if way == "broom":
         placed["socket"] = Game(move @ head_end)
         placed["grip"] = Game(move @ far_end)
+        if hold.get("axle"):
+            placed["axle"] = Game(Middle(Points(Named(objects, hold["axle"]))))
     else:
         placed["found"] = said
         placed["tips"] = Game(Vector((middle.x, middle.y, lowest)))

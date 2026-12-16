@@ -1722,7 +1722,11 @@ class KindTests(unittest.TestCase):
                  {"hold": "broom", "head": ["head"], "handle": ["pole"], "apart": {"head": ["head"]}},
                  {"hold": "broom", "head": ["head"], "handle": ["pole"], "apart": ["head", "pole"]},
                  {"hold": "broom", "head": ["head"], "handle": ["pole"], "apart": {"Head": ["head"], "pole": ["pole"]}},
-                 {"hold": "broom", "head": ["head"], "handle": ["pole"], "apart": {"head": [], "pole": ["pole"]}})
+                 {"hold": "broom", "head": ["head"], "handle": ["pole"], "apart": {"head": [], "pole": ["pole"]}},
+                 {"hold": "small", "head": ["bowl"], "handle": ["stem"], "back": "y"},
+                 {"hold": "broom", "head": ["head"], "handle": ["pole"], "back": "z"},
+                 {"hold": "broom", "head": ["head"], "handle": ["pole"], "axle": "knuckle"},
+                 {"hold": "broom", "head": ["head"], "handle": ["pole"], "axle": []})
         for hold in wrong:
             spoon.data["hold"] = hold
             with self.assertRaises(PipelineError, msg=json.dumps(hold)):
