@@ -72,7 +72,8 @@ const std::vector<ParticleMotionField>& ParticleMotionFields::All()
         Number("firstFrameMore", "Turn and frames", &ParticleMotion::firstFrameMore),
         Number("framesCrossed", "Turn and frames", &ParticleMotion::framesCrossed),
         Number("streakSeconds", "Turn and frames", &ParticleMotion::streakSeconds),
-        Number("longer", "Turn and frames", &ParticleMotion::longer, 0.0f, 8.0f),
+        Number("longer", "Turn and frames", &ParticleMotion::longer, 0.0f, 16.0f),
+        Number("longerEnd", "Turn and frames", &ParticleMotion::longerEnd, 0.0f, 16.0f),
         Number("books", "Turn and frames", &ParticleMotion::books, 1.0f, 64.0f),
         Number("bookFrames", "Turn and frames", &ParticleMotion::bookFrames, 0.0f, 4096.0f),
     };

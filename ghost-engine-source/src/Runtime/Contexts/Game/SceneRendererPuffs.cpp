@@ -831,7 +831,7 @@ void SceneRenderer::GatherDustCasters()
         {
             continue;
         }
-        const bool isLongBall = system.motion.has_value() && system.motion->longer > 0.0f;
+        const bool isLongBall = system.motion.has_value() && DrawsLongBalls(system.motion.value());
         for (const PuffParticle& puff : system.particles->puffs)
         {
             DustShadow::Caster caster;
@@ -897,7 +897,7 @@ void SceneRenderer::DrawPuffs(int targetWidth, int targetHeight, const PuffLight
         sorted.litAcross = system.litAcross && !system.litSixWays;
         sorted.turn = turn;
         sorted.litSixWays = system.litSixWays && image != 0;
-        sorted.longBall = system.motion.has_value() && system.motion->longer > 0.0f;
+        sorted.longBall = system.motion.has_value() && DrawsLongBalls(system.motion.value());
         sorted.nearMetres = system.nearMetres;
         sorted.dustShade = system.dustShade;
         sorted.depth = depth;

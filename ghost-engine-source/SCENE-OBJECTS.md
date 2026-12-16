@@ -622,10 +622,11 @@ or the system throws so many a second at its object, and they grow, rise,
 drift on the wind the game sets (`SetParticleWind`), swirl, turn, cross their
 flipbook and fade as its numbers say; `ClearParticles` empties it. Selected
 in a stopped Scene view it shows itself moving, so its numbers are set by what
-they do and saved with the scene. Two more (E121): `longer` draws each puff as a ball
-drawn long along the way it was thrown, as wide as it is from every side and
-still lit from six ways, where a streak is a line; and `books` of `bookFrames`
-cells each cut the flipbook into several lumps, a puff keeping to one.
+they do and saved with the scene. Two more (E121): `longer`, as a puff is born, and
+`longerEnd`, as it goes, draw it as a ball drawn long along the way it was thrown
+(or its throw's `along`), as wide as it is from every side and still lit from six
+ways, where a streak is a line; and `books` of `bookFrames` cells each cut the
+flipbook into several lumps, a puff keeping to one.
 
 ## Animators and joints
 

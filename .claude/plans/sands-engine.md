@@ -9699,9 +9699,10 @@ table has.
     none) is how much a whole puff's middle takes; dust in a thing's shadow
     is lit by as much of the sun as it takes, from the dust beside it, since
     by the ground's bounce alone it was red on orange sand.
-  - **A long ball** (the motion's `longer`): an ellipse as wide as the puff
-    and as long as its axis is seen, lying the way it was thrown for as long
-    as it lives, its picture laid along it, turned about or over and a
+  - **A long ball** (the motion's `longer` as it is born to `longerEnd` as it
+    goes, as it grows): an ellipse as wide as the puff and as long as its
+    axis is seen, lying the way it was thrown, or its throw's `along`, for as
+    long as it lives, its picture laid along it, turned about or over and a
     little aslant by its turn, and lit from six ways. A streak (E45) seen
     along its line is a thin card, and six-way light had no way on it.
   - **Books** (`books`, `bookFrames`): several lumps in one flipbook.
@@ -12053,3 +12054,14 @@ Moved here as it stood, since a Status is rewritten and not added to:
   Cost on an RTX 5080 at 1473 x 829 (mean, 1,250 puffs): the map 0.24 to
   0.30 ms of the GPU and 0.03 of the CPU. Not measured: a slower graphics
   card; not seen: a Mac, whose GL must blend RGBA32F.
+
+### 2026-12-16: a long ball gathers as it goes (E121)
+
+- **Why:** Sands' user, of its ropes of dust: "daha temiz, doğal
+  hissettirmeli, smooth". Beside the tyres of their video new dust is drawn
+  out and has no lumps, and gathers as it slows.
+- **Done:** the motion's `longerEnd`, and `ParticleThrow::along`, the way
+  what throws it went; the entry E121 above, SCENE-OBJECTS.md.
+- **Verified** in this worktree's editor (GE 1314, ABI 216) with Sands'
+  G105 e: its vehicles' ropes smooth behind the tyres and folded farther
+  back, from three cameras and frame after frame.

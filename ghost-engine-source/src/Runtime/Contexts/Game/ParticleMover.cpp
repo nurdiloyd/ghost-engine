@@ -72,8 +72,9 @@ int ParticleMover::Throw(const ParticleMotion& motion, const ParticleThrow& thro
                               side * (motion.sideSpeed * EitherWay(set)) + outward * motion.outSpeed +
                               glm::vec3(0.0f, motion.upSpeed + motion.upSpeedMore * Random(set), 0.0f);
         puff.velocity = thrown.carried + own * thrown.strength;
-        const float ownLength = glm::length(own);
-        puff.along = (ownLength > 0.001f) ? own / ownLength : glm::vec3(0.0f, 1.0f, 0.0f);
+        const glm::vec3 lies = (glm::length(thrown.along) > 0.001f) ? thrown.along : own;
+        const float liesLength = glm::length(lies);
+        puff.along = (liesLength > 0.001f) ? lies / liesLength : glm::vec3(0.0f, 1.0f, 0.0f);
         // A puff that grows larger lives longer, by one throw of the dice,
         // most of them small.
         const float large = Random(set);
@@ -101,6 +102,7 @@ void ParticleMover::Step(const ParticleMotion& motion, const glm::vec3& wind, fl
     const glm::vec3 air = wind * motion.wind + glm::vec3(0.0f, motion.rise, 0.0f);
     const float taken = 1.0f - std::exp(-std::max(motion.drag, 0.0f) * step);
     const float growth = std::max(motion.growth, 0.01f);
+    const bool isLongBall = DrawsLongBalls(motion);
     set.puffs.clear();
     size_t kept = 0;
     for (size_t index = 0; index < set.moved.size(); ++index)
@@ -125,15 +127,16 @@ void ParticleMover::Step(const ParticleMotion& motion, const glm::vec3& wind, fl
 
         PuffParticle drawn;
         drawn.position = puff.position;
-        drawn.radius = puff.startRadius + (puff.endRadius - puff.startRadius) * std::pow(share, growth);
+        const float grown = std::pow(share, growth);
+        drawn.radius = puff.startRadius + (puff.endRadius - puff.startRadius) * grown;
         drawn.color = puff.color;
         const float comesIn = (motion.fadeIn > 0.0f) ? Ease(share / motion.fadeIn) : 1.0f;
         const float goesOut = (motion.fadeOut > 0.0f) ? Ease((1.0f - share) / motion.fadeOut) : 1.0f;
         drawn.opacity = puff.opacity * comesIn * goesOut;
         drawn.frame = puff.firstFrame + motion.framesCrossed * share;
         drawn.turn = puff.turn;
-        drawn.stretch = (motion.longer > 0.0f) ? puff.along * (drawn.radius * motion.longer)
-                                               : puff.velocity * motion.streakSeconds;
+        const float longer = motion.longer + (motion.longerEnd - motion.longer) * grown;
+        drawn.stretch = isLongBall ? puff.along * (drawn.radius * longer) : puff.velocity * motion.streakSeconds;
         set.puffs.push_back(drawn);
     }
     set.moved.resize(kept);

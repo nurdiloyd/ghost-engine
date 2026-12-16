@@ -192,10 +192,13 @@ struct ParticleMotion
     // Drawn long along the way it goes, so many seconds of it either side.
     float streakSeconds = 0.0f;
     // Or a ball drawn long along the way it was thrown (sands-engine.md E121),
-    // so many of its radii longer at either end for as long as it lives,
-    // whichever way it then drifts: as wide as it is from every side and lit
-    // as a round one is, where a streak is a line. 0, none.
+    // so many of its radii longer at either end as it is born and as it goes,
+    // between them as it grows, whichever way it then drifts: as wide as it is
+    // from every side and lit as a round one is, where a streak is a line.
+    // Dust off a wheel is drawn out smooth at first and gathers as it slows.
+    // 0 both, none.
     float longer = 0.0f;
+    float longerEnd = 0.0f;
     // The flipbook as so many books one after another (E121), each of
     // `bookFrames` cells: a puff is born in one of them at random, its
     // firstFrame and framesCrossed counted in it, so puffs of one picture are
@@ -203,6 +206,13 @@ struct ParticleMotion
     float books = 1.0f;
     float bookFrames = 0.0f;
 };
+
+// Whether a motion's puffs are balls drawn long (sands-engine.md E121), their
+// stretch an axis and not a streak's line.
+inline bool DrawsLongBalls(const ParticleMotion& motion)
+{
+    return motion.longer > 0.0f || motion.longerEnd > 0.0f;
+}
 
 // One puff a motion moves.
 struct MovedPuff
@@ -218,7 +228,8 @@ struct MovedPuff
     float turn = 0.0f;
     float spin = 0.0f;
     float firstFrame = 0.0f;
-    // The way it was thrown, of length 1, which one drawn `longer` lies along.
+    // The way one drawn `longer` lies, of length 1: its throw's `along`, or the
+    // way it was thrown.
     glm::vec3 along = glm::vec3(0.0f);
 };
 
@@ -233,6 +244,9 @@ struct ParticleThrow
     glm::vec3 way = glm::vec3(0.0f);
     // What they are thrown with besides: the velocity of what throws them.
     glm::vec3 carried = glm::vec3(0.0f);
+    // The way a puff drawn long lies (E121), of length 1: the way what throws
+    // it went. None, the way each is thrown.
+    glm::vec3 along = glm::vec3(0.0f);
     // How many: whole puffs, and one more by the chance of what is left over.
     float count = 1.0f;
     // What the motion's speeds, sizes and opacity are multiplied by.
