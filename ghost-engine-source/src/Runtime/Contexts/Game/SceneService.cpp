@@ -716,6 +716,8 @@ namespace
         particleSystem.flat = spec.flat;
         particleSystem.solid = spec.solid;
         particleSystem.seenThroughMetres = std::max(spec.seenThroughMetres, 0.0f);
+        particleSystem.dustShade = std::clamp(spec.dustShade, 0.0f, 0.98f);
+        particleSystem.nearMetres = std::max(spec.nearMetres, 0.0f);
         particleSystem.image = spec.image;
         particleSystem.imageColumns = std::clamp(spec.imageColumns, 1, 64);
         particleSystem.imageRows = std::clamp(spec.imageRows, 1, 64);
@@ -739,6 +741,8 @@ namespace
         spec.flat = particleSystem.flat;
         spec.solid = particleSystem.solid;
         spec.seenThroughMetres = particleSystem.seenThroughMetres;
+        spec.dustShade = particleSystem.dustShade;
+        spec.nearMetres = particleSystem.nearMetres;
         spec.image = particleSystem.image;
         spec.imageColumns = particleSystem.imageColumns;
         spec.imageRows = particleSystem.imageRows;

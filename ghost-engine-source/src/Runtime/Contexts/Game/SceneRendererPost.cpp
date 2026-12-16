@@ -2286,6 +2286,7 @@ void SceneRenderer::ReleasePost()
     ReleasePostTargets();
     lightTarget.Release();
     terrainShadow.Release();
+    dustShadow.Release();
     ReleaseSkyCube();
     for (GLuint* program : {&postDownProgram, &postUpProgram, &postCompositeProgram, &postBlurProgram, &mirageProgram,
                             &seaProgram, &uncoveredProgram, &contactProgram, &contactBlurProgram, &airProgram})

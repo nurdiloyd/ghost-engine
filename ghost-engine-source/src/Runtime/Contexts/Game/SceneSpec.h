@@ -627,6 +627,10 @@ struct ParticleSystemSpec
     // How far in front of a puff what is drawn may stand and the puff still
     // be seen through it, E60 (ParticleSystemComponent).
     float seenThroughMetres = 0.0f;
+    // How much of the sun's light its puffs take from what is behind them,
+    // and how near the camera they fade away, E121 (ParticleSystemComponent).
+    float dustShade = 0.0f;
+    float nearMetres = 0.0f;
     // A puff system's picture in place of the round soft dot, a flipbook of
     // imageColumns by imageRows cells, and whether its puffs are lit across
     // their face as a ball is (graphics-quality.md M5,
@@ -1525,6 +1529,8 @@ struct ParticleSystemEditSpec
     std::optional<bool> flat;
     std::optional<bool> solid;
     std::optional<float> seenThroughMetres;
+    std::optional<float> dustShade;
+    std::optional<float> nearMetres;
     std::optional<std::string> image;
     std::optional<int> imageColumns;
     std::optional<int> imageRows;

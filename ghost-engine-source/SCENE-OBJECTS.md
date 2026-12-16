@@ -592,7 +592,10 @@ under its line and a round one level, E55; a `"solid"` one's are bits of the
 ground and not dust in the air, lit by the sun's light whole and the fill's in
 the scene's shade colour, as a surface is, E56; a `"seenThroughMetres"` one's are
 drawn whole through what stands no farther in front of them than that, a mark on
-the ground a tool lying on it must not hide, E60; an `"image"` one's are that
+the ground a tool lying on it must not hide, E60; a `"dustShade"` one's (0 to
+0.98) take that much of the sun's light, through a whole puff's middle, from the
+ground, from what stands in them and from each other, `DustShadow`, and within
+`"nearMetres"` of the camera they fade away, E121; an `"image"` one's are that
 picture of the project's over each puff's square in place of the soft dot, its
 alpha the shape and its colour times the puff's, cut into `"imageColumns"` by
 `"imageRows"` cells as a flipbook whose cell each particle's `frame` names, left
@@ -619,7 +622,10 @@ or the system throws so many a second at its object, and they grow, rise,
 drift on the wind the game sets (`SetParticleWind`), swirl, turn, cross their
 flipbook and fade as its numbers say; `ClearParticles` empties it. Selected
 in a stopped Scene view it shows itself moving, so its numbers are set by what
-they do and saved with the scene.
+they do and saved with the scene. Two more (E121): `longer` draws each puff as a ball
+drawn long along the way it was thrown, as wide as it is from every side and
+still lit from six ways, where a streak is a line; and `books` of `bookFrames`
+cells each cut the flipbook into several lumps, a puff keeping to one.
 
 ## Animators and joints
 

@@ -20,6 +20,8 @@ struct RasterDebugSettings
     // A heightfield's far shadow, past the cascades (TerrainShadow,
     // graphics-quality.md M3).
     bool terrainShadows = true;
+    // The shade dust casts (DustShadow, sands-engine.md E121).
+    bool dustShadows = true;
     // The shadow of what stands on a surface, read off the frame's depth
     // (graphics-quality.md M3).
     bool contactShadows = true;

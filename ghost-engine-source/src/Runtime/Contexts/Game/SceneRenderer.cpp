@@ -4435,7 +4435,8 @@ void main()
     // it reaches pay for the lookup. The shadow takes away the sun, never the
     // ambient: a shadowed face reads as the same face in the shade. A cloud's
     // shadow (E35) is the same, looked up by every pixel, as its filter needs.
-    float cloudLight = CloudLight(vWorldPosition);
+    // Dust between the sun and the point takes of it as a cloud does (E121).
+    float cloudLight = CloudLight(vWorldPosition) * DustSunShare(vWorldPosition);
     // A heightfield's fine ground in its own shadow (E58): no darker than the
     // cascades have it already, where they reach it at all. A cloud's shadow
     // and a lip's are other light lost, and dim it as they dim the rest: were
@@ -5565,6 +5566,8 @@ void main()
     // A file's part's glow and occlusion maps (graphics-quality.md M5).
     constexpr int kEmissiveMapUnit = 19;
     constexpr int kOcclusionMapUnit = 20;
+    // The shade dust casts (DustShadow).
+    constexpr int kDustShadowUnit = 21;
     // A face's side, the frames a cube is kept, and its levels.
     constexpr int kSkyCubeSide = 64;
     constexpr int kSkyCubeFramesKept = 12;
@@ -7032,7 +7035,7 @@ void SceneRenderer::EnsureResources()
 
     std::string objectVertexShader = std::string(kGlslVersion) + HeightfieldGlsl::Source() + kVertexShader;
     std::string objectFragmentShader = std::string(kGlslVersion) + ClusteredLampsHeader() + SunShadowMap::ReceiverGlsl() +
-                                       TerrainShadow::ReceiverGlsl() + kSkyCubeGlsl +
+                                       TerrainShadow::ReceiverGlsl() + DustShadow::ReceiverGlsl() + kSkyCubeGlsl +
                                        HeightfieldGlsl::Source() + kFragmentShaderBeforeSrgb + kAirGlsl + kCloudGlsl +
                                        ToneCurveGlsl::Srgb() + kFragmentShaderBeforeToneMap + ToneCurveGlsl::ToneMap() +
                                        AerialPerspectiveGlsl::Source() + kFragmentShaderLaidOn +
@@ -8148,6 +8151,18 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
             field.range = spec.range;
             hasTerrainShadow = terrainShadow.Update(field, light.sunDirection, shadowDiameter);
         }
+
+        // The shade this frame's dust casts (sands-engine.md E121).
+        hasDustShadow = false;
+        if (debug.sunShadows && debug.dustShadows)
+        {
+            GatherDustCasters();
+            if (!dustCasters.empty())
+            {
+                RenderTiming::Pass dustShadowPass("dust shadow");
+                hasDustShadow = dustShadow.Update(dustCasters, light.sunDirection, cameraEye);
+            }
+        }
     }
 
     // GameHost has bound its target, set the viewport to all of it and cleared
@@ -8195,6 +8210,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
 
     glUseProgram(shaderProgram);
     terrainShadow.Use(shaderProgram, kTerrainShadowUnit, hasTerrainShadow && !isTraced);
+    dustShadow.Use(shaderProgram, kDustShadowUnit, hasDustShadow && !isTraced);
     glUniform1i(glGetUniformLocation(shaderProgram, "u_hasSkyCube"), (hasSkyCube && !isTraced) ? 1 : 0);
     glUniform1i(glGetUniformLocation(shaderProgram, "u_skyCubeHasGround"),
                 (isWorldInCube && worldCubeHasGround) ? 1 : 0);

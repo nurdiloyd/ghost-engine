@@ -1593,7 +1593,8 @@ void RegisterGameHostCommands(GameHost& gameHost)
         "`heightfieldSpread` (its levels coarser than the detail read the detail's heights spread over their quads, "
         "so a wall across the grid is a slope and not a zigzag; off, each point its own sample), "
         "`terrainShadows` (a heightfield's shadow past the cascades, a dune's on the next and a far ridge's on "
-        "the ground near by; off, the cascades alone), `contactShadows` (the shadow of what stands on or just "
+        "the ground near by; off, the cascades alone), `dustShadows` (the shade dust casts on the ground, on what "
+        "stands in it and on itself; off, none), `contactShadows` (the shadow of what stands on or just "
         "over a surface, read a short way toward the sun through the frame's depth; off, none), `cullBackFaces` (a closed mesh's back faces left out; off, all drawn), `reversedDepth` (the picture's depth "
         "near at 1 and far at 0, finer far away; off, the GL's own), `uiAtWindowPixels` (a game's UI drawn at "
         "the window's own pixels when the picture is shown larger than it is drawn; off, made larger with it), `cubeFill` (the fill taken from the world cube where it holds ground, the light from every way a face "
@@ -1667,6 +1668,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
           {"heightfieldCubic", {{"type", "boolean"}}},
           {"heightfieldSpread", {{"type", "boolean"}}},
           {"terrainShadows", {{"type", "boolean"}}},
+          {"dustShadows", {{"type", "boolean"}}},
           {"contactShadows", {{"type", "boolean"}}},
           {"skyCube", {{"type", "boolean"}}},
           {"worldCube", {{"type", "boolean"}}},
@@ -1740,6 +1742,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
         debug.heightfieldCubic = args.value("heightfieldCubic", debug.heightfieldCubic);
         debug.heightfieldSpread = args.value("heightfieldSpread", debug.heightfieldSpread);
         debug.terrainShadows = args.value("terrainShadows", debug.terrainShadows);
+        debug.dustShadows = args.value("dustShadows", debug.dustShadows);
         debug.contactShadows = args.value("contactShadows", debug.contactShadows);
         debug.skyCube = args.value("skyCube", debug.skyCube);
         debug.worldCube = args.value("worldCube", debug.worldCube);
@@ -1811,6 +1814,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
                                                         {"heightfieldCubic", debug.heightfieldCubic},
                                                         {"heightfieldSpread", debug.heightfieldSpread},
                                                         {"terrainShadows", debug.terrainShadows},
+                                                        {"dustShadows", debug.dustShadows},
                                                         {"contactShadows", debug.contactShadows},
                                                         {"skyCube", debug.skyCube},
                                                         {"worldCube", debug.worldCube},

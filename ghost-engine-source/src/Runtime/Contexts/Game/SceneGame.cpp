@@ -1629,6 +1629,8 @@ bool SceneGame::ReadComponents(const std::string& name, std::vector<ObjectCompon
             component.fields.push_back(ToggleField("flat", particleSystem.flat));
             component.fields.push_back(ToggleField("solid", particleSystem.solid));
             component.fields.push_back(NumberField("seenThroughMetres", particleSystem.seenThroughMetres));
+            component.fields.push_back(NumberField("dustShade", particleSystem.dustShade));
+            component.fields.push_back(NumberField("nearMetres", particleSystem.nearMetres));
             component.fields.push_back(TextField("image", particleSystem.image));
             component.fields.push_back(NumberField("imageColumns", static_cast<float>(particleSystem.imageColumns)));
             component.fields.push_back(NumberField("imageRows", static_cast<float>(particleSystem.imageRows)));
@@ -2055,6 +2057,14 @@ bool SceneGame::WriteComponent(const std::string& name, const ObjectComponent& c
             else if (field.name == "seenThroughMetres")
             {
                 TakeNumber(field, 0.0f, std::numeric_limits<float>::max(), particleSystem.seenThroughMetres);
+            }
+            else if (field.name == "dustShade")
+            {
+                TakeNumber(field, 0.0f, 0.98f, particleSystem.dustShade);
+            }
+            else if (field.name == "nearMetres")
+            {
+                TakeNumber(field, 0.0f, std::numeric_limits<float>::max(), particleSystem.nearMetres);
             }
             else if (field.name == "image")
             {

@@ -1030,6 +1030,8 @@ namespace
         ReadOptionalBool(obj, "flat", edit.flat);
         ReadOptionalBool(obj, "solid", edit.solid);
         ReadOptionalFloat(obj, "seenThroughMetres", edit.seenThroughMetres);
+        ReadOptionalFloat(obj, "dustShade", edit.dustShade);
+        ReadOptionalFloat(obj, "nearMetres", edit.nearMetres);
         ReadOptionalString(obj, "image", edit.image);
         ReadOptionalInt(obj, "imageColumns", edit.imageColumns);
         ReadOptionalInt(obj, "imageRows", edit.imageRows);
@@ -1198,6 +1200,8 @@ namespace
         MergeField(particleSystem.flat, edit.flat);
         MergeField(particleSystem.solid, edit.solid);
         MergeField(particleSystem.seenThroughMetres, edit.seenThroughMetres);
+        MergeField(particleSystem.dustShade, edit.dustShade);
+        MergeField(particleSystem.nearMetres, edit.nearMetres);
         MergeField(particleSystem.image, edit.image);
         MergeField(particleSystem.imageColumns, edit.imageColumns);
         MergeField(particleSystem.imageRows, edit.imageRows);
@@ -2135,6 +2139,14 @@ std::string SceneParser::SerializeSpec(const SceneSpec& spec)
                 if (particleSystem.seenThroughMetres > 0.0f)
                 {
                     particleSystemJson["seenThroughMetres"] = particleSystem.seenThroughMetres;
+                }
+                if (particleSystem.dustShade > 0.0f)
+                {
+                    particleSystemJson["dustShade"] = particleSystem.dustShade;
+                }
+                if (particleSystem.nearMetres > 0.0f)
+                {
+                    particleSystemJson["nearMetres"] = particleSystem.nearMetres;
                 }
                 if (!particleSystem.image.empty())
                 {

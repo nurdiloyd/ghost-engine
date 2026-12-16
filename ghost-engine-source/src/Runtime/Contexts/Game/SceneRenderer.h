@@ -14,6 +14,7 @@
 #include "Contexts/Game/SceneViewMatrices.h"
 #include "Contexts/Game/SkinningPass.h"
 #include "Contexts/Game/SunShadowMap.h"
+#include "Contexts/Game/DustShadow.h"
 #include "Contexts/Game/TerrainShadow.h"
 #include "Infrastructure/Components.h"
 #include "Infrastructure/MeshLod.h"
@@ -1133,6 +1134,12 @@ private:
     // first heightfield the frame placed, and whether this frame has one.
     TerrainShadow terrainShadow;
     bool hasTerrainShadow = false;
+    // The shade dust casts (sands-engine.md E121), and the puffs that cast it
+    // this frame.
+    DustShadow dustShadow;
+    std::vector<DustShadow::Caster> dustCasters;
+    bool hasDustShadow = false;
+    void GatherDustCasters();
     // The sky all round, as a cube (graphics-quality.md M3): what a metal
     // and a surface with a sky reflection reflect of it, in place of the
     // fill's one colour. A physical sky's alone, drawn by the sky program
@@ -1590,6 +1597,12 @@ private:
         // (E115).
         float turn = 0.0f;
         bool litSixWays = false;
+        // Whether its stretch makes it a long ball and not a streak, how near
+        // the camera it fades away, and how much of the sun's light its
+        // system's dust takes (E121).
+        bool longBall = false;
+        float nearMetres = 0.0f;
+        float dustShade = 0.0f;
         float depth = 0.0f;
     };
     std::vector<SortedPuff> sortedPuffs;
