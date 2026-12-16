@@ -209,10 +209,11 @@ struct ParticleMotion
     float placeEveryMetres = 0.2f;
     float smoothing = 0.0f;
     float endRadii = 1.0f;
-    // The folds in it: how long one is along it and how many there are across
-    // it, how far they part it as it is born and as it goes (0 a smooth rope,
-    // 1 frayed), how many a second it changes by, and how fast it rolls about
-    // its length, in degrees a second, each ribbon its own way round.
+    // The folds its edge billows in: how long one is along it, in a ribbon of
+    // size 1, and how many there are across it; how far in from its edge they
+    // wear it as it is born and as it goes (0 a smooth rope, 1 tufts to its
+    // middle), how many a second it changes by, and how fast it rolls about its
+    // length, in degrees a second, each ribbon its own way round.
     float foldMetres = 2.5f;
     float foldsAcross = 1.5f;
     float fold = 0.2f;
@@ -249,8 +250,10 @@ struct RibbonPlace
     float startRadius = 0.2f;
     float endRadius = 1.0f;
     float opacity = 0.5f;
-    // How far along the ribbon it was let go, which its folds lie by: they go
-    // where the dust goes.
+    // The throw's size, and how far along the ribbon it was let go, in metres
+    // of a ribbon of size 1, which its folds lie by: they go where the dust
+    // goes, and are as much longer as the ribbon is larger.
+    float size = 1.0f;
     float metres = 0.0f;
     // As it is drawn now: its radius, how much its middle covers, and the way
     // the ribbon goes there, of length 1, toward its head.

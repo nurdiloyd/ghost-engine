@@ -627,8 +627,9 @@ always, and draws whole ribbons of dust where puffs laid close are still puffs:
 the game holds a ribbon's head each frame it goes on (`EmitParticles` with the
 throw's `ribbon`, a number of its own for it, the same while it is held), the
 engine lets go of a place behind it every `placeEveryMetres`, moves the places as
-it does puffs, and draws them as one tube of dust along a smooth line, parted by
-folds that go with it (the motion's "Ribbon" group); not held for a frame, it is
+it does puffs, and draws them as one tube of dust along a smooth line, whole to
+its edge, which billows in folds that go with it and wear it away as it ages (the
+motion's "Ribbon" group); not held for a frame, it is
 let go whole. A throw that `lays` puts a place down at once, for a ribbon made in
 one frame, a ring. It is lit as dust is and takes `softMetres`, `sunGlow`,
 `dustShade`, `nearMetres` and `drawDistance`, no image; a place must not be thrown

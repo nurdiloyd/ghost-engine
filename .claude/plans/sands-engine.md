@@ -9711,20 +9711,36 @@ table has.
     in one frame, a ring's.
   - **Drawn as one body:** a strip through the places by a centripetal
     Catmull-Rom line, facing the camera, and every pixel of it walked through
-    the tube of dust round that line in six steps, each taking how much dust
-    is there, how much of the sun gets to it through the rest, and whether
-    the ground or a hull stands before it, so it closes round a tyre. Its
-    folds are noise from a 64-texel volume that repeats, laid by how far
-    along the ribbon each place was let go, so they go where the dust goes
-    and are drawn out as it is (`foldMetres`, `foldsAcross`, `fold` to
-    `foldEnd`, `foldSpeed`, `rollDegrees`), with finer streaks along them.
+    the tube of dust round that line in nine steps at the most, each taking
+    how much dust is there, how much of the sun gets to it through the rest
+    (what dust lies at three places on the sun's way), and whether the ground
+    or a hull stands before it, so it closes round a tyre.
+  - **A body, not a veil.** It first thinned from its middle to its edge,
+    with folds fourteen times as long as wide and a fade over its whole life,
+    and the user saw gauze in it ("daha yakın ama bu sefer de fazla tül gibi duruyor"). So: whole dust to a little under
+    its edge, 0.42 of its radius deep; the edge billows (round heads with
+    creases between, smaller on larger, from a 64-texel volume), swept back
+    1.4 radii at the rim as dust in a wake is; and age wears it from the edge
+    inward to tufts (`fold` to `foldEnd`) rather than thinning it. With a
+    hard edge and no small billows it was wax. The billows are laid by how
+    far along the ribbon each place was let go, in a ribbon of size 1's
+    metres, so a ribbon twice as large has them twice as long, and a little
+    across the noise as they go along it, so they never repeat
+    (`foldMetres`, `foldsAcross`, `foldSpeed`, `rollDegrees`).
+  - **Its shade is deeper, not paler**: what light comes out of thick dust
+    has gone from grain to grain and taken its colour each time. Where the
+    sun gives little of the light there is, some of the sand's colour lies on
+    it (more than a third, and it was red at sunset).
   - **What tore it, and what mended it.** The ribbon's way read over one step
     turned it inside out where it bent within its own width: each place's is
     read over its radius either way. Looked at along its length a strip has
     no side to stand on and was drawn as a fan of blades: each place's side
-    is the mean of those about it, three times over, kept on one side, and
-    it fades where a strip's edge still turns back farther than the ribbon
-    goes on. A thin one's shade was a row of beads: its casters are drawn out
+    is the mean of those about it, three times over, kept on one side. Where
+    a strip still folds on the view (its edge turning back farther than its
+    middle goes on, or the ribbon, seen along its length, coming back) it is
+    faded whole, and drawn out from there: a fold's edge is a hard line, which
+    a film showed beside a wheel that slid or stopped once the dust was
+    thick. A thin one's shade was a row of beads: its casters are drawn out
     along it over one another. And what throws one must not throw it on
     ahead along its own way, or it folds on itself.
   - **`nearMetres`**: a puff or a ribbon fades within so far of the camera.
@@ -12110,3 +12126,15 @@ Moved here as it stood, since a Status is rewritten and not added to:
   the puffs' pass with 1,126 places in it 0.81 ms where 1,861 puffs took 1.2
   to 1.4, the shade's map 0.06 to 0.08. Not measured: a slower graphics card;
   not seen: a Mac.
+
+### 2026-12-16: ribbons of dust get a body (E121)
+
+- **Why:** Sands' user, of the ribbons: "daha yakın ama bu sefer de fazla tül gibi duruyor".
+- **Done:** whole dust to a little under its edge, billows in the place of
+  folds drawn out along it, worn from the edge inward as it ages, its shade
+  deeper than its light side; a ribbon's folds as long as it is large
+  (`RibbonPlace::size`). The entry E121 above.
+- **Verified** in this worktree's editor (GE 1314, ABI 216) with Sands' G105
+  g, over the same drives as the entry before this, and at 7:00 and 17:18. Cost on
+  an RTX 5080 at 1473 x 829 (mean): the puffs' pass 1.0 to 1.2 ms where the thin ribbons took 0.67 to 0.81; 1.8 to 2.3 with four other editors drawing on the same card, so not a figure to hold to. Not
+  measured: a slower graphics card; not seen: a Mac.

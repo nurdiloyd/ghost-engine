@@ -174,9 +174,16 @@ int ParticleMover::HoldRibbon(const ParticleMotion& motion, const ParticleThrow&
     head.startRadius = motion.startMetres * thrown.size;
     head.endRadius = motion.endMetres * thrown.size;
     head.opacity = std::clamp(motion.opacity * thrown.opacity, 0.0f, 1.0f);
+    head.size = std::max(thrown.size, 0.05f);
     if (!ribbon->places.empty())
     {
-        ribbon->metres += glm::length(head.position - ribbon->places.back().position);
+        // In its own measure, a ribbon twice as large having folds twice as
+        // long. One laid whole is counted as it will lie once its places have
+        // gone half as far apart as they go.
+        const RibbonPlace& last = ribbon->places.back();
+        const float apart =
+            thrown.lays ? 0.5f * glm::length(head.velocity - last.velocity) / std::max(motion.drag, 0.5f) : 0.0f;
+        ribbon->metres += (glm::length(head.position - last.position) + apart) / head.size;
     }
     head.metres = ribbon->metres;
     // One colour to the other and back as it goes, never place by place.

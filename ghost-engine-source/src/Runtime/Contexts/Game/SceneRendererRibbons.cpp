@@ -19,17 +19,19 @@
 // that line lies a tube of dust as wide as each place says; the strip drawn
 // stands across the tube facing the camera, and every pixel of it walks through
 // the tube behind it, front to back, adding up how much dust it crosses and how
-// much of the sun's light reaches each bit of it. The dust is thick in the
-// middle and thins to nothing at the edge, parted by folds: noise laid along
-// the ribbon by how far along it each place was let go, so it goes where the
-// dust goes and is drawn out as the dust is. Where the ground, a tyre or a hull
-// stands in the tube, the walk ends there.
+// much of the sun's light reaches each bit of it. The dust is a body: thick to
+// a little under its edge, which folds of it stand out of, billows swept back
+// the way it trails. They are noise laid along the ribbon by how far along it
+// each place was let go, so they go where the dust goes; dust that only thinned
+// toward its edge, with folds drawn out along it, was a veil of gauze. Where
+// the ground, a tyre or a hull stands in the tube, the walk ends there.
 namespace
 {
     // Floats a place hands the GPU: where it is and its radius, its colour and
     // how much its middle covers, how far along its ribbon it is, its share of
     // its life, its age in seconds and how far it has rolled, the way the
-    // ribbon goes there, and which way its strip stands out from it.
+    // ribbon goes there and the throw's size, and which way its strip stands
+    // out from it.
     constexpr int kPlaceFloats = 20;
     // A segment reads four places, the two it joins and one either side, which
     // bend its line; of the outer two, only where they are.
@@ -64,6 +66,7 @@ out float vAcross;
 out float vRadius;
 out vec4 vColor;
 out vec4 vAlong;
+out float vSize;
 out float vSunShare;
 out float vGroundSun;
 
@@ -93,6 +96,7 @@ void main()
     vRadius = mix(a_from.w, a_to.w, part);
     vColor = mix(a_colorFrom, a_colorTo, part);
     vAlong = mix(a_alongFrom, a_alongTo, part);
+    vSize = mix(a_wayFrom.w, a_wayTo.w, part);
     vec3 toEye = normalize(u_cameraPosition - centre);
     vec3 beside = mix(a_besideFrom.xyz, a_besideTo.xyz, part);
     vBeside = (dot(beside, beside) > 1e-6) ? normalize(beside) : u_cameraRight;
@@ -126,6 +130,7 @@ in float vAcross;
 in float vRadius;
 in vec4 vColor;
 in vec4 vAlong;
+in float vSize;
 in float vSunShare;
 in float vGroundSun;
 uniform sampler3D u_folds;
@@ -147,18 +152,41 @@ float LampSide(vec3 way)
 )GLSL";
 
     const char* kRibbonFragmentShaderMain = R"GLSL(
-// How many steps the walk through the tube takes.
-const int kSteps = 6;
+// How many steps the walk through the tube takes, at the most.
+const int kSteps = 9;
 // The texture holds so many folds across itself.
 const float kFoldsATile = 4.0;
+// How far the dust at the tube's edge hangs back behind that in its middle, in
+// its radii: what it billows out into is swept back, as dust in a wake is.
+const float kSweptBack = 1.4;
+// How deep its edge is, from no dust to whole, in its radii.
+const float kEdge = 0.42;
 
-// How far the folds part the dust at a place, about -1 to 1: broad ones, and
-// along them fine streaks, as dust drawn out by what went through it has.
-float Parted(vec3 at, float lod)
+float Brightness(vec3 light)
 {
-    float broad = textureLod(u_folds, at, lod).r - 0.5;
-    float streaks = textureLod(u_folds, at * vec3(0.45, 1.9, 1.9) + 0.61, lod + 0.9).a - 0.5;
-    return broad * 1.6 + streaks * 1.5;
+    return dot(light, vec3(0.2126, 0.7152, 0.0722));
+}
+
+// How much dust there is at a place of the tube, 0 to 1: `lies` is how far
+// along the ribbon it is, in its own measure, and where across it, in its
+// radii. A body with an edge, not a veil: whole dust to a little under its
+// edge, which billows stand out of, large ones with smaller ones on them. What
+// `fold` takes away it takes from the edge inward, so old dust is worn to
+// tufts and not thinned to a film.
+float DustAt(vec3 lies, vec3 scale, vec3 start, vec3 warp, float fold, float lod)
+{
+    float out2 = dot(lies.yz, lies.yz);
+    if (out2 >= 1.0)
+    {
+        return 0.0;
+    }
+    vec3 at = vec3(lies.x + kSweptBack * vRadius / vSize * out2, lies.yz) * scale + start + warp;
+    vec4 folds = textureLod(u_folds, at, lod);
+    vec4 fine = textureLod(u_folds, at * vec3(2.1, 2.7, 2.7) + 0.29, lod + 1.4);
+    float broad = textureLod(u_folds, at * vec3(0.5, 0.6, 0.6) + 0.43, lod).r;
+    float head = 0.69 * folds.b + 0.51 * broad + 0.22 * fine.b + 0.17 * (fine.a - 0.5);
+    float inside = 1.0 - sqrt(out2) - fold * (1.05 - head);
+    return smoothstep(0.0, kEdge, inside);
 }
 
 void main()
@@ -184,8 +212,8 @@ void main()
     {
         discard;
     }
-    // Its thickness a radius, so its middle covers what it says.
-    float thickness = -log(1.0 - covers) / 1.1;
+    // Its thickness a radius: half a radius of whole dust covers what it says.
+    float thickness = -log(1.0 - covers) / 0.5;
 
     // Across the ribbon as it lies in the world, so its folds stay where they
     // are as the camera goes round it: level, and up from that.
@@ -196,14 +224,16 @@ void main()
     float rolledCos = cos(vAlong.w);
     mat2 rolled = mat2(rolledCos, rolledSin, -rolledSin, rolledCos);
     vec3 foldScale = vec3(1.0 / max(u_foldMetres, 0.05), u_foldsAcross * 0.5, u_foldsAcross * 0.5) / kFoldsATile;
-    vec3 foldStart = vec3(u_seed * 7.31, u_seed * 3.17 + u_foldSpeed * vAlong.z / kFoldsATile, u_seed * 5.53);
+    // Gone slowly across the noise as it goes along it, the folds never come
+    // round again.
+    vec3 foldStart = vec3(u_seed * 7.31, u_seed * 3.17 + u_foldSpeed * vAlong.z / kFoldsATile, u_seed * 5.53) +
+                     vec3(0.0, 0.057, 0.083) * (vAlong.x * foldScale.x);
     float lod = log2(max(u_pixelMetres * fromCamera * 64.0 * foldScale.y / max(vRadius, 0.01), 1.0));
     float fold = mix(u_fold, u_foldEnd, vAlong.y);
 
-    // The sun's way across the ribbon and along it, in the folds' own lie.
-    vec3 sunAcross = vec3(dot(u_sunDirection, axis), dot(u_sunDirection, beside), dot(u_sunDirection, outward));
-    vec2 sunLies = rolled * vec2(dot(u_sunDirection, level), dot(u_sunDirection, upward));
-    vec3 foldSun = vec3(sunAcross.x * vRadius, sunLies) * foldScale * 0.45;
+    // The sun's way along the ribbon and across it, as DustAt reads a place.
+    vec3 sunLies = vec3(dot(u_sunDirection, axis) * vRadius / vSize,
+                        rolled * vec2(dot(u_sunDirection, level), dot(u_sunDirection, upward)));
 
     // What stands behind this pixel, and how far each step is in front of it.
     float behind = DepthInMetres(texelFetch(u_sceneDepth, ivec2(gl_FragCoord.xy), 0).r) -
@@ -213,40 +243,35 @@ void main()
 
     float passed = 1.0;
     float lit = 0.0;
-    vec3 warp = vec3(0.0);
-    for (int index = 0; index < kSteps; ++index)
+    float open = 0.0;
+    vec3 middleAt = vec3(vAlong.x, rolled * vec2(dot(beside, level), dot(beside, upward)) * vAcross) * foldScale +
+                    foldStart;
+    // The folds bend, the older the more: noise laid out by noise.
+    vec3 warp = (textureLod(u_folds, middleAt * 0.5 + 0.37, lod).rga - 0.5) * vec3(0.10, 0.20, 0.20) *
+                (0.35 + 0.65 * vAlong.y);
+    for (int index = 0; index < kSteps && passed > 0.02; ++index)
     {
         float deep = halfDeep - stepDeep * (float(index) + 0.5);
-        vec2 within = vec2(vAcross, deep);
-        vec3 from = beside * within.x + outward * within.y;
-        vec2 lies = rolled * vec2(dot(from, level), dot(from, upward));
-        vec3 at = vec3(vAlong.x + deep * reach * alongView, lies) * foldScale + foldStart;
-        if (index == 0)
-        {
-            // The folds bend, the older the more: noise laid out by noise.
-            warp = (textureLod(u_folds, at * 0.5 + 0.37, lod).rgb - 0.5) * vec3(0.10, 0.22, 0.22) *
-                   (0.35 + 0.65 * vAlong.y);
-        }
-        float parted = Parted(at + warp, lod);
-        float middle = 1.0 - dot(within, within);
-        // Nothing at the tube's edge, however the folds lie there.
-        float dust = smoothstep(0.0, 0.85, middle + fold * (parted - 0.18 * middle)) * smoothstep(0.0, 0.4, middle);
+        vec3 from = beside * vAcross + outward * deep;
+        vec3 lies = vec3(vAlong.x + deep * reach * alongView / vSize,
+                         rolled * vec2(dot(from, level), dot(from, upward)));
+        float dust = DustAt(lies, foldScale, foldStart, warp, fold, lod);
         dust *= clamp((behind + deep * reach) / max(u_softMetres, 0.001) + 0.5, 0.0, 1.0);
         if (dust <= 0.001)
         {
             continue;
         }
-        // The sun's light through the rest of the ribbon to here: how far out
-        // of it the sun's way goes, and whether the dust beside this toward
-        // the sun is thicker than here (a fold's shaded side) or thinner.
-        float across = dot(sunAcross.yz, sunAcross.yz);
-        float inward = dot(within, sunAcross.yz);
-        float outOfIt = (-inward + sqrt(max(inward * inward + across * middle, 0.0))) / max(across, 0.05);
-        float partedToward = Parted(at + warp + foldSun, lod);
-        float through = exp(-thickness * 0.5 * min(outOfIt, 2.0));
-        float relief = clamp(1.0 - 1.1 * (partedToward - parted), 0.4, 1.6);
+        // The sun's light through the rest of the ribbon to here: what dust
+        // lies close on the sun's way, farther and farther yet, so a billow
+        // has a bright side and shades what is behind it.
+        float toSun = 0.22 * DustAt(lies + sunLies * 0.16, foldScale, foldStart, warp, fold, lod) +
+                      0.34 * DustAt(lies + sunLies * 0.42, foldScale, foldStart, warp, fold, lod) +
+                      0.50 * DustAt(lies + sunLies * 0.85, foldScale, foldStart, warp, fold, lod);
+        float through = exp(-min(thickness, 5.0) * 0.6 * toSun);
         float taken = 1.0 - exp(-thickness * dust * stepDeep * min(1.0 / slant, 2.0));
-        lit += passed * taken * through * mix(1.0, relief, clamp(fold, 0.0, 1.0));
+        lit += passed * taken * through;
+        // How open to the sky: up, and out of the tube.
+        open += passed * taken * clamp(0.5 + 0.5 * dot(from, vec3(0.0, 1.0, 0.0)), 0.0, 1.0);
         passed *= 1.0 - taken;
     }
     float alpha = 1.0 - passed;
@@ -255,6 +280,7 @@ void main()
         discard;
     }
     lit /= alpha;
+    open /= alpha;
 
     // Lit as a puff of fine dust is (SceneRendererPuffs.cpp): the sun's light
     // through it and through the dust between it and the sun, brighter seen
@@ -263,13 +289,25 @@ void main()
     float dustSun = DustSunShare(front);
     float forward = max(dot(-toEye, u_sunDirection), 0.0);
     forward = forward * forward * forward * forward;
-    float sunLit = 0.36 + 1.0 * lit;
-    float upFace = 0.5 + 0.35 * dot(beside * vAcross + outward * halfDeep, vec3(0.0, 1.0, 0.0));
+    float sunLit = 0.34 + 1.25 * lit;
+    float upFace = 0.3 + 0.6 * open;
     vec3 ground = u_groundLight + vGroundSun * u_groundSunLight;
+    ground = mix(vec3(Brightness(ground)), ground, 0.6);
     vec3 light = u_sunLight * (0.6 * vSunShare * dustSun * sunLit * (1.0 + u_sunGlow * forward)) +
                  (u_fillLight * upFace + ground * (1.0 - upFace)) * u_fillShade * (0.5 + 0.5 * dustSun);
     light += PuffLamps(vPlace) * 0.6;
-    FragColor = vec4(DustSeen(DecodeSrgb(vColor.rgb), light, vPlace), alpha);
+    // Light that comes to the eye out of thick dust's shade has gone from grain
+    // to grain, taking its colour each time: shade is deeper and warmer, not
+    // paler.
+    vec3 albedo = DecodeSrgb(vColor.rgb);
+    float sunPower = Brightness(u_sunLight);
+    float day = smoothstep(0.6, 0.85, sunPower / (sunPower + 1.5 * Brightness(u_fillLight) + 0.0001));
+    float sunHere = vSunShare * dustSun * lit;
+    albedo *= pow(albedo / max(Brightness(albedo), 0.001), vec3(0.55 * (1.0 - sunHere) * day));
+    // With little of the sun's light in all there is, a low sun's or a moon's,
+    // some of the sand's own colour lies on it, or it is khaki on red sand.
+    albedo *= mix(vec3(1.0), ground / max(Brightness(ground), 0.0001), 0.35 * (1.0 - day));
+    FragColor = vec4(DustSeen(albedo, light, vPlace), alpha);
     FragDisplay = vec4(0.0, 0.0, 0.0, alpha);
 }
 )GLSL";
@@ -306,6 +344,22 @@ void main()
             sum += weights.x * weights.y * weights.z * glm::dot(slope, part - glm::vec3(step));
         }
         return std::clamp(0.5f + 0.9f * sum, 0.0f, 1.0f);
+    }
+
+    // Billows: round heads with creases between them, smaller ones on the
+    // larger (how far each smooth noise is from its middle), about 0 to 1.
+    float Billows(const glm::vec3& at)
+    {
+        float sum = 0.0f;
+        float share = 0.60f;
+        int cells = 4;
+        for (int size = 0; size < 3; ++size)
+        {
+            sum += share * std::min(std::fabs(FoldNoise(at, cells, 7 + size) - 0.5f) * 2.6f, 1.0f);
+            share *= 0.46f;
+            cells *= 2;
+        }
+        return std::clamp(sum, 0.0f, 1.0f);
     }
 }
 
@@ -398,10 +452,12 @@ void SceneRenderer::StandRibbon(const std::vector<RibbonPlace>& places, const gl
         ribbonBesides[index] = (length > 0.0001f) ? across / length : glm::vec3(0.0f);
     }
 
-    // What turning is left: where a strip's edge turns back farther than the
-    // ribbon goes on, as the view sees it, one lies over the next like the ribs
-    // of a shell. There it fades, and what is before and behind it on the view
-    // is seen in its place; the mean over its own width, so it has no seam.
+    // What folds are left. A strip goes on across its own sides, as the view
+    // sees it, or it lies over itself with a hard line where it turns: where it
+    // is looked at along its length and comes back on the view, and where its
+    // edge turns back farther than its middle goes on, like the ribs of a
+    // shell. There it fades, and what is before and behind it on the view is
+    // seen in its place.
     ribbonFades.resize(places.size());
     ribbonFadesBefore.resize(places.size());
     for (size_t index = 0; index < places.size(); ++index)
@@ -410,39 +466,59 @@ void SceneRenderer::StandRibbon(const std::vector<RibbonPlace>& places, const gl
         const size_t to = std::min(index + 1, places.size() - 1);
         const glm::vec3 toEye = eye - places[index].position;
         const glm::vec3 view = toEye / std::max(glm::length(toEye), 0.001f);
-        const glm::vec3 goes = places[to].position - places[from].position;
-        const float goesOn = glm::length(goes - view * glm::dot(goes, view));
-        const float turnsBack = places[index].radius * glm::length(ribbonBesides[to] - ribbonBesides[from]);
-        const float over = turnsBack / std::max(goesOn, 0.01f);
-        const float share = std::clamp((over - 0.4f) / 0.8f, 0.0f, 1.0f);
-        ribbonFades[index] = 1.0f - share * share * (3.0f - 2.0f * share);
+        const glm::vec3 onward = glm::cross(view, ribbonBesides[index]);
+        const glm::vec3 comes = places[index].position - places[from].position;
+        const glm::vec3 goes = places[to].position - places[index].position;
+        const float comesOn = glm::dot(comes, onward);
+        const float goesOn = glm::dot(goes, onward);
+        const float length = std::max(glm::length(comes) + glm::length(goes), 0.001f);
+        const float across = std::fabs(comesOn + goesOn) / length;
+        const float turned = places[index].radius * glm::length(ribbonBesides[to] - ribbonBesides[from]) /
+                             std::max(std::fabs(comesOn + goesOn), 0.001f);
+        const float seen = std::clamp((across - 0.12f) / 0.22f, 0.0f, 1.0f);
+        const float flat = 1.0f - std::clamp((turned - 0.25f) / 0.6f, 0.0f, 1.0f);
+        ribbonFades[index] =
+            (comesOn * goesOn < 0.0f) ? 0.0f : seen * seen * (3.0f - 2.0f * seen) * flat * flat * (3.0f - 2.0f * flat);
+    }
+    // Faded whole as far about each fold as the fade is then drawn out over, so
+    // none is left in the fold itself, whose edge is a hard line.
+    auto over = [&places](size_t index, auto&& take)
+    {
+        const float reach = 0.5f * std::max(places[index].radius, 0.1f);
+        for (int way = -1; way <= 1; way += 2)
+        {
+            float gone = 0.0f;
+            size_t at = index;
+            do
+            {
+                if (way < 0 ? at == 0 : at + 1 >= places.size())
+                {
+                    break;
+                }
+                const size_t next = (way < 0) ? at - 1 : at + 1;
+                gone += glm::length(places[next].position - places[at].position) + 0.01f;
+                at = next;
+                take(at);
+            } while (gone < reach);
+        }
+    };
+    for (size_t index = 0; index < places.size(); ++index)
+    {
+        float least = ribbonFades[index];
+        over(index, [&](size_t at) { least = std::min(least, ribbonFades[at]); });
+        ribbonFadesBefore[index] = least;
     }
     for (size_t index = 0; index < places.size(); ++index)
     {
-        const float before = ribbonFades[(index > 0) ? index - 1 : 0];
-        const float after = ribbonFades[std::min(index + 1, places.size() - 1)];
-        ribbonFadesBefore[index] = std::min(ribbonFades[index], std::min(before, after));
-    }
-    for (size_t index = 0; index < places.size(); ++index)
-    {
-        const float reach = 0.8f * std::max(places[index].radius, 0.1f);
         float sum = ribbonFadesBefore[index];
         float weights = 1.0f;
-        float gone = 0.0f;
-        for (size_t at = index; at > 0 && gone < reach; --at)
-        {
-            gone += glm::length(places[at].position - places[at - 1].position) + 0.01f;
-            sum += ribbonFadesBefore[at - 1];
-            weights += 1.0f;
-        }
-        gone = 0.0f;
-        for (size_t at = index; at + 1 < places.size() && gone < reach; ++at)
-        {
-            gone += glm::length(places[at + 1].position - places[at].position) + 0.01f;
-            sum += ribbonFadesBefore[at + 1];
-            weights += 1.0f;
-        }
-        ribbonFades[index] = (sum / weights) * (sum / weights);
+        over(index,
+             [&](size_t at)
+             {
+                 sum += ribbonFadesBefore[at];
+                 weights += 1.0f;
+             });
+        ribbonFades[index] = sum / weights;
     }
 }
 
@@ -514,7 +590,7 @@ bool SceneRenderer::GatherRibbons(const PuffLight& light)
                                                     place.way.x,
                                                     place.way.y,
                                                     place.way.z,
-                                                    0.0f,
+                                                    place.size,
                                                     beside.x,
                                                     beside.y,
                                                     beside.z,
@@ -587,8 +663,8 @@ bool SceneRenderer::EnsureRibbonProgram()
     }
     glBindVertexArray(0);
 
-    // The folds: three noises of their own and a finer one, each round again
-    // past the texture's side.
+    // The folds: two smooth noises, the billows and a finer noise, each round
+    // again past the texture's side.
     std::vector<unsigned char> texels(static_cast<size_t>(kFoldTexels) * kFoldTexels * kFoldTexels * 4);
     size_t written = 0;
     for (int z = 0; z < kFoldTexels; ++z)
@@ -598,7 +674,7 @@ bool SceneRenderer::EnsureRibbonProgram()
             for (int x = 0; x < kFoldTexels; ++x)
             {
                 const glm::vec3 at = (glm::vec3(x, y, z) + 0.5f) / static_cast<float>(kFoldTexels);
-                const float noises[4] = {FoldNoise(at, 4, 1), FoldNoise(at, 4, 2), FoldNoise(at, 4, 3),
+                const float noises[4] = {FoldNoise(at, 4, 1), FoldNoise(at, 4, 2), Billows(at),
                                          0.65f * FoldNoise(at, 8, 4) + 0.35f * FoldNoise(at, 16, 5)};
                 for (float noise : noises)
                 {
@@ -683,7 +759,8 @@ void SceneRenderer::DrawRibbons(int targetWidth, int targetHeight, const PuffLig
         set("u_seed", draw.seed);
         auto read = [&draw](int attribute, int place, int part)
         {
-            const size_t offset = static_cast<size_t>(draw.start + place) * kPlaceFloats + static_cast<size_t>(part) * 4;
+            const size_t offset =
+                static_cast<size_t>(draw.start + place) * kPlaceFloats + static_cast<size_t>(part) * 4;
             glVertexAttribPointer(attribute, 4, GL_FLOAT, GL_FALSE, kPlaceFloats * sizeof(float),
                                   reinterpret_cast<const void*>(offset * sizeof(float)));
         };
