@@ -1448,7 +1448,9 @@ void RegisterGameHostCommands(GameHost& gameHost)
         game["render"]["particles"] = {{"systems", objects.particleSystems},
                                        {"meshParticles", objects.meshParticles},
                                        {"puffs", objects.puffs},
-                                       {"streaks", objects.streaks}};
+                                       {"streaks", objects.streaks},
+                                       {"ribbons", objects.ribbons},
+                                       {"ribbonPlaces", objects.ribbonPlaces}};
         // The UI layer's parts that blurred what was behind them (game-ui.md
         // M8).
         game["render"]["ui"] = {{"backdropBlurs", objects.backdropBlurs}};

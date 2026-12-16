@@ -72,10 +72,15 @@ const std::vector<ParticleMotionField>& ParticleMotionFields::All()
         Number("firstFrameMore", "Turn and frames", &ParticleMotion::firstFrameMore),
         Number("framesCrossed", "Turn and frames", &ParticleMotion::framesCrossed),
         Number("streakSeconds", "Turn and frames", &ParticleMotion::streakSeconds),
-        Number("longer", "Turn and frames", &ParticleMotion::longer, 0.0f, 16.0f),
-        Number("longerEnd", "Turn and frames", &ParticleMotion::longerEnd, 0.0f, 16.0f),
-        Number("books", "Turn and frames", &ParticleMotion::books, 1.0f, 64.0f),
-        Number("bookFrames", "Turn and frames", &ParticleMotion::bookFrames, 0.0f, 4096.0f),
+        Number("placeEveryMetres", "Ribbon", &ParticleMotion::placeEveryMetres, 0.02f, 10.0f),
+        Number("smoothing", "Ribbon", &ParticleMotion::smoothing, 0.0f, 60.0f),
+        Number("endRadii", "Ribbon", &ParticleMotion::endRadii, 0.0f, 10.0f),
+        Number("foldMetres", "Ribbon", &ParticleMotion::foldMetres, 0.05f),
+        Number("foldsAcross", "Ribbon", &ParticleMotion::foldsAcross),
+        Number("fold", "Ribbon", &ParticleMotion::fold, 0.0f, 2.0f),
+        Number("foldEnd", "Ribbon", &ParticleMotion::foldEnd, 0.0f, 2.0f),
+        Number("foldSpeed", "Ribbon", &ParticleMotion::foldSpeed),
+        Number("rollDegrees", "Ribbon", &ParticleMotion::rollDegrees),
     };
     return fields;
 }

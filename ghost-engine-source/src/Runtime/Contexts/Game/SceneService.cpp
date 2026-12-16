@@ -1739,7 +1739,7 @@ void SceneService::MoveParticles(float deltaTime)
     for (entt::entity entity : systems)
     {
         const ParticleSystemComponent& system = systems.get<ParticleSystemComponent>(entity);
-        if (system.motion.has_value() && system.mode == ParticleMode::Puff && system.particles != nullptr)
+        if (system.motion.has_value() && system.mode != ParticleMode::Mesh && system.particles != nullptr)
         {
             MoveSystem(entity, system.motion.value().perSecond, deltaTime);
         }
@@ -1751,6 +1751,11 @@ void SceneService::MoveSystem(entt::entity entity, float perSecond, float deltaT
     ParticleSystemComponent& system = registry.get<ParticleSystemComponent>(entity);
     const ParticleMotion& motion = system.motion.value();
     ParticleSet& set = *system.particles;
+    if (system.mode == ParticleMode::Ribbon)
+    {
+        ParticleMover::StepRibbons(motion, particleWind, particleSeconds, deltaTime, set);
+        return;
+    }
     if (perSecond > 0.0f)
     {
         const TransformComponent& transform = registry.get<TransformComponent>(entity);
@@ -1778,7 +1783,7 @@ bool SceneService::PreviewParticles(const std::string& name, float deltaTime)
     entt::entity entity = name.empty() ? entt::entity(entt::null) : EntityOf(FindObject(name));
     const ParticleSystemComponent* system =
         (entity == entt::null) ? nullptr : registry.try_get<ParticleSystemComponent>(entity);
-    if (system == nullptr || !system->motion.has_value() || system->mode != ParticleMode::Puff ||
+    if (system == nullptr || !system->motion.has_value() || system->mode == ParticleMode::Mesh ||
         system->particles == nullptr)
     {
         return false;
@@ -1786,6 +1791,23 @@ bool SceneService::PreviewParticles(const std::string& name, float deltaTime)
     const ParticleMotion& motion = system->motion.value();
     const float life = std::max(motion.lifeSeconds + 0.5f * motion.lifeSecondsMore, 0.05f);
     particleSeconds += deltaTime;
+    if (system->mode == ParticleMode::Ribbon)
+    {
+        // A ribbon lies behind what goes: shown off a head that goes round the
+        // object, twice across in about four seconds.
+        constexpr float kShownMetresPerSecond = 6.0f;
+        const TransformComponent& transform = registry.get<TransformComponent>(entity);
+        const float turned = particleSeconds * 1.5f;
+        const glm::vec3 ahead(-std::sin(turned), 0.0f, std::cos(turned));
+        ParticleThrow thrown;
+        thrown.position = glm::vec3(transform.x, transform.y, transform.z) +
+                          glm::vec3(std::cos(turned), 0.0f, std::sin(turned)) * (kShownMetresPerSecond / 1.5f);
+        thrown.way = -ahead;
+        thrown.ribbon = 1;
+        ParticleMover::HoldRibbon(motion, thrown, *system->particles);
+        MoveSystem(entity, 0.0f, deltaTime);
+        return true;
+    }
     MoveSystem(entity, (motion.perSecond > 0.0f) ? motion.perSecond : kShownAtOnce / life, deltaTime);
     return true;
 }
@@ -1799,6 +1821,10 @@ int SceneService::EmitParticles(SceneObjectHandle handle, const ParticleThrow& t
     {
         return 0;
     }
+    if (system->mode == ParticleMode::Ribbon)
+    {
+        return ParticleMover::HoldRibbon(system->motion.value(), thrown, *system->particles);
+    }
     return ParticleMover::Throw(system->motion.value(), thrown, *system->particles);
 }
 
@@ -1809,6 +1835,7 @@ void SceneService::ClearParticles(SceneObjectHandle handle)
         set->meshes.clear();
         set->puffs.clear();
         set->moved.clear();
+        set->ribbons.clear();
         set->owed = 0.0f;
     }
 }

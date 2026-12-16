@@ -1465,7 +1465,7 @@ namespace
                 {
                     Report(outProblems, "The ParticleSystem of \"" + entityName + "\" has the mode \"" +
                                             particleSystem.mode.value() +
-                                            "\", which is neither \"mesh\" nor \"puff\"; it is \"mesh\".");
+                                            "\", which is none of \"mesh\", \"puff\" and \"ribbon\"; it is \"mesh\".");
                     particleSystem.mode.reset();
                 }
                 ParticleSpace space = ParticleSpace::World;
@@ -2102,7 +2102,7 @@ std::string SceneParser::SerializeSpec(const SceneSpec& spec)
             {
                 particleSystemJson["space"] = particleSystem.space;
             }
-            if (particleSystem.mode == "puff")
+            if (particleSystem.mode == "puff" || particleSystem.mode == "ribbon")
             {
                 if (particleSystem.meshRenderer.drawDistance != 0.0f)
                 {

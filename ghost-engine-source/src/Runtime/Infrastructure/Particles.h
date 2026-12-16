@@ -31,7 +31,13 @@ enum class ParticleMode
     // sprites, whole to their edges and lit by their own light, and a flat
     // one lays them flat instead of facing the camera (E55). A solid one's
     // are bits of the ground, lit as a surface is and not as dust (E56).
-    Puff
+    Puff,
+    // Ribbons of dust (sands-engine.md E121): each one whole body from end to
+    // end, round across and as long as what trails it went, in place of puffs
+    // laid close. A system with a motion's alone: the game holds each ribbon's
+    // head where it comes from, frame after frame (ParticleThrow::ribbon), and
+    // what it has let go drifts, widens and fades.
+    Ribbon
 };
 
 // Where a system's particles are, as Unity's simulation space: the world's
@@ -47,7 +53,7 @@ enum class ParticleSpace
 // alone, for a name that is neither.
 inline const char* ParticleModeName(ParticleMode mode)
 {
-    return (mode == ParticleMode::Puff) ? "puff" : "mesh";
+    return (mode == ParticleMode::Ribbon) ? "ribbon" : (mode == ParticleMode::Puff) ? "puff" : "mesh";
 }
 
 inline bool ParticleModeFromName(const std::string& name, ParticleMode& outMode)
@@ -60,6 +66,11 @@ inline bool ParticleModeFromName(const std::string& name, ParticleMode& outMode)
     if (name == "puff")
     {
         outMode = ParticleMode::Puff;
+        return true;
+    }
+    if (name == "ribbon")
+    {
+        outMode = ParticleMode::Ribbon;
         return true;
     }
     return false;
@@ -191,28 +202,24 @@ struct ParticleMotion
     float framesCrossed = 0.0f;
     // Drawn long along the way it goes, so many seconds of it either side.
     float streakSeconds = 0.0f;
-    // Or a ball drawn long along the way it was thrown (sands-engine.md E121),
-    // so many of its radii longer at either end as it is born and as it goes,
-    // between them as it grows, whichever way it then drifts: as wide as it is
-    // from every side and lit as a round one is, where a streak is a line.
-    // Dust off a wheel is drawn out smooth at first and gathers as it slows.
-    // 0 both, none.
-    float longer = 0.0f;
-    float longerEnd = 0.0f;
-    // The flipbook as so many books one after another (E121), each of
-    // `bookFrames` cells: a puff is born in one of them at random, its
-    // firstFrame and framesCrossed counted in it, so puffs of one picture are
-    // not all one lump. 1, the whole flipbook one book.
-    float books = 1.0f;
-    float bookFrames = 0.0f;
+    // A ribbon system's (E121). How far behind its head a ribbon lets go of a
+    // place; how much of the way to the middle of the two beside it each is
+    // drawn in a second, which keeps it a smooth line; and how many of its
+    // radii its ends are rounded over.
+    float placeEveryMetres = 0.2f;
+    float smoothing = 0.0f;
+    float endRadii = 1.0f;
+    // The folds in it: how long one is along it and how many there are across
+    // it, how far they part it as it is born and as it goes (0 a smooth rope,
+    // 1 frayed), how many a second it changes by, and how fast it rolls about
+    // its length, in degrees a second, each ribbon its own way round.
+    float foldMetres = 2.5f;
+    float foldsAcross = 1.5f;
+    float fold = 0.2f;
+    float foldEnd = 0.8f;
+    float foldSpeed = 0.15f;
+    float rollDegrees = 0.0f;
 };
-
-// Whether a motion's puffs are balls drawn long (sands-engine.md E121), their
-// stretch an axis and not a streak's line.
-inline bool DrawsLongBalls(const ParticleMotion& motion)
-{
-    return motion.longer > 0.0f || motion.longerEnd > 0.0f;
-}
 
 // One puff a motion moves.
 struct MovedPuff
@@ -228,9 +235,43 @@ struct MovedPuff
     float turn = 0.0f;
     float spin = 0.0f;
     float firstFrame = 0.0f;
-    // The way one drawn `longer` lies, of length 1: its throw's `along`, or the
-    // way it was thrown.
-    glm::vec3 along = glm::vec3(0.0f);
+};
+
+// One place along a ribbon (E121): let go of where its head was, and moved as
+// a puff is.
+struct RibbonPlace
+{
+    glm::vec3 position = glm::vec3(0.0f);
+    glm::vec3 velocity = glm::vec3(0.0f);
+    glm::vec3 color = glm::vec3(1.0f);
+    float age = 0.0f;
+    float life = 1.0f;
+    float startRadius = 0.2f;
+    float endRadius = 1.0f;
+    float opacity = 0.5f;
+    // How far along the ribbon it was let go, which its folds lie by: they go
+    // where the dust goes.
+    float metres = 0.0f;
+    // As it is drawn now: its radius, how much its middle covers, and the way
+    // the ribbon goes there, of length 1, toward its head.
+    float radius = 0.0f;
+    float covers = 0.0f;
+    glm::vec3 way = glm::vec3(0.0f, 0.0f, 1.0f);
+};
+
+// One ribbon, its oldest place first and its head last.
+struct ParticleRibbon
+{
+    // The game's name for it, the same as long as it is held.
+    std::uint64_t name = 0;
+    // Where its folds start, and which way round it rolls.
+    float seed = 0.0f;
+    float rollWay = 1.0f;
+    float metres = 0.0f;
+    // Whether the game still holds its head, and has since it last moved.
+    bool isHeld = false;
+    bool isFresh = false;
+    std::vector<RibbonPlace> places;
 };
 
 // A throw of a system with a motion's puffs (SceneService::EmitParticles).
@@ -244,15 +285,20 @@ struct ParticleThrow
     glm::vec3 way = glm::vec3(0.0f);
     // What they are thrown with besides: the velocity of what throws them.
     glm::vec3 carried = glm::vec3(0.0f);
-    // The way a puff drawn long lies (E121), of length 1: the way what throws
-    // it went. None, the way each is thrown.
-    glm::vec3 along = glm::vec3(0.0f);
     // How many: whole puffs, and one more by the chance of what is left over.
     float count = 1.0f;
     // What the motion's speeds, sizes and opacity are multiplied by.
     float strength = 1.0f;
     float size = 1.0f;
     float opacity = 1.0f;
+    // A ribbon system's: which ribbon's head this holds, any number but 0 that
+    // is the game's name for it. Held again every frame it goes on; not held
+    // for one, it is let go, and the same name begins another. Its count, and
+    // the motion's "more"s, are not read: what differs along a ribbon differs
+    // smoothly, or it is lumps again. `lays` lets go of this place at once,
+    // for a ribbon whose places are all thrown in one frame (a ring).
+    std::uint64_t ribbon = 0;
+    bool lays = false;
 };
 
 // What a game writes into a system (SceneService::Particles): as many
@@ -266,6 +312,8 @@ struct ParticleSet
     // A system with a motion's: its puffs as they live, the share of one it
     // still owes of so many a second, and where its random numbers stand.
     std::vector<MovedPuff> moved;
+    // A ribbon system's ribbons (E121).
+    std::vector<ParticleRibbon> ribbons;
     float owed = 0.0f;
     std::uint32_t seed = 2463534242u;
 };
@@ -293,7 +341,17 @@ inline bool ParticleBox(const ParticleSet& particles, ParticleMode mode, glm::ve
         outMaximum = hasBox ? glm::max(outMaximum, high) : high;
         hasBox = true;
     };
-    if (mode == ParticleMode::Puff)
+    if (mode == ParticleMode::Ribbon)
+    {
+        for (const ParticleRibbon& ribbon : particles.ribbons)
+        {
+            for (const RibbonPlace& place : ribbon.places)
+            {
+                take(place.position, place.radius);
+            }
+        }
+    }
+    else if (mode == ParticleMode::Puff)
     {
         for (const PuffParticle& puff : particles.puffs)
         {
@@ -311,8 +369,18 @@ inline bool ParticleBox(const ParticleSet& particles, ParticleMode mode, glm::ve
     return hasBox;
 }
 
-// How many particles a system of this mode draws.
+// How many particles a system of this mode draws: of a ribbon one, the places
+// along them.
 inline size_t ParticleCount(const ParticleSet& particles, ParticleMode mode)
 {
+    if (mode == ParticleMode::Ribbon)
+    {
+        size_t places = 0;
+        for (const ParticleRibbon& ribbon : particles.ribbons)
+        {
+            places += ribbon.places.size();
+        }
+        return places;
+    }
     return (mode == ParticleMode::Puff) ? particles.puffs.size() : particles.meshes.size();
 }

@@ -258,6 +258,10 @@ struct RasterObjectCounts
     int meshParticles = 0;
     int puffs = 0;
     int streaks = 0;
+    // The ribbons of dust drawn and the places along them (sands-engine.md
+    // E121).
+    int ribbons = 0;
+    int ribbonPlaces = 0;
     int backdropBlurs = 0;
     // The frame's lamps (graphics-quality.md M4), and whether they were
     // sorted into the view's clusters.

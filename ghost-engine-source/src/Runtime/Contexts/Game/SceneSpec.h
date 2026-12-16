@@ -603,7 +603,8 @@ struct TextRendererSpec
 // one is a whole effect.
 struct ParticleSystemSpec
 {
-    // "mesh" (copies of a mesh) or "puff" (soft puffs facing the camera).
+    // "mesh" (copies of a mesh), "puff" (soft puffs facing the camera) or
+    // "ribbon" (ribbons of dust, sands-engine.md E121).
     std::string mode = "mesh";
     // "world" (where the game puts them) or "local" (in the object's own
     // space, moving with it).

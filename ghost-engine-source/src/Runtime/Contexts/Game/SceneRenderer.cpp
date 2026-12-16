@@ -13782,6 +13782,7 @@ SceneRenderer::~SceneRenderer()
     }
     cloudVolume.Release();
     ReleasePuffs();
+    ReleaseRibbons();
     ReleasePost();
     EnsureScreenAlbedo(0, 0);
     shadowMap.Shutdown();

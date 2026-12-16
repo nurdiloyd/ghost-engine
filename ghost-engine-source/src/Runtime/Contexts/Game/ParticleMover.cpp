@@ -68,13 +68,11 @@ int ParticleMover::Throw(const ParticleMotion& motion, const ParticleThrow& thro
         puff.position = thrown.position + thrown.reach * EitherWay(set) +
                         outward * (motion.placeMetres * thrown.size * std::sqrt(Random(set))) +
                         glm::vec3(0.0f, motion.heightMetres * thrown.size, 0.0f);
-        const glm::vec3 own = thrown.way * (motion.alongSpeed + motion.alongSpeedMore * Random(set)) +
-                              side * (motion.sideSpeed * EitherWay(set)) + outward * motion.outSpeed +
-                              glm::vec3(0.0f, motion.upSpeed + motion.upSpeedMore * Random(set), 0.0f);
-        puff.velocity = thrown.carried + own * thrown.strength;
-        const glm::vec3 lies = (glm::length(thrown.along) > 0.001f) ? thrown.along : own;
-        const float liesLength = glm::length(lies);
-        puff.along = (liesLength > 0.001f) ? lies / liesLength : glm::vec3(0.0f, 1.0f, 0.0f);
+        puff.velocity = thrown.carried +
+                        (thrown.way * (motion.alongSpeed + motion.alongSpeedMore * Random(set)) +
+                         side * (motion.sideSpeed * EitherWay(set)) + outward * motion.outSpeed +
+                         glm::vec3(0.0f, motion.upSpeed + motion.upSpeedMore * Random(set), 0.0f)) *
+                            thrown.strength;
         // A puff that grows larger lives longer, by one throw of the dice,
         // most of them small.
         const float large = Random(set);
@@ -86,10 +84,6 @@ int ParticleMover::Throw(const ParticleMotion& motion, const ParticleThrow& thro
         puff.turn = motion.turned ? Random(set) * kTwoPi : 0.0f;
         puff.spin = glm::radians(motion.spinDegrees) * EitherWay(set);
         puff.firstFrame = motion.firstFrame + std::floor(motion.firstFrameMore * Random(set));
-        if (motion.books > 1.0f)
-        {
-            puff.firstFrame += std::floor(std::floor(motion.books) * Random(set)) * std::floor(motion.bookFrames);
-        }
         set.moved.push_back(puff);
     }
     return made;
@@ -102,7 +96,6 @@ void ParticleMover::Step(const ParticleMotion& motion, const glm::vec3& wind, fl
     const glm::vec3 air = wind * motion.wind + glm::vec3(0.0f, motion.rise, 0.0f);
     const float taken = 1.0f - std::exp(-std::max(motion.drag, 0.0f) * step);
     const float growth = std::max(motion.growth, 0.01f);
-    const bool isLongBall = DrawsLongBalls(motion);
     set.puffs.clear();
     size_t kept = 0;
     for (size_t index = 0; index < set.moved.size(); ++index)
@@ -127,17 +120,222 @@ void ParticleMover::Step(const ParticleMotion& motion, const glm::vec3& wind, fl
 
         PuffParticle drawn;
         drawn.position = puff.position;
-        const float grown = std::pow(share, growth);
-        drawn.radius = puff.startRadius + (puff.endRadius - puff.startRadius) * grown;
+        drawn.radius = puff.startRadius + (puff.endRadius - puff.startRadius) * std::pow(share, growth);
         drawn.color = puff.color;
         const float comesIn = (motion.fadeIn > 0.0f) ? Ease(share / motion.fadeIn) : 1.0f;
         const float goesOut = (motion.fadeOut > 0.0f) ? Ease((1.0f - share) / motion.fadeOut) : 1.0f;
         drawn.opacity = puff.opacity * comesIn * goesOut;
         drawn.frame = puff.firstFrame + motion.framesCrossed * share;
         drawn.turn = puff.turn;
-        const float longer = motion.longer + (motion.longerEnd - motion.longer) * grown;
-        drawn.stretch = isLongBall ? puff.along * (drawn.radius * longer) : puff.velocity * motion.streakSeconds;
+        drawn.stretch = puff.velocity * motion.streakSeconds;
         set.puffs.push_back(drawn);
     }
     set.moved.resize(kept);
+}
+
+int ParticleMover::HoldRibbon(const ParticleMotion& motion, const ParticleThrow& thrown, ParticleSet& set)
+{
+    if (thrown.ribbon == 0 || !std::isfinite(thrown.position.x + thrown.position.y + thrown.position.z))
+    {
+        return 0;
+    }
+    ParticleRibbon* ribbon = nullptr;
+    size_t places = 0;
+    for (ParticleRibbon& other : set.ribbons)
+    {
+        places += other.places.size();
+        if (other.isHeld && other.name == thrown.ribbon)
+        {
+            ribbon = &other;
+        }
+    }
+    const bool isFull = static_cast<float>(places) >= motion.most;
+    if (ribbon == nullptr)
+    {
+        if (isFull)
+        {
+            return 0;
+        }
+        ParticleRibbon begun;
+        begun.name = thrown.ribbon;
+        begun.seed = Random(set);
+        begun.rollWay = (Random(set) < 0.5f) ? -1.0f : 1.0f;
+        begun.isHeld = true;
+        set.ribbons.push_back(begun);
+        ribbon = &set.ribbons.back();
+    }
+    ribbon->isFresh = true;
+
+    RibbonPlace head;
+    head.position = thrown.position + glm::vec3(0.0f, motion.heightMetres * thrown.size, 0.0f);
+    head.velocity = thrown.carried +
+                    (thrown.way * motion.alongSpeed + glm::vec3(0.0f, motion.upSpeed, 0.0f)) * thrown.strength;
+    head.life = std::max(motion.lifeSeconds, 0.01f);
+    head.startRadius = motion.startMetres * thrown.size;
+    head.endRadius = motion.endMetres * thrown.size;
+    head.opacity = std::clamp(motion.opacity * thrown.opacity, 0.0f, 1.0f);
+    if (!ribbon->places.empty())
+    {
+        ribbon->metres += glm::length(head.position - ribbon->places.back().position);
+    }
+    head.metres = ribbon->metres;
+    // One colour to the other and back as it goes, never place by place.
+    head.color = glm::mix(motion.color, motion.otherColor,
+                          0.5f + 0.5f * std::sin(0.9f * ribbon->metres / std::max(motion.foldMetres, 0.05f) +
+                                                 kTwoPi * ribbon->seed));
+
+    // The last place is the head, which stands where it is held. The one
+    // before it was let go: once the head is far enough from that, where the
+    // head is now is let go too, and the head goes on from it.
+    const bool isFirst = ribbon->places.empty();
+    if (isFirst || thrown.lays)
+    {
+        ribbon->places.push_back(head);
+        return 1;
+    }
+    ribbon->places.back() = head;
+    const size_t count = ribbon->places.size();
+    if (count < 2 || (!isFull && glm::length(head.position - ribbon->places[count - 2].position) >=
+                                     std::max(motion.placeEveryMetres, 0.02f)))
+    {
+        ribbon->places.push_back(head);
+        return 1;
+    }
+    return 0;
+}
+
+void ParticleMover::StepRibbons(const ParticleMotion& motion, const glm::vec3& wind, float seconds, float deltaTime,
+                                ParticleSet& set)
+{
+    const float step = std::clamp(deltaTime, 0.0f, 0.1f);
+    const glm::vec3 air = wind * motion.wind + glm::vec3(0.0f, motion.rise, 0.0f);
+    const float taken = 1.0f - std::exp(-std::max(motion.drag, 0.0f) * step);
+    const float smoothed = 0.5f * (1.0f - std::exp(-std::max(motion.smoothing, 0.0f) * step));
+    const float growth = std::max(motion.growth, 0.01f);
+    for (ParticleRibbon& ribbon : set.ribbons)
+    {
+        if (step > 0.0f)
+        {
+            if (!ribbon.isFresh)
+            {
+                ribbon.isHeld = false;
+            }
+            ribbon.isFresh = false;
+        }
+        std::vector<RibbonPlace>& places = ribbon.places;
+        // The head stands where it is held.
+        const size_t moving = (ribbon.isHeld && !places.empty()) ? places.size() - 1 : places.size();
+        for (size_t index = 0; index < moving; ++index)
+        {
+            RibbonPlace& place = places[index];
+            place.age += step;
+            glm::vec3 drift = air;
+            if (motion.swirlSpeed > 0.0f)
+            {
+                drift += Swirl(place.position, motion.swirlMetres, seconds) * motion.swirlSpeed;
+            }
+            place.velocity += (drift - place.velocity) * taken;
+            place.velocity.y -= motion.gravity * step;
+            place.position += place.velocity * step;
+        }
+        if (smoothed > 0.0f)
+        {
+            glm::vec3 before = places.empty() ? glm::vec3(0.0f) : places.front().position;
+            for (size_t index = 1; index + 1 < places.size(); ++index)
+            {
+                const glm::vec3 was = places[index].position;
+                if (index < moving)
+                {
+                    places[index].position += (0.5f * (before + places[index + 1].position) - was) * smoothed;
+                }
+                before = was;
+            }
+        }
+        // It goes from its oldest end; one place that is over before those
+        // behind it is drawn as nothing.
+        size_t over = 0;
+        while (over < places.size() && places[over].age >= places[over].life)
+        {
+            ++over;
+        }
+        places.erase(places.begin(), places.begin() + static_cast<std::ptrdiff_t>(over));
+
+        for (RibbonPlace& place : places)
+        {
+            const float share = std::min(place.age / place.life, 1.0f);
+            place.radius = place.startRadius + (place.endRadius - place.startRadius) * std::pow(share, growth);
+            const float comesIn = (motion.fadeIn > 0.0f) ? Ease(share / motion.fadeIn) : 1.0f;
+            const float goesOut = (motion.fadeOut > 0.0f) ? Ease((1.0f - share) / motion.fadeOut) : 1.0f;
+            place.covers = place.opacity * comesIn * goesOut;
+        }
+        // Its way at each place, from about its radius behind to as far ahead:
+        // read over a step alone, a ribbon that bends within its own width
+        // turns inside out, and its strip is torn into spikes.
+        for (size_t index = 0; index < places.size(); ++index)
+        {
+            const float reach = std::max(places[index].radius, 0.1f);
+            glm::vec3 ends[2];
+            for (int side = 0; side < 2; ++side)
+            {
+                size_t at = index;
+                float gone = 0.0f;
+                while (gone < reach && (side == 0 ? at > 0 : at + 1 < places.size()))
+                {
+                    const size_t next = (side == 0) ? at - 1 : at + 1;
+                    gone += glm::length(places[next].position - places[at].position);
+                    at = next;
+                }
+                ends[side] = places[at].position;
+            }
+            const glm::vec3 across = ends[1] - ends[0];
+            const float length = glm::length(across);
+            places[index].way = (length > 0.02f) ? across / length
+                                : (index > 0)    ? places[index - 1].way
+                                                 : glm::vec3(0.0f, 0.0f, 1.0f);
+        }
+        // One shorter than it is wide is no ribbon yet but a patch: it comes in
+        // as it grows out of that.
+        float whole = 0.0f;
+        for (size_t index = 1; index < places.size(); ++index)
+        {
+            whole += glm::length(places[index].position - places[index - 1].position);
+        }
+        for (RibbonPlace& place : places)
+        {
+            place.covers *= Ease(whole / std::max(3.0f * place.radius, 0.01f));
+        }
+        // Round at either end, over so many of its radii, and thinner there.
+        if (motion.endRadii > 0.0f)
+        {
+            auto roundEnd = [&](bool isHead)
+            {
+                float gone = 0.0f;
+                for (size_t from = 0; from < places.size(); ++from)
+                {
+                    RibbonPlace& place = places[isHead ? places.size() - 1 - from : from];
+                    if (from > 0)
+                    {
+                        gone += glm::length(place.position -
+                                            places[isHead ? places.size() - from : from - 1].position);
+                    }
+                    const float over = std::max(place.radius * motion.endRadii, 0.01f);
+                    if (gone >= over)
+                    {
+                        break;
+                    }
+                    const float part = gone / over;
+                    place.radius *= std::max(std::sqrt(part * (2.0f - part)), 0.05f);
+                    place.covers *= Ease(part);
+                }
+            };
+            roundEnd(true);
+            roundEnd(false);
+        }
+    }
+    set.ribbons.erase(std::remove_if(set.ribbons.begin(), set.ribbons.end(),
+                                     [](const ParticleRibbon& ribbon)
+                                     {
+                                         return ribbon.places.empty() || (!ribbon.isHeld && ribbon.places.size() < 2);
+                                     }),
+                      set.ribbons.end());
 }

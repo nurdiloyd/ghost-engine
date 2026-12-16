@@ -9680,12 +9680,12 @@ table has.
     where the marks fade.
   - Module ABI 215 (the look and the spec grew).
 
-- **E121 Dust with a body: it casts shade, and a puff may be a long ball
+- **E121 Dust with a body: ribbons of it, and the shade it casts
   (2026-12-16; branch `claude/awesome-tereshkova-105954`; Sands' G105,
   D261).** Sands' user gave a video of a stylised desert drive and asked for
   its dust. What ours lacked was not a particle's numbers: the video's dust
-  darkens the ground under it and between its ropes, and its lumps are long
-  and solid from every side.
+  is whole ribbons from the tyre to where they fade, which wave, and it
+  darkens the ground under it and between them.
   - **The shade** (`DustShadow`, as `TerrainShadow` is made and read): the
     dust near the camera seen from the sun, 768 texels a side over 16 to
     192 m, each puff adding its optical depth, that times how far toward the
@@ -9699,15 +9699,42 @@ table has.
     none) is how much a whole puff's middle takes; dust in a thing's shadow
     is lit by as much of the sun as it takes, from the dust beside it, since
     by the ground's bounce alone it was red on orange sand.
-  - **A long ball** (the motion's `longer` as it is born to `longerEnd` as it
-    goes, as it grows): an ellipse as wide as the puff and as long as its
-    axis is seen, lying the way it was thrown, or its throw's `along`, for as
-    long as it lives, its picture laid along it, turned about or over and a
-    little aslant by its turn, and lit from six ways. A streak (E45) seen
-    along its line is a thin card, and six-way light had no way on it.
-  - **Books** (`books`, `bookFrames`): several lumps in one flipbook.
-  - **`nearMetres`**: a puff fades within so far of the camera.
-  - `set_raster_debug`'s `dustShadows`. Module ABI 216 (the component, the
+  - **Ribbons** (a ParticleSystem's mode `"ribbon"`, as Unity's trails in
+    their ribbon mode; `ParticleMover`'s `HoldRibbon` and `StepRibbons`,
+    `SceneRendererRibbons.cpp`). Puffs laid however close are still puffs:
+    where they spread, their edges show one behind another. The game holds a
+    ribbon's head each frame by a name of its own (`ParticleThrow::ribbon`);
+    the engine lets go of a place behind it every `placeEveryMetres`, moves
+    the places as it does puffs (drag, wind, swirl, growth, fade), and lets
+    the ribbon go whole once it is not held for a frame, so dust never
+    stands apart from what throws it. `lays` puts a ribbon's places down all
+    in one frame, a ring's.
+  - **Drawn as one body:** a strip through the places by a centripetal
+    Catmull-Rom line, facing the camera, and every pixel of it walked through
+    the tube of dust round that line in six steps, each taking how much dust
+    is there, how much of the sun gets to it through the rest, and whether
+    the ground or a hull stands before it, so it closes round a tyre. Its
+    folds are noise from a 64-texel volume that repeats, laid by how far
+    along the ribbon each place was let go, so they go where the dust goes
+    and are drawn out as it is (`foldMetres`, `foldsAcross`, `fold` to
+    `foldEnd`, `foldSpeed`, `rollDegrees`), with finer streaks along them.
+  - **What tore it, and what mended it.** The ribbon's way read over one step
+    turned it inside out where it bent within its own width: each place's is
+    read over its radius either way. Looked at along its length a strip has
+    no side to stand on and was drawn as a fan of blades: each place's side
+    is the mean of those about it, three times over, kept on one side, and
+    it fades where a strip's edge still turns back farther than the ribbon
+    goes on. A thin one's shade was a row of beads: its casters are drawn out
+    along it over one another. And what throws one must not throw it on
+    ahead along its own way, or it folds on itself.
+  - **`nearMetres`**: a puff or a ribbon fades within so far of the camera.
+  - The light both are lit by is one source, `PuffGlsl`, taken out of the
+    puffs' program, and handed over by `UsePuffLight`.
+  - Before ribbons it had puffs that were long balls and flipbooks of several
+    lumps (`longer`, `books`), made for the game's ropes of puffs and taken
+    out, unused, when those went; never in master.
+  - `set_raster_debug`'s `dustShadows`; `get_state`'s
+    `game.render.particles` counts `ribbons` and `ribbonPlaces`. Module ABI 216 (the component, the
     motion and the spec grew). E120 is another branch's.
   - Raster only; a system in an object's own space casts none.
 
@@ -12065,3 +12092,21 @@ Moved here as it stood, since a Status is rewritten and not added to:
 - **Verified** in this worktree's editor (GE 1314, ABI 216) with Sands'
   G105 e: its vehicles' ropes smooth behind the tyres and folded farther
   back, from three cameras and frame after frame.
+
+### 2026-12-16: ribbons of dust (E121)
+
+- **Why:** Sands' user, of its ropes made of long puffs: "hala yeterince iyi
+  değil. tekerlek'lerdeki efektler çok kopuk. arkadaki kum efekti de tane
+  tane duruyor hala, süzülen, dalgalanan şeritler gibi değiller,
+  referanstaki gibi".
+- **Done:** the mode `"ribbon"` and its renderer, the entry E121 above; the
+  long balls and the books, which nothing used any more, taken out;
+  SCENE-OBJECTS.md, architecture.md.
+- **Verified** in this worktree's editor (GE 1314, ABI 216) with Sands' G105
+  f: its vehicles driven, slid, stopped and dropped, from the driver's
+  camera, above and low beside the wheels, at 10:00, 16:24, 17:48 and 22:30,
+  and a 14 s route filmed from the three: no ribbon torn, none popping
+  (measured frame against frame). Cost on an RTX 5080 at 1473 x 829 (mean):
+  the puffs' pass with 1,126 places in it 0.81 ms where 1,861 puffs took 1.2
+  to 1.4, the shade's map 0.06 to 0.08. Not measured: a slower graphics card;
+  not seen: a Mac.
