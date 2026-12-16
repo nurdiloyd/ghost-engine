@@ -343,6 +343,15 @@ struct ParticleSystemComponent {
     // in front of it (a tool lying on the ground it marks) and hidden behind
     // what stands farther in front (a dune, a hand near the camera).
     float seenThroughMetres = 0.0f;
+    // How much of the sun's light the middle of a whole puff takes from what
+    // is behind it (sands-engine.md E121), 0 none to near 1: the ground, what
+    // stands in the dust and the dust itself are shaded by it (DustShadow),
+    // less the fainter the puff is drawn. Raster only.
+    float dustShade = 0.0f;
+    // Within this many metres of the camera a puff fades away (E121), gone at
+    // a third of it, so a cloud the camera flies through does not close the
+    // picture; 0, only within its own radius.
+    float nearMetres = 0.0f;
     // A puff system's picture (graphics-quality.md M5): a project's image
     // drawn over each puff's square in place of the round soft dot, its
     // alpha the puff's shape and its colour times the puff's; empty for the

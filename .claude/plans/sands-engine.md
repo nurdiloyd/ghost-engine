@@ -9680,6 +9680,36 @@ table has.
     where the marks fade.
   - Module ABI 215 (the look and the spec grew).
 
+- **E121 Dust with a body: it casts shade, and a puff may be a long ball
+  (2026-12-16; branch `claude/awesome-tereshkova-105954`; Sands' G105,
+  D261).** Sands' user gave a video of a stylised desert drive and asked for
+  its dust. What ours lacked was not a particle's numbers: the video's dust
+  darkens the ground under it and between its ropes, and its lumps are long
+  and solid from every side.
+  - **The shade** (`DustShadow`, as `TerrainShadow` is made and read): the
+    dust near the camera seen from the sun, 768 texels a side over 16 to
+    192 m, each puff adding its optical depth, that times how far toward the
+    sun it lies, and times the square of that. A point takes the share of it
+    nearer the sun, as if it were spread evenly about its mean: all of it on
+    the ground, half in the cloud's middle, none on its lit side. Whole
+    floats, since the spread is the small difference of two squares. Read by
+    the object program with the clouds' light (unit 21) and by the puffs at
+    each corner, so a cloud has a lit side across its puffs; their share of
+    the sky's light goes half as far down with it. A system's `dustShade` (0
+    none) is how much a whole puff's middle takes; dust in a thing's shadow
+    is lit by as much of the sun as it takes, from the dust beside it, since
+    by the ground's bounce alone it was red on orange sand.
+  - **A long ball** (the motion's `longer`): an ellipse as wide as the puff
+    and as long as its axis is seen, lying the way it was thrown for as long
+    as it lives, its picture laid along it, turned about or over and a
+    little aslant by its turn, and lit from six ways. A streak (E45) seen
+    along its line is a thin card, and six-way light had no way on it.
+  - **Books** (`books`, `bookFrames`): several lumps in one flipbook.
+  - **`nearMetres`**: a puff fades within so far of the camera.
+  - `set_raster_debug`'s `dustShadows`. Module ABI 216 (the component, the
+    motion and the spec grew). E120 is another branch's.
+  - Raster only; a system in an object's own space casts none.
+
 ## Acceptance
 
 - Every item is generic: nothing in the engine names Sands.
@@ -12008,3 +12038,18 @@ Moved here as it stood, since a Status is rewritten and not added to:
 - **Done:** merged into master with Sands' G101 by merge-all (GE 1314,
   module ABI 215); its verify built the editor, Sands' module and passed
   the performance guard (nothing worse than the baseline).
+
+### 2026-12-16: dust that casts shade, and long balls (E121)
+
+- **Why:** Sands' user, of the wheels' dust: "videodaki hissiyattan çok çok
+  uzak. [...] ciddi profesyonel bir şekilde mimik'leyelim, gerekirse motor
+  update'i de yapalım".
+- **Done:** the entry E121 above; SCENE-OBJECTS.md, architecture.md.
+- **Verified** in this worktree's editor (GE 1314, ABI 216) with Sands'
+  branch of the same name: the Sand Kart and the three big sweepers driven
+  and slid on sand from the driver's camera and from above, at 10:00, 16:24,
+  17:48 and 22:30: the ground dark under the dust and between its ropes, the
+  far side of a rope darker, no shade after the sun is down but the moon's.
+  Cost on an RTX 5080 at 1473 x 829 (mean, 1,250 puffs): the map 0.24 to
+  0.30 ms of the GPU and 0.03 of the CPU. Not measured: a slower graphics
+  card; not seen: a Mac, whose GL must blend RGBA32F.

@@ -191,6 +191,17 @@ struct ParticleMotion
     float framesCrossed = 0.0f;
     // Drawn long along the way it goes, so many seconds of it either side.
     float streakSeconds = 0.0f;
+    // Or a ball drawn long along the way it was thrown (sands-engine.md E121),
+    // so many of its radii longer at either end for as long as it lives,
+    // whichever way it then drifts: as wide as it is from every side and lit
+    // as a round one is, where a streak is a line. 0, none.
+    float longer = 0.0f;
+    // The flipbook as so many books one after another (E121), each of
+    // `bookFrames` cells: a puff is born in one of them at random, its
+    // firstFrame and framesCrossed counted in it, so puffs of one picture are
+    // not all one lump. 1, the whole flipbook one book.
+    float books = 1.0f;
+    float bookFrames = 0.0f;
 };
 
 // One puff a motion moves.
@@ -207,6 +218,8 @@ struct MovedPuff
     float turn = 0.0f;
     float spin = 0.0f;
     float firstFrame = 0.0f;
+    // The way it was thrown, of length 1, which one drawn `longer` lies along.
+    glm::vec3 along = glm::vec3(0.0f);
 };
 
 // A throw of a system with a motion's puffs (SceneService::EmitParticles).

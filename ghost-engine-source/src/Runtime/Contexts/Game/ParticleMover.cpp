@@ -68,11 +68,12 @@ int ParticleMover::Throw(const ParticleMotion& motion, const ParticleThrow& thro
         puff.position = thrown.position + thrown.reach * EitherWay(set) +
                         outward * (motion.placeMetres * thrown.size * std::sqrt(Random(set))) +
                         glm::vec3(0.0f, motion.heightMetres * thrown.size, 0.0f);
-        puff.velocity = thrown.carried +
-                        (thrown.way * (motion.alongSpeed + motion.alongSpeedMore * Random(set)) +
-                         side * (motion.sideSpeed * EitherWay(set)) + outward * motion.outSpeed +
-                         glm::vec3(0.0f, motion.upSpeed + motion.upSpeedMore * Random(set), 0.0f)) *
-                            thrown.strength;
+        const glm::vec3 own = thrown.way * (motion.alongSpeed + motion.alongSpeedMore * Random(set)) +
+                              side * (motion.sideSpeed * EitherWay(set)) + outward * motion.outSpeed +
+                              glm::vec3(0.0f, motion.upSpeed + motion.upSpeedMore * Random(set), 0.0f);
+        puff.velocity = thrown.carried + own * thrown.strength;
+        const float ownLength = glm::length(own);
+        puff.along = (ownLength > 0.001f) ? own / ownLength : glm::vec3(0.0f, 1.0f, 0.0f);
         // A puff that grows larger lives longer, by one throw of the dice,
         // most of them small.
         const float large = Random(set);
@@ -84,6 +85,10 @@ int ParticleMover::Throw(const ParticleMotion& motion, const ParticleThrow& thro
         puff.turn = motion.turned ? Random(set) * kTwoPi : 0.0f;
         puff.spin = glm::radians(motion.spinDegrees) * EitherWay(set);
         puff.firstFrame = motion.firstFrame + std::floor(motion.firstFrameMore * Random(set));
+        if (motion.books > 1.0f)
+        {
+            puff.firstFrame += std::floor(std::floor(motion.books) * Random(set)) * std::floor(motion.bookFrames);
+        }
         set.moved.push_back(puff);
     }
     return made;
@@ -127,7 +132,8 @@ void ParticleMover::Step(const ParticleMotion& motion, const glm::vec3& wind, fl
         drawn.opacity = puff.opacity * comesIn * goesOut;
         drawn.frame = puff.firstFrame + motion.framesCrossed * share;
         drawn.turn = puff.turn;
-        drawn.stretch = puff.velocity * motion.streakSeconds;
+        drawn.stretch = (motion.longer > 0.0f) ? puff.along * (drawn.radius * motion.longer)
+                                               : puff.velocity * motion.streakSeconds;
         set.puffs.push_back(drawn);
     }
     set.moved.resize(kept);
