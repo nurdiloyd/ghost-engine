@@ -404,8 +404,9 @@ namespace
     }
 
     // The pipeline's steps, in order (core.STEPS), for the commands' schemas.
-    const std::vector<std::string> ModelSteps = {"brief", "ideas",   "look", "split",  "sheet", "closeups",
-                                                 "breakdown", "build", "measure", "bake", "review", "place"};
+    const std::vector<std::string> ModelSteps = {"brief", "ideas",   "look",     "split",   "sheet",
+                                                 "closeups", "breakdown", "build", "optimize", "measure",
+                                                 "bake",  "review", "place"};
 
     nlohmann::json StepProperty(const std::string& description)
     {
@@ -4017,6 +4018,10 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
                 said = std::string(StringOf(passed, "choice") == "parts" ? "a set of parts" : "one model") +
                        ", from before the pipeline asked";
             }
+            else if (by == "history" && stepName == "optimize")
+            {
+                said = "built within its budget before the pipeline had this step";
+            }
             else if (by == "history")
             {
                 said = "designed before the pipeline's design steps";
@@ -5151,7 +5156,7 @@ void EditorUIProjectScene::UpdateModellingView()
     nlohmann::json size = nlohmann::json::array();
     const std::string& step = modelling.chosenStep;
     if (canShow && modelling.hasDetail && StringOf(modelling.detail, "name") == modelling.chosenObject &&
-        (step == "build" || step == "bake" || step == "review" || step == "place"))
+        (step == "build" || step == "optimize" || step == "bake" || step == "review" || step == "place"))
     {
         std::string root = StringOf(modelling.detail.value("where", nlohmann::json::object()), "root");
         // The place step's own model once placed, else the bake it places.
@@ -5159,6 +5164,11 @@ void EditorUIProjectScene::UpdateModellingView()
         if (step == "build")
         {
             keys = {"check_model"};
+        }
+        else if (step == "optimize")
+        {
+            // The model cut to its budget, the one the measure reads.
+            keys = {"optimize_model", "check_model"};
         }
         else if (step == "bake" || step == "review")
         {

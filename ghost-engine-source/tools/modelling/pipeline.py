@@ -74,6 +74,8 @@ def ShowStatus(thing, as_json):
                 line += " picked " + passed["choice"]
             if passed.get("by") == "history" and row["step"] == "split":
                 line += " before the pipeline asked"
+            elif passed.get("by") == "history" and row["step"] == "optimize":
+                line += " built within its budget before the pipeline had this step"
             elif passed.get("by") == "history":
                 line += " before the pipeline's design steps"
             elif passed.get("by") == "set":

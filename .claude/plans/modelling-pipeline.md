@@ -730,3 +730,15 @@ by piece).
   by `GameHost::SetModelStageLook` for the stage's picture alone. Verified in an editor of this
   branch's own with Sands open: the buttons clicked on and off, the camera not moved by it; the spoon
   from afar and from 0.2 m, the toolbox and the rigged Sand Officer in the looks. Not run: a Mac.
+- 2026-12-17, at Sands' user's "bütçe başta her zaman sınırsız olmalı. model onaylandıktan sonraki adıma,
+  build'ten sonraya optimizasyon adımı koyalım. pipeline'da", and of where (asked after the review, or
+  straight after the build): "B". A step `optimize` between the build and the measure: the build runs
+  the build script with no triangle budget and is judged by its box and faces alone; the optimize runs
+  it again with `--budget <object.json's budget>` into `{drafts}/optimize/` and is judged by the budget,
+  box and faces; the measure reads the optimized model, and the bake passes `--budget` too and keeps to
+  it. A set's or a recipe's optimize takes its build's model as it is (its parts are each cut by their
+  own). An object built before the step has its optimize passed as history and its measure reading the
+  build's model, so nothing turns stale; its next build asks the optimize again. The editor's panel
+  knows the step (its list for the commands, its model on the stage, its history wording). Verified:
+  test_pipeline.py, 117 tests, two new; every Sands object on master shows the same conditions under
+  this branch as under master, the optimize line apart.
