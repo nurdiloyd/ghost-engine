@@ -95,11 +95,28 @@ its place step (Sands' G88 f).
 | sheet | the six-view sheet, one Nano Banana edit of the look at 4K | the user's words |
 | closeups | each close-up an edit of its own cut of the sheet at 1K, laid as one sheet | the user's words |
 | breakdown | the parts breakdown, measured off the sheets (by hand, `{concepts}/<slug>-parts.md`); the step was named `parts` until 2026-12-12, and an older object.json and the command line's `parts` are read as it | the user's words |
-| build | the build script without the bake: a quick check; with a `recipe.json`, its nodes' parts applied to its base ("A recipe", below) | its numbers: triangles, box, n-gons |
-| measure | the model's outlines over the sheet's five orthographic views (`measure.py`) | its numbers: no band off by more than `outline_mm` |
-| bake | the build with the wear baked to colour, normal, ORM, exported | its numbers and its maps |
+| build | the build script without the bake and with no triangle budget: a quick check; with a `recipe.json`, its nodes' parts applied to its base ("A recipe", below) | its numbers: box, n-gons (its triangles told, not judged) |
+| optimize | the build script again with `--budget <the object's budget>`: the same model cut to what the game draws ("The budget", below); a set's or a recipe's takes its build's model as it is | its numbers: triangles within the budget, box, n-gons |
+| measure | the optimized model's outlines over the sheet's five orthographic views (`measure.py`) | its numbers: no band off by more than `outline_mm` |
+| bake | the build at the budget (`--budget`) with the wear baked to colour, normal, ORM, exported | its numbers (triangles within the budget) and its maps |
 | review | the baked model beside the sheet and each close-up (`review-sheet.py`) | the user's words |
 | place | the model copied into the project's models, finished: putting it in the scene is the AI's, in the chat (`place_model`; the engine's D64) | the user's words |
+
+### The budget
+
+The build has no triangle budget: it makes the model as the drawings
+ask, every detail in it (Sands' user, 2026-12-17: "bütçe başta her zaman
+sınırsız olmalı. model onaylandıktan sonraki adıma, build'ten sonraya
+optimizasyon adımı koyalım", and of where: straight after the build,
+before the measure). The optimize step runs the same build script with
+`--budget N`, `object.json`'s `"budget"`, and judges the model it makes
+by that budget; the measure reads that model and the bake makes it again
+with its maps. A build script reads `--budget` (absent at the build: no
+cap) and, given one, makes the model within it, fewer segments where
+they do not show and detail moved to the bake. An object built before
+this step was built within its budget: its optimize is passed as
+history and its measure goes on reading the build's model, until it is
+built again.
 
 - A step runs or passes only when every step before it has passed and is
   fresh. A step is fresh while the files it read and wrote are as they

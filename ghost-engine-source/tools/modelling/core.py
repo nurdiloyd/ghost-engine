@@ -12,9 +12,12 @@ and its steps in the method's order, each with its outputs, its numbers and how 
     sheet     the overall six-view sheet drawn from the look              passes on the user's words
     closeups  close-ups, each drawn from its own cut of the sheet         passes on the user's words
     breakdown the parts breakdown, measured, before any geometry         passes on the user's words
-    build     the build script run without the bake, a quick check        passes on its numbers
-              (or, with a recipe.json, its graph of nodes run to its model: recipe.py, combine.py)
-    measure   its outlines over the sheet's views, in millimetres          passes on its numbers
+    build     the build script run without the bake and with no triangle  passes on its numbers
+              budget, a quick check (or, with a recipe.json, its graph of nodes run to its model:
+              recipe.py, combine.py)
+    optimize  the build script run again at the object's triangle budget  passes on its numbers
+              (--budget): the same model cut to what the game draws
+    measure   the optimized model's outlines over the sheet's views, in mm passes on its numbers
     bake      the build again with the wear baked, exported               passes on its numbers
     review    the baked model beside the sheet and beside each close-up   passes on the user's words
     place     the model in the game                                       passes on the user's words
@@ -74,12 +77,18 @@ STEPS = [
     # D37) and the two read as one thing (the user: "Evet, adlandır"): RENAMED takes an older object.json over.
     Step("breakdown", "user", ["sheet", "closeups"], ["breakdown"],
          "the parts breakdown, measured off the sheets, before any geometry"),
+    # The build has no triangle budget; the optimize step after it cuts the model to the object's budget (Sands'
+    # user, 2026-12-17: "bütçe başta her zaman sınırsız olmalı. model onaylandıktan sonraki adıma, build'ten
+    # sonraya optimizasyon adımı koyalım", and of where: "B", straight after the build, before the measure).
     Step("build", "numbers", ["breakdown", "measures", "script", "kit", "kit_helpers"], ["check_stats", "check_model"],
-         "the build script run without the bake, a quick check of its triangles, box and faces before the bake"),
-    Step("measure", "numbers", ["check_model", "sheet_full"], ["measure_report", "measure_overlay"],
-         "the model's outlines over the sheet's five orthographic views, judged in bands by millimetres"),
+         "the build script run without the bake and with no triangle budget, a quick check of its box and faces"),
+    Step("optimize", "numbers", ["check_model", "script", "kit", "kit_helpers"], ["optimize_stats", "optimize_model"],
+         "the build script run again with the object's triangle budget (--budget): the same model cut to what the "
+         "game draws, judged by its budget, box and faces"),
+    Step("measure", "numbers", ["optimize_model", "sheet_full"], ["measure_report", "measure_overlay"],
+         "the optimized model's outlines over the sheet's five orthographic views, judged in bands by millimetres"),
     Step("bake", "numbers", ["measure_report", "script", "kit", "kit_helpers"], ["bake_stats", "bake_model"],
-         "the build again with the wear baked to colour, normal and ORM, and exported"),
+         "the build again at the budget with the wear baked to colour, normal and ORM, and exported"),
     Step("review", "user", ["bake_model", "sheet", "closeups", "panels", "measure_overlay"], ["review", "review_close"],
          "the baked model beside the sheet from its six directions and beside each close-up from its camera"),
     Step("place", "user", ["bake_model", "review"], ["asset"],
@@ -140,6 +149,9 @@ DEFAULT_FILES = {
     "check": "{drafts}/check",
     "check_stats": "{drafts}/check/stats.json",
     "check_model": "{drafts}/check/{asset}.glb",
+    "optimize": "{drafts}/optimize",
+    "optimize_stats": "{drafts}/optimize/stats.json",
+    "optimize_model": "{drafts}/optimize/{asset}.glb",
     "panels": "{images}/close/panels.json",
     "measure_report": "{drafts}/check/measure.json",
     "measure_overlay": "{images}/measure.jpg",
@@ -235,6 +247,15 @@ class Object:
         later = [step.name for step in STEPS[STEP_NAMES.index("split") + 1:]]
         undecided = "split" not in data["steps"] and (
             data.get("parent") or any(data["steps"].get(step, {}).get("status") == "passed" for step in later))
+        # An object built before the pipeline had its optimize step (2026-12-17) was built within its budget: its
+        # optimize is history, passed with nothing to watch, and its measure reads the build's model as it did, so
+        # nothing after it turns stale.  Its next build asks the optimize again (Run).
+        if "optimize" not in data["steps"] and data["steps"].get("build", {}).get("status") == "passed":
+            data["steps"]["optimize"] = {"status": "passed", "runs": 0, "notes": [], "why": "", "fingerprint": {},
+                                         "passed": {"by": "history",
+                                                    "date": data["steps"]["build"].get("passed", {}).get("date", Today()),
+                                                    "why": "built within its budget before the pipeline had its "
+                                                           "optimize step"}}
         # A step or a setting added to the pipeline since the file was written starts as new.
         for step in STEPS:
             data["steps"].setdefault(step.name, {"status": "pending", "runs": 0, "notes": []})
@@ -476,6 +497,11 @@ class Object:
         olsun"): its place reads each part's model in the game where the assembly puts it."""
         if step.name == "look" and self.data.get("parent") and self.data.get("look_source"):
             return ["look_source"]
+        if step.name == "measure" and self.OptimizedBefore():
+            return ["check_model", "sheet_full"]
+        if step.name == "optimize" and self.HasGraph():
+            # A graph's optimize takes its build's model as it is (runners.Optimize): no script of its own.
+            return ["check_model"]
         if step.name == "look" and self.data.get("parent") and self.data.get("cut"):
             return ["set_look"]
         if self.IsSet():
@@ -513,6 +539,15 @@ class Object:
             import recipe
             return ["breakdown", "recipe"] + ["path:" + pattern for pattern in recipe.Watched(self)]
         return step.inputs
+
+    def OptimizedBefore(self):
+        """Whether its optimize is history: built within its budget before the pipeline had an optimize step, its
+        measure reading the build's model as it did then."""
+        return self.data["steps"].get("optimize", {}).get("passed", {}).get("by") == "history"
+
+    def MeasuredModel(self):
+        """The model its measure reads: the optimized one, or the build's when its optimize is history."""
+        return self.PathOf("check_model" if self.OptimizedBefore() else "optimize_model")
 
     def HasRecipe(self):
         """Whether the object is one model built by a recipe (recipe.json in its folder) in place of build.py
@@ -826,6 +861,9 @@ class Object:
         missing = self.Missing(step, self.InputsOf(step))
         if missing:
             raise PipelineError("{0} cannot run: missing {1}".format(name, ", ".join(missing)))
+        if name == "build" and self.OptimizedBefore() and not options.get("dry_run"):
+            # Built again, it is cut to its budget by the optimize step like any other.
+            self.data["steps"]["optimize"] = {"status": "pending", "runs": 0, "notes": []}
         state = self.StateOf(name)
         state["runs"] += 1
         self.Log(name, "run", run=state["runs"])
@@ -877,7 +915,9 @@ class Object:
         problems = []
         if numbers.get("tris") is None:
             problems.append("no triangle count")
-        elif numbers["tris"] > self.data["budget"]:
+        elif name in ("optimize", "bake") and numbers["tris"] > self.data["budget"] and not self.IsSet():
+            # The build has no budget; the optimize cuts to it and the bake keeps to it.  A set's parts are each
+            # cut by their own optimize.
             problems.append("{0} triangles over its budget of {1}".format(numbers["tris"], self.data["budget"]))
         if self.IsSet():
             # Each part's box was judged in its own build; the set's outlines are judged by its measure, and its

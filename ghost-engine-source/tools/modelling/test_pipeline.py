@@ -33,7 +33,7 @@ class FakeTools:
                     Write(thing.root, thing.FileOf(key), "{0} run {1}".format(step, len(self.calls)))
             if step == "measure":
                 return {"problems": list(self.problems), "views": {}}
-            return dict(self.numbers) if step in ("build", "bake") else {}
+            return dict(self.numbers) if step in ("build", "optimize", "bake") else {}
         return Run
 
     def Ideas(self, thing, count=None, **options):
@@ -59,6 +59,7 @@ class FakeTools:
             "sheet": self.Writer("sheet", ["sheet_full", "sheet"]),
             "closeups": self.Writer("closeups", ["closeups"]),
             "build": self.Writer("build", ["check_stats", "check_model"]),
+            "optimize": self.Writer("optimize", ["optimize_stats", "optimize_model"]),
             "measure": self.Writer("measure", ["measure_report", "measure_overlay"]),
             "review": self.Writer("review", ["review", "review_close"]),
             "bake": self.Writer("bake", ["bake_stats", "bake_model"]),
@@ -261,16 +262,65 @@ class PipelineTests(unittest.TestCase):
         self.thing.Run("build", self.runners)
         condition, why = Object.Load("crate", self.root).Condition("build")
         self.assertEqual(condition, "failed")
-        self.assertIn("1001 triangles over its budget of 1000", why)
+        self.assertNotIn("triangles", why)
         self.assertIn("6.0 mm off", why)
         self.assertIn("2 n-gons", why)
         with self.assertRaises(PipelineError):
+            self.thing.Run("optimize", self.runners)
+
+    def test_the_build_has_no_budget_and_the_optimize_cuts_to_it(self):
+        # The user, 2026-12-17: "bütçe başta her zaman sınırsız olmalı ... build'ten sonraya optimizasyon adımı".
+        self.ThroughBreakdown()
+        self.tools.numbers = {"tris": 250000, "bbox_err_mm": 1.0, "ngons": 0}
+        self.thing.Run("build", self.runners)
+        self.assertEqual(self.Condition("build"), "passed")
+        self.thing.Run("optimize", self.runners)
+        condition, why = Object.Load("crate", self.root).Condition("optimize")
+        self.assertEqual(condition, "failed")
+        self.assertIn("250000 triangles over its budget of 1000", why)
+        with self.assertRaises(PipelineError):
+            self.thing.Run("optimize", self.runners)
             self.thing.Run("measure", self.runners)
+        self.tools.numbers = {"tris": 990, "bbox_err_mm": 1.0, "ngons": 0}
+        self.thing.Run("optimize", self.runners)
+        self.assertEqual(self.Condition("optimize"), "passed")
+        self.thing.Run("optimize", self.runners)
+        self.thing.Run("measure", self.runners)
+        self.assertEqual(self.Condition("measure"), "passed")
+
+    def test_an_object_built_before_the_optimize_step_keeps_its_steps(self):
+        self.ThroughBreakdown()
+        self.thing.Run("build", self.runners)
+        self.thing.Run("optimize", self.runners)
+        self.thing.Run("measure", self.runners)
+        path = os.path.join(Object.FolderOf(self.root, "crate"), "object.json")
+        with open(path, encoding="utf-8") as file:
+            data = json.load(file)
+        # As an object.json written before the step: no optimize, its measure read the build's model.
+        del data["steps"]["optimize"]
+        measure = data["steps"]["measure"]["fingerprint"]
+        measure["check_model"] = measure.pop("optimize_model")
+        import hashlib
+        with open(self.thing.PathOf("check_model"), "rb") as file:
+            measure["check_model"] = hashlib.sha1(file.read()).hexdigest()
+        with open(path, "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps(data, indent=1))
+        thing = Object.Load("crate", self.root)
+        self.assertEqual(thing.StateOf("optimize")["passed"]["by"], "history")
+        self.assertTrue(thing.OptimizedBefore())
+        self.assertEqual(thing.MeasuredModel(), thing.PathOf("check_model"))
+        self.assertEqual(thing.Condition("measure")[0], "passed")
+        # Built again, it is cut to its budget like any other.
+        thing.Run("build", self.runners)
+        thing = Object.Load("crate", self.root)
+        self.assertEqual(thing.Condition("optimize")[0], "pending")
+        self.assertEqual(thing.MeasuredModel(), thing.PathOf("optimize_model"))
 
     def test_an_outline_off_its_drawing_fails_the_measure_and_holds_the_bake(self):
         self.ThroughBreakdown()
         self.thing.Run("build", self.runners)
         self.tools.problems = ["left 1.15-1.30 m: 20.7 mm"]
+        self.thing.Run("optimize", self.runners)
         self.thing.Run("measure", self.runners)
         condition, why = Object.Load("crate", self.root).Condition("measure")
         self.assertEqual(condition, "failed")
@@ -278,17 +328,20 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaises(PipelineError):
             self.thing.Run("bake", self.runners)
         self.tools.problems = []
+        self.thing.Run("optimize", self.runners)
         self.thing.Run("measure", self.runners)
         self.assertEqual(self.Condition("measure"), "passed")
 
     def MeasureAndBake(self, thing):
         thing.Run("build", self.runners)
+        thing.Run("optimize", self.runners)
         thing.Run("measure", self.runners)
         thing.Run("bake", self.runners)
 
     def test_a_bake_without_its_maps_fails(self):
         self.ThroughBreakdown()
         self.thing.Run("build", self.runners)
+        self.thing.Run("optimize", self.runners)
         self.thing.Run("measure", self.runners)
         self.tools.numbers = {"tris": 900, "bbox_err_mm": 1.0, "ngons": 0, "missing": ["orm"]}
         self.thing.Run("bake", self.runners)
@@ -303,6 +356,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(self.Condition("breakdown"), "stale")
         self.assertEqual(self.Condition("build"), "stale")
         with self.assertRaises(PipelineError):
+            self.thing.Run("optimize", self.runners)
             self.thing.Run("measure", self.runners)
 
     def test_running_a_step_again_makes_the_next_stale(self):
@@ -789,7 +843,7 @@ class SetTests(unittest.TestCase):
                           gate["part"]["title"], gate["part"]["next"], gate["part"]["recipe"],
                           gate["part"]["built"], gate["part"]["baked"], gate["part"]["placed"]),
                          ("part", {"in": ["object"], "out": ["out", "baked"]}, "kept", "yard_gate",
-                          "the yard's gate", "measure", None, True, False, True))
+                          "the yard's gate", "optimize", None, True, False, True))
         self.assertEqual([row["step"] for row in gate["part"]["steps"] if row["condition"] == "passed"],
                          ["brief", "ideas", "look", "split", "sheet", "closeups", "breakdown", "build"])
         self.assertEqual(gate["part"]["look"]["path"], Object.Load("yard_gate", self.root).FileOf("look"))
@@ -1839,7 +1893,7 @@ class KindTests(unittest.TestCase):
             thing.Approve("closeups", "onaylÄ±yorum")
             Write(self.root, thing.FileOf("breakdown"), "parts")
             thing.Approve("breakdown", "geÃ§")
-            for step in ("build", "measure", "bake", "review"):
+            for step in ("build", "optimize", "measure", "bake", "review"):
                 thing.Run(step, steps)
             thing.Approve("review", "olur")
             thing.data.update(more)
@@ -2659,7 +2713,7 @@ class RecipeTests(unittest.TestCase):
         self.assertEqual([(read["port"], read["from"], read["kind"]) for read in rows["build"]["reads"]],
                          [("sheet", "sheet", "image"), ("closeups", "closeups", "image")])
         self.assertEqual([(read["port"], read["from"]) for read in rows["measure"]["reads"]],
-                         [("check_model", "build"), ("sheet_full", "sheet")])
+                         [("optimize_model", "optimize"), ("sheet_full", "sheet")])
         self.assertIsNone(rows["build"]["at"])
         moved = combine.Move(thing, "measure", [64, 32], steps=True)
         self.assertEqual(moved, {"object": "crate", "map": "modelling/objects/crate/steps-map.json",
@@ -3177,6 +3231,7 @@ class RecipeTests(unittest.TestCase):
         self.assertTrue(all("after" not in record for record in records))
         # The measure's answer is kept on each record that waits for one.
         first = {"front": {"mean_mm": 0.4, "worst_band_mm": 2.6}}
+        self.thing.Run("optimize", self.runners)
         self.thing.Run("measure", self.runners)
         self.thing.StateOf("measure")["numbers"]["views"] = first
         self.thing.Save()
@@ -3195,6 +3250,7 @@ class RecipeTests(unittest.TestCase):
         self.assertEqual((records[4]["after"], records[4]["measure"], records[4]["word"]), (first, "passed", None))
         # The user's word at the review goes to every measured record that waits for one.
         second = {"front": {"mean_mm": 0.5, "worst_band_mm": 2.1}}
+        self.thing.Run("optimize", self.runners)
         self.thing.Run("measure", self.runners)
         recipe.Measured(self.thing, second, ["front 0.1-0.2 m: 14 mm"])
         self.thing.Run("bake", self.runners)

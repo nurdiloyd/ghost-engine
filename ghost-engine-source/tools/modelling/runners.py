@@ -323,12 +323,17 @@ def LayCloseups(thing, spec):
     laid.save(thing.PathOf("closeups"), quality=92)
 
 
-# ---- build and bake: the object's build script in Blender
-def RunScript(thing, step, out_key, stats_key, model_key, bake, dry_run):
+# ---- build, optimize and bake: the object's build script in Blender
+def RunScript(thing, step, out_key, stats_key, model_key, bake, dry_run, budget=None):
+    """The build script run into out_key.  With a budget (the optimize and the bake) it is told the object's
+    triangle budget, --budget N, and makes the model the game draws within it; without one (the build) it makes
+    the model with no budget at all."""
     out = thing.PathOf(out_key)
     stats = thing.PathOf(stats_key)
     command = [Blender(thing.root), "-b", "--factory-startup", "-t", "4", "--python", thing.PathOf("script"), "--",
                "--out", out]
+    if budget is not None:
+        command += ["--budget", str(int(budget))]
     if bake:
         command += ["--size", str(thing.data["texture"])]
     else:
@@ -444,22 +449,41 @@ def Relief(thing, depth=None, normal=None):
     return found
 
 
+def Optimize(thing, dry_run=False, **unused):
+    """The model cut to the object's triangle budget: its build script run again with --budget (the build had no
+    budget).  A graph's (a set's, or one built by its recipe) is its build's model as it is: a set's parts are each
+    cut by their own optimize, and a recipe's game mesh is its bake's (combined-modelling.md D39 c)."""
+    if thing.HasGraph():
+        if dry_run:
+            print("would take {0} as {1}".format(thing.FileOf("check_model"), thing.FileOf("optimize_model")))
+            return {}
+        os.makedirs(thing.PathOf("optimize"), exist_ok=True)
+        for source, target in (("check_model", "optimize_model"), ("check_stats", "optimize_stats")):
+            shutil.copyfile(thing.PathOf(source), thing.PathOf(target))
+        with open(thing.PathOf("optimize_stats"), encoding="utf-8") as file:
+            return json.load(file)
+    return RunScript(thing, "optimize", "optimize", "optimize_stats", "optimize_model", False, dry_run,
+                     budget=thing.data["budget"])
+
+
 def Bake(thing, dry_run=False, **unused):
     if thing.HasGraph():
         # The bake of a graph is its game mesh's (combined-modelling.md D39 c): a set's is its parts' baked
         # models put together; one model's is refused until M5 builds it.
         import combine
         return combine.Bake(thing, dry_run=dry_run)
-    return RunScript(thing, "bake", "bake", "bake_stats", "bake_model", True, dry_run)
+    # At the budget, as the optimize made it, unless it was built before the pipeline had an optimize step.
+    budget = None if thing.OptimizedBefore() else thing.data["budget"]
+    return RunScript(thing, "bake", "bake", "bake_stats", "bake_model", True, dry_run, budget=budget)
 
 
 # ---- measure: the model's outlines over the sheet's views (measure.py)
 def Measure(thing, dry_run=False, **unused):
     import measure
     if dry_run:
-        print("would measure {0} against {1}".format(thing.FileOf("check_model"), thing.FileOf("sheet_full")))
+        print("would measure {0} against {1}".format(thing.MeasuredModel(), thing.FileOf("sheet_full")))
         return {}
-    summary = measure.Measure(thing.PathOf("check_model"), thing.PathOf("sheet_full"), thing.data["size"],
+    summary = measure.Measure(thing.MeasuredModel(), thing.PathOf("sheet_full"), thing.data["size"],
                               thing.data["outline_mm"], thing.data["ground_mm"], out=thing.PathOf("measure_overlay"),
                               report=thing.PathOf("measure_report"), accepted=thing.data["accepted"],
                               drawn_threshold=thing.data.get("drawn", measure.DRAWN),
@@ -702,5 +726,6 @@ def PlaceCharacter(thing, dry_run):
     return {"bytes": os.path.getsize(target), "rigged": said["animated"]}
 
 
-RUNNERS = {"ideas": Ideas, "look": Look, "sheet": Sheet, "closeups": Closeups, "build": Build, "measure": Measure, "review": Review, "bake": Bake,
+RUNNERS = {"ideas": Ideas, "look": Look, "sheet": Sheet, "closeups": Closeups, "build": Build, "optimize": Optimize,
+           "measure": Measure, "review": Review, "bake": Bake,
            "place": Place}
