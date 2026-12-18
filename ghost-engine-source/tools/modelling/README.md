@@ -76,11 +76,11 @@ with it.
 
 | Kind | Its model | Its place step | What object.json adds |
 |---|---|---|---|
-| `prop` | `prop-<slug>.glb` | copies the bake; a set places its parts | |
+| `prop` | `prop-<slug>.glb` | copies the optimized model; a set places its parts | |
 | `vehicle` | `vehicle-<model>-body.glb` and its parts | `place_vehicle.py`: the parts the game's rig draws and `vehicle-<model>.rig.json` | `"rig"`, `"wheels"` |
 | `building` | as a prop's | as a prop's; `place_model` puts it loose, each part with its body and its walls' boxes (its kind's `"place"`) | `"wall"` on a part |
 | `tool` | `tool-<slug>.glb` | `place_tool.py`: turned as the game holds it, and `tool-<slug>.hold.json` | `"hold"` |
-| `character` | `character-<slug>.glb` | the project's character tool, of the model the project's rig made of the bake | `"character"` |
+| `character` | `character-<slug>.glb` | the project's character tool, of the model the project's rig made of the optimized model | `"character"` |
 
 Every kind passes through every step; `test_pipeline.py`'s
 `test_each_kind_goes_from_its_brief_to_its_place` walks one of each to
@@ -96,27 +96,50 @@ its place step (Sands' G88 f).
 | closeups | each close-up an edit of its own cut of the sheet at 1K, laid as one sheet | the user's words |
 | breakdown | the parts breakdown, measured off the sheets (by hand, `{concepts}/<slug>-parts.md`); the step was named `parts` until 2026-12-12, and an older object.json and the command line's `parts` are read as it | the user's words |
 | build | the build script without the bake and with no triangle budget: a quick check; with a `recipe.json`, its nodes' parts applied to its base ("A recipe", below) | its numbers: box, n-gons (its triangles told, not judged) |
-| optimize | the build script again with `--budget <the object's budget>`: the same model cut to what the game draws ("The budget", below); a set's or a recipe's takes its build's model as it is | its numbers: triangles within the budget, box, n-gons |
-| measure | the optimized model's outlines over the sheet's five orthographic views (`measure.py`) | its numbers: no band off by more than `outline_mm` |
-| bake | the build at the budget (`--budget`) with the wear baked to colour, normal, ORM, exported | its numbers (triangles within the budget) and its maps |
+| measure | the build's model's outlines over the sheet's five orthographic views (`measure.py`) | its numbers: no band off by more than `outline_mm` |
+| bake | the build again with no budget, the wear baked to colour, normal, ORM, exported | its numbers and its maps |
 | review | the baked model beside the sheet and each close-up (`review-sheet.py`) | the user's words |
-| place | the model copied into the project's models, finished: putting it in the scene is the AI's, in the chat (`place_model`; the engine's D64) | the user's words |
+| optimize | the last thing done to the model: the build script again with `--budget <the object's budget>` and the bake, its maps baked from the full model, the model the game draws ("The budget", below), and `optimize.jpg`, the full model beside the cut one (`review-sheet.py --against`); a set's is its parts', a recipe's takes its bake as it is | its numbers first (triangles within the budget, box, n-gons, maps), then the user's words |
+| place | the optimized model copied into the project's models, finished: putting it in the scene is the AI's, in the chat (`place_model`; the engine's D64) | the user's words |
 
 ### The budget
 
-The build has no triangle budget: it makes the model as the drawings
-ask, every detail in it (Sands' user, 2026-12-17: "bütçe başta her zaman
-sınırsız olmalı. model onaylandıktan sonraki adıma, build'ten sonraya
-optimizasyon adımı koyalım", and of where: straight after the build,
-before the measure). The optimize step runs the same build script with
-`--budget N`, `object.json`'s `"budget"`, and judges the model it makes
-by that budget; the measure reads that model and the bake makes it again
-with its maps. A build script reads `--budget` (absent at the build: no
-cap) and, given one, makes the model within it, fewer segments where
-they do not show and detail moved to the bake. An object built before
-this step was built within its budget: its optimize is passed as
-history and its measure goes on reading the build's model, until it is
-built again.
+Optimization is the last thing done to a model (Sands' user, 2026-12-18:
+"point optimizasyonu her şeyden sonra olacak, bunu pipeline'a da
+kaydedelim"; of where, after the review and before the place; and of
+whether the cut model is shown: "Evet, optimize'ı ayrıca onaylayayım").
+The build has no triangle budget (2026-12-17: "bütçe başta her zaman
+sınırsız olmalı"), and neither has anything after it until the optimize:
+the model is built, measured, baked and reviewed at full detail. The
+optimize runs the same build script with `--budget N`, `object.json`'s
+`"budget"`, and the bake, into `{drafts}/optimize/`: the model the game
+draws, its maps baked from the full model, judged by that budget, its box
+and faces. A run inside its limits lays the full model's renders beside
+the cut one's (`optimize.jpg`) and waits for the user's words; one off
+them fails and cannot be approved. The place step puts the optimized
+model into the game; a character is rigged from it. A build script reads
+`--budget` (absent at the build and the bake: no cap) and, given one,
+makes the model within it, fewer segments where they do not show and
+detail moved to the bake.
+
+A set's parts are each cut, and shown, by their own optimize; the set's
+is run, not approved, and passes when every part's has. A recipe's game
+mesh is its bake's: its optimize takes the bake as it is.
+
+What an older object keeps, so that nothing turns stale by the move:
+
+- **Built before the optimize step** (before 2026-12-17): it was built
+  within its budget; its optimize is passed as history and watches
+  nothing, its bake is the game's model, until it is built again.
+- **Optimized straight after its build** (2026-12-17 to 2026-12-18): its
+  measure read the optimized model and its bake was made at the budget.
+  It keeps that order (`OptimizedFirst`): its measure, bake, review and
+  optimize stay passed, its bake is the game's model, and its optimize
+  cannot be run again; its next build sets its optimize pending and takes
+  the new order, its measure, bake and review done again at full detail.
+
+A step that passed on a file it no longer reads (the order moved under
+it) is stale, told so: "it passed on ..., which it reads no more".
 
 - A step runs or passes only when every step before it has passed and is
   fresh. A step is fresh while the files it read and wrote are as they
@@ -237,7 +260,7 @@ its Modelling node counts the objects and those whose next step the user
 passes and is made, which wait on the user.
 
 Each object's node on the objects' map shows its model as it is now
-(M6): the last one its bake wrote, else the one placed in the game
+(M6): the game's (its optimize's), else the last one its bake wrote, else the one placed in the game
 (`list`'s `model`), drawn by the editor in the model stage's light from
 a little to its right and above, and its look until there is one. A
 model is drawn once a version, one object every 0.3 s while the objects'
@@ -882,7 +905,7 @@ each wheel `wheel_*`, the rig's `"wheel"` the one written.
 
 A hand tool is built and baked in its sheet's frame at its real size;
 the place step of a `"kind": "tool"` (`place_tool.py`) turns and moves
-the baked model into the frame the game holds it by (Sands'
+the optimized model into the frame the game holds it by (Sands'
 `src/SandsHeldTool.cpp`, `Hold`), as Sands' `tool-from-parts.py` did for
 Tripo's parts, and writes `tool-<slug>.glb` and `tool-<slug>.hold.json`
 beside it. object.json's `"hold"` says how: `"hold"`, `small` (a spoon,
@@ -910,9 +933,9 @@ again after a re-export).
 ## A character placed
 
 A character (Sands' people) is built and baked as a prop is, the whole
-figure standing in an A-pose, its hands open; then it is rigged and
-animated outside the pipeline, by the project's rig (Sands rigs its
-baked figure by Tripo's API, `tools/art/tripo.py` rig-check, rig and
+figure standing in an A-pose, its hands open; then its optimized model
+is rigged and animated outside the pipeline, by the project's rig (Sands
+rigs it by Tripo's API, `tools/art/tripo.py` rig-check, rig and
 retarget, each animation the user's choice and each task billed), so no
 run of the pipeline spends. The place step of a `"kind": "character"`
 makes the game's model of that rigged one with the project's character
@@ -926,7 +949,8 @@ project), `"height"` (metres), and may say `"front"` (`+x`, Tripo's,
 unless said; `-x`, `+z`, `-z`) and `"options"` (the tool's other words,
 a list). The step refuses a project without the tool, a `"character"`
 it cannot read, an asset the tool does not write, a rigged model
-missing or older than the bake (it was rigged of another model), and a
+missing or older than the optimized model (it was rigged of another
+model), and a
 run that wrote nothing. Checked on Sands' Desert Sweeper: its Tripo
 `animated.glb` placed so gave the game's `character-desert-sweeper.glb`
 byte for byte.

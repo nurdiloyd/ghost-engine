@@ -1193,6 +1193,10 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
                                                                : "asset");
         if (stepName == "place" && !exists(model))
         {
+            model = fileOf("optimize_model");
+        }
+        if (stepName == "place" && !exists(model))
+        {
             model = fileOf("bake_model");
         }
         // A set is placed as its parts (the user, 2026-12-06), no model of
@@ -1232,6 +1236,13 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
                         "when the workspace shuts.",
                         textX, textWidth, Theme::TextGray);
             }
+        }
+        if (stepName == "optimize")
+        {
+            // The last thing done to the model (Sands' user, 2026-12-18): the
+            // full model it was cut from beside it, for the user's word.
+            figure(fileOf("optimize_review"), "the full model on the left, the one cut to its budget for the game "
+                                              "on the right");
         }
         if (stepName == "place")
         {
@@ -1611,7 +1622,8 @@ nlohmann::json EditorUIProjectScene::ModellingStepPicture(const nlohmann::json& 
         {"sheet", {"sheet", "sheet_full"}},
         {"closeups", {"closeups"}},
         {"measure", {"measure_overlay"}},
-        {"review", {"review", "review_close"}}};
+        {"review", {"review", "review_close"}},
+        {"optimize", {"optimize_review"}}};
     auto found = keys.find(stepName);
     if (found == keys.end())
     {

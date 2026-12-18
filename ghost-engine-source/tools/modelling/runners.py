@@ -325,9 +325,9 @@ def LayCloseups(thing, spec):
 
 # ---- build, optimize and bake: the object's build script in Blender
 def RunScript(thing, step, out_key, stats_key, model_key, bake, dry_run, budget=None):
-    """The build script run into out_key.  With a budget (the optimize and the bake) it is told the object's
-    triangle budget, --budget N, and makes the model the game draws within it; without one (the build) it makes
-    the model with no budget at all."""
+    """The build script run into out_key.  With a budget (the optimize, the last step before the place) it is
+    told the object's triangle budget, --budget N, and makes the model the game draws within it, its maps baked
+    from the full model; without one (the build and the bake) it makes the model with no budget at all."""
     out = thing.PathOf(out_key)
     stats = thing.PathOf(stats_key)
     command = [Blender(thing.root), "-b", "--factory-startup", "-t", "4", "--python", thing.PathOf("script"), "--",
@@ -450,20 +450,40 @@ def Relief(thing, depth=None, normal=None):
 
 
 def Optimize(thing, dry_run=False, **unused):
-    """The model cut to the object's triangle budget: its build script run again with --budget (the build had no
-    budget).  A graph's (a set's, or one built by its recipe) is its build's model as it is: a set's parts are each
-    cut by their own optimize, and a recipe's game mesh is its bake's (combined-modelling.md D39 c)."""
-    if thing.HasGraph():
+    """The last thing done to the model (Sands' user, 2026-12-18: "point optimizasyonu her şeyden sonra olacak"):
+    reviewed at full detail, it is cut to the object's triangle budget by its build script run again with
+    --budget and the bake, so its maps are baked from the full model, and shown beside the full model it was cut
+    from for the user's word (optimize_review).  A set's is its parts': each is cut by its own, and nothing is
+    run.  A recipe's game mesh is its bake's (combined-modelling.md D39 c), taken as it is."""
+    if thing.IsSet():
         if dry_run:
-            print("would take {0} as {1}".format(thing.FileOf("check_model"), thing.FileOf("optimize_model")))
+            print("would pass on its parts' optimize: " + ", ".join(thing.Parts()))
+            return {}
+        return {"parts": thing.Parts()}
+    if thing.HasRecipe():
+        if dry_run:
+            print("would take {0} as {1}".format(thing.FileOf("bake_model"), thing.FileOf("optimize_model")))
             return {}
         os.makedirs(thing.PathOf("optimize"), exist_ok=True)
-        for source, target in (("check_model", "optimize_model"), ("check_stats", "optimize_stats")):
+        for source, target in (("bake_model", "optimize_model"), ("bake_stats", "optimize_stats")):
             shutil.copyfile(thing.PathOf(source), thing.PathOf(target))
         with open(thing.PathOf("optimize_stats"), encoding="utf-8") as file:
-            return json.load(file)
-    return RunScript(thing, "optimize", "optimize", "optimize_stats", "optimize_model", False, dry_run,
-                     budget=thing.data["budget"])
+            numbers = json.load(file)
+    else:
+        numbers = RunScript(thing, "optimize", "optimize", "optimize_stats", "optimize_model", True, dry_run,
+                            budget=thing.data["budget"])
+    if not dry_run and not os.path.exists(thing.PathOf("optimize_model")):
+        return numbers
+    # The cut model beside the full one, from the review's directions: the full model's renders on the left, the
+    # cut one's on the right, each laid where the review laid it on the sheet.
+    Call(thing, "optimize", [sys.executable, "-I", project.Tool("review-sheet.py"), "--model",
+                             thing.PathOf("optimize_model"), "--against", thing.PathOf("bake_model"),
+                             "--sheet", thing.PathOf("sheet"), "--out", thing.PathOf("optimize_review")] +
+         ReviewViews(thing), dry_run)
+    if not dry_run and os.path.exists(thing.PathOf("bake_stats")):
+        with open(thing.PathOf("bake_stats"), encoding="utf-8") as file:
+            numbers["full_tris"] = json.load(file).get("tris")
+    return numbers
 
 
 def Bake(thing, dry_run=False, **unused):
@@ -472,9 +492,8 @@ def Bake(thing, dry_run=False, **unused):
         # models put together; one model's is refused until M5 builds it.
         import combine
         return combine.Bake(thing, dry_run=dry_run)
-    # At the budget, as the optimize made it, unless it was built before the pipeline had an optimize step.
-    budget = None if thing.OptimizedBefore() else thing.data["budget"]
-    return RunScript(thing, "bake", "bake", "bake_stats", "bake_model", True, dry_run, budget=budget)
+    # At full detail, with no budget, for the review; at the budget only when it was optimized first (BakeBudget).
+    return RunScript(thing, "bake", "bake", "bake_stats", "bake_model", True, dry_run, budget=thing.BakeBudget())
 
 
 # ---- measure: the model's outlines over the sheet's views (measure.py)
@@ -501,28 +520,33 @@ def Measure(thing, dry_run=False, **unused):
 
 
 # ---- review: review-sheet.py (beside the pipeline), the sheet's six views and each close-up beside the model
+def ReviewViews(thing):
+    """How review-sheet.py renders and lays the object's views, as its arguments.  The measure found which end the
+    sheet calls its left and where the model lies on each view: the five views are rendered from where it judged
+    them and laid where it laid them (a report from before it said where falls back to the ends alone)."""
+    views = []
+    if os.path.exists(thing.PathOf("measure_report")):
+        with open(thing.PathOf("measure_report"), encoding="utf-8") as file:
+            report = json.load(file)
+        if report.get("views") and report.get("sheet_size") and \
+                all("laid" in numbers for numbers in report["views"].values()):
+            views = ["--measured", thing.PathOf("measure_report")]
+        elif report.get("ends") == "swapped":
+            views = ["--swap-ends"]
+    if thing.data.get("kind") == "vehicle":
+        views.append("--vehicle")
+    if thing.data.get("hidden_views"):
+        views += ["--hidden"] + list(thing.data["hidden_views"])
+    return views
+
+
 def Review(thing, dry_run=False, **unused):
     if not thing.IsSet() and not thing.NoCloseups() and not os.path.exists(thing.PathOf("panels")):
         raise PipelineError("review needs each close-up's camera: {0} is missing".format(thing.FileOf("panels")))
     tool = project.Tool("review-sheet.py")
     model = thing.PathOf("bake_model")
-    # The measure found which end the sheet calls its left and where the model lies on each view: the five views
-    # are rendered from where it judged them and laid where it laid them (a report from before it said where
-    # falls back to the ends alone).
-    ends = []
-    if os.path.exists(thing.PathOf("measure_report")):
-        with open(thing.PathOf("measure_report"), encoding="utf-8") as file:
-            report = json.load(file)
-        if report.get("views") and report.get("sheet_size") and                 all("laid" in numbers for numbers in report["views"].values()):
-            ends = ["--measured", thing.PathOf("measure_report")]
-        elif report.get("ends") == "swapped":
-            ends = ["--swap-ends"]
-    if thing.data.get("kind") == "vehicle":
-        ends.append("--vehicle")
-    if thing.data.get("hidden_views"):
-        ends += ["--hidden"] + list(thing.data["hidden_views"])
     Call(thing, "review", [sys.executable, "-I", tool, "--model", model, "--sheet", thing.PathOf("sheet"),
-                           "--out", thing.PathOf("review")] + ends, dry_run)
+                           "--out", thing.PathOf("review")] + ReviewViews(thing), dry_run)
     if thing.IsSet():
         # A set has no close-ups of its own: each part's review holds its own.
         return {"model": thing.FileOf("bake_model"), "parts": thing.Parts()}
@@ -539,9 +563,10 @@ def Review(thing, dry_run=False, **unused):
     return {"model": thing.FileOf("bake_model"), "registered": registered}
 
 
-# ---- place: the baked model into the game's assets; the scene is placed by hand, in an editor
+# ---- place: the optimized model into the game's assets; the scene is placed by hand, in an editor
 def Place(thing, dry_run=False, **unused):
-    source, target = thing.PathOf("bake_model"), thing.PathOf("asset")
+    # The optimized model, or the bake of an object whose optimize is history or ran first (GameModelKey).
+    source, target = thing.PathOf(thing.GameModelKey()), thing.PathOf("asset")
     if thing.data.get("kind") == "vehicle":
         return PlaceVehicle(thing, dry_run)
     if thing.data.get("kind") == "tool":
@@ -551,7 +576,7 @@ def Place(thing, dry_run=False, **unused):
     if thing.IsSet():
         return PlaceSet(thing, dry_run)
     if dry_run:
-        print("would copy {0} to {1}".format(thing.FileOf("bake_model"), thing.FileOf("asset")))
+        print("would copy {0} to {1}".format(thing.FileOf(thing.GameModelKey()), thing.FileOf("asset")))
         return {}
     os.makedirs(os.path.dirname(target), exist_ok=True)
     shutil.copyfile(source, target)
@@ -585,7 +610,7 @@ def PlaceVehicle(thing, dry_run):
         raise PipelineError("the rig's model '{0}' writes vehicle-{0}-body.glb, where the object's asset is {1}: "
                             "its \"rig\".model is its asset's name after vehicle-".format(model, thing.FileOf("asset")))
     Call(thing, "place", [Blender(thing.root), "-b", "--factory-startup", "--python-exit-code", "1", "--python",
-                          project.Tool("place_vehicle.py"), "--", thing.PathOf("bake_model"), folder,
+                          project.Tool("place_vehicle.py"), "--", thing.PathOf(thing.GameModelKey()), folder,
                           json.dumps(thing.data["rig"])], dry_run)
     if dry_run:
         return {}
@@ -655,7 +680,7 @@ def PlaceTool(thing, dry_run):
                             "as <asset>-<piece>.glb); " + problem)
     target = thing.PathOf("asset")
     Call(thing, "place", [Blender(thing.root), "-b", "--factory-startup", "--python-exit-code", "1", "--python",
-                          project.Tool("place_tool.py"), "--", thing.PathOf("bake_model"), target,
+                          project.Tool("place_tool.py"), "--", thing.PathOf(thing.GameModelKey()), target,
                           json.dumps(hold)], dry_run)
     if dry_run:
         return {}
@@ -671,12 +696,13 @@ CHARACTER_FRONTS = ("+x", "-x", "+z", "-z")
 
 
 def PlaceCharacter(thing, dry_run):
-    """A character's model for the game (Sands' G88 e): the baked figure is rigged and animated outside the
+    """A character's model for the game (Sands' G88 e): the optimized figure is rigged and animated outside the
     pipeline, by the project's rig (Sands' Tripo: each animation the user's choice, each task billed), and the
     place step makes the game's model of that rigged one by the project's character tool (modelling.json's
     "character"). object.json's "character" says which file the rig wrote ("animated", in the project), the
     figure's height in metres, the way it faces as rigged ("front", +x unless said) and the tool's other
-    "options"; a rig older than the bake is refused, since it was made of another model."""
+    "options"; a rig older than the game's model (the optimize's, GameModelKey) is refused, since it was made of
+    another model."""
     tool = project.Settings(thing.root).get("character")
     if not tool:
         raise PipelineError("a character is placed by the project's character tool: modelling.json has no "
@@ -706,11 +732,12 @@ def PlaceCharacter(thing, dry_run):
         if not os.path.isfile(tool):
             raise PipelineError("no character tool at {0}: modelling.json's \"character\" names it".format(tool))
         if not os.path.isfile(animated):
-            raise PipelineError("no rigged model at {0}: rig the bake first".format(said["animated"]))
-        baked = thing.PathOf("bake_model")
-        if os.path.isfile(baked) and os.path.getmtime(animated) < os.path.getmtime(baked):
-            raise PipelineError("{0} is older than the bake ({1}): it was rigged of another model; rig the bake "
-                                "again".format(said["animated"], thing.FileOf("bake_model")))
+            raise PipelineError("no rigged model at {0}: rig {1} first".format(
+                said["animated"], thing.FileOf(thing.GameModelKey())))
+        made = thing.PathOf(thing.GameModelKey())
+        if os.path.isfile(made) and os.path.getmtime(animated) < os.path.getmtime(made):
+            raise PipelineError("{0} is older than the game's model ({1}): it was rigged of another model; rig it "
+                                "again".format(said["animated"], thing.FileOf(thing.GameModelKey())))
     name = asset[len(prefix):-len(".glb")]
     target = thing.PathOf("asset")
     before = os.path.getmtime(target) if os.path.isfile(target) else None

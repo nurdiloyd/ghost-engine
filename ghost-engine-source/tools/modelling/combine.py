@@ -649,7 +649,8 @@ def WriteMap(thing, names, kept, moved, steps=False):
 STEP_FILE_KINDS = {"brief": "values", "ideas": "image", "look": "image", "sheet_full": "image", "sheet": "image",
                    "closeups": "image", "breakdown": "values", "check_stats": "values", "check_model": "mesh",
                    "measure_report": "values", "measure_overlay": "image", "bake_stats": "values",
-                   "bake_model": "mesh", "review": "image", "review_close": "image", "asset": "mesh"}
+                   "bake_model": "mesh", "review": "image", "review_close": "image", "optimize_stats": "values",
+                   "optimize_model": "mesh", "optimize_review": "image", "asset": "mesh"}
 
 
 def StepsGraph(thing):

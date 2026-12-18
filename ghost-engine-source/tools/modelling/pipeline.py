@@ -80,6 +80,8 @@ def ShowStatus(thing, as_json):
                 line += " before the pipeline's design steps"
             elif passed.get("by") == "set":
                 line += " the set's"
+            elif passed.get("by") == "parts":
+                line += " each part's own"
             elif row["numbers"].get("cut"):
                 line += " cut {0} of {1}'s look".format(row["numbers"]["cut"], row["numbers"].get("set"))
             elif passed.get("words"):

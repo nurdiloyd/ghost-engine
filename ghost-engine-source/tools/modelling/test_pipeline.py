@@ -59,7 +59,7 @@ class FakeTools:
             "sheet": self.Writer("sheet", ["sheet_full", "sheet"]),
             "closeups": self.Writer("closeups", ["closeups"]),
             "build": self.Writer("build", ["check_stats", "check_model"]),
-            "optimize": self.Writer("optimize", ["optimize_stats", "optimize_model"]),
+            "optimize": self.Writer("optimize", ["optimize_stats", "optimize_model", "optimize_review"]),
             "measure": self.Writer("measure", ["measure_report", "measure_overlay"]),
             "review": self.Writer("review", ["review", "review_close"]),
             "bake": self.Writer("bake", ["bake_stats", "bake_model"]),
@@ -268,59 +268,126 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaises(PipelineError):
             self.thing.Run("optimize", self.runners)
 
-    def test_the_build_has_no_budget_and_the_optimize_cuts_to_it(self):
-        # The user, 2026-12-17: "bütçe başta her zaman sınırsız olmalı ... build'ten sonraya optimizasyon adımı".
+    def test_nothing_has_a_budget_until_the_optimize_the_last_step(self):
+        # The user, 2026-12-17: "bütçe başta her zaman sınırsız olmalı"; 2026-12-18: "point optimizasyonu her
+        # şeyden sonra olacak", after the review and before the place, and shown to them: "Evet, optimize'ı
+        # ayrıca onaylayayım".
+        self.assertEqual(STEP_NAMES[-3:], ["review", "optimize", "place"])
         self.ThroughBreakdown()
         self.tools.numbers = {"tris": 250000, "bbox_err_mm": 1.0, "ngons": 0}
-        self.thing.Run("build", self.runners)
-        self.assertEqual(self.Condition("build"), "passed")
+        self.MeasureAndBake(self.thing)
+        self.assertEqual([self.Condition(step) for step in ("build", "measure", "bake")], ["passed"] * 3)
+        self.assertEqual(self.thing.MeasuredModel(), self.thing.PathOf("check_model"))
+        self.assertIsNone(self.thing.BakeBudget())
+        with self.assertRaises(PipelineError):
+            self.thing.Run("optimize", self.runners)                  # the review is not through
+        self.thing.Run("review", self.runners)
+        self.thing.Approve("review", "güzel")
         self.thing.Run("optimize", self.runners)
         condition, why = Object.Load("crate", self.root).Condition("optimize")
         self.assertEqual(condition, "failed")
         self.assertIn("250000 triangles over its budget of 1000", why)
         with self.assertRaises(PipelineError):
-            self.thing.Run("optimize", self.runners)
-            self.thing.Run("measure", self.runners)
+            self.thing.Approve("optimize", "olur")                    # its numbers are off its limits
+        with self.assertRaises(PipelineError):
+            self.thing.Run("place", self.runners)
         self.tools.numbers = {"tris": 990, "bbox_err_mm": 1.0, "ngons": 0}
         self.thing.Run("optimize", self.runners)
+        self.assertEqual(self.Condition("optimize"), "pending")       # inside its limits, it waits for the user
+        with self.assertRaises(PipelineError):
+            self.thing.Run("place", self.runners)
+        self.thing.Approve("optimize", "kesilmiş hali de iyi")
         self.assertEqual(self.Condition("optimize"), "passed")
-        self.thing.Run("optimize", self.runners)
-        self.thing.Run("measure", self.runners)
-        self.assertEqual(self.Condition("measure"), "passed")
+        self.assertEqual(self.thing.GameModelKey(), "optimize_model")
+        self.thing.Run("place", self.runners)
+        self.thing.Approve("place", "yerleştir")
+        self.assertEqual(self.Condition("place"), "passed")
+        # The review done again makes the optimize and the place stale.
+        self.thing.Run("review", self.runners)
+        self.assertEqual(self.Condition("optimize"), "stale")
+        self.assertEqual(self.Condition("place"), "stale")
 
     def test_an_object_built_before_the_optimize_step_keeps_its_steps(self):
         self.ThroughBreakdown()
-        self.thing.Run("build", self.runners)
-        self.thing.Run("optimize", self.runners)
-        self.thing.Run("measure", self.runners)
+        self.MeasureAndBake(self.thing)
+        self.thing.Run("review", self.runners)
+        self.thing.Approve("review", "olur")
         path = os.path.join(Object.FolderOf(self.root, "crate"), "object.json")
         with open(path, encoding="utf-8") as file:
             data = json.load(file)
-        # As an object.json written before the step: no optimize, its measure read the build's model.
+        # As an object.json written before the step: no optimize, its bake the game's model.
         del data["steps"]["optimize"]
-        measure = data["steps"]["measure"]["fingerprint"]
-        measure["check_model"] = measure.pop("optimize_model")
-        import hashlib
-        with open(self.thing.PathOf("check_model"), "rb") as file:
-            measure["check_model"] = hashlib.sha1(file.read()).hexdigest()
         with open(path, "w", encoding="utf-8", newline="\n") as file:
             file.write(json.dumps(data, indent=1))
         thing = Object.Load("crate", self.root)
         self.assertEqual(thing.StateOf("optimize")["passed"]["by"], "history")
         self.assertTrue(thing.OptimizedBefore())
         self.assertEqual(thing.MeasuredModel(), thing.PathOf("check_model"))
-        self.assertEqual(thing.Condition("measure")[0], "passed")
-        # Built again, it is cut to its budget like any other.
+        self.assertEqual(thing.GameModelKey(), "bake_model")
+        self.assertEqual([thing.Condition(step)[0] for step in ("measure", "review", "optimize")], ["passed"] * 3)
+        thing.Run("place", self.runners)
+        thing.Approve("place", "yerleştir")
+        self.assertEqual(thing.Condition("place")[0], "passed")
+        # Built again, it is cut to its budget like any other, after its review.
         thing.Run("build", self.runners)
         thing = Object.Load("crate", self.root)
         self.assertEqual(thing.Condition("optimize")[0], "pending")
+        self.assertEqual(thing.GameModelKey(), "optimize_model")
+        self.assertEqual(thing.Condition("place")[0], "stale")
+
+    def test_an_object_optimized_first_keeps_its_order_until_it_is_built_again(self):
+        # From 2026-12-17 to 2026-12-18 the optimize ran straight after the build: the measure read the optimized
+        # model and the bake was made at the budget.  Such an object turns stale nowhere, its bake is the game's
+        # model, and it takes the new order at its next build.
+        self.ThroughBreakdown()
+        self.MeasureAndBake(self.thing)
+        self.thing.Run("review", self.runners)
+        self.thing.Approve("review", "güzel")
+        Write(self.root, self.thing.FileOf("optimize_model"), "optimized first")
+        Write(self.root, self.thing.FileOf("optimize_stats"), "{}")
+        path = os.path.join(Object.FolderOf(self.root, "crate"), "object.json")
+        with open(path, encoding="utf-8") as file:
+            data = json.load(file)
+        Hash = self.thing.HashOf
+        data["steps"]["optimize"] = {"status": "passed", "runs": 1, "notes": [], "why": "",
+                                     "numbers": {"tris": 990, "bbox_err_mm": 1.0, "ngons": 0},
+                                     "passed": {"by": "numbers", "date": "2026-12-18"},
+                                     "fingerprint": {key: Hash(self.thing.PathOf(key)) for key in (
+                                         "check_model", "script", "kit", "kit_helpers", "optimize_stats",
+                                         "optimize_model")}}
+        measure = data["steps"]["measure"]["fingerprint"]
+        del measure["check_model"]
+        measure["optimize_model"] = Hash(self.thing.PathOf("optimize_model"))
+        with open(path, "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps(data, indent=1))
+        thing = Object.Load("crate", self.root)
+        self.assertTrue(thing.OptimizedFirst())
+        self.assertFalse(thing.OptimizedBefore())
         self.assertEqual(thing.MeasuredModel(), thing.PathOf("optimize_model"))
+        self.assertEqual(thing.BakeBudget(), 1000)
+        self.assertEqual(thing.GameModelKey(), "bake_model")
+        self.assertEqual([thing.Condition(step)[0] for step in ("build", "measure", "bake", "review", "optimize")],
+                         ["passed"] * 5)
+        with self.assertRaises(PipelineError):
+            thing.Run("optimize", self.runners)                       # built again first
+        thing.Run("place", self.runners)
+        thing.Approve("place", "yerleştir")
+        self.assertEqual(thing.Condition("place")[0], "passed")
+        # Built again, it takes the new order: its measure reads the build's model, done again.
+        thing.Run("build", self.runners)
+        thing = Object.Load("crate", self.root)
+        self.assertFalse(thing.OptimizedFirst())
+        self.assertEqual(thing.Condition("optimize")[0], "pending")
+        condition, why = thing.Condition("measure")
+        self.assertEqual(condition, "stale")
+        self.assertIn("reads no more", why)
+        self.assertEqual(thing.MeasuredModel(), thing.PathOf("check_model"))
+        self.assertIsNone(thing.BakeBudget())
 
     def test_an_outline_off_its_drawing_fails_the_measure_and_holds_the_bake(self):
         self.ThroughBreakdown()
         self.thing.Run("build", self.runners)
         self.tools.problems = ["left 1.15-1.30 m: 20.7 mm"]
-        self.thing.Run("optimize", self.runners)
         self.thing.Run("measure", self.runners)
         condition, why = Object.Load("crate", self.root).Condition("measure")
         self.assertEqual(condition, "failed")
@@ -328,20 +395,17 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaises(PipelineError):
             self.thing.Run("bake", self.runners)
         self.tools.problems = []
-        self.thing.Run("optimize", self.runners)
         self.thing.Run("measure", self.runners)
         self.assertEqual(self.Condition("measure"), "passed")
 
     def MeasureAndBake(self, thing):
         thing.Run("build", self.runners)
-        thing.Run("optimize", self.runners)
         thing.Run("measure", self.runners)
         thing.Run("bake", self.runners)
 
     def test_a_bake_without_its_maps_fails(self):
         self.ThroughBreakdown()
         self.thing.Run("build", self.runners)
-        self.thing.Run("optimize", self.runners)
         self.thing.Run("measure", self.runners)
         self.tools.numbers = {"tris": 900, "bbox_err_mm": 1.0, "ngons": 0, "missing": ["orm"]}
         self.thing.Run("bake", self.runners)
@@ -356,7 +420,6 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(self.Condition("breakdown"), "stale")
         self.assertEqual(self.Condition("build"), "stale")
         with self.assertRaises(PipelineError):
-            self.thing.Run("optimize", self.runners)
             self.thing.Run("measure", self.runners)
 
     def test_running_a_step_again_makes_the_next_stale(self):
@@ -843,7 +906,7 @@ class SetTests(unittest.TestCase):
                           gate["part"]["title"], gate["part"]["next"], gate["part"]["recipe"],
                           gate["part"]["built"], gate["part"]["baked"], gate["part"]["placed"]),
                          ("part", {"in": ["object"], "out": ["out", "baked"]}, "kept", "yard_gate",
-                          "the yard's gate", "optimize", None, True, False, True))
+                          "the yard's gate", "measure", None, True, False, True))
         self.assertEqual([row["step"] for row in gate["part"]["steps"] if row["condition"] == "passed"],
                          ["brief", "ideas", "look", "split", "sheet", "closeups", "breakdown", "build"])
         self.assertEqual(gate["part"]["look"]["path"], Object.Load("yard_gate", self.root).FileOf("look"))
@@ -1016,6 +1079,26 @@ class SetTests(unittest.TestCase):
         self.assertNotIn("panels", whole.InputsOf(review))
         crate = Object.Create("crate", "the crate", "crate", "prop-crate", (1.0, 0.5, 0.6), 1000, root=self.root)
         self.assertEqual(crate.OutputsOf(review), ["review", "review_close"])
+
+    def test_a_sets_optimize_is_its_parts(self):
+        # A set is placed as its parts, each cut to its budget, and shown to the user, by its own optimize: the
+        # set's waits for theirs, reads the model each gives the game, and passes on them, not on words.
+        import runners
+        self.Part()
+        whole = Object.Load("yard", self.root)
+        whole.PlacePart("yard_shed", (4.0, 1.0, 0.0), 90)
+        optimize = [step for step in __import__("core").STEPS if step.name == "optimize"][0]
+        whole = Object.Load("yard", self.root)
+        self.assertEqual(whole.OutputsOf(optimize), [])
+        self.assertEqual(whole.InputsOf(optimize), ["part:yard_shed:game_model"])
+        shed = Object.Load("yard_shed", self.root)
+        self.assertEqual(whole.FileOf("part:yard_shed:game_model"), shed.FileOf("optimize_model"))
+        self.assertEqual(whole.PartsNotReady("optimize"), ["yard_shed's optimize is pending"])
+        self.assertEqual(whole.Judge("optimize", {}), [])
+        with self.assertRaises(PipelineError) as refused:
+            whole.Approve("optimize", "olur")
+        self.assertIn("its parts'", str(refused.exception))
+        self.assertEqual(runners.Optimize(whole), {"parts": ["yard_shed"]})
 
     def test_a_set_is_placed_as_its_parts(self):
         # The user, 2026-12-06: "tek parÃ§a olmasÄ± yerine, diÄŸer parÃ§alarÄ±n birleÅŸimi olsun".
@@ -1551,6 +1634,9 @@ class CommandLineTests(unittest.TestCase):
         model = Model()
         self.assertEqual(model["path"], thing.FileOf("bake_model"))
         self.assertEqual(model["version"], int(os.path.getmtime(thing.PathOf("bake_model"))))
+        # The optimized model is the game's, once there.
+        Write(self.root, thing.FileOf("optimize_model"), "glb")
+        self.assertEqual(Model()["path"], thing.FileOf("optimize_model"))
 
     def test_another_worktree_of_the_repository_is_not_read(self):
         # D9 (the user, 2026-12-09): the panel shows the open project's own objects; one made in another worktree of
@@ -1792,7 +1878,7 @@ class KindTests(unittest.TestCase):
             self.assertEqual(runners.Place(spoon, dry_run=True), {})
         said = printed.getvalue()
         self.assertIn("place_tool.py", said)
-        self.assertIn(spoon.PathOf("bake_model"), said)
+        self.assertIn(spoon.PathOf("optimize_model"), said)              # the optimized model, the game's
         self.assertIn(spoon.PathOf("asset"), said)
         self.assertIn('"down": "y"', said)
         self.assertIn('"along": "x"', said)
@@ -1811,9 +1897,9 @@ class KindTests(unittest.TestCase):
         self.assertIn('"apart": {"scoop": ["scoop"], "handle": ["handle"]}', printed.getvalue())
 
     def test_a_character_is_placed_from_its_rig_by_the_projects_tool(self):
-        # Sands' G88 e: the baked figure is rigged and animated outside the pipeline (Tripo); the place step
+        # Sands' G88 e: the optimized figure is rigged and animated outside the pipeline (Tripo); the place step
         # makes the game's model of the rigged one by modelling.json's "character", refusing a rig older
-        # than the bake.
+        # than the optimized model.
         import contextlib
         import io
         import time
@@ -1848,14 +1934,14 @@ class KindTests(unittest.TestCase):
         Write(self.root, "art/character.py")
         with self.assertRaises(PipelineError) as raised:
             runners.PlaceCharacter(clerk, dry_run=False)
-        self.assertIn("rig the bake first", str(raised.exception))
+        self.assertIn("rig {0} first".format(clerk.FileOf("optimize_model")), str(raised.exception))
         Write(self.root, "art/clerk/animated.glb", "rigged")
-        Write(self.root, clerk.FileOf("bake_model"), "baked later")
+        Write(self.root, clerk.FileOf("optimize_model"), "optimized later")
         later = time.time() + 60
-        os.utime(clerk.PathOf("bake_model"), (later, later))
+        os.utime(clerk.PathOf("optimize_model"), (later, later))
         with self.assertRaises(PipelineError) as raised:
             runners.PlaceCharacter(clerk, dry_run=False)
-        self.assertIn("rig the bake again", str(raised.exception))
+        self.assertIn("older than the game's model", str(raised.exception))
         clerk.data["asset"] = "prop-clerk"
         with self.assertRaises(PipelineError):
             runners.PlaceCharacter(clerk, dry_run=True)
@@ -1893,9 +1979,11 @@ class KindTests(unittest.TestCase):
             thing.Approve("closeups", "onaylÄ±yorum")
             Write(self.root, thing.FileOf("breakdown"), "parts")
             thing.Approve("breakdown", "geÃ§")
-            for step in ("build", "optimize", "measure", "bake", "review"):
+            for step in ("build", "measure", "bake", "review"):
                 thing.Run(step, steps)
             thing.Approve("review", "olur")
+            thing.Run("optimize", steps)
+            thing.Approve("optimize", "olur")
             thing.data.update(more)
             thing.Save()
             thing = Object.Load("kart", self.root)
@@ -2713,7 +2801,9 @@ class RecipeTests(unittest.TestCase):
         self.assertEqual([(read["port"], read["from"], read["kind"]) for read in rows["build"]["reads"]],
                          [("sheet", "sheet", "image"), ("closeups", "closeups", "image")])
         self.assertEqual([(read["port"], read["from"]) for read in rows["measure"]["reads"]],
-                         [("optimize_model", "optimize"), ("sheet_full", "sheet")])
+                         [("check_model", "build"), ("sheet_full", "sheet")])
+        self.assertEqual([(read["port"], read["from"]) for read in rows["place"]["reads"]],
+                         [("optimize_model", "optimize"), ("optimize_review", "optimize")])
         self.assertIsNone(rows["build"]["at"])
         moved = combine.Move(thing, "measure", [64, 32], steps=True)
         self.assertEqual(moved, {"object": "crate", "map": "modelling/objects/crate/steps-map.json",
@@ -3231,7 +3321,6 @@ class RecipeTests(unittest.TestCase):
         self.assertTrue(all("after" not in record for record in records))
         # The measure's answer is kept on each record that waits for one.
         first = {"front": {"mean_mm": 0.4, "worst_band_mm": 2.6}}
-        self.thing.Run("optimize", self.runners)
         self.thing.Run("measure", self.runners)
         self.thing.StateOf("measure")["numbers"]["views"] = first
         self.thing.Save()
@@ -3250,7 +3339,6 @@ class RecipeTests(unittest.TestCase):
         self.assertEqual((records[4]["after"], records[4]["measure"], records[4]["word"]), (first, "passed", None))
         # The user's word at the review goes to every measured record that waits for one.
         second = {"front": {"mean_mm": 0.5, "worst_band_mm": 2.1}}
-        self.thing.Run("optimize", self.runners)
         self.thing.Run("measure", self.runners)
         recipe.Measured(self.thing, second, ["front 0.1-0.2 m: 14 mm"])
         self.thing.Run("bake", self.runners)
