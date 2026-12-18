@@ -10,7 +10,7 @@ import threading
 
 from core import Object, PipelineError, STATE, STEPS
 
-FREE = {"look", "build", "measure", "bake", "review", "place"}
+FREE = {"look", "build", "measure", "bake", "review", "optimize", "place"}
 
 
 class Spaces:
@@ -47,7 +47,9 @@ def Detail(thing, jobs=None):
     summary = thing.Summary()
     for row, step in zip(summary["steps"], STEPS):
         files = []
-        for key in step.outputs + [key for key in step.inputs if key in ("check_model", "bake_model", "sheet")]:
+        # Its inputs as this object reads them: an object optimized before the optimize came last places its bake.
+        for key in step.outputs + [key for key in thing.InputsOf(step)
+                                   if key in ("check_model", "bake_model", "optimize_model", "sheet")]:
             path = thing.PathOf(key)
             exists = os.path.isfile(path)
             files.append({"key": key, "path": thing.FileOf(key), "kind": Kind(path), "exists": exists,
@@ -191,9 +193,9 @@ def MoveOnObjectsMap(spaces, places=None, name=None, at=None):
 
 
 def ModelOf(thing):
-    """The newest model of an object, {path, version}: its bake's, else the one placed in the game; None for an
-    object with neither yet."""
-    for key in ("bake_model", "asset"):
+    """The newest model of an object, {path, version}: the game's (its optimize's, GameModelKey), else its bake's,
+    else the one placed in the game; None for an object with none yet."""
+    for key in (thing.GameModelKey(), "bake_model", "asset"):
         try:
             path = thing.PathOf(key)
         except PipelineError:

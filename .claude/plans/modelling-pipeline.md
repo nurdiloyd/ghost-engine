@@ -1,7 +1,8 @@
 # The modelling pipeline in the engine
 
-**Status:** active (2026-12-09): M1 to M4, M5 a and D9 merged. M6 on branch
-`claude/modelling-node-renders`: each objects' map node shows its model as the engine draws it.
+**Status:** active (2026-12-18): M1 to M4, M5 a and D9 merged; D10, the optimize moved to the end, on
+branch `claude/optimize-last`. M6 on branch `claude/modelling-node-renders`: each objects' map node
+shows its model as the engine draws it.
 
 ## Problem
 
@@ -97,6 +98,17 @@ in Sands is never broken by the move.
   an editor that opens it, and in the main project once its branch is merged. `--everywhere` is
   still taken and changes nothing, for Sands' skills and older editors (`--panel` on `new` and
   `part`); `--here` is gone.
+- **D10 Optimization last** (Sands' user, 2026-12-18: "point optimizasyonu her şeyden sonra olacak,
+  bunu pipeline'a da kaydedelim"; asked where, "Review'dan sonra, place'ten önce"; asked whether the
+  cut model is shown again, "Evet, optimize'ı ayrıca onaylayayım"; asked what becomes of the objects
+  already optimized, "Geçtikleri gibi kalsın"). The steps run build → measure → bake → review →
+  optimize → place: the model is built, measured, baked and reviewed at full detail with no budget
+  (2026-12-17: "bütçe başta her zaman sınırsız olmalı"), and only then cut to its triangle budget,
+  the build script run again with `--budget` and the bake, its maps baked from the full model. The
+  optimize is judged by its numbers first, then shown beside the full model (`optimize.jpg`) for the
+  user's word; the place takes the optimized model. An object optimized under the order of
+  2026-12-17 (straight after its build) keeps it until it is built again, nothing turning stale.
+  This replaces where 2026-12-17's Log put the optimize ("B", straight after the build).
 
 ## Milestones
 
@@ -742,3 +754,18 @@ by piece).
   knows the step (its list for the commands, its model on the stage, its history wording). Verified:
   test_pipeline.py, 117 tests, two new; every Sands object on master shows the same conditions under
   this branch as under master, the optimize line apart.
+- 2026-12-18, D10, at Sands' user's "point optimizasyonu her şeyden sonra olacak, bunu pipeline'a da
+  kaydedelim": the optimize moved from straight after the build to after the review, before the place,
+  and made a step the user passes once its numbers are inside its limits. The measure reads the
+  build's model; the bake has no budget; the optimize runs the build script with `--budget` and the
+  bake into `{drafts}/optimize/` and lays the full model's renders beside the cut one's
+  (`review-sheet.py --against`, `{images}/optimize.jpg`); the place (and a character's rig) takes the
+  optimized model (`GameModelKey`). A set's optimize is its parts', run and passed when each part's
+  has; a recipe's takes its bake. An object optimized straight after its build keeps that order
+  (`OptimizedFirst`: its measure on the optimized model, its bake at the budget and the game's model,
+  its optimize not run again) until its next build; a history optimize watches nothing. A step that
+  passed on a file it reads no more is told stale for it. The editor's panel lists the steps in the new
+  order, shows `optimize.jpg` and the optimized model, and places it. Verified: test_pipeline.py, 119
+  tests (three new: optimize last, an object optimized first, a set's optimize); every object of
+  Sands' master and of the seven Dune Brush part worktrees shows the same conditions under this branch
+  as under master.

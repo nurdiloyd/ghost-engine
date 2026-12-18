@@ -439,19 +439,36 @@ def SheetViews(sheet, hidden=()):
     return boxes, tuple(int(value) for value in background)
 
 
-def Compose(sheet_path, folder, out, given_boxes=None, fit_top=False, measured_path=None, hidden=()):
+def Compose(sheet_path, folder, out, given_boxes=None, fit_top=False, measured_path=None, hidden=(), against=None):
+    """The sheet on the left and the model's renders (in folder) laid the same on the right; with `against`, a
+    folder of another model's renders, that model's laid in the sheet's place on the left: the full model beside
+    the one cut from it (the modelling pipeline's optimize)."""
     from PIL import Image
 
     sheet = Image.open(sheet_path).convert("RGB")
     boxes, background = SheetViews(sheet, hidden) if given_boxes is None else (given_boxes, None)
     if background is None:
         background = tuple(int(value) for value in sheet.getpixel((10, 10)))
-    with open(os.path.join(folder, "views.json")) as file:
-        measures = json.load(file)
     measured = None
     if measured_path:
         with open(measured_path, encoding="utf-8") as file:
             measured = json.load(file)
+    laid = Lay(sheet, boxes, background, folder, fit_top, measured)
+    left = sheet if against is None else Lay(sheet, boxes, background, against, fit_top, measured)
+    review = Image.new("RGB", (sheet.width * 2 + 8, sheet.height), (200, 40, 40))
+    review.paste(left, (0, 0))
+    review.paste(laid, (sheet.width + 8, 0))
+    review.save(out, quality=90)
+    print(json.dumps({"saved": str(out), "views": dict(zip(VIEWS, boxes)),
+                      "against": bool(against)}))
+
+
+def Lay(sheet, boxes, background, folder, fit_top, measured):
+    """The renders in folder laid on a picture the sheet's size, each where its view is on the sheet."""
+    from PIL import Image
+
+    with open(os.path.join(folder, "views.json")) as file:
+        measures = json.load(file)
     # The front's height is the object's, or, where its set hides the front, the first elevation's that is drawn.
     front_box = next(boxes[VIEWS.index(view)] for view in ("front", "back", "left", "right")
                      if boxes[VIEWS.index(view)] is not None)
@@ -487,12 +504,7 @@ def Compose(sheet_path, folder, out, given_boxes=None, fit_top=False, measured_p
         else:
             place = (centre_x - render.width // 2, box[3] - render.height)
         laid.paste(render, place, render)
-    review = Image.new("RGB", (sheet.width * 2 + 8, sheet.height), (200, 40, 40))
-    review.paste(sheet, (0, 0))
-    review.paste(laid, (sheet.width + 8, 0))
-    review.save(out, quality=90)
-    print(json.dumps({"saved": str(out), "views": dict(zip(VIEWS, boxes)),
-                      "sheetPixelsPerMetre": round(sheet_pixels_per_metre, 1)}))
+    return laid
 
 
 def Main():
@@ -523,26 +535,31 @@ def Main():
                                            "laid the model, at its scale, a plan drawn turned turned the same")
     parser.add_argument("--hidden", nargs="*", default=[], choices=VIEWS[:5],
                         help="views the object's set hides (object.json's \"hidden_views\"): no box, nothing laid")
+    parser.add_argument("--against", help="another model, the full one --model was cut from: rendered the same and "
+                                          "laid in the sheet's place on the left, the two side by side")
     parser.add_argument("--blender", default=DefaultBlender())
     options = parser.parse_args()
+    if options.against and options.panels:
+        raise SystemExit("--against lays the sheet's six views, not a close-up sheet's panels")
     boxes = None
     if options.boxes:
         boxes = [tuple(int(value) for value in box.split(",")) for box in options.boxes.split(";")]
         if len(boxes) != 6:
             raise SystemExit("--boxes needs six boxes")
-    with tempfile.TemporaryDirectory() as folder:
+    with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as against:
         extra = (["--vehicle"] if options.vehicle else []) + (["--swap-ends"] if options.swap_ends else [])
         if options.measured:
             extra += ["--measured", str(pathlib.Path(options.measured).resolve())]
         if options.panels:
             extra = ["--panels", str(pathlib.Path(options.panels).resolve())]
-        done = subprocess.run([options.blender, "-b", "--factory-startup", "--python-exit-code", "1", "--python",
-                               str(pathlib.Path(__file__).resolve()), "--", "--render",
-                               str(pathlib.Path(options.model).resolve()), folder] + extra,
-                              capture_output=True, text=True)
-        if done.returncode != 0 or not os.path.exists(os.path.join(folder, "views.json")):
-            sys.stderr.write(done.stdout[-3000:] + done.stderr[-3000:])
-            raise SystemExit("the renders failed")
+        for model, into in [(options.model, folder)] + ([(options.against, against)] if options.against else []):
+            done = subprocess.run([options.blender, "-b", "--factory-startup", "--python-exit-code", "1", "--python",
+                                   str(pathlib.Path(__file__).resolve()), "--", "--render",
+                                   str(pathlib.Path(model).resolve()), into] + extra,
+                                  capture_output=True, text=True)
+            if done.returncode != 0 or not os.path.exists(os.path.join(into, "views.json")):
+                sys.stderr.write(done.stdout[-3000:] + done.stderr[-3000:])
+                raise SystemExit("the renders failed")
         if options.panels:
             with open(options.panels, encoding="utf-8") as file:
                 paired = all("image" in panel for panel in json.load(file)["panels"])
@@ -554,7 +571,8 @@ def Main():
         else:
             # A vehicle's sheet draws its plan smaller than its elevations:
             # fitted.
-            Compose(options.sheet, folder, options.out, boxes, options.vehicle, options.measured, options.hidden)
+            Compose(options.sheet, folder, options.out, boxes, options.vehicle, options.measured, options.hidden,
+                    against if options.against else None)
 
 
 Main()

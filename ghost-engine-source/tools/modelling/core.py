@@ -15,12 +15,17 @@ and its steps in the method's order, each with its outputs, its numbers and how 
     build     the build script run without the bake and with no triangle  passes on its numbers
               budget, a quick check (or, with a recipe.json, its graph of nodes run to its model:
               recipe.py, combine.py)
-    optimize  the build script run again at the object's triangle budget  passes on its numbers
-              (--budget): the same model cut to what the game draws
-    measure   the optimized model's outlines over the sheet's views, in mm passes on its numbers
-    bake      the build again with the wear baked, exported               passes on its numbers
+    measure   the build's model's outlines over the sheet's views, in mm  passes on its numbers
+    bake      the build again with the wear baked, exported, no budget    passes on its numbers
     review    the baked model beside the sheet and beside each close-up   passes on the user's words
-    place     the model in the game                                       passes on the user's words
+    optimize  the build script run again at the object's triangle budget  passes on its numbers, then
+              (--budget), its maps baked from the full model: the model   on the user's words
+              the game draws, shown beside the full one
+    place     the optimized model in the game                             passes on the user's words
+
+Optimization is the last thing done to a model (Sands' user, 2026-12-18: "point optimizasyonu her şeyden sonra
+olacak, bunu pipeline'a da kaydedelim"): the model is built, measured, baked and reviewed at full detail with no
+budget, and only then cut to its budget.
 
 A step may be run or approved only when every step before it has passed and is fresh. A step is fresh while
 its inputs and outputs are as they were when it passed (their SHA-1s are kept), so running a step again, or
@@ -45,12 +50,15 @@ GROUND_MM = 50.0      # the band at the ground the measure leaves out: the drawi
 
 
 class Step:
-    def __init__(self, name, gate, inputs, outputs, says):
+    def __init__(self, name, gate, inputs, outputs, says, judged=False):
         self.name = name
         self.gate = gate            # "user" or "numbers"
         self.inputs = inputs        # names in the object's files
         self.outputs = outputs
         self.says = says
+        # A step the user passes whose numbers are judged first: a run off its limits fails, and only one inside
+        # them waits for the user's words (the optimize).
+        self.judged = judged or gate == "numbers"
 
 
 STEPS = [
@@ -77,22 +85,27 @@ STEPS = [
     # D37) and the two read as one thing (the user: "Evet, adlandır"): RENAMED takes an older object.json over.
     Step("breakdown", "user", ["sheet", "closeups"], ["breakdown"],
          "the parts breakdown, measured off the sheets, before any geometry"),
-    # The build has no triangle budget; the optimize step after it cuts the model to the object's budget (Sands'
-    # user, 2026-12-17: "bütçe başta her zaman sınırsız olmalı. model onaylandıktan sonraki adıma, build'ten
-    # sonraya optimizasyon adımı koyalım", and of where: "B", straight after the build, before the measure).
+    # The build has no triangle budget (Sands' user, 2026-12-17: "bütçe başta her zaman sınırsız olmalı"), and
+    # neither has anything after it until the optimize, the last thing done to the model before the game takes it
+    # (2026-12-18: "point optimizasyonu her şeyden sonra olacak, bunu pipeline'a da kaydedelim"; of where, after
+    # the review and before the place; and of whether the user sees the cut model: "Evet, optimize'ı ayrıca
+    # onaylayayım").  From 2026-12-17 to 2026-12-18 the optimize ran straight after the build: an object that
+    # passed it then keeps that order until it is built again (OptimizedFirst).
     Step("build", "numbers", ["breakdown", "measures", "script", "kit", "kit_helpers"], ["check_stats", "check_model"],
          "the build script run without the bake and with no triangle budget, a quick check of its box and faces"),
-    Step("optimize", "numbers", ["check_model", "script", "kit", "kit_helpers"], ["optimize_stats", "optimize_model"],
-         "the build script run again with the object's triangle budget (--budget): the same model cut to what the "
-         "game draws, judged by its budget, box and faces"),
-    Step("measure", "numbers", ["optimize_model", "sheet_full"], ["measure_report", "measure_overlay"],
-         "the optimized model's outlines over the sheet's five orthographic views, judged in bands by millimetres"),
+    Step("measure", "numbers", ["check_model", "sheet_full"], ["measure_report", "measure_overlay"],
+         "the build's model's outlines over the sheet's five orthographic views, judged in bands by millimetres"),
     Step("bake", "numbers", ["measure_report", "script", "kit", "kit_helpers"], ["bake_stats", "bake_model"],
-         "the build again at the budget with the wear baked to colour, normal and ORM, and exported"),
+         "the build again, with no budget, with the wear baked to colour, normal and ORM, and exported"),
     Step("review", "user", ["bake_model", "sheet", "closeups", "panels", "measure_overlay"], ["review", "review_close"],
          "the baked model beside the sheet from its six directions and beside each close-up from its camera"),
-    Step("place", "user", ["bake_model", "review"], ["asset"],
-         "the finished model copied into the project's models; the AI puts it in the scene"),
+    Step("optimize", "user", ["bake_model", "script", "kit", "kit_helpers"],
+         ["optimize_stats", "optimize_model", "optimize_review"],
+         "the build script run again with the object's triangle budget (--budget), its maps baked from the full "
+         "model: the model the game draws, judged by its budget, box and faces, then shown beside the full one "
+         "for the user's word", judged=True),
+    Step("place", "user", ["optimize_model", "optimize_review"], ["asset"],
+         "the optimized model copied into the project's models; the AI puts it in the scene"),
 ]
 STEP_NAMES = [step.name for step in STEPS]
 
@@ -152,6 +165,7 @@ DEFAULT_FILES = {
     "optimize": "{drafts}/optimize",
     "optimize_stats": "{drafts}/optimize/stats.json",
     "optimize_model": "{drafts}/optimize/{asset}.glb",
+    "optimize_review": "{images}/optimize.jpg",
     "panels": "{images}/close/panels.json",
     "measure_report": "{drafts}/check/measure.json",
     "measure_overlay": "{images}/measure.jpg",
@@ -248,7 +262,7 @@ class Object:
         undecided = "split" not in data["steps"] and (
             data.get("parent") or any(data["steps"].get(step, {}).get("status") == "passed" for step in later))
         # An object built before the pipeline had its optimize step (2026-12-17) was built within its budget: its
-        # optimize is history, passed with nothing to watch, and its measure reads the build's model as it did, so
+        # optimize is history, passed with nothing to watch, and its place takes its bake's model as it did, so
         # nothing after it turns stale.  Its next build asks the optimize again (Run).
         if "optimize" not in data["steps"] and data["steps"].get("build", {}).get("status") == "passed":
             data["steps"]["optimize"] = {"status": "passed", "runs": 0, "notes": [], "why": "", "fingerprint": {},
@@ -497,11 +511,28 @@ class Object:
         olsun"): its place reads each part's model in the game where the assembly puts it."""
         if step.name == "look" and self.data.get("parent") and self.data.get("look_source"):
             return ["look_source"]
-        if step.name == "measure" and self.OptimizedBefore():
-            return ["check_model", "sheet_full"]
-        if step.name == "optimize" and self.HasGraph():
-            # A graph's optimize takes its build's model as it is (runners.Optimize): no script of its own.
-            return ["check_model"]
+        if self.OptimizedFirst():
+            # Optimized straight after its build, as the pipeline ran from 2026-12-17 to 2026-12-18: its measure read
+            # the optimized model and its place takes its bake, made at the budget, as they did then.
+            if step.name == "optimize":
+                return ["check_model"] if self.HasGraph() else ["check_model", "script", "kit", "kit_helpers"]
+            if step.name == "measure":
+                return ["optimize_model", "sheet_full"]
+            if step.name == "place" and not self.IsSet():
+                return ["bake_model", "review"]
+        if self.OptimizedBefore():
+            # Built within its budget before the pipeline had an optimize step: its optimize watches nothing, and its
+            # bake is the game's model.
+            if step.name == "optimize":
+                return []
+            if step.name == "place" and not self.IsSet():
+                return ["bake_model", "review"]
+        if step.name == "optimize" and self.IsSet():
+            # A set's parts are each cut by their own optimize, and the set is placed as its parts.
+            return ["part:{0}:game_model".format(name) for name in self.Parts()]
+        if step.name == "optimize" and self.HasRecipe():
+            # A recipe's game mesh is its bake's (combined-modelling.md D39 c): no script of its own to run again.
+            return ["bake_model"]
         if step.name == "look" and self.data.get("parent") and self.data.get("cut"):
             return ["set_look"]
         if self.IsSet():
@@ -542,12 +573,31 @@ class Object:
 
     def OptimizedBefore(self):
         """Whether its optimize is history: built within its budget before the pipeline had an optimize step, its
-        measure reading the build's model as it did then."""
-        return self.data["steps"].get("optimize", {}).get("passed", {}).get("by") == "history"
+        bake the model the game takes."""
+        state = self.data["steps"].get("optimize", {})
+        return state.get("status") == "passed" and (state.get("passed") or {}).get("by") == "history"
+
+    def OptimizedFirst(self):
+        """Whether it was optimized straight after its build, as the pipeline ran from 2026-12-17 until the optimize
+        became the last step (2026-12-18): its optimize passed reading the build's model, its measure read the
+        optimized model and its bake was made at the budget.  It keeps that order, nothing turning stale, until it
+        is built again (Run)."""
+        state = self.data["steps"].get("optimize", {})
+        return state.get("status") == "passed" and "check_model" in state.get("fingerprint", {})
 
     def MeasuredModel(self):
-        """The model its measure reads: the optimized one, or the build's when its optimize is history."""
-        return self.PathOf("check_model" if self.OptimizedBefore() else "optimize_model")
+        """The model its measure reads: the build's, or the optimized one when it was optimized first."""
+        return self.PathOf("optimize_model" if self.OptimizedFirst() else "check_model")
+
+    def BakeBudget(self):
+        """The budget its bake is made at: none, the model baked at full detail for its review, unless it was
+        optimized first, when its bake kept to the budget."""
+        return self.data["budget"] if self.OptimizedFirst() else None
+
+    def GameModelKey(self):
+        """The file the game takes, the place step's model: the optimized one, or the bake when its optimize is
+        history or was run first (its bake then made within the budget)."""
+        return "bake_model" if self.OptimizedBefore() or self.OptimizedFirst() else "optimize_model"
 
     def HasRecipe(self):
         """Whether the object is one model built by a recipe (recipe.json in its folder) in place of build.py
@@ -562,7 +612,11 @@ class Object:
     def OutputsOf(self, step):
         """A step's output files: a set draws no close-ups, reviews no close-ups of its own and places no model of
         its own (its parts' are the game's)."""
-        if self.IsSet() and step.name in ("closeups", "place"):
+        if step.name == "optimize" and self.OptimizedFirst():
+            return ["optimize_stats", "optimize_model"]
+        if step.name == "optimize" and self.OptimizedBefore():
+            return []
+        if self.IsSet() and step.name in ("closeups", "place", "optimize"):
             return []
         if self.IsSet() and step.name == "review":
             return ["review"]
@@ -672,6 +726,9 @@ class Object:
         if key.startswith("path:"):
             # A path a recipe writes: "path:<as written>".
             return self.Resolve(key[len("path:"):])
+        if key == "game_model":
+            # The model the game takes, whichever file that is (GameModelKey).
+            return self.FileOf(self.GameModelKey())
         pattern = self.data["files"].get(key, DEFAULT_FILES.get(key))
         if pattern is None:
             raise PipelineError("no file named '{0}'".format(key))
@@ -806,6 +863,12 @@ class Object:
             return state["status"], state.get("why", "")
         stored = state.get("fingerprint", {})
         now = self.Fingerprint(step, stored.keys())
+        # A file it passed on that it reads no more: it passed by another order of the steps (the optimize moved
+        # to the end, 2026-12-18) or another way of making it, and is done again.
+        gone = [key for key in stored if key not in now and not key.startswith("part:")]
+        if gone:
+            return "stale", "it passed on {0}, which it reads no more".format(
+                ", ".join(self.FileOfKey(key) for key in gone))
         changed = [key for key, digest in stored.items() if now.get(key) != digest]
         # A set's parts are its inputs: a part made or taken away since is a change too.
         joined = sorted(set(key for key in now if key.startswith("part:")) ^ set(key for key in stored if key.startswith("part:")))
@@ -825,8 +888,13 @@ class Object:
         return "stale", "changed since it passed: " + ", ".join(self.FileOfKey(key) for key in changed if key not in absent)
 
     def FirstBlocking(self, name):
-        """The first earlier step that has not passed fresh, as (step, condition, why), or None."""
-        for step in STEPS[:STEP_NAMES.index(name)]:
+        """The first earlier step that has not passed fresh, as (step, condition, why), or None.  An optimize that is
+        history, or ran straight after the build (OptimizedFirst), stood after the build when it passed: it waits on
+        the steps up to the build alone, not on a review that came after it."""
+        last = STEP_NAMES.index(name)
+        if name == "optimize" and (self.OptimizedBefore() or self.OptimizedFirst()):
+            last = STEP_NAMES.index("build") + 1
+        for step in STEPS[:last]:
             condition, why = self.Own(step.name)
             if condition != "passed":
                 return step.name, condition, why
@@ -854,15 +922,19 @@ class Object:
         if name not in runners:
             raise PipelineError("{0} has no tool to run: its outputs are made by hand ({1}), then approved"
                                 .format(name, ", ".join(self.FileOf(key) for key in step.outputs)))
-        if self.IsSet() and name in ("build", "bake"):
+        if self.IsSet() and name in ("build", "bake", "optimize"):
             problems = self.PartsNotReady(name)
             if problems:
                 raise PipelineError("the set's {0} is its parts': {1}".format(name, "; ".join(problems)))
+        if name == "optimize" and self.OptimizedFirst():
+            raise PipelineError("{0} was optimized straight after its build, as the pipeline ran from 2026-12-17 to "
+                                "2026-12-18, and its bake is its game's model: build it again to take the order "
+                                "where the optimize comes last".format(self.name))
         missing = self.Missing(step, self.InputsOf(step))
         if missing:
             raise PipelineError("{0} cannot run: missing {1}".format(name, ", ".join(missing)))
-        if name == "build" and self.OptimizedBefore() and not options.get("dry_run"):
-            # Built again, it is cut to its budget by the optimize step like any other.
+        if name == "build" and (self.OptimizedBefore() or self.OptimizedFirst()) and not options.get("dry_run"):
+            # Built again, it is cut to its budget by the optimize step like any other, after its review.
             self.data["steps"]["optimize"] = {"status": "pending", "runs": 0, "notes": []}
         state = self.StateOf(name)
         state["runs"] += 1
@@ -880,12 +952,16 @@ class Object:
         if missing:
             self.Fail(name, "its run wrote no " + ", ".join(missing))
             return numbers
-        if step.gate == "numbers":
+        if step.judged:
             problems = self.Judge(name, numbers)
             if problems:
                 self.Fail(name, "; ".join(problems))
                 return numbers
+        if step.gate == "numbers":
             self.Pass(name, by="numbers")
+        elif name == "optimize" and self.IsSet():
+            # A set's optimize is its parts': each was cut, and shown to the user, by its own.
+            self.Pass(name, by="parts")
         else:
             state["status"] = "pending"
             state["why"] = "run {0} waits for the user's words".format(state["runs"])
@@ -912,12 +988,16 @@ class Object:
             if "problems" not in numbers:
                 return ["no judgement of the outlines"]
             return ["off its drawing: " + problem for problem in numbers["problems"]]
+        if name == "optimize" and self.IsSet():
+            # A set's parts are each cut, and judged, by their own optimize.
+            return []
         problems = []
         if numbers.get("tris") is None:
             problems.append("no triangle count")
-        elif name in ("optimize", "bake") and numbers["tris"] > self.data["budget"] and not self.IsSet():
-            # The build has no budget; the optimize cuts to it and the bake keeps to it.  A set's parts are each
-            # cut by their own optimize.
+        elif (name == "optimize" or (name == "bake" and self.BakeBudget() is not None)) and \
+                numbers["tris"] > self.data["budget"] and not self.IsSet():
+            # Nothing has a budget until the optimize, the last step before the place, cuts to it; a bake made when
+            # the optimize ran first keeps to it.
             problems.append("{0} triangles over its budget of {1}".format(numbers["tris"], self.data["budget"]))
         if self.IsSet():
             # Each part's box was judged in its own build; the set's outlines are judged by its measure, and its
@@ -982,6 +1062,16 @@ class Object:
         self.NotTheSets(name)
         if step.gate != "user":
             raise PipelineError("{0} passes on its numbers, not on words: run it".format(name))
+        if name == "optimize" and self.IsSet():
+            raise PipelineError("a set's optimize is its parts': each part's is approved on its own, then the set's "
+                                "is run")
+        if step.judged:
+            # Its numbers first: only a run inside its limits is shown for the user's word.
+            if not self.StateOf(name).get("numbers"):
+                raise PipelineError("{0} cannot be approved: run it first".format(name))
+            problems = self.Judge(name, self.StateOf(name)["numbers"])
+            if problems:
+                raise PipelineError("{0} cannot be approved: {1}".format(name, "; ".join(problems)))
         words = (words or "").strip()
         if not words and via not in ("app", "panel"):
             raise PipelineError("an approval told in chat keeps the user's own words: --words")

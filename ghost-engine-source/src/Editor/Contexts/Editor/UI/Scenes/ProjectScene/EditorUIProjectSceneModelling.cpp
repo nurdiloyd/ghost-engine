@@ -404,9 +404,9 @@ namespace
     }
 
     // The pipeline's steps, in order (core.STEPS), for the commands' schemas.
-    const std::vector<std::string> ModelSteps = {"brief", "ideas",   "look",     "split",   "sheet",
-                                                 "closeups", "breakdown", "build", "optimize", "measure",
-                                                 "bake",  "review", "place"};
+    const std::vector<std::string> ModelSteps = {"brief", "ideas",   "look",    "split",  "sheet",
+                                                 "closeups", "breakdown", "build", "measure", "bake",
+                                                 "review", "optimize", "place"};
 
     nlohmann::json StepProperty(const std::string& description)
     {
@@ -4022,6 +4022,10 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
             {
                 said = "built within its budget before the pipeline had this step";
             }
+            else if (by == "parts")
+            {
+                said = "each part's own";
+            }
             else if (by == "history")
             {
                 said = "designed before the pipeline's design steps";
@@ -5167,8 +5171,8 @@ void EditorUIProjectScene::UpdateModellingView()
         }
         else if (step == "optimize")
         {
-            // The model cut to its budget, the one the measure reads.
-            keys = {"optimize_model", "check_model"};
+            // The model cut to its budget, the one the game takes.
+            keys = {"optimize_model"};
         }
         else if (step == "bake" || step == "review")
         {
@@ -5177,7 +5181,8 @@ void EditorUIProjectScene::UpdateModellingView()
         }
         else
         {
-            keys = {"asset", "bake_model"};
+            // The optimized model it places, or the bake of an object optimized before the optimize came last.
+            keys = {"asset", "optimize_model", "bake_model"};
         }
         for (const nlohmann::json& shown : modelling.detail.value("steps", nlohmann::json::array()))
         {
