@@ -378,6 +378,29 @@ struct GroundLayerLook
     float deepAmount = 0.0f;
     float deepCrustMetres = 0.0f;
     float deepFadeMetres = 0.02f;
+    // The floor's relief (sands-engine.md E123): the bare floor under the
+    // layer drawn with a height its MeshRenderer's metal-roughness map keeps
+    // in blue (0 the bottom of a joint, 1 a stone's top, at the floor's
+    // level; the floor has no metal, so its blue is free), at most
+    // `floorReliefMetres` deep: the eye's ray marched down through it
+    // (parallax occlusion), so a stone's edge hides its joint; the sun's ray
+    // from where it met it, so the edge shades the joint, `floorReliefShadow`
+    // of that shadow (0 to 1); and the fill taken by how deep it met it,
+    // `floorReliefOcclusion` of it at a joint's bottom (0 to 1). Out to
+    // `floorReliefReachMetres` from the camera, fading from three fifths of
+    // that; past it the floor's normal map alone. None at 0. Raster only.
+    float floorReliefMetres = 0.0f;
+    float floorReliefReachMetres = 20.0f;
+    float floorReliefShadow = 1.0f;
+    float floorReliefOcclusion = 0.5f;
+    // The floor's own light (E123 b): what the bare floor under the layer
+    // takes of the scene's fill (`floorFill`, 1 the scene's own) and of its
+    // sun (`floorSun`), so the floor may stand in a harder light than the
+    // rest of the scene, its joints and the faces turned from the sun darker
+    // and its lit bevels brighter, as a material is shown in a studio. The
+    // layer's own sand and the road keep the scene's. Raster only.
+    float floorFill = 1.0f;
+    float floorSun = 1.0f;
     // Dry (sands-engine.md E54): what keeps a smooth layer from reading as
     // clay or dough, raster, each none at its default:
     // - `grainRelief`: the layer is rough at the size of a pixel wherever it

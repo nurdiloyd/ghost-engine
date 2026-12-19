@@ -355,6 +355,17 @@ std::string GroundLayer::Problem(const GroundLayerSpec& spec)
     {
         return "A ground layer's drop is wider than nothing.";
     }
+    // E123: the floor's relief, 0 to half a metre deep, out to a reach wider
+    // than nothing, its shadow and its fill shares of 0 to 1.
+    if (!std::isfinite(spec.floorReliefMetres) || spec.floorReliefMetres < 0.0f || spec.floorReliefMetres > 0.5f ||
+        !std::isfinite(spec.floorReliefReachMetres) || spec.floorReliefReachMetres <= 0.0f ||
+        !IsFraction(spec.floorReliefShadow) || !IsFraction(spec.floorReliefOcclusion) ||
+        !std::isfinite(spec.floorFill) || spec.floorFill < 0.0f || spec.floorFill > 4.0f ||
+        !std::isfinite(spec.floorSun) || spec.floorSun < 0.0f || spec.floorSun > 4.0f)
+    {
+        return "A ground layer's floor relief is 0 (none) to 0.5 m deep, out to a reach wider than nothing, with a "
+               "shadow and a fill of 0 to 1, and takes 0 to 4 of the scene's fill and of its sun.";
+    }
     // E119: the colour beneath, of channels 0 to 1, taken 0 to 2 of the way,
     // under a crust of 0 to 1 metre and over a fade wider than nothing.
     if (!IsFraction(spec.deepColor.r) || !IsFraction(spec.deepColor.g) || !IsFraction(spec.deepColor.b) ||
