@@ -1,6 +1,6 @@
 # Sands — what the engine gains for it
 
-**Status:** E123, a ground layer's bare floor drawn in relief (the eye's ray marched through a height kept in its metal-roughness map's blue, its own shadow, its fill by depth) and lit by its own share of the fill and the sun, for Sands' paving (G115), is merged into master (2026-12-19, module ABI 217); E121, dust that shades the ground and itself and puffs that are long balls, for Sands' wheel dust (G105), is merged into master (2026-12-16, module ABI 216); E119, a ground layer's colour beneath its dry crust read off its marks, for Sands' damp sand under its cuts (G101), is merged into master (2026-12-16, GE 1314, module ABI 215); E118, a smaller export (BC7 where it belongs, its models' images left in the texture cache alone), is merged into master (2026-12-15, GE 1312, module ABI 214 kept): Sands' export 304 MB zipped where 696; its meshes' compression (c) was measured and dropped; E117, a vehicle's wheels turning as it goes under its rolling drag, for Sands' Sand Kart whose wheels stood still, is merged into master (2026-12-15, GE 1311, module ABI 214 kept); E115 and E116, a ParticleSystem's puffs turned, lit from six ways and moved by their own motion, for Sands' G96, are merged into master (2026-12-15, GE 1310, module ABI 214), and everything before them is told in the Log.
+**Status:** E124, materials read at a glance (a material view, a project's material library the modelling pipeline holds every bake to, and shading by material: a part's own coat, a sheen, Fresnel held by roughness, metals and glass), for Sands' G120, is merged into master (2026-12-20, GE 1320, module ABI 218); E123, a ground layer's bare floor drawn in relief (the eye's ray marched through a height kept in its metal-roughness map's blue, its own shadow, its fill by depth) and lit by its own share of the fill and the sun, for Sands' paving (G115), is merged into master (2026-12-19, module ABI 217); E121, dust that shades the ground and itself and puffs that are long balls, for Sands' wheel dust (G105), is merged into master (2026-12-16, module ABI 216); E119, a ground layer's colour beneath its dry crust read off its marks, for Sands' damp sand under its cuts (G101), is merged into master (2026-12-16, GE 1314, module ABI 215); E118, a smaller export (BC7 where it belongs, its models' images left in the texture cache alone), is merged into master (2026-12-15, GE 1312, module ABI 214 kept): Sands' export 304 MB zipped where 696; its meshes' compression (c) was measured and dropped; E117, a vehicle's wheels turning as it goes under its rolling drag, for Sands' Sand Kart whose wheels stood still, is merged into master (2026-12-15, GE 1311, module ABI 214 kept); E115 and E116, a ParticleSystem's puffs turned, lit from six ways and moved by their own motion, for Sands' G96, are merged into master (2026-12-15, GE 1310, module ABI 214), and everything before them is told in the Log.
 
 ## Problem
 
@@ -12159,3 +12159,9 @@ Moved here as it stood, since a Status is rewritten and not added to:
   module ABI 218 (master took 217 for E123 meanwhile).
 - **Verified** in this worktree's editor with Sands' branch of the same name
   (its board and vehicles, three lights, before and after). Not merged.
+
+### 2026-12-20: E124 merged
+
+- Merged into master at Sands' user's "master'a birleştir", with Sands'
+  branch of the same name (GE 1320). Master's E123 was merged into the
+  branch first; both had raised the module ABI to 217, so this one is 218.
