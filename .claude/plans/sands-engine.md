@@ -9735,8 +9735,10 @@ table has.
     a soft sheen; metals' reflections blurred by their roughness; glass
     reflecting 2.5 times its Fresnel share; a micro detail relief; a game's
     MeshRenderer's `coat`, `sheen` and `detail` fields. Module ABI 217.
-  - Next, each on the user's word: the standing light's retune, the
-    vehicles baked again (M3).
+  - **M3, done:** Sands' two vehicles baked again on its library and
+    passed by its user; a bake re-checked against a changed library, and
+    a vehicle piece's material names kept through its place.
+  - Next, on the user's word: the other models (M4).
 
 ## Acceptance
 

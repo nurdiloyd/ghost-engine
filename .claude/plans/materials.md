@@ -1,9 +1,9 @@
 # Materials read at a glance
 
-**Status:** active (2026-12-19): M0 (the material view, the board), M1
-(the library and its check) and M2 (shading by material) built on branch
-`claude/materials-d58391`, not merged; the standing light's retune and M3,
-the vehicles baked again, wait on the user's word.
+**Status:** active (2026-12-20): M0 to M3 built on branch
+`claude/materials-d58391` and Sands' Sand Kart and Dune Brush passed by
+its user in the game, not merged; M4, the other models, waits on the
+user's word.
 
 ## Problem
 
@@ -174,9 +174,20 @@ What stands in the way, found that day:
     vehicles' tyres lost their edge lines and nothing else of theirs moved
     but their coat on rough parts. Not seen: the path tracer (it reads none
     of it), Cities, a Mac.
-- **M3 The vehicles again (Sands' stage 3).** The Sand Kart and the Dune
-  Brush baked again with the library and placed; passed by the user on the
-  board and in the game.
+- **M3 The vehicles again (2026-12-20; Sands' stage 3, G120 d).** Done.
+  The Sand Kart and the Dune Brush's seven parts baked again on Sands'
+  library, each in a session of its own (Codex writing each build's
+  round), the Dune Brush's set assembled and both placed, passed by the
+  user ("evet, ikisini de onaylıyorum"). The engine's side of it:
+  - a library changed after a bake has the model checked again against
+    it (`Object.MaterialProblems`), so the library could grow a lamp's and
+    a screen's glow strength (`"glowStrength"`, the kit's to lay on) and a
+    tail lamp without asking eight bakes again;
+  - `place_vehicle`'s `Rebake` keeps a piece's several materials and
+    `Export` gives them their part's names for the export alone (a copy is
+    "<name>.001" in Blender; renaming it in Blender broke the names of a
+    material several pieces share).
+  - The standing light stays as Sands had it (the user's "A'yi uygula").
 - **M4 The other models (Sands' stage 4)**, each in a session of its own.
 
 ## Acceptance
@@ -210,3 +221,10 @@ What stands in the way, found that day:
 - **Done:** M2 as its entry says, but the standing light's retune, measured
   and left for the user.
 - **Not merged.**
+
+### 2026-12-20: M3 done
+
+- **Why:** the user's "A'yi uygula, aşama 3'e geç", then "evet, ikisini de
+  onaylıyorum" for the two vehicles.
+- **Done:** M3 as its entry says; engine commits 8cee2aa, 4f73bc6 and
+  618e7bc. Not merged.
