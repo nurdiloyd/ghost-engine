@@ -15,7 +15,10 @@ and refuse what is named nowhere in the library or is off its numbers:
   `albedoShare` of it (dust and decals lie on the rest);
 - its coat (KHR_materials_clearcoat), sheen (KHR_materials_sheen, its weight the most of its colour, as glTF has
   no weight of its own) and see-through (KHR_materials_transmission) as the material says, within `factor`; and a glow (its emissive) where the material's "glow" is "required", none
-  where it is "none" (the default), either where "allowed".
+  where it is "none" (the default), either where "allowed". Its "glowStrength", how bright the glow is, is the
+  project's kit's to lay on (Sands' library.py) and is not read back here: glTF writes a glow's colour and its
+  strength as one. A library changed after a bake is held again by checking the model against it as it is now
+  (core's MaterialProblems): an edit to what the model does not use leaves it as it was.
 
 The library's own form:
 
@@ -75,6 +78,9 @@ def Library(path):
             raise LibraryError("{0}: its chips name no material, '{1}'".format(where, own["chips"]))
         if own.get("glow", "none") not in GLOWS:
             raise LibraryError("{0}: glow is one of {1}".format(where, ", ".join(GLOWS)))
+        strength = own.get("glowStrength")
+        if strength is not None and not (isinstance(strength, (int, float)) and strength >= 0):
+            raise LibraryError("{0}: glowStrength is a number, 0 or more, not {1}".format(where, strength))
         for key, fields in (("coat", ("weight", "roughness")), ("sheen", ("weight", "roughness")),
                             ("transmission", ("weight", "ior"))):
             said = own.get(key)

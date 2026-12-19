@@ -796,7 +796,9 @@ material back, the ORM map's metal and roughness and the colour map's
 luminance where its triangles lie, and its coat, sheen and see-through
 off its glTF extensions, and refuse a model whose materials name nothing
 in the library or stand off it (`"materials"` in their numbers); a bake
-judged against a library changed since is asked again. A project with no
+judged against a library changed since is checked again against it as it
+is now, so only one the new library refuses is asked again. A material's
+`"glowStrength"` is the kit's to lay on, not read back. A project with no
 library is not held. `python -I materials.py <model.glb>` tells what it
 reads of any model. The place steps (`place_vehicle.py`, `place_tool.py`,
 `assemble.py`) keep the names: they write extras, and a part a vehicle's

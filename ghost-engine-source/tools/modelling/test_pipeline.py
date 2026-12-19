@@ -3642,7 +3642,9 @@ class MaterialTests(unittest.TestCase):
                 ("chipped", {"metallic": 0, "roughness": [0.3, 0.5], "albedo": [0, 1], "chips": "gold"},
                  "its chips name no material"),
                 ("glowing", {"metallic": 0, "roughness": [0.3, 0.5], "albedo": [0, 1], "glow": "bright"},
-                 "glow is one of")):
+                 "glow is one of"),
+                ("dazzling", {"metallic": 0, "roughness": [0.3, 0.5], "albedo": [0, 1], "glow": "allowed",
+                              "glowStrength": -1}, "glowStrength is a number")):
             Write(self.root, "broken.json", json.dumps({"materials": {name: broken}}))
             with self.assertRaises(self.materials.LibraryError) as raised:
                 self.materials.Library(os.path.join(self.root, "broken.json"))
@@ -3699,9 +3701,19 @@ class MaterialTests(unittest.TestCase):
         TinyGlb(path, [self.STEEL])
         numbers["materials"] = runners.Materials(thing, "bake_model")
         self.assertEqual(thing.Judge("bake", numbers), [])
-        changed = dict(self.LIBRARY)
-        changed["tolerance"] = {"share": 0.9}
+        # A library changed in what the model does not use, or still meets, leaves it as it was.
+        changed = json.loads(json.dumps(self.LIBRARY))
+        changed["materials"]["lamp"] = {"metallic": 0, "roughness": [0.1, 0.4], "albedo": [0.0, 1.0],
+                                        "glow": "allowed", "glowStrength": 0.6}
         Write(self.root, "materials.json", json.dumps(changed))
+        self.assertEqual(thing.Judge("bake", numbers), [])
+        # One that refuses it now is told, the model checked again.
+        changed["materials"]["bare-steel"]["roughness"] = [0.6, 0.9]
+        Write(self.root, "materials.json", json.dumps(changed))
+        self.assertTrue(any(problem.startswith("materials (the library as it is now): hub (bare-steel): roughness")
+                            for problem in thing.Judge("bake", numbers)))
+        # With no model to check again, the bake is asked again.
+        os.remove(path)
         self.assertIn("materials: judged against another library; run it again", thing.Judge("bake", numbers))
 
 
