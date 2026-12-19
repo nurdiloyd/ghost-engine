@@ -44,16 +44,6 @@ def Images(material):
     return found
 
 
-def Renamed(material):
-    """A copy of a material under its own name, the one it came from renamed aside: a copy is "<name>.001" else, and
-    the glTF a piece is exported to would carry that name in place of its part's."""
-    name = material.name
-    copy = material.copy()
-    material.name = name + "_source"
-    copy.name = name
-    return copy
-
-
 def Rebake(obj, size, label):
     """The part's own maps: its islands packed alone into a size x size map, its colour, normal and ORM baked from
     the shared set through its old islands."""
@@ -74,7 +64,7 @@ def Rebake(obj, size, label):
     # baked set: while the maps are made every slot holds the first (a bake writes into each material's active
     # image, and the others' would be the set it reads), and each is given its own back with the new maps after.
     kept = [slot.material for slot in obj.material_slots]
-    material = Renamed(obj.material_slots[0].material)
+    material = obj.material_slots[0].material.copy()
     for slot in obj.material_slots:
         slot.material = material
     by_kind = Images(material)
@@ -117,7 +107,7 @@ def Rebake(obj, size, label):
     for slot, own in list(zip(obj.material_slots, kept))[1:]:
         if own is None:
             continue
-        slot.material = Renamed(own)
+        slot.material = own.copy()
         for kind, image_nodes in Images(slot.material).items():
             for node in image_nodes:
                 if kind in made and node.image == sources.get(kind):
@@ -129,12 +119,34 @@ def Rebake(obj, size, label):
 
 
 def Export(obj, path):
+    """The piece as a glTF, each of its materials under its part's name: a copy Rebake made is "<name>.001" in
+    Blender while the part's own lives on in the other pieces, so for the export it takes the name and the other
+    steps aside, and both are given back after."""
+    import re
     import bpy
+    swapped = []
+    for slot in obj.material_slots:
+        material = slot.material
+        if material is None:
+            continue
+        own = re.sub(r"\.\d{3}$", "", material.name)
+        if own == material.name:
+            continue
+        holder = bpy.data.materials.get(own)
+        if holder is not None:
+            holder.name = own + " (aside)"
+        copied = material.name
+        material.name = own
+        swapped.append((material, copied, holder, own))
     Select(obj)
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=True,
                               export_yup=True, export_image_format="AUTO", export_materials="EXPORT",
                               export_texcoords=True, export_normals=True, export_tangents=True,
                               export_extras=True)
+    for material, copied, holder, own in reversed(swapped):
+        material.name = copied
+        if holder is not None:
+            holder.name = own
 
 
 def Gather(pieces):
