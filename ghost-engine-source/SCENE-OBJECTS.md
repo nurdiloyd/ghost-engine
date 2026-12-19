@@ -451,6 +451,15 @@ deep at most, its height the blue of the floor's metal-roughness map, 1 a
 stone's top at the floor's level): the eye's ray marched through it near the
 camera, out to `floorReliefReachMetres`, the sun's from where it met it
 (`floorReliefShadow`), and the fill taken by its depth (`floorReliefOcclusion`);
+that floor's stones may each be their own and the layer may have left some of
+itself on it (E125: the floor's image laid in `floorStones` stones a tile with
+a `floorCornerStone` at each one's corner, each stone told by where it lies in
+the world, its tone by `floorStoneTone` and its height by `floorStoneSink`, a
+few `floorNewStones` paler, the floor paler or deeper in patches
+`floorPatchMetres` wide by `floorPatchTone`; and in `floorLeftColor`,
+`floorLeftInJoints` of the joints still holding the layer up to
+`floorLeftLevel` of the relief, and `floorLeftDust` of it over the stones, in
+drifts `floorLeftMetres` wide);
 and its marks may be pressed
 (E19e): a second byte a mark, how deep the ground is pressed there (255 at
 `pressedMarkMetres`), written as the marks are (`WritePressedMarks`,
