@@ -9723,8 +9723,14 @@ table has.
     meanwhile. Sands lays a board of eight materials beside its vehicles
     to measure against. No module ABI change (a debug switch and the
     renderer's own).
-  - Next, each on the user's word: the modelling pipeline's material
-    library (M1), shading by material (M2), the vehicles baked again (M3).
+  - **M1, built:** a project's material library (`modelling.json`'s
+    `"materials"`) and `tools/modelling/materials.py`, which reads every
+    bake and optimize back (each glTF material named from the library in
+    its extras, its ORM's metal and roughness where its triangles lie, its
+    colour's luminance, its clearcoat, sheen, see-through and glow) and
+    has `Judge` refuse what is off it; the place steps keep the names.
+  - Next, each on the user's word: shading by material (M2), the vehicles
+    baked again (M3).
 
 ## Acceptance
 
@@ -12093,3 +12099,10 @@ Moved here as it stood, since a Status is rewritten and not added to:
 - **Verified** in this worktree's editor (GE 1318) with Sands' branch of the
   same name: the board's balls and the vehicles read at their numbers in
   each view, read off the screen's pixels. Not merged.
+
+### 2026-12-19: a project's material library held by the pipeline (E124 M1)
+
+- **Why:** Sands' user: "evet, aşama 1'e geç".
+- **Done:** the entry E124 above, M1 of [materials.md](materials.md).
+- **Verified:** `test_pipeline.py` whole; a Blender build by Sands' kit
+  baked, checked and rebaked as a vehicle's piece. Not merged.

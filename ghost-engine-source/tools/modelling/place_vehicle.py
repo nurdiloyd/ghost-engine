@@ -60,9 +60,15 @@ def Rebake(obj, size, label):
     bpy.ops.uv.pack_islands(rotate=False, margin=4.0 / size)
     bpy.ops.object.mode_set(mode="OBJECT")
 
+    # A part of a material library (materials.md M1) has a material for each library material, all sharing the
+    # baked set: while the maps are made every slot holds the first (a bake writes into each material's active
+    # image, and the others' would be the set it reads), and each is given its own back with the new maps after.
+    kept = [slot.material for slot in obj.material_slots]
     material = obj.material_slots[0].material.copy()
-    obj.material_slots[0].material = material
+    for slot in obj.material_slots:
+        slot.material = material
     by_kind = Images(material)
+    sources = {kind: image_nodes[0].image for kind, image_nodes in by_kind.items()}
     nodes, links = material.node_tree.nodes, material.node_tree.links
     output = next(node for node in nodes if node.type == "OUTPUT_MATERIAL" and node.is_active_output)
     surface = output.inputs["Surface"].links[0].from_socket if output.inputs["Surface"].links else None
@@ -98,6 +104,14 @@ def Rebake(obj, size, label):
     for kind, image_nodes in by_kind.items():
         for node in image_nodes:
             node.image = made[kind]
+    for slot, own in list(zip(obj.material_slots, kept))[1:]:
+        if own is None:
+            continue
+        slot.material = own.copy()
+        for kind, image_nodes in Images(slot.material).items():
+            for node in image_nodes:
+                if kind in made and node.image == sources.get(kind):
+                    node.image = made[kind]
     mesh.uv_layers.remove(mesh.uv_layers[old_name])
     mesh.uv_layers["own"].active_render = True
     mesh.uv_layers["own"].name = old_name
@@ -109,7 +123,8 @@ def Export(obj, path):
     Select(obj)
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=True,
                               export_yup=True, export_image_format="AUTO", export_materials="EXPORT",
-                              export_texcoords=True, export_normals=True, export_tangents=True)
+                              export_texcoords=True, export_normals=True, export_tangents=True,
+                              export_extras=True)
 
 
 def Gather(pieces):

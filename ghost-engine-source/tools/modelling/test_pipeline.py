@@ -3527,5 +3527,183 @@ class RecipeTests(unittest.TestCase):
             nodekit.Asked(["x.py", "--", "--out", "a.glb"])
 
 
+def TinyGlb(path, materials):
+    """A binary glTF of one triangle a material, each material's maps one colour: what a bake writes, small.
+    materials: [{"name", "extras", "orm": (occlusion, roughness, metal) 0-255 or None, "colour": (r, g, b) 0-255,
+    "metal": factor, "rough": factor, "extensions": {...}, "emissive": [r, g, b]}]."""
+    import io
+    import struct
+    from PIL import Image
+    binary = bytearray()
+    views, accessors, images, textures, gltf_materials, primitives = [], [], [], [], [], []
+
+    def View(data):
+        while len(binary) % 4:
+            binary.append(0)
+        views.append({"buffer": 0, "byteOffset": len(binary), "byteLength": len(data)})
+        binary.extend(data)
+        return len(views) - 1
+
+    def Texture(colour, size=(4, 4)):
+        picture = io.BytesIO()
+        Image.new("RGB", size, colour).save(picture, "PNG")
+        images.append({"bufferView": View(picture.getvalue()), "mimeType": "image/png"})
+        textures.append({"source": len(images) - 1})
+        return {"index": len(textures) - 1}
+
+    for index, own in enumerate(materials):
+        positions = struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0)
+        uvs = struct.pack("<6f", 0.1, 0.1, 0.9, 0.1, 0.1, 0.9)
+        corners = struct.pack("<3H", 0, 1, 2)
+        accessors.append({"bufferView": View(positions), "componentType": 5126, "count": 3, "type": "VEC3",
+                          "min": [0, 0, 0], "max": [1, 1, 0]})
+        accessors.append({"bufferView": View(uvs), "componentType": 5126, "count": 3, "type": "VEC2"})
+        accessors.append({"bufferView": View(corners), "componentType": 5123, "count": 3, "type": "SCALAR"})
+        pbr = {"metallicFactor": own.get("metal", 1.0), "roughnessFactor": own.get("rough", 1.0)}
+        if own.get("orm") is not None:
+            pbr["metallicRoughnessTexture"] = Texture(own["orm"])
+        if own.get("colour") is not None:
+            pbr["baseColorTexture"] = Texture(own["colour"])
+        made = {"name": own["name"], "pbrMetallicRoughness": pbr}
+        if own.get("extras") is not None:
+            made["extras"] = own["extras"]
+        if own.get("extensions"):
+            made["extensions"] = own["extensions"]
+        if own.get("emissive"):
+            made["emissiveFactor"] = own["emissive"]
+        gltf_materials.append(made)
+        primitives.append({"attributes": {"POSITION": len(accessors) - 3, "TEXCOORD_0": len(accessors) - 2},
+                           "indices": len(accessors) - 1, "material": index})
+    while len(binary) % 4:
+        binary.append(0)
+    document = {"asset": {"version": "2.0"}, "buffers": [{"byteLength": len(binary)}], "bufferViews": views,
+                "accessors": accessors, "images": images, "textures": textures, "materials": gltf_materials,
+                "meshes": [{"primitives": primitives}], "nodes": [{"mesh": 0}], "scenes": [{"nodes": [0]}],
+                "scene": 0}
+    text = json.dumps(document).encode("utf-8")
+    while len(text) % 4:
+        text += b" "
+    whole = struct.pack("<III", 0x46546C67, 2, 12 + 8 + len(text) + 8 + len(binary))
+    whole += struct.pack("<II", len(text), 0x4E4F534A) + text + struct.pack("<II", len(binary), 0x004E4942) + bytes(binary)
+    with open(path, "wb") as file:
+        file.write(whole)
+
+
+class MaterialTests(unittest.TestCase):
+    """A project's material library and a baked model held to it (materials.md M1, Sands' D270, G120 b)."""
+
+    LIBRARY = {"materials": {
+        "rubber": {"metallic": 0, "roughness": [0.78, 0.95], "albedo": [0.008, 0.1], "coat": None,
+                   "sheen": {"weight": 0.35, "roughness": 0.5}},
+        "painted-metal": {"metallic": 0, "roughness": [0.3, 0.5], "albedo": [0.02, 0.8],
+                          "coat": {"weight": 0.5, "roughness": 0.15}, "chips": "bare-steel"},
+        "bare-steel": {"metallic": 1, "roughness": [0.3, 0.55], "albedo": [0.25, 0.65]},
+        "glass": {"metallic": 0, "roughness": [0.0, 0.1], "albedo": [0.3, 1.0],
+                  "transmission": {"weight": 0.9, "ior": 1.5}},
+        "screen": {"metallic": 0, "roughness": [0.1, 0.35], "albedo": [0.0, 0.6], "glow": "required"}}}
+
+    def setUp(self):
+        import materials
+        self.materials = materials
+        self.folder = tempfile.TemporaryDirectory()
+        self.root = self.folder.name
+        Write(self.root, "materials.json", json.dumps(self.LIBRARY))
+        self.library = materials.Library(os.path.join(self.root, "materials.json"))
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def Check(self, *materials):
+        path = os.path.join(self.root, "model.glb")
+        TinyGlb(path, list(materials))
+        return self.materials.Check(path, self.library)
+
+    # Each in the library's numbers: what a bake by its kit writes.
+    RUBBER = {"name": "tyre", "extras": {"material": "rubber"}, "orm": (255, 222, 0), "colour": (42, 42, 42),
+              "extensions": {"KHR_materials_sheen": {"sheenColorFactor": [0.35, 0.35, 0.35],
+                                                     "sheenRoughnessFactor": 0.5}}}
+    PAINT = {"name": "body", "extras": {"material": "painted-metal"}, "orm": (255, 102, 0), "colour": (200, 150, 60),
+             "extensions": {"KHR_materials_clearcoat": {"clearcoatFactor": 0.5, "clearcoatRoughnessFactor": 0.15}}}
+    STEEL = {"name": "hub", "extras": {"material": "bare-steel"}, "orm": (255, 110, 255), "colour": (150, 150, 155)}
+    GLASS = {"name": "pane", "extras": {"material": "glass"}, "metal": 0.0, "rough": 0.05, "colour": None,
+             "extensions": {"KHR_materials_transmission": {"transmissionFactor": 0.9}}}
+    SCREEN = {"name": "screen", "extras": {"material": "screen"}, "metal": 0.0, "rough": 0.3, "colour": (20, 30, 40),
+              "emissive": [1.0, 1.0, 1.0]}
+
+    def Changed(self, own, **said):
+        changed = dict(own)
+        changed.update(said)
+        return changed
+
+    def test_a_library_is_refused_for_a_half_metal_a_range_reversed_or_chips_of_nothing(self):
+        for name, broken, told in (
+                ("half", {"metallic": 0.55, "roughness": [0.3, 0.5], "albedo": [0, 1]}, "metallic is 0 or 1"),
+                ("reversed", {"metallic": 0, "roughness": [0.6, 0.4], "albedo": [0, 1]}, "roughness is [least, most]"),
+                ("chipped", {"metallic": 0, "roughness": [0.3, 0.5], "albedo": [0, 1], "chips": "gold"},
+                 "its chips name no material"),
+                ("glowing", {"metallic": 0, "roughness": [0.3, 0.5], "albedo": [0, 1], "glow": "bright"},
+                 "glow is one of")):
+            Write(self.root, "broken.json", json.dumps({"materials": {name: broken}}))
+            with self.assertRaises(self.materials.LibraryError) as raised:
+                self.materials.Library(os.path.join(self.root, "broken.json"))
+            self.assertIn(told, str(raised.exception))
+
+    def test_a_model_of_the_librarys_materials_passes_and_tells_what_it_read(self):
+        found = self.Check(self.RUBBER, self.PAINT, self.STEEL, self.GLASS, self.SCREEN)
+        self.assertEqual(found["problems"], [])
+        self.assertEqual(found["library"], self.library["hash"])
+        self.assertEqual(found["read"]["tyre"]["material"], "rubber")
+        self.assertEqual(found["read"]["tyre"]["roughness"][2], 0.87)
+        self.assertEqual(found["read"]["hub"]["metallic"][2], 1.0)
+        self.assertEqual(found["read"]["tyre"]["samples"], 4)
+
+    def test_a_material_named_nowhere_or_off_its_numbers_is_refused(self):
+        for broken, told in (
+                (self.Changed(self.RUBBER, extras=None), "tyre names no library material"),
+                (self.Changed(self.RUBBER, extras={"material": "leather"}), "'leather', which is not in the library"),
+                (self.Changed(self.STEEL, orm=(255, 110, 140)), "hub (bare-steel): metallic"),
+                (self.Changed(self.RUBBER, orm=(255, 117, 0)), "tyre (rubber): roughness"),
+                (self.Changed(self.RUBBER, colour=(200, 200, 200)), "tyre (rubber): base colour's luminance"),
+                (self.Changed(self.PAINT, extensions={}), "no coat (KHR_materials_clearcoat)"),
+                (self.Changed(self.PAINT, extensions={"KHR_materials_clearcoat": {"clearcoatFactor": 0.2,
+                                                                                   "clearcoatRoughnessFactor": 0.15}}),
+                 "its coat's weight is 0.2"),
+                (self.Changed(self.STEEL, extensions={"KHR_materials_clearcoat": {"clearcoatFactor": 0.5}}),
+                 "hub (bare-steel) has a coat"),
+                (self.Changed(self.GLASS, extensions={}), "no transmission"),
+                (self.Changed(self.RUBBER, extensions={"KHR_materials_sheen": {"sheenColorFactor": [1.0, 1.0, 1.0],
+                                                                               "sheenRoughnessFactor": 0.5}}),
+                 "its sheen's weight is 1.0"),
+                (self.Changed(self.RUBBER, emissive=[0.5, 0.2, 0.0]), "tyre (rubber) glows"),
+                (self.Changed(self.SCREEN, emissive=None), "screen (screen) does not glow")):
+            found = self.Check(broken)
+            self.assertTrue(any(told in problem for problem in found["problems"]),
+                            "{0} not in {1}".format(told, found["problems"]))
+
+    def test_a_paint_may_show_its_chips_numbers_where_the_wear_bares_them(self):
+        found = self.Check(self.Changed(self.PAINT, orm=(255, 110, 255), colour=(150, 150, 155)))
+        self.assertEqual(found["problems"], [])
+
+    def test_a_bake_off_the_library_or_judged_by_another_is_refused_and_a_project_with_none_is_not_held(self):
+        import runners
+        thing = Object.Create("wheel", "the wheel", "wheel", "prop-wheel", (0.6, 0.3, 0.6), 1000, root=self.root)
+        path = thing.PathOf("bake_model")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        TinyGlb(path, [self.Changed(self.STEEL, orm=(255, 110, 140))])
+        self.assertIsNone(runners.Materials(thing, "bake_model"))
+        Write(self.root, "modelling.json", json.dumps({"materials": "materials.json"}))
+        held = runners.Materials(thing, "bake_model")
+        numbers = {"tris": 900, "bbox_err_mm": 1.0, "ngons": 0, "missing": [], "materials": held}
+        self.assertTrue(any("materials: hub (bare-steel): metallic" in problem
+                            for problem in thing.Judge("bake", numbers)))
+        TinyGlb(path, [self.STEEL])
+        numbers["materials"] = runners.Materials(thing, "bake_model")
+        self.assertEqual(thing.Judge("bake", numbers), [])
+        changed = dict(self.LIBRARY)
+        changed["tolerance"] = {"share": 0.9}
+        Write(self.root, "materials.json", json.dumps(changed))
+        self.assertIn("materials: judged against another library; run it again", thing.Judge("bake", numbers))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

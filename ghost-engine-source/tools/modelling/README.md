@@ -780,6 +780,29 @@ stands and the frame checks, `combine_adopt.py` the places read back
 from its `.blend` (in Blender), `nodekit.py` what a program's script
 imports.
 
+## A model's materials
+
+A project may keep a library of named materials (`modelling.json`'s
+`"materials"`, a JSON file of its own; `materials.py`, materials.md M1,
+Sands' D270): each with its metallic, exactly 0 or 1, the range its
+roughness may move in, its base colour's linear luminance, and whether it
+has a clear coat, a sheen, a see-through and a glow, and the material the
+wear shows through it (paint's chips, bare steel). A model's glTF
+materials each name one in their extras (`{"material": "rubber"}`); a
+build names materials, never numbers, through the project's kit (Sands'
+`library.py`, which bakes each library material into a glTF material of
+its own, the baked maps shared). The bake and the optimize read each
+material back, the ORM map's metal and roughness and the colour map's
+luminance where its triangles lie, and its coat, sheen and see-through
+off its glTF extensions, and refuse a model whose materials name nothing
+in the library or stand off it (`"materials"` in their numbers); a bake
+judged against a library changed since is asked again. A project with no
+library is not held. `python -I materials.py <model.glb>` tells what it
+reads of any model. The place steps (`place_vehicle.py`, `place_tool.py`,
+`assemble.py`) keep the names: they write extras, and a part a vehicle's
+rig bakes to maps of its own keeps each of its materials, given the new
+maps.
+
 ## A vehicle's wheels
 
 The measure compares outlines, and a wheel sunk into the body lies
