@@ -970,6 +970,15 @@ private:
         GLint alphaCutoff = -1;
         GLint doubleSided = -1;
         GLint uvTransform = -1;
+        // What it is made of (materials.md M2).
+        GLint ownCoat = -1;
+        GLint coat = -1;
+        GLint coatRoughness = -1;
+        GLint sheenColor = -1;
+        GLint sheenRoughness = -1;
+        GLint detailKind = -1;
+        GLint detailMetres = -1;
+        GLint detailStrength = -1;
     };
     MaterialMapLocations materialMapLocations;
     GLint locLocalLightInner = -1;
@@ -1625,6 +1634,9 @@ private:
         int toneMapping = 0;
         float keepColor = 0.0f;
         CameraLook look;
+        // The light shown as screen colours as it is, with no curve and no
+        // look: the material view's (RasterDebug's materialView).
+        bool isShownAsIs = false;
         float bloom = 0.0f;
         bool hasShimmer = false;
         // As a share of the target's height; in metres; the sine of the

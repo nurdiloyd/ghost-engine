@@ -227,6 +227,25 @@ struct RasterDebugSettings
     // ones only, as the model stage shows its wire. Unlike `wireframe`, the
     // surface stays and hides what is behind it.
     bool partEdges = false;
+    // Each surface drawn as one of its material's numbers (materials.md M0,
+    // sands-engine.md E124), in the screen's own colours past the tone
+    // curve, unlit but for a little shade by how it faces the camera: off;
+    // its metallic, roughness, transmission or coat, each in eleven steps,
+    // a step a tenth, black at 0 through purple, blue, sky, teal, green,
+    // lime, yellow, orange and red to white at 1; or the three together,
+    // red the metallic, green the roughness and blue the coat. What it
+    // shows is what the light reads: a part's numbers times its maps, and
+    // the scene's coat where it falls (none on the ground or a road). While
+    // it is on, the frame's ambient occlusion, contact shadows, bloom,
+    // shimmer, mirage, grain and ink are left out, so a colour on the
+    // screen is the number's. Off by default.
+    static constexpr int MaterialViewOff = 0;
+    static constexpr int MaterialViewMetallic = 1;
+    static constexpr int MaterialViewRoughness = 2;
+    static constexpr int MaterialViewTransmission = 3;
+    static constexpr int MaterialViewCoat = 4;
+    static constexpr int MaterialViewChannels = 5;
+    int materialView = MaterialViewOff;
 };
 
 RasterDebugSettings& RasterDebug();

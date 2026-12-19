@@ -254,6 +254,51 @@ namespace
             readNumber("softLight", 1.0f, converted.softLight.x);
             readNumber("softLightBelow", 8.0f, converted.softLight.y);
             readNumber("softLightAbove", 8.0f, converted.softLight.z);
+            // A material named from a project's library (materials.md M2):
+            // what it is made of says its coat, none unless the file gives one.
+            if (extras.is_object() && extras.contains("material") && extras["material"].is_string())
+            {
+                converted.hasOwnCoat = true;
+            }
+            if (extras.is_object() && extras.contains("detail") && extras["detail"].is_object())
+            {
+                const nlohmann::json& detail = extras["detail"];
+                std::string kind = detail.value("kind", std::string());
+                converted.detailKind = kind.empty() ? 0 : (kind == "brushed" ? 2 : 1);
+                if (detail.contains("millimetres") && detail["millimetres"].is_number())
+                {
+                    converted.detailMillimetres = std::clamp(detail["millimetres"].get<float>(), 0.05f, 100.0f);
+                }
+                if (detail.contains("strength") && detail["strength"].is_number())
+                {
+                    converted.detailStrength = std::clamp(detail["strength"].get<float>(), 0.0f, 1.0f);
+                }
+            }
+        }
+        if (material.has_clearcoat)
+        {
+            converted.hasOwnCoat = true;
+            converted.coat = std::clamp(material.clearcoat.clearcoat_factor, 0.0f, 1.0f);
+            converted.coatRoughness = std::clamp(material.clearcoat.clearcoat_roughness_factor, 0.0f, 1.0f);
+            if (material.clearcoat.clearcoat_texture.texture != nullptr ||
+                material.clearcoat.clearcoat_roughness_texture.texture != nullptr ||
+                material.clearcoat.clearcoat_normal_texture.texture != nullptr)
+            {
+                skipped.insert("clearcoat maps (its factors are used alone)");
+            }
+        }
+        if (material.has_sheen)
+        {
+            converted.sheenColor = glm::clamp(glm::vec3(material.sheen.sheen_color_factor[0],
+                                                        material.sheen.sheen_color_factor[1],
+                                                        material.sheen.sheen_color_factor[2]),
+                                              glm::vec3(0.0f), glm::vec3(1.0f));
+            converted.sheenRoughness = std::clamp(material.sheen.sheen_roughness_factor, 0.0f, 1.0f);
+            if (material.sheen.sheen_color_texture.texture != nullptr ||
+                material.sheen.sheen_roughness_texture.texture != nullptr)
+            {
+                skipped.insert("sheen maps (its factors are used alone)");
+            }
         }
         if (material.occlusion_texture.texture != nullptr)
         {
@@ -280,10 +325,10 @@ namespace
         {
             skipped.insert("volumes (a transmissive part is clear inside, tinted where light enters)");
         }
-        if (material.has_clearcoat || material.has_sheen || material.has_specular || material.has_iridescence ||
-            material.has_anisotropy || material.has_dispersion || material.unlit)
+        if (material.has_specular || material.has_iridescence || material.has_anisotropy ||
+            material.has_dispersion || material.unlit)
         {
-            skipped.insert("material extensions other than emissive strength, transmission and IOR");
+            skipped.insert("material extensions other than emissive strength, transmission, IOR, clearcoat and sheen");
         }
         return converted;
     }

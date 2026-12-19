@@ -121,8 +121,12 @@ screen shows is rolled off, not clipped), and an entity can be glossy, metal, gl
 `metallic`, `emissive`, `opacity`), glass that bends what is behind it in a
 traced scene (`transmission`, `ior`), bumped by a normal map (`normalMap`,
 `normalScale`) and patterned by a glTF metallic-roughness map
-(`metallicRoughnessMap`) — and a glTF file's parts are drawn in the materials
-it gives them, its textures embedded or beside it (and a mesh a game makes can
+(`metallicRoughnessMap`), lacquered by a coat of its own (`coat`,
+`coatRoughness`; -1 the scene's), soft at its edge as cloth and rubber are
+(`sheen`, `sheenRoughness`) and grained near the camera (`detail`,
+`detailMillimetres`, `detailStrength`) — and a glTF file's parts are drawn in the materials
+it gives them (its clearcoat, sheen and a library's name and detail in its
+extras among them), its textures embedded or beside it (and a mesh a game makes can
 give its parts materials of their own, as Cities' asphalt has); a rigged glTF
 (a skin, clips) plays its clips on an object with an Animator, crossing from one
 clip to the next, skinned on the GPU, and a game or a behaviour reads where a

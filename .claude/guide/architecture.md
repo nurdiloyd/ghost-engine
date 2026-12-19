@@ -296,6 +296,17 @@ what this file says, change it here, in the same commit.
   D5), which every raster pass then draws as any mesh, alone, culled,
   picked and outlined by the box its pose fills; a traced frame traces
   its rest pose (D3);
+  What a material is made of (materials.md M2): a coat of its own
+  (`coat`, `coatRoughness`, -1 the scene's; a glTF part's
+  KHR_materials_clearcoat, or a library's name in its extras, makes its coat
+  its own), the scene's coat held off what is rough itself, every coat's and
+  metal's Fresnel held to its roughness; a sheen (`sheen`, a glTF part's
+  KHR_materials_sheen), a soft light at the edge in the face's light; a
+  metal's reflection blurred by its perceptual roughness; glass that
+  reflects two and a half times its Fresnel share over what it lets
+  through, its highlight whole; and a micro detail (`detail`, a glTF
+  part's extras' "detail"), a grain or a brushed relief in the object's
+  frame laid on by the screen's derivatives where it spans a few pixels;
   `transmission` and `ior` make glass, which the tracer refracts through (a
   crossing is not a bounce) and shadows dimmed by, and raster and a
   0-bounce trace draw see-through by Fresnel (M3c); a real-time traced

@@ -55,6 +55,23 @@ struct MeshMaterial
     glm::vec2 uvOffset = glm::vec2(0.0f);
     glm::vec2 uvScale = glm::vec2(1.0f);
     float uvRotation = 0.0f;
+    // Of a material that says what it is made of (materials.md M2): a file's
+    // KHR_materials_clearcoat, or a name of a project's library in its
+    // extras ("material"), makes its coat its own, so the scene's coat is not
+    // laid over it: the coat's weight (0 none) and roughness.
+    bool hasOwnCoat = false;
+    float coat = 0.0f;
+    float coatRoughness = 0.03f;
+    // KHR_materials_sheen: a soft light at the edge of cloth and rubber, its
+    // colour (black none) and roughness.
+    glm::vec3 sheenColor = glm::vec3(0.0f);
+    float sheenRoughness = 0.5f;
+    // Its micro detail, the extras' "detail" ({"kind", "millimetres",
+    // "strength"}): a relief too fine for its maps, laid on near the camera.
+    // Its kind: 0 none, 1 grain (any kind but "brushed"), 2 brushed.
+    int detailKind = 0;
+    float detailMillimetres = 1.0f;
+    float detailStrength = 0.0f;
 
     bool operator==(const MeshMaterial& other) const
     {
@@ -65,7 +82,10 @@ struct MeshMaterial
                emissiveTexture == other.emissiveTexture && occlusionTexture == other.occlusionTexture &&
                occlusionStrength == other.occlusionStrength && alphaMode == other.alphaMode &&
                alphaCutoff == other.alphaCutoff && isDoubleSided == other.isDoubleSided &&
-               softLight == other.softLight &&
+               softLight == other.softLight && hasOwnCoat == other.hasOwnCoat && coat == other.coat &&
+               coatRoughness == other.coatRoughness && sheenColor == other.sheenColor &&
+               sheenRoughness == other.sheenRoughness && detailKind == other.detailKind &&
+               detailMillimetres == other.detailMillimetres && detailStrength == other.detailStrength &&
                uvOffset == other.uvOffset && uvScale == other.uvScale && uvRotation == other.uvRotation;
     }
     bool operator!=(const MeshMaterial& other) const { return !(*this == other); }

@@ -356,7 +356,23 @@ def RunScript(thing, step, out_key, stats_key, model_key, bake, dry_run, budget=
     if bake:
         numbers["missing"] = [name for name in ("color", "normal", "orm")
                               if not os.path.exists(os.path.join(out, "{0}_{1}.png".format(thing.data["asset"], name)))]
+        held = Materials(thing, model_key)
+        if held is not None:
+            numbers["materials"] = held
     return numbers
+
+
+def Materials(thing, model_key):
+    """A baked model's materials against the project's library (materials.py, materials.md M1), None when the
+    project keeps none or the model was not written."""
+    import materials
+    path = project.MaterialsPath(thing.root)
+    if not path or not os.path.exists(thing.PathOf(model_key)):
+        return None
+    try:
+        return materials.Check(thing.PathOf(model_key), materials.Library(path))
+    except materials.LibraryError as error:
+        return {"library": None, "read": {}, "problems": [str(error)]}
 
 
 def Build(thing, dry_run=False, **unused):

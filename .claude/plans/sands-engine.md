@@ -9709,6 +9709,36 @@ table has.
   - `set_raster_debug`'s `dustShadows`. Module ABI 216 (the component, the
     motion and the spec grew). E120 is another branch's.
   - Raster only; a system in an object's own space casts none.
+- **E124 Materials read at a glance: the material view first (2026-12-19;
+  branch `claude/materials-d58391`; Sands' G120, D270; its plan
+  [materials.md](materials.md)).** Sands' user wants a tyre to look like
+  rubber, metal like metal, plastic like plastic and glass like glass,
+  in the game's stylised look. The scene's one coat lacquers everything
+  and the models carry free numbers; the plan goes by stages, each shown
+  first.
+  - **M0, built:** `set_raster_debug`'s `materialView` draws each surface
+    as its metallic, roughness, transmission or coat in eleven steps of
+    colour, or the three as red, green and blue, past the tone curve, the
+    frame's occlusion, bloom, shimmer, mirage, grain and ink left out
+    meanwhile. Sands lays a board of eight materials beside its vehicles
+    to measure against. No module ABI change (a debug switch and the
+    renderer's own).
+  - **M1, built:** a project's material library (`modelling.json`'s
+    `"materials"`) and `tools/modelling/materials.py`, which reads every
+    bake and optimize back (each glTF material named from the library in
+    its extras, its ORM's metal and roughness where its triangles lie, its
+    colour's luminance, its clearcoat, sheen, see-through and glow) and
+    has `Judge` refuse what is off it; the place steps keep the names.
+  - **M2, built:** shading by material: a part's own coat (glTF's
+    clearcoat, or a library's name) in place of the scene's, which is held
+    off rough parts; every coat's and metal's Fresnel held to its roughness;
+    a soft sheen; metals' reflections blurred by their roughness; glass
+    reflecting 2.5 times its Fresnel share; a micro detail relief; a game's
+    MeshRenderer's `coat`, `sheen` and `detail` fields. Module ABI 218 (master took 217 for E123 meanwhile).
+  - **M3, done:** Sands' two vehicles baked again on its library and
+    passed by its user; a bake re-checked against a changed library, and
+    a vehicle piece's material names kept through its place.
+  - Next, on the user's word: the other models (M4).
 
 - **E123 The floor in relief (2026-12-19; branch `elegant-hofstadter-f710d5`;
   Sands' G115).** Sands' user, of a stylised octagon paving made as a
@@ -12103,3 +12133,29 @@ Moved here as it stood, since a Status is rewritten and not added to:
 - `floorFill` and `floorSun` (b) change little at noon under the scene's auto exposure, the floor being lit from above; they are kept at 1 in Sands.
 - Verified in this worktree's editor with Sands' branch of the same name: the editor built three times with no error (the last with b), the object program's longest literal 15,291 bytes of MSVC's 16,384; Sands' module built against ABI 217; its paving shot from the same places with `floorReliefMetres` 0 and 0.03 at 11:00, 16:36 and 20:00: at 0.03 a stone's edge hides its joint, a higher stone shades its neighbour, and the joints are darker; at 0 the paving lies level, lit by its normal map alone (the two differ by 16, 15 and 10 of 255 on average over the floor).
 - Merged into master on 2026-12-19 at Sands' user's "master'a merge et ve push et", before Sands' G115. Verified by merge-all on the branch brought up to master: the editor built, and its performance guard found nothing worse than this machine's baseline past its margin.
+
+### 2026-12-19: materials read at a glance, the material view (E124)
+
+- **Why:** Sands' user: "ben araç lastiğinin lastik gibi gözükmesini, metal
+  kısımların metal, plastik kısımların plastik, cam kısımların cam gibi
+  gözükmesini istiyorum"; the stages approved with "evet, yeni alan aç ve
+  malzeme tahtasıyla başla".
+- **Done:** the entry E124 above, M0 of [materials.md](materials.md).
+- **Verified** in this worktree's editor (GE 1318) with Sands' branch of the
+  same name: the board's balls and the vehicles read at their numbers in
+  each view, read off the screen's pixels. Not merged.
+
+### 2026-12-19: a project's material library held by the pipeline (E124 M1)
+
+- **Why:** Sands' user: "evet, aşama 1'e geç".
+- **Done:** the entry E124 above, M1 of [materials.md](materials.md).
+- **Verified:** `test_pipeline.py` whole; a Blender build by Sands' kit
+  baked, checked and rebaked as a vehicle's piece. Not merged.
+
+### 2026-12-19: shading by material (E124 M2)
+
+- **Why:** Sands' user: "evet, aşama 2'ye geç".
+- **Done:** the entry E124 above, M2 of [materials.md](materials.md);
+  module ABI 218 (master took 217 for E123 meanwhile).
+- **Verified** in this worktree's editor with Sands' branch of the same name
+  (its board and vehicles, three lights, before and after). Not merged.

@@ -228,7 +228,8 @@ def Place(model, target, hold):
     bpy.context.view_layer.objects.active = objects[0]
     bpy.ops.export_scene.gltf(filepath=target, export_format="GLB", use_selection=True, export_apply=True,
                               export_yup=True, export_image_format="AUTO", export_materials="EXPORT",
-                              export_texcoords=True, export_normals=True, export_tangents=True)
+                              export_texcoords=True, export_normals=True, export_tangents=True,
+                              export_extras=True)
     for piece, names in sorted(hold.get("apart", {}).items()):
         bpy.ops.object.select_all(action="DESELECT")
         alone = Named(objects, names)
@@ -238,7 +239,8 @@ def Place(model, target, hold):
         path = "{0}-{1}.glb".format(os.path.splitext(target)[0], piece)
         bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=True,
                                   export_yup=True, export_image_format="AUTO", export_materials="EXPORT",
-                                  export_texcoords=True, export_normals=True, export_tangents=True)
+                                  export_texcoords=True, export_normals=True, export_tangents=True,
+                              export_extras=True)
         placed.setdefault("apart", {})[piece] = os.path.basename(path)
     with open(os.path.splitext(target)[0] + ".hold.json", "w", encoding="utf-8", newline="\n") as file:
         json.dump(placed, file, indent=2)

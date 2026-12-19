@@ -980,6 +980,29 @@ class Object:
         if self.data.get("parent") and name == "split":
             raise PipelineError("{0} is a part of {1}: a part is one model".format(self.name, self.data["parent"]))
 
+    def MaterialProblems(self, name, numbers):
+        """A bake's or an optimize's materials against the project's library (materials.md M1): what the check
+        found; and where the library has changed since, the model checked again against it as it is now, so an edit
+        to a material the model does not use (or one it still meets) leaves it as it was, and only a model the new
+        library refuses is asked again."""
+        held = numbers.get("materials")
+        if held is None:
+            return []
+        problems = ["materials: " + problem for problem in held.get("problems", [])]
+        path = project.MaterialsPath(self.root)
+        if held.get("library") and path and os.path.exists(path):
+            import materials
+            if materials.Hash(path) != held["library"]:
+                model = self.PathOf("optimize_model" if name == "optimize" else "bake_model")
+                if not os.path.exists(model):
+                    return problems + ["materials: judged against another library; run it again"]
+                try:
+                    again = materials.Check(model, materials.Library(path))["problems"]
+                except materials.LibraryError as error:
+                    again = [str(error)]
+                problems = ["materials (the library as it is now): " + problem for problem in again]
+        return problems
+
     def Judge(self, name, numbers):
         if name == "look" and self.data.get("parent") and self.data.get("look_source"):
             return [] if numbers.get("source") == self.data["look_source"] else ["not copied from its picture"]
@@ -1003,6 +1026,7 @@ class Object:
             # Nothing has a budget until the optimize, the last step before the place, cuts to it; a bake made when
             # the optimize ran first keeps to it.
             problems.append("{0} triangles over its budget of {1}".format(numbers["tris"], self.data["budget"]))
+        problems += self.MaterialProblems(name, numbers)
         if self.IsSet():
             # Each part's box was judged in its own build; the set's outlines are judged by its measure, and its
             # parts against one another by the pairs its "fit" names (fit.py, runners.Fit).

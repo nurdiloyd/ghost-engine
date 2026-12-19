@@ -789,6 +789,13 @@ namespace
         ReadOptionalString(obj, "metallicRoughnessMap", edit.metallicRoughnessMap);
         ReadOptionalFloat(obj, "transmission", edit.transmission);
         ReadOptionalFloat(obj, "ior", edit.ior);
+        ReadOptionalFloat(obj, "coat", edit.coat);
+        ReadOptionalFloat(obj, "coatRoughness", edit.coatRoughness);
+        ReadOptionalFloat(obj, "sheen", edit.sheen);
+        ReadOptionalFloat(obj, "sheenRoughness", edit.sheenRoughness);
+        ReadOptionalString(obj, "detail", edit.detail);
+        ReadOptionalFloat(obj, "detailMillimetres", edit.detailMillimetres);
+        ReadOptionalFloat(obj, "detailStrength", edit.detailStrength);
         ReadOptionalLods(obj, edit.lods);
         ReadOptionalFloat(obj, "drawDistance", edit.drawDistance);
         ReadOptionalBool(obj, "castsShadows", edit.castsShadows);
@@ -1084,6 +1091,13 @@ namespace
         MergeField(meshRenderer.metallicRoughnessMap, edit.metallicRoughnessMap);
         MergeField(meshRenderer.transmission, edit.transmission);
         MergeField(meshRenderer.ior, edit.ior);
+        MergeField(meshRenderer.coat, edit.coat);
+        MergeField(meshRenderer.coatRoughness, edit.coatRoughness);
+        MergeField(meshRenderer.sheen, edit.sheen);
+        MergeField(meshRenderer.sheenRoughness, edit.sheenRoughness);
+        MergeField(meshRenderer.detail, edit.detail);
+        MergeField(meshRenderer.detailMillimetres, edit.detailMillimetres);
+        MergeField(meshRenderer.detailStrength, edit.detailStrength);
         MergeField(meshRenderer.lods, edit.lods);
         MergeField(meshRenderer.drawDistance, edit.drawDistance);
         MergeField(meshRenderer.castsShadows, edit.castsShadows);
@@ -1878,6 +1892,34 @@ namespace
         if (meshRenderer.ior != 1.5f)
         {
             outJson["ior"] = meshRenderer.ior;
+        }
+        if (meshRenderer.coat != -1.0f)
+        {
+            outJson["coat"] = meshRenderer.coat;
+        }
+        if (meshRenderer.coatRoughness != 0.03f)
+        {
+            outJson["coatRoughness"] = meshRenderer.coatRoughness;
+        }
+        if (meshRenderer.sheen != 0.0f)
+        {
+            outJson["sheen"] = meshRenderer.sheen;
+        }
+        if (meshRenderer.sheenRoughness != 0.5f)
+        {
+            outJson["sheenRoughness"] = meshRenderer.sheenRoughness;
+        }
+        if (!meshRenderer.detail.empty())
+        {
+            outJson["detail"] = meshRenderer.detail;
+        }
+        if (meshRenderer.detailMillimetres != 1.0f)
+        {
+            outJson["detailMillimetres"] = meshRenderer.detailMillimetres;
+        }
+        if (meshRenderer.detailStrength != 0.0f)
+        {
+            outJson["detailStrength"] = meshRenderer.detailStrength;
         }
         if (!meshRenderer.lods.empty())
         {

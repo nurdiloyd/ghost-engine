@@ -1635,7 +1635,12 @@ void RegisterGameHostCommands(GameHost& gameHost)
         "`ambientOcclusionOnly` on draws the picture as that occlusion alone, white where nothing crowds a point, to "
         "see what it does. `mirageAlone` on draws the ground a scene's mirage reads as its parts: red the share "
         "mirrored, green how flat the ground reads for it (1 flat, 0 a slope that faces the view), blue how much of "
-        "what is mirrored there is farther than the ground. Not saved. Answers what is on.";
+        "what is mirrored there is farther than the ground. `materialView` draws each surface as one of its material's "
+        "numbers, unlit, in the screen's own colours: `metallic`, `roughness`, `transmission` or `coat` in eleven "
+        "steps, a step a tenth (0 black, 0.1 purple, 0.2 blue, 0.3 sky, 0.4 teal, 0.5 green, 0.6 lime, 0.7 yellow, "
+        "0.8 orange, 0.9 red, 1 white), or `channels` (red the metallic, green the roughness, blue the coat), the "
+        "occlusion, contact shadows, bloom, shimmer, mirage, grain and ink left out meanwhile; `off` the picture. "
+        "Not saved. Answers what is on.";
     setRasterDebug.category = "state";
     setRasterDebug.inputSchema = {
         {"type", "object"},
@@ -1709,7 +1714,10 @@ void RegisterGameHostCommands(GameHost& gameHost)
           {"ambientOcclusionOnly", {{"type", "boolean"}}},
           {"skinning", {{"type", "boolean"}}},
           {"checkSkinning", {{"type", "boolean"}}},
-          {"textureCompression", {{"type", "boolean"}}}}}};
+          {"textureCompression", {{"type", "boolean"}}},
+          {"materialView",
+           {{"type", "string"},
+            {"enum", {"off", "metallic", "roughness", "transmission", "coat", "channels"}}}}}}};
     registry->Register(setRasterDebug, [](const nlohmann::json& args, CommandReply reply)
     {
         RasterDebugSettings& debug = RasterDebug();
@@ -1786,6 +1794,26 @@ void RegisterGameHostCommands(GameHost& gameHost)
         debug.skinning = args.value("skinning", debug.skinning);
         debug.checkSkinning = args.value("checkSkinning", debug.checkSkinning);
         debug.textureCompression = args.value("textureCompression", debug.textureCompression);
+        static const char* const materialViewNames[] = {"off", "metallic", "roughness", "transmission", "coat",
+                                                        "channels"};
+        if (args.contains("materialView") && args["materialView"].is_string())
+        {
+            const std::string asked = args["materialView"].get<std::string>();
+            int found = -1;
+            for (int index = 0; index <= RasterDebugSettings::MaterialViewChannels; ++index)
+            {
+                if (asked == materialViewNames[index])
+                {
+                    found = index;
+                }
+            }
+            if (found < 0)
+            {
+                reply.Fail("materialView is one of off, metallic, roughness, transmission, coat or channels.");
+                return;
+            }
+            debug.materialView = found;
+        }
         reply.Succeed("The raster frame is drawn so.", {{"sunShadows", debug.sunShadows},
                                                         {"softShadows", debug.softShadows},
                                                         {"shadowMapSize", debug.shadowMapSize},
@@ -1851,7 +1879,8 @@ void RegisterGameHostCommands(GameHost& gameHost)
                                                         {"ambientOcclusion", debug.ambientOcclusion},
                                                         {"ambientOcclusionOnly", debug.ambientOcclusionOnly},
                                                         {"skinning", debug.skinning},
-                                                        {"textureCompression", debug.textureCompression}});
+                                                        {"textureCompression", debug.textureCompression},
+                                                        {"materialView", materialViewNames[debug.materialView]}});
     });
 #endif
 }
