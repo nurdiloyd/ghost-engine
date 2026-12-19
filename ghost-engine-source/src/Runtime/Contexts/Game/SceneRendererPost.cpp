@@ -391,6 +391,10 @@ float ShimmerNoise(vec2 point)
                mix(ShimmerHash(cell + vec2(0.0, 1.0)), ShimmerHash(cell + vec2(1.0, 1.0)), blend.x), blend.y);
 }
 
+// The light as the screen's colours already, with no curve and no look
+// (RasterDebug's materialView).
+uniform int u_shownAsIs;
+
 // A sample's colour on the screen, and how much of it is covered: its light
 // (kept times what covers it, as blending over nothing leaves it) with the
 // bloom over it, through the curve, the look and the encoding, and the
@@ -399,7 +403,8 @@ vec4 Shown(vec4 light, vec3 bloom)
 {
     float cover = clamp(light.a, 0.0, 1.0);
     vec3 own = (cover > 1.0e-4) ? light.rgb / cover : vec3(0.0);
-    vec3 lit = WithLook(EncodeSrgb(clamp(ToneMapWith(own + bloom, u_toneMapping), 0.0, 1.0)));
+    vec3 lit = (u_shownAsIs == 1) ? EncodeSrgb(clamp(own, 0.0, 1.0))
+                                  : WithLook(EncodeSrgb(clamp(ToneMapWith(own + bloom, u_toneMapping), 0.0, 1.0)));
     return vec4(mix(u_background, lit, cover), cover);
 }
 
@@ -1620,6 +1625,7 @@ void SceneRenderer::DrawPost(int targetWidth, int targetHeight, const PostFrame&
     glUniform1i(glGetUniformLocation(postCompositeProgram, "u_samples"), std::max(lightTarget.Samples(), 1));
     glUniform1i(glGetUniformLocation(postCompositeProgram, "u_toneMapping"), frame.toneMapping);
     glUniform1f(glGetUniformLocation(postCompositeProgram, "u_keepColor"), frame.keepColor);
+    glUniform1i(glGetUniformLocation(postCompositeProgram, "u_shownAsIs"), frame.isShownAsIs ? 1 : 0);
     CameraLooks::Upload(CameraLooks::Find(postCompositeProgram), frame.look);
     glUniform3fv(glGetUniformLocation(postCompositeProgram, "u_background"), 1,
                  glm::value_ptr(lightTarget.Background()));

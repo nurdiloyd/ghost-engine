@@ -299,6 +299,24 @@ uniform vec3 u_weatherDustColor;
 // rough.
 uniform float u_coat;
 uniform float u_coatRoughness;
+)GLSL"
+    // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
+    R"GLSL(// A material's numbers shown in place of the picture (RasterDebug's
+// materialView, materials.md M0): 0 the picture, 1 to 4 the metallic, the
+// roughness, the transmission or the coat in steps, 5 the three as colours.
+uniform int u_materialView;
+// A number from 0 to 1 as one of eleven colours of the screen's, the nearest
+// tenth's: black, purple, blue, sky, teal, green, lime, yellow, orange, red
+// and white.
+vec3 MaterialViewStep(float value)
+{
+    const vec3 steps[11] = vec3[11](vec3(0.05), vec3(0.35, 0.10, 0.60), vec3(0.10, 0.25, 0.90),
+                                    vec3(0.10, 0.60, 1.00), vec3(0.00, 0.80, 0.75), vec3(0.15, 0.70, 0.20),
+                                    vec3(0.65, 0.88, 0.15), vec3(1.00, 0.90, 0.15), vec3(1.00, 0.55, 0.05),
+                                    vec3(0.85, 0.12, 0.10), vec3(1.00));
+    int index = int(floor(clamp(value, 0.0, 1.0) * 10.0 + 0.5));
+    return steps[index];
+}
 float WeatherLattice(vec3 cell)
 {
     return fract(sin(dot(cell, vec3(127.1, 311.7, 74.7))) * 43758.5453);
@@ -4972,6 +4990,9 @@ void main()
         lit = mix(lit, u_groundLinesColor * lineLight, groundLine);
     }
 
+    // What covers the pixel before glass lets the rest through: the
+    // material view shows a pane whole.
+    float coverBeforeGlass = alpha;
     if (u_transmission > 0.0)
     {
         float reflectance = (u_ior - 1.0) / (u_ior + 1.0);
@@ -5060,6 +5081,47 @@ void main()
     if (u_alphaCutoff >= 0.0)
     {
         written = cutoutCoverage;
+    }
+)GLSL"
+    // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
+    R"GLSL(    // A material's numbers in place of the picture (RasterDebug's
+    // materialView): one of them in steps of colour, or three as red, green
+    // and blue, which the last pass shows as they are; shaded a little by
+    // how the face turns from the camera, so a shape still reads.
+    if (u_materialView != 0)
+    {
+        float shownCoat = 0.0;
+        if (u_heightfield == 0 && u_hasGroundLayer == 0 && !isRoadMesh)
+        {
+            shownCoat = u_coat * (1.0 - weatherSettled);
+        }
+        vec3 shown;
+        if (u_materialView == 5)
+        {
+            shown = vec3(metallic, roughness, shownCoat);
+        }
+        else
+        {
+            float value = shownCoat;
+            if (u_materialView == 1)
+            {
+                value = metallic;
+            }
+            else if (u_materialView == 2)
+            {
+                value = roughness;
+            }
+            else if (u_materialView == 3)
+            {
+                value = u_transmission;
+            }
+            shown = MaterialViewStep(value);
+        }
+        shown *= 0.8 + 0.2 * clamp(dot(normal, viewDirection), 0.0, 1.0);
+        float shownCover = (u_alphaCutoff >= 0.0) ? cutoutCoverage : coverBeforeGlass * faceAlpha;
+        FragColor = vec4(DecodeSrgb(clamp(shown, 0.0, 1.0)), shownCover);
+        FragDisplay = vec4(0.0, 0.0, 0.0, shownCover);
+        return;
     }
     // Light, kept as light (graphics-quality.md M1): the tone curve, the
     // look and the encoding are the frame's last pass's
@@ -7557,7 +7619,20 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
     // The air between the camera and what it sees (photoreal.md M6a): a
     // physical sky's, in the Game view, where that sky is drawn behind it.
     float aerialDistanceScale = std::max(environment.skyDistanceScale, 0.0f);
-    const RasterDebugSettings& debug = RasterDebug();
+    // The material view (RasterDebug's materialView) shows numbers as
+    // colours: what the frame would add over the picture is left out.
+    RasterDebugSettings frameDebug = RasterDebug();
+    if (frameDebug.materialView != RasterDebugSettings::MaterialViewOff)
+    {
+        frameDebug.ambientOcclusion = false;
+        frameDebug.contactShadows = false;
+        frameDebug.bloom = false;
+        frameDebug.heatShimmer = false;
+        frameDebug.mirage = false;
+        frameDebug.grain = false;
+        frameDebug.ink = false;
+    }
+    const RasterDebugSettings& debug = frameDebug;
     bool hasAerialPerspective = environment.hasPhysicalSky && view == GameView::Game && aerialDistanceScale > 0.0f &&
                                 aerialScatteringTexture != 0 && debug.aerialPerspective;
     int toneMapping = (environment.cameraToneMapping == "agx") ? ToneCurveGlsl::CurveAgx : ToneCurveGlsl::CurveRollOff;
@@ -8218,6 +8293,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
     glUniform1f(glGetUniformLocation(shaderProgram, "u_weathering"), style.weatheringAmount);
     glUniform1f(glGetUniformLocation(shaderProgram, "u_coat"), style.coatAmount);
     glUniform1f(glGetUniformLocation(shaderProgram, "u_coatRoughness"), style.coatRoughness);
+    glUniform1i(glGetUniformLocation(shaderProgram, "u_materialView"), debug.materialView);
     glUniform3fv(glGetUniformLocation(shaderProgram, "u_weatherDustColor"), 1, glm::value_ptr(style.weatheringColor));
     glUniform1i(glGetUniformLocation(shaderProgram, "u_skyCube"), kSkyCubeUnit);
     glUniform1f(glGetUniformLocation(shaderProgram, "u_skyCubeScale"), style.fillStrength);
@@ -9059,6 +9135,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         post.toneMapping = toneMapping;
         post.keepColor = keepColor;
         post.look = look;
+        post.isShownAsIs = debug.materialView != RasterDebugSettings::MaterialViewOff;
         post.bloom = (debug.bloom && std::isfinite(environment.cameraBloom))
                          ? std::clamp(environment.cameraBloom, 0.0f, 1.0f)
                          : 0.0f;
