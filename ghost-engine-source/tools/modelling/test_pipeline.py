@@ -758,6 +758,45 @@ class SetTests(unittest.TestCase):
         self.assertEqual(condition, "stale")
         self.assertIn("yard_lamp", why)
 
+    def test_a_vehicle_set_is_placed_of_its_parts_gathered_into_the_rigs_pieces(self):
+        # Sands' Dune Brush (D266): a vehicle made of parts is placed of each part's game model where the assembly
+        # stands it, gathered into the rig's body, nozzle, steering, glass and wheel by the rig's "pieces".
+        import core
+        import runners
+        self.Part()
+        Object.CreatePart("yard", "yard_gate", "the yard's gate", (0, 0, 100, 100), (2.0, 0.2, 2.0), 1000, root=self.root)
+        whole = Object.Load("yard", self.root)
+        whole.data["kind"] = "vehicle"
+        whole.PlacePart("yard_shed", (0.0, 1.0, 0.5))
+        whole.PlacePart("yard_gate", (0.6, 0.0, 0.3), -90)
+        whole.PlacePart("yard_gate", (-0.6, 0.0, 0.3), 90, again=True)
+        whole = Object.Load("yard", self.root)
+        whole.data["kind"] = "vehicle"
+        self.assertIn("part:yard_gate:game_model", whole.InputsOf(next(step for step in core.STEPS if step.name == "place")))
+        whole.data["rig"] = {"model": "yard", "pieces": {
+            "body": ["yard_shed"], "nozzle": "yard_shed/broom", "steering": "yard_shed/steering",
+            "wheel": "yard_gate#2"}}
+        pieces = runners.VehiclePieces(whole)
+        self.assertEqual(sorted(pieces), ["body", "nozzle", "steering", "wheel"])
+        self.assertEqual(pieces["nozzle"][0]["objects"], ["broom"])
+        self.assertIsNone(pieces["body"][0]["objects"])
+        self.assertEqual(pieces["body"][0]["model"], whole.PathOf("part:yard_shed:game_model"))
+        # The wheel is the gate's second place: at x -0.6, turned 90 degrees about up.
+        self.assertEqual(len(pieces["wheel"]), 1)
+        self.assertAlmostEqual(pieces["wheel"][0]["matrix"][0][3], -0.6)
+        self.assertAlmostEqual(pieces["wheel"][0]["matrix"][1][0], 1.0)
+        for wrong, said in (({"body": ["yard_shed"], "nozzle": "yard_shed", "steering": "yard_shed"}, "no wheel"),
+                            (dict(body="yard_shed", nozzle="yard_shed", steering="yard_shed", wheel="yard_gate#3"),
+                             "#3 is none"),
+                            (dict(body="crate", nozzle="yard_shed", steering="yard_shed", wheel="yard_gate"),
+                             "no part of yard"),
+                            (dict(body="yard_shed", nozzle="yard_shed", steering="yard_shed", wheel="yard_gate",
+                                  roof="yard_shed"), "not roof")):
+            whole.data["rig"]["pieces"] = wrong
+            with self.assertRaises(PipelineError) as refused:
+                runners.VehiclePieces(whole)
+            self.assertIn(said, str(refused.exception))
+
     def test_a_set_whose_parts_go_into_one_another_fails_its_build(self):
         # fit.py's answer for a set (runners.Fit), judged with the build's numbers: Sands' Sand Officer's vest went
         # 52 mm into a body modelled to its outline, and every outline passed (2026-12-10).
