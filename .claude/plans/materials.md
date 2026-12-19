@@ -1,9 +1,8 @@
 # Materials read at a glance
 
-**Status:** active (2026-12-20): M0 to M3 built on branch
-`claude/materials-d58391` and Sands' Sand Kart and Dune Brush passed by
-its user in the game, not merged; M4, the other models, waits on the
-user's word.
+**Status:** active (2026-12-20): M0 to M3 merged into master on 2026-12-20
+(GE 1320, module ABI 218) at Sands' user's "master'a birleştir"; M4, the
+other models, waits on the user's word.
 
 ## Problem
 
@@ -228,3 +227,10 @@ What stands in the way, found that day:
   onaylıyorum" for the two vehicles.
 - **Done:** M3 as its entry says; engine commits 8cee2aa, 4f73bc6 and
   618e7bc. Not merged.
+
+### 2026-12-20: M0 to M3 merged
+
+- Merged into master at Sands' user's "master'a birleştir", by merge-all,
+  with Sands' branch of the same name (GE 1320). Master's E123, which took
+  module ABI 217 meanwhile, was merged into the branch first; the ABI is
+  218.
