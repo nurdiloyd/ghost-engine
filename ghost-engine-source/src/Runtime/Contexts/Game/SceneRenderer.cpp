@@ -301,7 +301,41 @@ uniform float u_coat;
 uniform float u_coatRoughness;
 )GLSL"
     // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
-    R"GLSL(// A material's numbers shown in place of the picture (RasterDebug's
+    R"GLSL(// What a material is made of past its numbers (materials.md M2): its own coat
+// (u_ownCoat 1, a file's clearcoat or a library's material) in place of the
+// scene's, its weight and roughness; its sheen's colour (black none) and
+// roughness; and its micro detail's kind (0 none, 1 grain, 2 brushed), size in
+// metres and strength.
+uniform int u_ownCoat;
+uniform float u_materialCoat;
+uniform float u_materialCoatRoughness;
+uniform vec3 u_sheenColor;
+uniform float u_sheenRoughness;
+uniform int u_detailKind;
+uniform float u_detailMetres;
+uniform float u_detailStrength;
+// The coat over a mesh (materials.md M2): its own where it says what it is
+// made of; else the scene's, held off what is rough itself (rubber, clay),
+// which a lacquer would not stay on; none where dust has settled.
+float CoatWeight(float roughness, float settled)
+{
+    float weight = (u_ownCoat == 1) ? u_materialCoat : u_coat * (1.0 - smoothstep(0.5, 0.8, roughness));
+    return weight * (1.0 - settled);
+}
+float CoatRoughness()
+{
+    return (u_ownCoat == 1) ? u_materialCoatRoughness : u_coatRoughness;
+}
+// Schlick's Fresnel from `facing` (0 at the edge, 1 facing the eye), its rise
+// toward the edge held to what a surface this rough keeps (max(1 - roughness,
+// its own), after Lagarde): a rough one has no bright rim.
+float HeldFresnel(float reflectance, float facing, float roughness)
+{
+    float edge = 1.0 - clamp(facing, 0.0, 1.0);
+    float edge2 = edge * edge;
+    return reflectance + (max(1.0 - roughness, reflectance) - reflectance) * edge2 * edge2 * edge;
+}
+// A material's numbers shown in place of the picture (RasterDebug's
 // materialView, materials.md M0): 0 the picture, 1 to 4 the metallic, the
 // roughness, the transmission or the coat in steps, 5 the three as colours.
 uniform int u_materialView;
@@ -4133,6 +4167,39 @@ void main()
             normal = normalize(mix(normal, surfaceNormal, u_meshPaintFlatten * meshPainted));
         }
     }
+)GLSL"
+    // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
+    R"GLSL(    // A material's micro detail (materials.md M2): a relief of its own grain
+    // in the object's frame, so it goes with what moves, at its size in
+    // metres, a brushed one drawn out along the object's X; laid on the
+    // normal by the screen's derivatives (Mikkelsen's surface gradient),
+    // and seen only where a grain spans a few pixels, so it never shimmers.
+    if (u_detailKind != 0 && u_detailStrength > 0.0 && u_heightfield == 0 && u_hasGroundLayer == 0)
+    {
+        vec3 objectPerPixelX = dFdx(vObjectPosition);
+        vec3 objectPerPixelY = dFdy(vObjectPosition);
+        float pixelMetres = max(length(positionPerPixelX), length(positionPerPixelY));
+        float objectScale = (length(positionPerPixelX) + length(positionPerPixelY)) /
+                            max(length(objectPerPixelX) + length(objectPerPixelY), 1e-8);
+        float detailSeen = smoothstep(2.0, 5.0, u_detailMetres / max(pixelMetres, 1e-7));
+        if (detailSeen > 0.0)
+        {
+            vec3 grainPlace = vObjectPosition * objectScale / u_detailMetres;
+            if (u_detailKind == 2)
+            {
+                grainPlace.x *= 0.08;
+            }
+            float height = u_detailStrength * detailSeen * u_detailMetres *
+                           (WeatherNoise(grainPlace) + 0.5 * WeatherNoise(grainPlace * 2.17 + vec3(5.3)));
+            float heightPerPixelX = dFdx(height);
+            float heightPerPixelY = dFdy(height);
+            vec3 acrossY = cross(positionPerPixelY, normal);
+            vec3 acrossX = cross(normal, positionPerPixelX);
+            float determinant = dot(positionPerPixelX, acrossY);
+            vec3 gradient = sign(determinant) * (heightPerPixelX * acrossY + heightPerPixelY * acrossX);
+            normal = normalize(abs(determinant) * normal - gradient);
+        }
+    }
     // A road's own relief (E81 c): its surface's slope in the normal, so the
     // sun lights and shades its stones, its cracks, its paint and its edge.
     if (groundRoad > 0.0)
@@ -4712,13 +4779,25 @@ void main()
         // reflectance F returns as F times it.
         vec3 reflectance = mix(vec3(kSpecularReflectance), surface, metallic);
         float glossy = mix(1.0 - roughness, 1.0, metallic);
+        // Toward white at a grazing edge, as a metal is (materials.md M2), the
+        // rise held to what a surface this rough keeps.
+        float facingView = clamp(dot(normal, viewDirection), 0.0, 1.0);
+        vec3 edgeReflectance = max(vec3(1.0 - roughness), reflectance);
+        float grazing = 1.0 - facingView;
+        float grazing2 = grazing * grazing;
+        reflectance = reflectance + (edgeReflectance - reflectance) * (grazing2 * grazing2 * grazing);
         // What the metal reflects of the fill: with a ground's colour, the
-        // sky or the ground by the way it reflects (E27).
+        // sky or the ground by the way it reflects (E27). A rougher metal
+        // reflects a wider cone, drawn toward its own up by its roughness,
+        // and the sky cube blurred by half as much again as its roughness,
+        // so a satin steel is a soft silver, its horizon a gradient, and a
+        // polished one, a chrome, a mirror (materials.md M2).
         vec3 reflectedFill = u_ambient;
         if (u_hasBounce == 1)
         {
-            vec3 toward = reflect(-viewDirection, normal);
-            reflectedFill = ReflectedLight(toward, roughness, u_ambient, GroundBounce(), 0.5 + 0.5 * toward.y);
+            vec3 toward = normalize(mix(reflect(-viewDirection, normal), normal, roughness));
+            float blur = clamp(1.5 * roughness, 0.0, 1.0);
+            reflectedFill = ReflectedLight(toward, blur, u_ambient, GroundBounce(), 0.5 + 0.5 * toward.y);
         }
         lit = surface * (1.0 - metallic) * light + metallic * reflectance * reflectedFill;
         if (diffuse > 0.0)
@@ -4743,26 +4822,34 @@ void main()
                             (kSunStrength * diffuse * visibility * u_sunIntensity) * sunColor;
         }
     }
-    // The scene's gloss coat (realistic-look.md M1b): a clear lacquer over
-    // the mesh, which reflects the sky by Fresnel's share (4 % facing the
-    // camera, all of it at a grazing edge) over what the mesh gives back
-    // under it, and the sun off its own smooth surface; none where dust has
-    // settled, nor on the ground or a road.
-    if (u_coat > 0.0 && u_heightfield == 0 && u_hasGroundLayer == 0 && !isRoadMesh)
+    // A sheen (materials.md M2): cloth's and rubber's soft light at the edge,
+    // the light the face takes in its colour, toward the edge the more as the
+    // sheen is smoother; never a line, as a coat's Fresnel is.
+    if (u_sheenColor.r + u_sheenColor.g + u_sheenColor.b > 0.0 && u_heightfield == 0 && u_hasGroundLayer == 0)
     {
-        float coat = u_coat * (1.0 - weatherSettled);
-        float facingCamera = clamp(dot(normal, viewDirection), 0.0, 1.0);
-        float edge = 1.0 - facingCamera;
-        float edge2 = edge * edge;
-        float coatShare = coat * (kSpecularReflectance + (1.0 - kSpecularReflectance) * edge2 * edge2 * edge);
-        lit = mix(lit, ReflectedFill(normal, viewDirection, u_coatRoughness), coatShare);
+        float grazing = 1.0 - clamp(dot(normal, viewDirection), 0.0, 1.0);
+        float rim = pow(grazing, mix(1.5, 4.0, 1.0 - u_sheenRoughness));
+        lit = lit + 0.6 * rim * u_sheenColor * light;
+    }
+    // The gloss coat (realistic-look.md M1b, materials.md M2): a clear
+    // lacquer over the mesh, the material's own where it says what it is
+    // made of, else the scene's held off what is rough itself (CoatWeight),
+    // which reflects the sky by Fresnel's share, held to what a coat this
+    // rough keeps (HeldFresnel), over what the mesh gives back under it,
+    // and the sun off its own surface; none where dust has settled, nor on
+    // the ground or a road.
+    float coat = (u_heightfield == 0 && u_hasGroundLayer == 0 && !isRoadMesh) ? CoatWeight(roughness, weatherSettled)
+                                                                              : 0.0;
+    if (coat > 0.0)
+    {
+        float coatRoughness = CoatRoughness();
+        float coatShare = coat * HeldFresnel(kSpecularReflectance, dot(normal, viewDirection), coatRoughness);
+        lit = mix(lit, ReflectedFill(normal, viewDirection, coatRoughness), coatShare);
         if (diffuse > 0.0)
         {
             vec3 halfway = normalize(u_sunDirection + viewDirection);
-            float turned = 1.0 - clamp(dot(halfway, viewDirection), 0.0, 1.0);
-            float turned2 = turned * turned;
-            float sunShare = kSpecularReflectance + (1.0 - kSpecularReflectance) * turned2 * turned2 * turned;
-            lit = lit + coat * sunShare * SunLobe(normal, viewDirection, u_coatRoughness) *
+            float sunShare = HeldFresnel(kSpecularReflectance, dot(halfway, viewDirection), coatRoughness);
+            lit = lit + coat * sunShare * SunLobe(normal, viewDirection, coatRoughness) *
                             (kSunStrength * diffuse * visibility * u_sunIntensity) * sunColor;
         }
     }
@@ -4993,14 +5080,28 @@ void main()
     // What covers the pixel before glass lets the rest through: the
     // material view shows a pane whole.
     float coverBeforeGlass = alpha;
+    // Glass (materials.md M2): what it reflects, by its index of refraction's
+    // Fresnel held to its roughness and drawn at two and a half times its
+    // share, so a pane facing the camera shows a tenth of the sky and its
+    // edge all of it; what it lets through is what is behind, and what it
+    // does not, its own colour as it is lit. Its highlight is added whole
+    // over what it covers, so the sun on a pane is not dimmed with it.
     if (u_transmission > 0.0)
     {
         float reflectance = (u_ior - 1.0) / (u_ior + 1.0);
         reflectance = reflectance * reflectance;
-        // Clamped: a cosine a rounding past 1 would make pow's base negative.
-        float complement = 1.0 - clamp(dot(normal, viewDirection), 0.0, 1.0);
-        float fresnel = reflectance + (1.0 - reflectance) * pow(complement, 5.0);
-        alpha = alpha * mix(1.0, fresnel, u_transmission);
+        float mirror = clamp(2.5 * HeldFresnel(reflectance, dot(normal, viewDirection), roughness), 0.0, 1.0);
+        float body = (1.0 - mirror) * (1.0 - u_transmission);
+        float cover = max(mirror + body, 1e-3);
+        vec3 glassHighlight = vec3(0.0);
+        if (roughness < 1.0 && diffuse > 0.0)
+        {
+            glassHighlight = celShine * u_lightRampHighlight * SunHighlight(normal, viewDirection, roughness) *
+                             (kSunStrength * diffuse * visibility * u_sunIntensity) * sunColor;
+        }
+        lit = (ReflectedFill(normal, viewDirection, roughness) * mirror + surface * light * body) / cover +
+              glassHighlight / max(cover, 0.05);
+        alpha = alpha * cover;
     }
 
     // The tint over distance (E44): the light, its shade and its sun alike,
@@ -5090,11 +5191,7 @@ void main()
     // how the face turns from the camera, so a shape still reads.
     if (u_materialView != 0)
     {
-        float shownCoat = 0.0;
-        if (u_heightfield == 0 && u_hasGroundLayer == 0 && !isRoadMesh)
-        {
-            shownCoat = u_coat * (1.0 - weatherSettled);
-        }
+        float shownCoat = coat;
         vec3 shown;
         if (u_materialView == 5)
         {
@@ -6581,6 +6678,10 @@ void main()
             first.normalMapName != second.normalMapName || first.normalScale != second.normalScale ||
             first.metallicRoughnessMapName != second.metallicRoughnessMapName ||
             first.transmission != second.transmission || first.ior != second.ior ||
+            first.coat != second.coat || first.coatRoughness != second.coatRoughness ||
+            first.sheen != second.sheen || first.sheenRoughness != second.sheenRoughness ||
+            first.detail != second.detail || first.detailMillimetres != second.detailMillimetres ||
+            first.detailStrength != second.detailStrength ||
             first.drawDistance != second.drawDistance || first.castsShadows != second.castsShadows ||
             first.shadowMeshName != second.shadowMeshName || first.lods.size() != second.lods.size())
         {
@@ -6934,7 +7035,26 @@ void main()
         // A file's part's soft light (E113); none without one.
         glm::vec3 softLight = glm::vec3(0.0f);
         glm::mat3 uvTransform = glm::mat3(1.0f);
+        // What it is made of (materials.md M2): its own coat in place of the
+        // scene's, its weight and roughness; its sheen's colour (black none)
+        // and roughness; its micro detail's kind (0 none, 1 grain, 2
+        // brushed), size in metres and strength.
+        bool hasOwnCoat = false;
+        float coat = 0.0f;
+        float coatRoughness = 0.03f;
+        glm::vec3 sheenColor = glm::vec3(0.0f);
+        float sheenRoughness = 0.5f;
+        int detailKind = 0;
+        float detailMetres = 0.001f;
+        float detailStrength = 0.0f;
     };
+
+    // A material's micro detail's kind by its name: "" none, "brushed", any
+    // other a grain (materials.md M2).
+    int DetailKindOf(const std::string& kind)
+    {
+        return kind.empty() ? 0 : (kind == "brushed" ? 2 : 1);
+    }
 
     // KHR_texture_transform's matrix (scale, then a turn, then a move, on the
     // file's UVs, V down) on the engine's UVs, V up as GltfLoader turns them.
@@ -6987,6 +7107,23 @@ void main()
         material.transmission = std::isfinite(render.transmission) ? std::clamp(render.transmission, 0.0f, 1.0f)
                                                                    : 0.0f;
         material.ior = std::isfinite(render.ior) ? std::clamp(render.ior, 1.0f, 3.0f) : 1.5f;
+        // Its own coat when it names one (0 or more), the scene's at -1.
+        if (std::isfinite(render.coat) && render.coat >= 0.0f)
+        {
+            material.hasOwnCoat = true;
+            material.coat = std::min(render.coat, 1.0f);
+        }
+        material.coatRoughness =
+            std::isfinite(render.coatRoughness) ? std::clamp(render.coatRoughness, 0.0f, 1.0f) : 0.03f;
+        material.sheenColor = glm::vec3(std::isfinite(render.sheen) ? std::clamp(render.sheen, 0.0f, 1.0f) : 0.0f);
+        material.sheenRoughness =
+            std::isfinite(render.sheenRoughness) ? std::clamp(render.sheenRoughness, 0.0f, 1.0f) : 0.5f;
+        material.detailKind = DetailKindOf(render.detail);
+        material.detailMetres = 0.001f * (std::isfinite(render.detailMillimetres)
+                                              ? std::clamp(render.detailMillimetres, 0.05f, 100.0f)
+                                              : 1.0f);
+        material.detailStrength =
+            std::isfinite(render.detailStrength) ? std::clamp(render.detailStrength, 0.0f, 1.0f) : 0.0f;
         glm::vec3 encoded(0.0f);
         if (!render.emissiveHex.empty() && ParseHexColor(render.emissiveHex, encoded))
         {
@@ -7022,6 +7159,18 @@ void main()
             std::isfinite(own.occlusionStrength) ? std::clamp(own.occlusionStrength, 0.0f, 1.0f) : 1.0f;
         material.isDoubleSided = own.isDoubleSided;
         material.softLight = own.softLight;
+        material.hasOwnCoat = own.hasOwnCoat;
+        material.coat = std::isfinite(own.coat) ? std::clamp(own.coat, 0.0f, 1.0f) : 0.0f;
+        material.coatRoughness = std::isfinite(own.coatRoughness) ? std::clamp(own.coatRoughness, 0.0f, 1.0f) : 0.03f;
+        material.sheenColor = glm::clamp(own.sheenColor, glm::vec3(0.0f), glm::vec3(1.0f));
+        material.sheenRoughness =
+            std::isfinite(own.sheenRoughness) ? std::clamp(own.sheenRoughness, 0.0f, 1.0f) : 0.5f;
+        material.detailKind = own.detailKind;
+        material.detailMetres = 0.001f * (std::isfinite(own.detailMillimetres)
+                                              ? std::clamp(own.detailMillimetres, 0.05f, 100.0f)
+                                              : 1.0f);
+        material.detailStrength =
+            std::isfinite(own.detailStrength) ? std::clamp(own.detailStrength, 0.0f, 1.0f) : 0.0f;
         material.uvOffset = entity.uvOffset;
         material.uvTransform = UvOffsetOf(entity.uvOffset) * UvTransformOf(own);
         if (own.alphaMode == MeshMaterial::AlphaMode::Mask)
@@ -7253,6 +7402,14 @@ void SceneRenderer::EnsureResources()
     locNormalScale = glGetUniformLocation(shaderProgram, "u_normalScale");
     locHasMetallicRoughnessMap = glGetUniformLocation(shaderProgram, "u_hasMetallicRoughnessMap");
     materialMapLocations.hasEmissiveMap = glGetUniformLocation(shaderProgram, "u_hasEmissiveMap");
+    materialMapLocations.ownCoat = glGetUniformLocation(shaderProgram, "u_ownCoat");
+    materialMapLocations.coat = glGetUniformLocation(shaderProgram, "u_materialCoat");
+    materialMapLocations.coatRoughness = glGetUniformLocation(shaderProgram, "u_materialCoatRoughness");
+    materialMapLocations.sheenColor = glGetUniformLocation(shaderProgram, "u_sheenColor");
+    materialMapLocations.sheenRoughness = glGetUniformLocation(shaderProgram, "u_sheenRoughness");
+    materialMapLocations.detailKind = glGetUniformLocation(shaderProgram, "u_detailKind");
+    materialMapLocations.detailMetres = glGetUniformLocation(shaderProgram, "u_detailMetres");
+    materialMapLocations.detailStrength = glGetUniformLocation(shaderProgram, "u_detailStrength");
     materialMapLocations.hasOcclusionMap = glGetUniformLocation(shaderProgram, "u_hasOcclusionMap");
     materialMapLocations.occlusionStrength = glGetUniformLocation(shaderProgram, "u_occlusionStrength");
     materialMapLocations.alphaCutoff = glGetUniformLocation(shaderProgram, "u_alphaCutoff");
@@ -7854,6 +8011,14 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         glUniform1i(locOpaqueTexture, material.opaqueTexture ? 1 : 0);
         glUniform1f(locTransmission, material.transmission);
         glUniform1f(locIor, material.ior);
+        glUniform1i(materialMapLocations.ownCoat, material.hasOwnCoat ? 1 : 0);
+        glUniform1f(materialMapLocations.coat, material.coat);
+        glUniform1f(materialMapLocations.coatRoughness, material.coatRoughness);
+        glUniform3fv(materialMapLocations.sheenColor, 1, glm::value_ptr(material.sheenColor));
+        glUniform1f(materialMapLocations.sheenRoughness, material.sheenRoughness);
+        glUniform1i(materialMapLocations.detailKind, material.detailKind);
+        glUniform1f(materialMapLocations.detailMetres, material.detailMetres);
+        glUniform1f(materialMapLocations.detailStrength, material.detailStrength);
         // The maps repeat as the texture does, on units of their own; unit 0
         // is left the active one, as everything after expects.
         auto bindMap = [](int unit, GLuint map) {

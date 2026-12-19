@@ -39,7 +39,13 @@
 // colour's KHR_texture_transform, which every image of the part is laid on
 // by (graphics-quality.md M5).
 //
-// What it does not: transmission maps, a texture on a second UV set or a
+// What a material is made of (materials.md M2): KHR_materials_clearcoat's
+// factors, the part's own coat in place of the scene's; KHR_materials_sheen's
+// colour and roughness; and its extras' "material" (a name of a project's
+// library, which makes its coat its own, none unless it has a clearcoat) and
+// "detail" (its micro relief: kind, millimetres, strength).
+//
+// What it does not: transmission, clearcoat and sheen maps, a texture on a second UV set or a
 // transform of its own on an image other than the base colour's, a volume
 // and the other material extensions,
 // Draco or meshopt compression, morph targets and the clips that weigh them,

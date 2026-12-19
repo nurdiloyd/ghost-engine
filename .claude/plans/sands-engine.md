@@ -9729,8 +9729,14 @@ table has.
     its extras, its ORM's metal and roughness where its triangles lie, its
     colour's luminance, its clearcoat, sheen, see-through and glow) and
     has `Judge` refuse what is off it; the place steps keep the names.
-  - Next, each on the user's word: shading by material (M2), the vehicles
-    baked again (M3).
+  - **M2, built:** shading by material: a part's own coat (glTF's
+    clearcoat, or a library's name) in place of the scene's, which is held
+    off rough parts; every coat's and metal's Fresnel held to its roughness;
+    a soft sheen; metals' reflections blurred by their roughness; glass
+    reflecting 2.5 times its Fresnel share; a micro detail relief; a game's
+    MeshRenderer's `coat`, `sheen` and `detail` fields. Module ABI 217.
+  - Next, each on the user's word: the standing light's retune, the
+    vehicles baked again (M3).
 
 ## Acceptance
 
@@ -12106,3 +12112,11 @@ Moved here as it stood, since a Status is rewritten and not added to:
 - **Done:** the entry E124 above, M1 of [materials.md](materials.md).
 - **Verified:** `test_pipeline.py` whole; a Blender build by Sands' kit
   baked, checked and rebaked as a vehicle's piece. Not merged.
+
+### 2026-12-19: shading by material (E124 M2)
+
+- **Why:** Sands' user: "evet, aşama 2'ye geç".
+- **Done:** the entry E124 above, M2 of [materials.md](materials.md);
+  module ABI 217.
+- **Verified** in this worktree's editor with Sands' branch of the same name
+  (its board and vehicles, three lights, before and after). Not merged.

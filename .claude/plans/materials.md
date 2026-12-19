@@ -1,9 +1,9 @@
 # Materials read at a glance
 
-**Status:** active (2026-12-19): M0 (the material view, Sands' board and
-baseline) and M1 (the modelling pipeline's material library and its check)
-built on branch `claude/materials-d58391`, not merged; M2, shading by
-material, waits on the user's word.
+**Status:** active (2026-12-19): M0 (the material view, the board), M1
+(the library and its check) and M2 (shading by material) built on branch
+`claude/materials-d58391`, not merged; the standing light's retune and M3,
+the vehicles baked again, wait on the user's word.
 
 ## Problem
 
@@ -130,17 +130,50 @@ What stands in the way, found that day:
     clearcoat 0.5 at 0.15, sheen 0.35, transmission 0.9), and again after
     `place_vehicle.Rebake`. Every model the Dune Brush and the Sand Kart
     are drawn with today is refused: no material names one.
-- **M2 Shading by material (Sands' stage 2).** In the object program:
-  - glTF's clearcoat per material in place of the scene's one coat;
-  - a soft sheen for rubber;
-  - Fresnel held by roughness everywhere;
-  - metals reflecting the sky cube and the ground in their own colour;
-  - glass reflecting strongly at its edge and seen through where it faces
-    the camera;
-  - detail normals from the library;
-  - the stylised light's numbers (`standingShade*`, `standingFill`,
-    `skyReflection`) retuned so they do not flatten the materials.
-  Judged on M0's board and vehicles, at the same hours.
+- **M2 Shading by material (2026-12-19; Sands' G120 c, stage 2).** Built,
+  but for the light's retune, which is the user's to choose.
+  - **What a material is made of, read:** `GltfLoader` reads
+    KHR_materials_clearcoat (its factors) and KHR_materials_sheen (its
+    colour and roughness), and the extras' `"material"` (a library's name,
+    which makes the part's coat its own, none without a clearcoat) and
+    `"detail"` (`MeshMaterial::detailKind`, millimetres, strength). A game's
+    MeshRenderer says the same (`coat`, -1 the scene's; `coatRoughness`;
+    `sheen`; `sheenRoughness`; `detail`, `detailMillimetres`,
+    `detailStrength`): SceneSpec, the component, the scene file, the
+    Inspector. Module ABI 217.
+  - **The coat** (`CoatWeight`, `CoatRoughness`, `HeldFresnel`): a part's
+    own where it says what it is made of; else the scene's, held off what is
+    rough itself (`1 - smoothstep(0.5, 0.8, roughness)`); its Fresnel and its
+    sun's, Schlick's rise held to `max(1 - roughness, F0)` (Lagarde). The
+    Dune Brush's tyres keep no edge line, as the trial of the Problem.
+  - **A sheen:** `0.6 * rim * sheenColor * light`, the rim
+    `(1 - n.v)^mix(1.5, 4, 1 - sheenRoughness)`: a soft lift at the edge in
+    the face's own light, never a line.
+  - **Metals:** their Fresnel toward white held by roughness; what they
+    reflect drawn toward their up by their roughness and the sky cube
+    blurred by 1.5 times it (the square root was tried and blurred a chrome
+    too). With a steel's reflectance as a steel's (0.56, not a paint's
+    0.26), the board's satin steel reads at a median of 0.36 where it was
+    a dark mirror at 0.18, and the chrome stays a mirror.
+  - **Glass:** what it reflects at 2.5 times its held Fresnel share over
+    what it lets through, its body's colour for what it does not, its
+    highlight whole over what it covers.
+  - **Micro detail:** a grain (or a brushed one, drawn out along the
+    object's X) in the object's frame, laid on the normal by the screen's
+    derivatives (Mikkelsen's surface gradient), only where a grain spans
+    two to five pixels.
+  - **The standing light, measured and not changed:** on the board at
+    10:00, `standingFill` 1.8 and `standingShadeAmount` 0.7 (the scene's)
+    against 1.4 and 0.5, and 1.2 and 0.4: the painted ball's lit side over
+    its shade 5.4, 7.1 and 8.4; the matte plastic's 4.6, 4.8, 4.9. Which,
+    if any, is the user's.
+  - **Verified** in this worktree's editor with Sands' branch: the board,
+    the Dune Brush, its tyre and the Sand Kart at 10:00, 17:18 and
+    overcast before and after; the coat view reads the board's paint at
+    0.5, its screen at 1 and its rubber and metals at 0; the legacy
+    vehicles' tyres lost their edge lines and nothing else of theirs moved
+    but their coat on rough parts. Not seen: the path tracer (it reads none
+    of it), Cities, a Mac.
 - **M3 The vehicles again (Sands' stage 3).** The Sand Kart and the Dune
   Brush baked again with the library and placed; passed by the user on the
   board and in the game.
@@ -170,3 +203,10 @@ What stands in the way, found that day:
 - **Done:** M1 as its entry says; Sands' library, kit helper and work
   order on its branch of the same name.
 - **Not merged.** M2 waits on the user's word.
+
+### 2026-12-19: M2 built
+
+- **Why:** the user's "evet, aşama 2'ye geç".
+- **Done:** M2 as its entry says, but the standing light's retune, measured
+  and left for the user.
+- **Not merged.**

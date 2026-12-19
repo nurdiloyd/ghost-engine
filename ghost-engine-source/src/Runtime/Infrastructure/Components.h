@@ -105,6 +105,19 @@ struct MeshRendererComponent {
     // it; raster draws it see-through.
     float transmission = 0.0f;
     float ior = 1.5f;
+    // What it is made of past its numbers (materials.md M2): a clear coat of
+    // its own, its weight and roughness (-1 the scene's coat, 0 none); a soft
+    // sheen at its edge, as cloth and rubber have, its weight (0 none) and
+    // roughness; and its micro detail, a relief finer than any map, near
+    // the camera: its kind ("" none, "grain", "brushed"), its size in
+    // millimetres and its strength (0 none).
+    float coat = -1.0f;
+    float coatRoughness = 0.03f;
+    float sheen = 0.0f;
+    float sheenRoughness = 0.5f;
+    std::string detail = "";
+    float detailMillimetres = 1.0f;
+    float detailStrength = 0.0f;
     // Coarser meshes for further away (MeshLod.h), nearest first, at most
     // MaximumMeshLods; and how far from the camera it is drawn at all, in
     // metres, 0 for no limit, as Unity's LOD Group culls; and whether a

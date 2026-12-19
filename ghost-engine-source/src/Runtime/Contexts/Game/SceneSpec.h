@@ -99,6 +99,19 @@ struct MeshRendererSpec
     // of refraction it bends by (1.5 for glass, 1.33 for water).
     float transmission = 0.0f;
     float ior = 1.5f;
+    // What it is made of past its numbers (materials.md M2): a clear coat of
+    // its own, its weight and roughness (-1 the scene's coat, 0 none); a soft
+    // sheen at its edge, as cloth and rubber have, its weight (0 none) and
+    // roughness; and its micro detail, a relief finer than any map, near
+    // the camera: its kind ("" none, "grain", "brushed"), its size in
+    // millimetres and its strength (0 none).
+    float coat = -1.0f;
+    float coatRoughness = 0.03f;
+    float sheen = 0.0f;
+    float sheenRoughness = 0.5f;
+    std::string detail = "";
+    float detailMillimetres = 1.0f;
+    float detailStrength = 0.0f;
     // Coarser meshes for further away, nearest first (MeshLod.h); how far
     // from the camera it is drawn at all, 0 for no limit; and whether a
     // shadow falls from it, the sun's (scene-objects.md M3) and a lamp's
@@ -1419,6 +1432,13 @@ struct MeshRendererEditSpec
     std::optional<std::string> metallicRoughnessMap;
     std::optional<float> transmission;
     std::optional<float> ior;
+    std::optional<float> coat;
+    std::optional<float> coatRoughness;
+    std::optional<float> sheen;
+    std::optional<float> sheenRoughness;
+    std::optional<std::string> detail;
+    std::optional<float> detailMillimetres;
+    std::optional<float> detailStrength;
     std::optional<std::vector<MeshLod>> lods;
     std::optional<float> drawDistance;
     std::optional<bool> castsShadows;

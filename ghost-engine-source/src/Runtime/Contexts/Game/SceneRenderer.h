@@ -968,6 +968,15 @@ private:
         GLint alphaCutoff = -1;
         GLint doubleSided = -1;
         GLint uvTransform = -1;
+        // What it is made of (materials.md M2).
+        GLint ownCoat = -1;
+        GLint coat = -1;
+        GLint coatRoughness = -1;
+        GLint sheenColor = -1;
+        GLint sheenRoughness = -1;
+        GLint detailKind = -1;
+        GLint detailMetres = -1;
+        GLint detailStrength = -1;
     };
     MaterialMapLocations materialMapLocations;
     GLint locLocalLightInner = -1;

@@ -441,6 +441,13 @@ namespace
         meshRenderer.metallicRoughnessMapName = spec.metallicRoughnessMap;
         meshRenderer.transmission = spec.transmission;
         meshRenderer.ior = spec.ior;
+        meshRenderer.coat = spec.coat;
+        meshRenderer.coatRoughness = spec.coatRoughness;
+        meshRenderer.sheen = spec.sheen;
+        meshRenderer.sheenRoughness = spec.sheenRoughness;
+        meshRenderer.detail = spec.detail;
+        meshRenderer.detailMillimetres = spec.detailMillimetres;
+        meshRenderer.detailStrength = spec.detailStrength;
         // Nearest first, the most a renderer draws with; a distance that is
         // no number is no limit.
         meshRenderer.lods = spec.lods;
@@ -480,6 +487,13 @@ namespace
         spec.metallicRoughnessMap = meshRenderer.metallicRoughnessMapName;
         spec.transmission = meshRenderer.transmission;
         spec.ior = meshRenderer.ior;
+        spec.coat = meshRenderer.coat;
+        spec.coatRoughness = meshRenderer.coatRoughness;
+        spec.sheen = meshRenderer.sheen;
+        spec.sheenRoughness = meshRenderer.sheenRoughness;
+        spec.detail = meshRenderer.detail;
+        spec.detailMillimetres = meshRenderer.detailMillimetres;
+        spec.detailStrength = meshRenderer.detailStrength;
         spec.lods = meshRenderer.lods;
         spec.drawDistance = meshRenderer.drawDistance;
         spec.castsShadows = meshRenderer.castsShadows;
