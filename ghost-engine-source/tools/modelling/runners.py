@@ -598,10 +598,54 @@ def PlaceSet(thing, dry_run):
     return {"parts": parts, "models": len(parts), "objects": sum(part["places"] for part in parts)}
 
 
+VEHICLE_PIECES = ("body", "nozzle", "steering", "glass", "wheel")
+
+
+def VehiclePieces(thing):
+    """A vehicle set's pieces for place_vehicle.py (Sands' Dune Brush, D266): the rig's "pieces" says which of the
+    set's parts, at which of their places, and which of their objects, each piece of the game's rig is made of, as
+    "part", "part#n" (its n-th place, from 1) and "part/object" or "part#n/object"; each part's game model stood
+    where the assembly puts it.  Answers {piece: [{"model", "matrix", "objects"}]}, every place of a part without
+    #n, its objects all of them without /object."""
+    import placing
+    pieces = thing.data["rig"].get("pieces")
+    if not isinstance(pieces, dict) or not pieces:
+        raise PipelineError("a vehicle made of parts is placed by its rig's \"pieces\": which parts make its body, "
+                            "nozzle, steering, glass and wheel")
+    unknown = sorted(set(pieces) - set(VEHICLE_PIECES))
+    if unknown:
+        raise PipelineError("the rig's pieces are {0}; not {1}".format(", ".join(VEHICLE_PIECES), ", ".join(unknown)))
+    lacking = [piece for piece in ("body", "nozzle", "steering", "wheel") if not pieces.get(piece)]
+    if lacking:
+        raise PipelineError("the rig's pieces have no {0}".format(", ".join(lacking)))
+    assembly = thing.Assembly()
+    answer = {}
+    for piece, entries in pieces.items():
+        for entry in entries if isinstance(entries, list) else [entries]:
+            name, _, wanted = entry.partition("/")
+            name, _, which = name.partition("#")
+            if name not in thing.Parts():
+                raise PipelineError("the rig's {0} names {1}, which is no part of {2}".format(piece, name, thing.name))
+            places = placing.Places(assembly.get(name)) if assembly.get(name) else []
+            if not places:
+                raise PipelineError("{0} has no place in the assembly (pipeline.py assemble)".format(name))
+            if which:
+                if not which.isdigit() or not 1 <= int(which) <= len(places):
+                    raise PipelineError("{0} has {1} place(s): #{2} is none of them".format(name, len(places), which))
+                places = [places[int(which) - 1]]
+            for place in places:
+                answer.setdefault(piece, []).append({"model": thing.PathOf("part:{0}:game_model".format(name)),
+                                                     "matrix": place["matrix"],
+                                                     "objects": [wanted] if wanted else None})
+    return answer
+
+
 def PlaceVehicle(thing, dry_run):
     """A vehicle's parts as a game's rig takes them (place_vehicle.py): body, one wheel, the broom (its nozzle),
     the steering wheel and the glass, each a model of its own beside the asset, moved so the nozzle stands over
-    the game's brush, and the rig's numbers beside them (object.json's "rig"; Sands' Sand Kart, G85 c)."""
+    the game's brush, and the rig's numbers beside them (object.json's "rig"; Sands' Sand Kart, G85 c).  A vehicle
+    made of parts (a set, Sands' Dune Brush) is placed of its parts' game models, stood as the assembly says and
+    gathered into the rig's pieces as its "pieces" says (VehiclePieces), each keeping its own maps."""
     if "rig" not in thing.data:
         raise PipelineError("a vehicle is placed by its rig: object.json has no \"rig\"")
     folder = os.path.dirname(thing.PathOf("asset"))
@@ -609,8 +653,19 @@ def PlaceVehicle(thing, dry_run):
     if thing.FileOf("asset") != "{0}/vehicle-{1}-body.glb".format(project.Settings(thing.root)["models"], model):
         raise PipelineError("the rig's model '{0}' writes vehicle-{0}-body.glb, where the object's asset is {1}: "
                             "its \"rig\".model is its asset's name after vehicle-".format(model, thing.FileOf("asset")))
+    source = thing.PathOf(thing.GameModelKey())
+    if thing.IsSet():
+        pieces = VehiclePieces(thing)
+        source = os.path.join(os.path.dirname(thing.PathOf("logs")), "place", "pieces.json")
+        if dry_run:
+            print("would gather {0} into {1}".format(", ".join(sorted(pieces)), source))
+        else:
+            os.makedirs(os.path.dirname(source), exist_ok=True)
+            with open(source, "w", encoding="utf-8", newline="\n") as file:
+                json.dump({"pieces": pieces}, file, indent=1)
+                file.write("\n")
     Call(thing, "place", [Blender(thing.root), "-b", "--factory-startup", "--python-exit-code", "1", "--python",
-                          project.Tool("place_vehicle.py"), "--", thing.PathOf(thing.GameModelKey()), folder,
+                          project.Tool("place_vehicle.py"), "--", source, folder,
                           json.dumps(thing.data["rig"])], dry_run)
     if dry_run:
         return {}

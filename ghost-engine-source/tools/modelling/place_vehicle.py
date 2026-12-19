@@ -13,6 +13,11 @@ nozzle stands over the swept strip.  The rig's numbers, moved the same, are writ
 (vehicle-<model>.rig.json), for the game's VehicleRig, steering wheel and driver's seat.
 
     blender -b --factory-startup --python place_vehicle.py -- <baked.glb> <assets/models> '<object.json "rig">'
+
+A vehicle made of parts (a set, Sands' Dune Brush) is given in place of its baked model a pieces.json (the place
+step writes it, runners.VehiclePieces): each piece of the rig gathered of its parts' game models where the set's
+assembly stands them (Gather), each part keeping its own materials and maps, so nothing is baked apart but a small
+piece the rig's "maps" names, one cut from a bigger part that shares its maps (the cab's steering wheel).
 """
 import json
 import math
@@ -107,6 +112,57 @@ def Export(obj, path):
                               export_texcoords=True, export_normals=True, export_tangents=True)
 
 
+def Gather(pieces):
+    """A vehicle made of parts (a set): each piece of the rig (body, nozzle, steering, glass, wheel) one object,
+    joined of the parts' game models it names, each stood at its place in the set (runners.VehiclePieces), keeping
+    its own materials and maps; of a part, only the objects named when it names some."""
+    import bpy
+    from mathutils import Matrix
+    scene = bpy.context.scene
+    gathered = {}
+    for piece, entries in pieces.items():
+        meshes = []
+        for entry in entries:
+            before = set(bpy.data.objects)
+            bpy.ops.import_scene.gltf(filepath=entry["model"])
+            imported = [thing for thing in bpy.data.objects if thing not in before]
+            place = Matrix(entry["matrix"])
+            for thing in imported:
+                if thing.parent is None:
+                    thing.matrix_world = place @ thing.matrix_world
+            bpy.context.view_layer.update()
+            wanted = entry.get("objects")
+            for thing in imported:
+                keep = thing.type == "MESH" and (not wanted or thing.name.split(".")[0] in wanted)
+                if keep:
+                    thing.data = thing.data.copy()
+                    thing.data.transform(thing.matrix_world)
+                    meshes.append(thing)
+            for thing in imported:
+                if thing not in meshes:
+                    bpy.data.objects.remove(thing, do_unlink=True)
+            for thing in meshes:
+                thing.parent = None
+                thing.matrix_world = Matrix.Identity(4)
+        if not meshes:
+            raise SystemExit("the rig's {0} holds no mesh: {1}".format(piece, ", ".join(
+                "{0} {1}".format(os.path.basename(entry["model"]), entry.get("objects") or "") for entry in entries)))
+        bpy.ops.object.select_all(action="DESELECT")
+        for thing in meshes:
+            thing.select_set(True)
+        bpy.context.view_layer.objects.active = meshes[0]
+        if len(meshes) > 1:
+            bpy.ops.object.join()
+        joined = bpy.context.view_layer.objects.active
+        joined.name = piece
+        joined.data.name = piece
+        gathered[piece] = joined
+    for thing in list(scene.objects):
+        if thing.type != "MESH" and not thing.children:
+            bpy.data.objects.remove(thing, do_unlink=True)
+    return gathered
+
+
 def Place(model, folder, rig):
     import bpy
     from mathutils import Matrix, Vector
@@ -115,8 +171,15 @@ def Place(model, folder, rig):
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
     scene.cycles.samples = 1
-    bpy.ops.import_scene.gltf(filepath=model)
-    parts = {obj.name: obj for obj in scene.objects if obj.type == "MESH"}
+    # A set's pieces each keep their parts' own maps: nothing to bake apart.
+    own_maps = model.lower().endswith(".json")
+    if own_maps:
+        with open(model, encoding="utf-8") as file:
+            parts = Gather(json.load(file)["pieces"])
+        rig = dict(rig, wheel="wheel")
+    else:
+        bpy.ops.import_scene.gltf(filepath=model)
+        parts = {obj.name: obj for obj in scene.objects if obj.type == "MESH"}
     for obj in parts.values():
         # Each part's mesh in the model's frame, no transform left on the object.
         obj.data.transform(obj.matrix_world)
@@ -149,8 +212,11 @@ def Place(model, folder, rig):
     steering.data.transform(Matrix.Translation((-hub[0], -(-(hub[2] + back)), -hub[1])))
     report = {"back": round(back, 4), "wheelMiddle": [round(value, 4) for value in middle]}
     for part, obj in (("wheel", wheel), ("broom", nozzle), ("steering", steering)):
-        size = rig["maps"]["nozzle" if part == "broom" else part]
-        Rebake(obj, size, "{0}-{1}".format(model_name, part))
+        key = "nozzle" if part == "broom" else part
+        # A set's piece keeps its part's maps, but one that shares a bigger part's (a steering wheel of the cab's
+        # maps) is baked to its own when the rig's "maps" names it.
+        if not own_maps or key in rig.get("maps", {}):
+            Rebake(obj, rig["maps"][key], "{0}-{1}".format(model_name, part))
         Export(obj, Out(part))
     Export(parts["body"], Out("body"))
     if "glass" in parts:

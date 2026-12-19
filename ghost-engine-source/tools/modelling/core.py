@@ -553,6 +553,10 @@ class Object:
             if step.name == "review":
                 return ["bake_model", "sheet", "measure_overlay"]
             if step.name == "place":
+                if self.data.get("kind") == "vehicle":
+                    # A vehicle set is placed of its parts' game models, gathered into the rig's pieces
+                    # (runners.VehiclePieces), not of assets each part placed.
+                    return ["review", "assembly"] + ["part:{0}:game_model".format(name) for name in self.Parts()]
                 return ["review", "assembly"] + ["part:{0}:asset".format(name) for name in self.Parts()]
         if self.NoCloseups():
             if step.name == "closeups":
