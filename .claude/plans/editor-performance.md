@@ -1355,3 +1355,18 @@ as noted.
   Python changed): every row measured, no note; 1, 2 and 4 tabs on Home
   0.171 / 0.176 / 0.179 ms of work, one behind playing 0.219, behind
   stopped 0.176, a switch 35.9 ms median (60.1 max over 10).
+- 2026-12-19: S14's cover stopped hiding the user's own windows. It was a
+  tkinter window, borderless and topmost, #202020 and 20 points past the
+  shell's frame on each side, so in a check (`merge_all.py --verify`'s
+  among them) a plain dark rectangle stood over whatever the user had in
+  front, Claude included, for 20 s at Home and again in the Scene view, in
+  each of three launches; the user took it for the engine. Now the cover
+  (`COVER_SCRIPT`) is a Win32 window made through ctypes, hidden, put
+  directly above the shell's window in the desktop's order (at the top of
+  the ordinary windows when the shell's is the highest of them) and shown
+  without being activated: it still covers the editor whole, and stays
+  under every window that was above it. Verified off the screen with a
+  stand-in shell window at the bottom of the order and at its top: the
+  cover stood directly above it both times, not topmost, the foreground
+  window unchanged, painted #202020, DPI-unaware as tkinter's python was
+  (the frame's numbers place it as before). Not yet run in a whole check.
