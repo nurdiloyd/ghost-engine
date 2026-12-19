@@ -446,7 +446,12 @@ centres before it is cut, may say how far the ground changed there (E119:
 `markFullMetres` at 255), and the layer is then drawn under a dry crust
 `deepCrustMetres` thick in a colour of its own beneath, `deepColor` taken up
 to `deepAmount` over `deepFadeMetres`, on its steep faces too, none where it
-is wet; and its marks may be pressed
+is wet; the bare floor under it may stand in relief (E123: `floorReliefMetres`
+deep at most, its height the blue of the floor's metal-roughness map, 1 a
+stone's top at the floor's level): the eye's ray marched through it near the
+camera, out to `floorReliefReachMetres`, the sun's from where it met it
+(`floorReliefShadow`), and the fill taken by its depth (`floorReliefOcclusion`);
+and its marks may be pressed
 (E19e): a second byte a mark, how deep the ground is pressed there (255 at
 `pressedMarkMetres`), written as the marks are (`WritePressedMarks`,
 `ClearPressedMarks`), read between their centres and not cut, the depth's slope

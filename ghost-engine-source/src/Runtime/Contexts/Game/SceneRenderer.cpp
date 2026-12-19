@@ -1120,6 +1120,13 @@ uniform float u_groundLayerDropMetres;
 // changed where a mark is whole (w).
 uniform vec3 u_groundLayerDeepShade;
 uniform vec4 u_groundLayerDeep;
+// The floor's relief (sands-engine.md E123): how deep its joints are drawn at
+// most, in metres (x, 0 none), out to how far from the camera (y), and how
+// much of its own shadow (z) and of the fill its depth takes (w).
+uniform vec4 u_groundLayerFloorRelief;
+// The floor's own light (E123 b): its share of the scene's fill (x) and of
+// its sun (y), 1 each the scene's own.
+uniform vec2 u_groundLayerFloorLight;
 
 // Between four texels' centres: plusX is +X of the first, plusZ +Z of it.
 float GroundLayerBlend(float first, float plusX, float plusZ, float plusBoth, vec2 within)
@@ -3667,6 +3674,94 @@ void main()
     vec3 objectPerPixelY = dFdy(vObjectPosition);
 )GLSL"
     // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
+    R"GLSL(    // The floor's relief (sands-engine.md E123): a ground layer's bare
+    // floor drawn with the height its metal-roughness map keeps in blue (0
+    // the bottom of a joint, 1 a stone's top; the floor has no metal), its
+    // top at the floor's level and its joints below it. The eye's ray is
+    // marched down through that height (parallax occlusion) and its images
+    // are read where the ray met it, so a stone's edge hides its joint.
+    // Near the camera, fading out toward its reach; the derivatives the
+    // images are read with stay the floor's own, so no seam shows.
+    float floorReliefDepth = 0.0;
+    float floorReliefShare = 0.0;
+    float floorReliefMost = 0.0;
+    mat2 floorStPerMetre = mat2(0.0);
+    if (u_hasGroundLayer == 1 && u_heightfield == 1 && u_groundLayerFloorRelief.x > 0.0 &&
+        u_hasMetallicRoughnessMap == 1)
+    {
+        float fromCamera = length(vWorldPosition - u_cameraPosition);
+        floorReliefShare = 1.0 - smoothstep(0.6 * u_groundLayerFloorRelief.y, u_groundLayerFloorRelief.y, fromCamera);
+        // How the images' coordinates move a metre across the floor, from
+        // the two derivatives: the floor is level, so its x and z are enough.
+        mat2 metresPerPixel = mat2(positionPerPixelX.xz, positionPerPixelY.xz);
+        float metresDeterminant = determinant(metresPerPixel);
+        if (floorReliefShare > 0.0 && abs(metresDeterminant) > 1e-14)
+        {
+            floorStPerMetre = mat2(stPerPixelX, stPerPixelY) * inverse(metresPerPixel);
+            floorReliefMost = u_groundLayerFloorRelief.x * floorReliefShare;
+            vec3 ray = normalize(vWorldPosition - u_cameraPosition);
+            vec2 shiftPerDepth = floorStPerMetre * (ray.xz / max(-ray.y, 0.08));
+            // More steps the flatter the ray, as it crosses more of the height.
+            float steps = mix(32.0, 10.0, clamp(-ray.y, 0.0, 1.0));
+            float stepDepth = floorReliefMost / steps;
+            float gapBefore = floorReliefMost *
+                              (1.0 - SampleLaidOnGrad(u_metallicRoughnessMap, st, stPerPixelX, stPerPixelY).b);
+            float depthBefore = 0.0;
+            float metDepth = 0.0;
+            if (gapBefore > 0.0)
+            {
+                metDepth = floorReliefMost;
+                for (int marchStep = 1; marchStep <= 32; marchStep++)
+                {
+                    if (float(marchStep) > steps)
+                    {
+                        break;
+                    }
+                    float depth = float(marchStep) * stepDepth;
+                    float surface = floorReliefMost * (1.0 - SampleLaidOnGrad(u_metallicRoughnessMap,
+                                                                              st + shiftPerDepth * depth,
+                                                                              stPerPixelX, stPerPixelY).b);
+                    float gap = surface - depth;
+                    if (gap <= 0.0)
+                    {
+                        // Between the last two steps the crossing is halved
+                        // down five times, then met on the line between, so a
+                        // stone's edge is smooth and not a stair of steps.
+                        float above = depthBefore;
+                        float below = depth;
+                        float gapAbove = gapBefore;
+                        float gapBelow = gap;
+                        for (int halving = 0; halving < 5; halving++)
+                        {
+                            float middle = 0.5 * (above + below);
+                            float gapMiddle = floorReliefMost * (1.0 - SampleLaidOnGrad(u_metallicRoughnessMap,
+                                                                                        st + shiftPerDepth * middle,
+                                                                                        stPerPixelX, stPerPixelY).b) -
+                                              middle;
+                            if (gapMiddle > 0.0)
+                            {
+                                above = middle;
+                                gapAbove = gapMiddle;
+                            }
+                            else
+                            {
+                                below = middle;
+                                gapBelow = gapMiddle;
+                            }
+                        }
+                        metDepth = above + (below - above) * gapAbove / max(gapAbove - gapBelow, 1e-6);
+                        break;
+                    }
+                    gapBefore = gap;
+                    depthBefore = depth;
+                }
+            }
+            floorReliefDepth = metDepth;
+            st = st + shiftPerDepth * floorReliefDepth;
+        }
+    }
+)GLSL"
+    // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
     R"GLSL(    // A heightfield's fine window (E58). Past where a sample is a pixel wide
     // the pixel reads its spread: how much of it is drawn from the fine
     // samples and how much of that stands over the bank's foot, a mean over
@@ -4542,6 +4637,29 @@ void main()
     visibility *= 1.0 - groundPebbleShadow;
     // A crumb's on the bare ground beside it (E106).
     visibility *= 1.0 - groundCrumbShadow;
+    // The floor's relief in its own shadow (E123): from where the eye's ray
+    // met it, up toward the sun through the same height, the more of the
+    // stone above the ray, the less of the sun, softened toward the top.
+    float floorBare = (u_hasGroundLayer == 1 && u_heightfield == 1)
+                          ? (1.0 - min(groundCover + groundSide, 1.0)) * (1.0 - groundRoad)
+                          : 0.0;
+    // The floor's own sun (E123 b), more or less of it than the scene's.
+    visibility *= mix(1.0, u_groundLayerFloorLight.y, floorBare);
+    if (floorReliefDepth > 0.0 && u_groundLayerFloorRelief.z > 0.0 && u_sunDirection.y > 0.02 && floorBare > 0.0)
+    {
+        vec2 shiftPerRise = floorStPerMetre * (u_sunDirection.xz / max(u_sunDirection.y, 0.05));
+        float blocked = 0.0;
+        for (int sunStep = 1; sunStep <= 16; sunStep++)
+        {
+            float risen = floorReliefDepth * float(sunStep) / 16.0;
+            float surface = floorReliefMost * (1.0 - SampleLaidOnGrad(u_metallicRoughnessMap,
+                                                                      st + shiftPerRise * risen,
+                                                                      stPerPixelX, stPerPixelY).b);
+            float above = (floorReliefDepth - risen) - surface;
+            blocked = max(blocked, above / (0.2 * floorReliefMost) * (1.0 - float(sunStep) / 17.0));
+        }
+        visibility *= 1.0 - u_groundLayerFloorRelief.z * floorBare * clamp(blocked, 0.0, 1.0);
+    }
 )GLSL"
     // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
     R"GLSL(    // A ground layer's lines (E55), painted on whatever the ground is there,
@@ -4580,6 +4698,15 @@ void main()
     // A ground layer's ripples (E48): less of it down their troughs, so they
     // stand up in a shadow as well as in the sun.
     fill = fill * groundRippleFill;
+    // The floor's joints and hollows take less of the fill (E123), by how
+    // deep the eye's ray met them.
+    // And its own share of the fill (E123 b).
+    fill = fill * mix(1.0, u_groundLayerFloorLight.x, floorBare);
+    if (floorReliefMost > 0.0 && u_groundLayerFloorRelief.w > 0.0)
+    {
+        fill = fill * (1.0 - u_groundLayerFloorRelief.w * floorBare *
+                                 smoothstep(0.0, 1.0, floorReliefDepth / floorReliefMost));
+    }
     // A file's occlusion map (M5): its red takes the fill in its creases.
     if (u_hasOcclusionMap == 1)
     {
@@ -7549,6 +7676,8 @@ void SceneRenderer::EnsureResources()
     groundLayerLocations.dropMetres = glGetUniformLocation(shaderProgram, "u_groundLayerDropMetres");
     groundLayerLocations.deepShade = glGetUniformLocation(shaderProgram, "u_groundLayerDeepShade");
     groundLayerLocations.deep = glGetUniformLocation(shaderProgram, "u_groundLayerDeep");
+    groundLayerLocations.floorRelief = glGetUniformLocation(shaderProgram, "u_groundLayerFloorRelief");
+    groundLayerLocations.floorLight = glGetUniformLocation(shaderProgram, "u_groundLayerFloorLight");
     groundLayerLocations.speckle = glGetUniformLocation(shaderProgram, "u_groundLayerSpeckle");
     groundLayerLocations.specklePixels = glGetUniformLocation(shaderProgram, "u_groundLayerSpecklePixels");
     groundLayerLocations.speckleReach = glGetUniformLocation(shaderProgram, "u_groundLayerSpeckleReach");
@@ -12183,6 +12312,10 @@ bool SceneRenderer::UseGroundLayer(const GroundLayer& layer)
     glUniform3fv(groundLayerLocations.deepShade, 1, glm::value_ptr(deepShade));
     glUniform4f(groundLayerLocations.deep, isDeepShown ? spec.deepAmount : 0.0f, spec.deepCrustMetres,
                 spec.deepFadeMetres, spec.markFullMetres);
+    // E123: the floor's relief, how deep, how far, its shadow and its fill.
+    glUniform4f(groundLayerLocations.floorRelief, spec.floorReliefMetres, spec.floorReliefReachMetres,
+                spec.floorReliefShadow, spec.floorReliefOcclusion);
+    glUniform2f(groundLayerLocations.floorLight, spec.floorFill, spec.floorSun);
     // E56: where it flows, as the game last said: the spots nearest the
     // camera, nearest first, as many as the program takes; how far its grain
     // runs in a period and the share of this period gone, worked out in

@@ -216,6 +216,77 @@ def top_level_window_of(processId):
     return found[0] if found else None
 
 
+# S14's "behind another window": a plain window of another process over the
+# shell's, run with `python -c` and formatted with the shell's window (0 when
+# it was not found) and the cover's place and size. It stands directly above
+# the shell's window in the desktop's order, never above everything: a
+# topmost cover hid whatever the user had in front of the editor for its
+# twenty seconds a state (2026-12-19). It is made hidden, put in its place
+# and only then shown, without being activated, so it never shows above
+# those windows on its way and never takes the keyboard. Win32 through ctypes
+# rather than tkinter, which shows a window where it was made and activates
+# it.
+COVER_SCRIPT = """
+import ctypes
+import ctypes.wintypes as wintypes
+
+user32 = ctypes.windll.user32
+gdi32 = ctypes.windll.gdi32
+kernel32 = ctypes.windll.kernel32
+
+
+class WindowClass(ctypes.Structure):
+    _fields_ = [("style", wintypes.UINT), ("windowProcedure", ctypes.c_void_p), ("classExtra", ctypes.c_int),
+                ("windowExtra", ctypes.c_int), ("instance", wintypes.HINSTANCE), ("icon", wintypes.HICON),
+                ("cursor", wintypes.HANDLE), ("background", wintypes.HBRUSH), ("menuName", wintypes.LPCWSTR),
+                ("className", wintypes.LPCWSTR)]
+
+
+kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+gdi32.CreateSolidBrush.restype = wintypes.HBRUSH
+user32.CreateWindowExW.restype = wintypes.HWND
+user32.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_int,
+                                   ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND, wintypes.HMENU,
+                                   wintypes.HINSTANCE, wintypes.LPVOID]
+user32.GetWindow.restype = wintypes.HWND
+user32.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
+user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                wintypes.UINT]
+WS_POPUP = 0x80000000
+WS_EX_TOPMOST = 0x00000008
+WS_EX_TOOLWINDOW = 0x00000080
+WS_EX_NOACTIVATE = 0x08000000
+GW_HWNDPREV = 3
+GWL_EXSTYLE = -20
+SWP_NOSIZE = 0x0001
+SWP_NOMOVE = 0x0002
+SWP_NOACTIVATE = 0x0010
+SWP_SHOWWINDOW = 0x0040
+
+shellWindow = %(shellWindow)d
+instance = kernel32.GetModuleHandleW(None)
+# DefWindowProcW is the whole window procedure: it paints the class's brush.
+windowClass = WindowClass(windowProcedure=ctypes.cast(user32.DefWindowProcW, ctypes.c_void_p).value,
+                          instance=instance, background=gdi32.CreateSolidBrush(0x202020),
+                          className="GhostEditorPerformanceCover")
+user32.RegisterClassW(ctypes.byref(windowClass))
+cover = user32.CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, "GhostEditorPerformanceCover", "S14 cover",
+                               WS_POPUP, %(x)d, %(y)d, %(width)d, %(height)d, None, None, instance, None)
+# Under the window just above the shell's, which puts it directly above the
+# shell's; at the top of the ordinary windows (HWND_TOP) when the shell's is
+# the highest of them, or was not found.
+above = user32.GetWindow(shellWindow, GW_HWNDPREV) if shellWindow else None
+if not above or above == cover or user32.GetWindowLongW(above, GWL_EXSTYLE) & WS_EX_TOPMOST:
+    above = None
+user32.SetWindowPos(cover, above, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_SHOWWINDOW)
+message = wintypes.MSG()
+while user32.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
+    user32.TranslateMessage(ctypes.byref(message))
+    user32.DispatchMessageW(ctypes.byref(message))
+"""
+
+
 class OutsideReading:
     """The window's processes' CPU and the machine's other CPU over a span."""
 
@@ -1415,9 +1486,8 @@ class Run:
 
             def cover_window():
                 frame = state(self.window.shellPort or port)["window"]["frame"]
-                script = ("import tkinter;r=tkinter.Tk();r.overrideredirect(True);r.attributes('-topmost',True);"
-                          "r.geometry('%dx%d+%d+%d');r.configure(bg='#202020');r.mainloop()"
-                          % (frame[2] + 40, frame[3] + 40, frame[0] - 20, frame[1] - 20))
+                script = COVER_SCRIPT % {"shellWindow": shellWindow or 0, "x": frame[0] - 20, "y": frame[1] - 20,
+                                         "width": frame[2] + 40, "height": frame[3] + 40}
                 cover["process"] = subprocess.Popen([sys.executable, "-c", script])
                 time.sleep(1.5)
 

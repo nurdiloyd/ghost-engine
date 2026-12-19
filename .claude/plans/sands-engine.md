@@ -1,6 +1,6 @@
 # Sands — what the engine gains for it
 
-**Status:** E121, dust that shades the ground and itself and puffs that are long balls, for Sands' wheel dust (G105), is merged into master (2026-12-16, module ABI 216); E119, a ground layer's colour beneath its dry crust read off its marks, for Sands' damp sand under its cuts (G101), is merged into master (2026-12-16, GE 1314, module ABI 215); E118, a smaller export (BC7 where it belongs, its models' images left in the texture cache alone), is merged into master (2026-12-15, GE 1312, module ABI 214 kept): Sands' export 304 MB zipped where 696; its meshes' compression (c) was measured and dropped; E117, a vehicle's wheels turning as it goes under its rolling drag, for Sands' Sand Kart whose wheels stood still, is merged into master (2026-12-15, GE 1311, module ABI 214 kept); E115 and E116, a ParticleSystem's puffs turned, lit from six ways and moved by their own motion, for Sands' G96, are merged into master (2026-12-15, GE 1310, module ABI 214), and everything before them is told in the Log.
+**Status:** E123, a ground layer's bare floor drawn in relief (the eye's ray marched through a height kept in its metal-roughness map's blue, its own shadow, its fill by depth) and lit by its own share of the fill and the sun, for Sands' paving (G115), is merged into master (2026-12-19, module ABI 217); E121, dust that shades the ground and itself and puffs that are long balls, for Sands' wheel dust (G105), is merged into master (2026-12-16, module ABI 216); E119, a ground layer's colour beneath its dry crust read off its marks, for Sands' damp sand under its cuts (G101), is merged into master (2026-12-16, GE 1314, module ABI 215); E118, a smaller export (BC7 where it belongs, its models' images left in the texture cache alone), is merged into master (2026-12-15, GE 1312, module ABI 214 kept): Sands' export 304 MB zipped where 696; its meshes' compression (c) was measured and dropped; E117, a vehicle's wheels turning as it goes under its rolling drag, for Sands' Sand Kart whose wheels stood still, is merged into master (2026-12-15, GE 1311, module ABI 214 kept); E115 and E116, a ParticleSystem's puffs turned, lit from six ways and moved by their own motion, for Sands' G96, are merged into master (2026-12-15, GE 1310, module ABI 214), and everything before them is told in the Log.
 
 ## Problem
 
@@ -9734,11 +9734,40 @@ table has.
     off rough parts; every coat's and metal's Fresnel held to its roughness;
     a soft sheen; metals' reflections blurred by their roughness; glass
     reflecting 2.5 times its Fresnel share; a micro detail relief; a game's
-    MeshRenderer's `coat`, `sheen` and `detail` fields. Module ABI 217.
+    MeshRenderer's `coat`, `sheen` and `detail` fields. Module ABI 218 (master took 217 for E123 meanwhile).
   - **M3, done:** Sands' two vehicles baked again on its library and
     passed by its user; a bake re-checked against a changed library, and
     a vehicle piece's material names kept through its place.
   - Next, on the user's word: the other models (M4).
+
+- **E123 The floor in relief (2026-12-19; branch `elegant-hofstadter-f710d5`;
+  Sands' G115).** Sands' user, of a stylised octagon paving made as a
+  Substance material (a height, then the material, then a sphere in relief):
+  "bu tarz bi şey yapsak", then of the paving in the game: "kalite çok kötü.
+  burdaki gibi hoş, kaliteli, lezzetli gözükmeli. gerekiyorsa motor update'i
+  de yapalibilirz". The bare floor was drawn level with a normal map alone:
+  no joint hid behind a stone, no stone shaded its joint, and the scene's
+  occlusion and contact shadows, reading depth, could not see it.
+  - A ground layer's look gains `floorReliefMetres` (0 none, to 0.5),
+    `floorReliefReachMetres` (20), `floorReliefShadow` (1) and
+    `floorReliefOcclusion` (0.5), in its Inspector's "Floor relief" group.
+    The height is the blue of the floor's metal-roughness map (BC5 keeps
+    green and blue; the floor has no metal), 1 a stone's top at the floor's
+    level.
+  - The object program, for a heightfield under a layer: the eye's ray
+    marched down through that height, 10 to 32 steps by how flat it lies,
+    the crossing halved down five times between the last two, and the floor's images read
+    there (the derivatives the floor's own, so no seam); the sun's ray
+    from the crossing up through it in 16 steps, softened toward the top,
+    taking the sun on the bare floor; the fill taken by how deep the
+    crossing lay. How the images move a metre across the level floor comes
+    from the position's and the coordinates' derivatives, so no tangent is
+    kept. Faded out from three fifths of the reach; the road and the
+    layer's cover take none of it.
+  - **b** The floor's own light: `floorFill` and `floorSun` (1 each, 0 to 4),
+    its share of the scene's fill and of its sun on the bare floor alone, so
+    it may stand in a harder light than the calm scene round it.
+  - Module ABI 216 to 217 (GroundLayerLook grew).
 
 ## Acceptance
 
@@ -12097,6 +12126,14 @@ Moved here as it stood, since a Status is rewritten and not added to:
 
 - Merged into master at the user's "evet, ikisini de master'a birleştirip gönder", with Sands' branch of the same name.
 
+### 2026-12-19: the floor in relief (E123)
+
+- Built on branch `elegant-hofstadter-f710d5` for Sands' paving (G115): parallax occlusion, its own shadow and its fill by depth for a ground layer's bare floor, its height in the metal-roughness map's blue; module ABI 217.
+- The first march showed a saw's teeth along a joint's edge: the crossing is now halved down five times between the last two steps, and the shadow takes 16 steps. An 8-bit height drew streaks on a stone's level top under a low sun; the game's map keeps its tops level or gently tilted.
+- `floorFill` and `floorSun` (b) change little at noon under the scene's auto exposure, the floor being lit from above; they are kept at 1 in Sands.
+- Verified in this worktree's editor with Sands' branch of the same name: the editor built three times with no error (the last with b), the object program's longest literal 15,291 bytes of MSVC's 16,384; Sands' module built against ABI 217; its paving shot from the same places with `floorReliefMetres` 0 and 0.03 at 11:00, 16:36 and 20:00: at 0.03 a stone's edge hides its joint, a higher stone shades its neighbour, and the joints are darker; at 0 the paving lies level, lit by its normal map alone (the two differ by 16, 15 and 10 of 255 on average over the floor).
+- Merged into master on 2026-12-19 at Sands' user's "master'a merge et ve push et", before Sands' G115. Verified by merge-all on the branch brought up to master: the editor built, and its performance guard found nothing worse than this machine's baseline past its margin.
+
 ### 2026-12-19: materials read at a glance, the material view (E124)
 
 - **Why:** Sands' user: "ben araç lastiğinin lastik gibi gözükmesini, metal
@@ -12119,6 +12156,6 @@ Moved here as it stood, since a Status is rewritten and not added to:
 
 - **Why:** Sands' user: "evet, aşama 2'ye geç".
 - **Done:** the entry E124 above, M2 of [materials.md](materials.md);
-  module ABI 217.
+  module ABI 218 (master took 217 for E123 meanwhile).
 - **Verified** in this worktree's editor with Sands' branch of the same name
   (its board and vehicles, three lights, before and after). Not merged.

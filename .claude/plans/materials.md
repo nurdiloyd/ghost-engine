@@ -140,7 +140,7 @@ What stands in the way, found that day:
     MeshRenderer says the same (`coat`, -1 the scene's; `coatRoughness`;
     `sheen`; `sheenRoughness`; `detail`, `detailMillimetres`,
     `detailStrength`): SceneSpec, the component, the scene file, the
-    Inspector. Module ABI 217.
+    Inspector. Module ABI 218 (master took 217 for E123 meanwhile).
   - **The coat** (`CoatWeight`, `CoatRoughness`, `HeldFresnel`): a part's
     own where it says what it is made of; else the scene's, held off what is
     rough itself (`1 - smoothstep(0.5, 0.8, roughness)`); its Fresnel and its

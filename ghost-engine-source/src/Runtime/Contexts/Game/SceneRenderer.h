@@ -622,6 +622,8 @@ private:
         GLint dropMetres = -1;
         GLint deepShade = -1;
         GLint deep = -1;
+        GLint floorRelief = -1;
+        GLint floorLight = -1;
         // Dry to the eye (E54), and flowing (E56).
         GLint speckle = -1;
         GLint specklePixels = -1;
