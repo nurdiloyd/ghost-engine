@@ -9709,6 +9709,22 @@ table has.
   - `set_raster_debug`'s `dustShadows`. Module ABI 216 (the component, the
     motion and the spec grew). E120 is another branch's.
   - Raster only; a system in an object's own space casts none.
+- **E124 Materials read at a glance: the material view first (2026-12-19;
+  branch `claude/materials-d58391`; Sands' G120, D270; its plan
+  [materials.md](materials.md)).** Sands' user wants a tyre to look like
+  rubber, metal like metal, plastic like plastic and glass like glass,
+  in the game's stylised look. The scene's one coat lacquers everything
+  and the models carry free numbers; the plan goes by stages, each shown
+  first.
+  - **M0, built:** `set_raster_debug`'s `materialView` draws each surface
+    as its metallic, roughness, transmission or coat in eleven steps of
+    colour, or the three as red, green and blue, past the tone curve, the
+    frame's occlusion, bloom, shimmer, mirage, grain and ink left out
+    meanwhile. Sands lays a board of eight materials beside its vehicles
+    to measure against. No module ABI change (a debug switch and the
+    renderer's own).
+  - Next, each on the user's word: the modelling pipeline's material
+    library (M1), shading by material (M2), the vehicles baked again (M3).
 
 ## Acceptance
 
@@ -12066,3 +12082,14 @@ Moved here as it stood, since a Status is rewritten and not added to:
 ### 2026-12-16: E121 merged
 
 - Merged into master at the user's "evet, ikisini de master'a birleştirip gönder", with Sands' branch of the same name.
+
+### 2026-12-19: materials read at a glance, the material view (E124)
+
+- **Why:** Sands' user: "ben araç lastiğinin lastik gibi gözükmesini, metal
+  kısımların metal, plastik kısımların plastik, cam kısımların cam gibi
+  gözükmesini istiyorum"; the stages approved with "evet, yeni alan aç ve
+  malzeme tahtasıyla başla".
+- **Done:** the entry E124 above, M0 of [materials.md](materials.md).
+- **Verified** in this worktree's editor (GE 1318) with Sands' branch of the
+  same name: the board's balls and the vehicles read at their numbers in
+  each view, read off the screen's pixels. Not merged.
