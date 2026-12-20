@@ -1533,6 +1533,17 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
             std::filesystem::remove_all(projectInBundle / relative, removeError);
         }
 
+        // The engine build whose player and runtime this export carries,
+        // where the player reads it (Constants::BuildVersion) to write it
+        // into a crash report beside the game's own number: the runtime's
+        // symbols are kept by it. Left out when this editor knows none.
+        const std::string engineBuild = Constants::BuildVersion();
+        if (!engineBuild.empty())
+        {
+            std::ofstream buildVersionFile(destination / resourcesSubdir / "build-version.txt", std::ios::trunc);
+            buildVersionFile << engineBuild << "\n";
+        }
+
         // The images of the project as it was copied, encoded here, so the
         // player's first start encodes none (E87).
         if (ExportEncodesTextures(project.directory))

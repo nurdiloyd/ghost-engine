@@ -605,6 +605,16 @@ int main()
             version = manifest["version"].is_string() ? manifest["version"].get<std::string>()
                                                       : manifest["version"].dump();
         }
+        // Which engine build and which runtime made it, beside the game's own
+        // number: the build's symbols are kept by that number, and a
+        // development runtime's are not a shipping one's. "58 (Ghost Engine
+        // 1323, shipping)"; the engine's number is the one the export wrote
+        // into the game's resources (Constants::BuildVersion), left out where
+        // there is none.
+        const std::string engineBuild = Constants::BuildVersion();
+        const std::string runtimeKind = IsDevelopmentRuntime() ? "development" : "shipping";
+        version += (version.empty() ? "(" : " (") +
+                   (engineBuild.empty() ? std::string() : "Ghost Engine " + engineBuild + ", ") + runtimeKind + ")";
         const std::string crashFolder = Constants::UserDataDir() + "/crashes";
         CrashReports::Install(crashFolder, title.empty() ? std::string("Ghost Engine Game") : title, version,
                               LogService::FilePath());
