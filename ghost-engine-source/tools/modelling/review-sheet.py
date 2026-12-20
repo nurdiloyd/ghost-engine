@@ -1,4 +1,4 @@
-"""Renders a model from the six directions of its reference sheet and sets it
+"""Renders a model from the directions of its reference sheet and sets it
 beside the sheet, the gate AnyMachine's PIPELINE.md (part 2, step 4) puts
 after every build: a build that ran without errors proves nothing about how
 it looks (github.com/apekshik/anymachine, MIT).
@@ -7,17 +7,20 @@ it looks (github.com/apekshik/anymachine, MIT).
         --sheet <its pictures>/hose-reel/turn.jpg \
         --out <its pictures>/hose-reel/review.jpg
 
-The sheet is a six-view turnaround as `nano_banana.py` draws one: on a
-plain light background, top row the front, left end and back elevations,
-bottom row the right end elevation, the top plan view and a three-quarter
-view from the front and a little above. Each view's box is found on the
-sheet by where it differs from the background. The model is rendered in
-Blender (Cycles, a soft grey world and a soft sun, its own baked maps) from
-the same directions, the five elevations and the plan orthographic at one
-scale: the sheet's front view's height is the model's height, so every
-other measure shows where the two differ. Each elevation stands on its
-view's ground line, centred under it; the plan is centred on its view; the
-three-quarter view is fitted to its view's height. The result is the sheet
+The sheet is a turnaround as `nano_banana.py` draws one, on a plain light
+background, in one of two layouts (LAYOUTS, the modelling pipeline's D11):
+since 2026-12-20 eight views in four columns, top row the front, left end,
+back and right end elevations, bottom row the top plan, the bottom plan and
+three-quarter views from the front and from the back, a little above; before
+it six in three columns, top row the front, left end and back elevations,
+bottom row the right end elevation, the top plan and the front three-quarter
+view. Each view's box is found on the sheet by where it differs from the
+background. The model is rendered in Blender (Cycles, a soft grey world and
+a soft sun, its own baked maps) from the same directions, the elevations and
+the plans orthographic at one scale: the sheet's front view's height is the
+model's height, so every other measure shows where the two differ. Each
+elevation stands on its view's ground line, centred under it; a plan is
+centred on its view; a three-quarter view is fitted to its view's height. The result is the sheet
 on the left and the model laid out the same on the right.
 
 The model's front is the game's north (-Z, Blender's +Y; the way
@@ -38,18 +41,49 @@ import subprocess
 import sys
 import tempfile
 
-VIEWS = ["front", "left", "back", "right", "top", "threequarter"]
-# From the model towards the camera, in Blender's axes, and the camera's up.
+# The sheet's layouts (modelling-pipeline.md D11): how many columns its two rows have and its views in reading
+# order.  A sheet drawn before 2026-12-20 is "3x2", six views; one drawn since is "4x2", eight: the four
+# elevations over the top and bottom plans and a three-quarter view from the front and one from the back.
+LAYOUTS = {
+    "3x2": (3, ["front", "left", "back", "right", "top", "threequarter"]),
+    "4x2": (4, ["front", "left", "back", "right", "top", "bottom", "threequarter", "rearquarter"]),
+}
+VIEWS = LAYOUTS["4x2"][1]
+PLANS = ("top", "bottom")                       # orthographic, seen from above and from below: no ground line
+QUARTERS = ("threequarter", "rearquarter")      # in perspective, fitted to their views, never measured
+MEASURED = [view for view in VIEWS if view not in QUARTERS]
+
+
+def ViewsOf(boxes):
+    """The views of a sheet whose boxes SheetViews found, in its order: the layout with as many."""
+    for _, views in LAYOUTS.values():
+        if len(views) == len(boxes):
+            return views
+    raise SystemExit("a sheet of {0} views: it is drawn in none of the layouts ({1})".format(
+        len(boxes), ", ".join(LAYOUTS)))
+
+
+def Behind(direction):
+    """The three-quarter view from the back on the other side: the front one's turned half round."""
+    (x, y, z), up = direction
+    return (-x, -y, z), up
+
+
+# From the model towards the camera, in Blender's axes, and the camera's up.  The top plan has the front at its
+# bottom and the bottom plan at its top, each with the left end on the left as the front view has it: the object
+# seen from above as if tipped forward, from below as if tipped onto its back.
 DIRECTIONS = {
     "front": ((0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
     "left": ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0)),
     "back": ((0.0, -1.0, 0.0), (0.0, 0.0, 1.0)),
     "right": ((-1.0, 0.0, 0.0), (0.0, 0.0, 1.0)),
     "top": ((0.0, 0.0, 1.0), (0.0, -1.0, 0.0)),
+    "bottom": ((0.0, 0.0, -1.0), (0.0, 1.0, 0.0)),
     "threequarter": ((math.sin(math.radians(35.0)) * math.cos(math.radians(22.0)),
                       math.cos(math.radians(35.0)) * math.cos(math.radians(22.0)),
                       math.sin(math.radians(22.0))), (0.0, 0.0, 1.0)),
 }
+DIRECTIONS["rearquarter"] = Behind(DIRECTIONS["threequarter"])
 # A vehicle's sheet (--vehicle): its left side is its own left (-X, its front
 # to the left of the picture), its right side its right, its plan with its
 # front at the top, and the three-quarter view from its front left.
@@ -59,10 +93,12 @@ VEHICLE_DIRECTIONS = {
     "back": ((0.0, -1.0, 0.0), (0.0, 0.0, 1.0)),
     "right": ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0)),
     "top": ((0.0, 0.0, 1.0), (0.0, 1.0, 0.0)),
+    "bottom": ((0.0, 0.0, -1.0), (0.0, 1.0, 0.0)),
     "threequarter": ((-math.sin(math.radians(35.0)) * math.cos(math.radians(22.0)),
                       math.cos(math.radians(35.0)) * math.cos(math.radians(22.0)),
                       math.sin(math.radians(22.0))), (0.0, 0.0, 1.0)),
 }
+VEHICLE_DIRECTIONS["rearquarter"] = Behind(VEHICLE_DIRECTIONS["threequarter"])
 RENDER_SIZE = 1400
 
 
@@ -105,10 +141,11 @@ def MeasuredDirections(measured):
     else:
         side = 1.0 if directions["right"][0][0] < 0 else -1.0
     directions["threequarter"] = ((side * abs(x), y, z), up)
+    directions["rearquarter"] = Behind(directions["threequarter"])
     return directions
 
 
-def RenderViews(model, folder, vehicle=False, swap_ends=False, measured_path=None):
+def RenderViews(model, folder, vehicle=False, swap_ends=False, measured_path=None, views=None):
     import bpy
     from mathutils import Matrix, Vector
 
@@ -118,6 +155,7 @@ def RenderViews(model, folder, vehicle=False, swap_ends=False, measured_path=Non
         directions["left"], directions["right"] = directions["right"], directions["left"]
         (x, y, z), up = directions["threequarter"]
         directions["threequarter"] = ((-x, y, z), up)
+        directions["rearquarter"] = Behind(directions["threequarter"])
     if measured_path:
         with open(measured_path, encoding="utf-8") as file:
             directions = MeasuredDirections(json.load(file))
@@ -172,14 +210,15 @@ def RenderViews(model, folder, vehicle=False, swap_ends=False, measured_path=Non
     scene.collection.objects.link(camera)
     scene.camera = camera
     pixels_per_metre = {}
-    for view in VIEWS:
+    # Only the views the sheet draws (its layout's): a six-view sheet has no bottom plan to lay a render on.
+    for view in views or VIEWS:
         toward, up_hint = (Vector(value) for value in directions[view])
         toward.normalize()
         forward = -toward
         right = forward.cross(up_hint).normalized()
         up = right.cross(forward)
         rotation = Matrix((right, up, -forward)).transposed()
-        if view == "threequarter":
+        if view in QUARTERS:
             camera_data.type = "PERSP"
             camera_data.lens = 50.0
             distance = extent * 2.6
@@ -363,10 +402,13 @@ def ObjectRows(counts, gap=24, thin=2, tallest_thin=20):
     return numpy.arange(first, last)
 
 
-def SheetViews(sheet, hidden=()):
-    """The six views' boxes on the sheet, in its order, and its background.  A view the object's set hides (Sands'
-    Sand Officer's eyes from behind, under its head: object.json's "hidden_views") has no box, None in its place:
-    its cell is read by the layout alone, empty or not, and every other cell as it would be."""
+def SheetViews(sheet, hidden=(), layout=None):
+    """The views' boxes on the sheet, in its order (ViewsOf names them), and its background.  A view the object's
+    set hides (Sands' Sand Officer's eyes from behind, under its head: object.json's "hidden_views") has no box,
+    None in its place: its cell is read by the layout alone, empty or not, and every other cell as it would be.
+    layout is the sheet's (LAYOUTS: object.json's "sheet_layout", which the sheet step records from the prompt it
+    drew with); with none, a sheet whose views are found apart is read by their count, six or eight, and one read
+    by its cells is read as the six-view sheets drawn before the bottom plan was asked for."""
     import numpy
 
     pixels = numpy.asarray(sheet.convert("RGB")).astype(int)
@@ -393,7 +435,7 @@ def SheetViews(sheet, hidden=()):
             bands[-1] = (bands[-1][0], bottom)
         else:
             bands.append((top, bottom))
-    boxes = []
+    boxes, counts = [], []
     for top, bottom in (bands if not hidden else []):
         columns = []
         # A column is a view's where more than a few of the row's pixels are drawn: a view's contact shadow on the
@@ -408,20 +450,28 @@ def SheetViews(sheet, hidden=()):
         for left, right in columns:
             rows = numpy.where(drawn[top:bottom, left:right].any(axis=1))[0]
             boxes.append((left, top + int(rows[0]), right, top + int(rows[-1]) + 1))
-    if len(boxes) != 6:
+        counts.append(len(columns))
+    # Found apart, the views are the layout's when there are as many as it has; with no layout given, six in any
+    # rows are the six-view sheet's, as they always were, and eight in two rows of four the eight-view sheet's.
+    if layout is not None:
+        found = len(boxes) == len(LAYOUTS[layout][1])
+    else:
+        found = len(boxes) == 6 or counts == [4, 4]
+    if not found:
         # A shaded background (a studio's falloff) reads as drawn all over:
-        # then each cell of the three-by-two layout is read against the
-        # colour round its own edge.  So is a sheet with a view its set hides,
+        # then each cell of the layout's grid is read against the colour
+        # round its own edge.  So is a sheet with a view its set hides,
         # whose views the bands of rows cannot tell apart.
         boxes = []
         height, width = drawn.shape
+        across, views = LAYOUTS[layout or "3x2"]
         for row in range(2):
-            for column in range(3):
-                if VIEWS[row * 3 + column] in hidden:
+            for column in range(across):
+                if views[row * across + column] in hidden:
                     boxes.append(None)
                     continue
                 top, bottom = row * height // 2, (row + 1) * height // 2
-                left, right = column * width // 3, (column + 1) * width // 3
+                left, right = column * width // across, (column + 1) * width // across
                 cell = pixels[top:bottom, left:right]
                 edge = numpy.concatenate([cell[:12].reshape(-1, 3), cell[-12:].reshape(-1, 3),
                                           cell[:, :12].reshape(-1, 3), cell[:, -12:].reshape(-1, 3)])
@@ -439,14 +489,15 @@ def SheetViews(sheet, hidden=()):
     return boxes, tuple(int(value) for value in background)
 
 
-def Compose(sheet_path, folder, out, given_boxes=None, fit_top=False, measured_path=None, hidden=(), against=None):
+def Compose(sheet_path, folder, out, given_boxes=None, fit_top=False, measured_path=None, hidden=(), against=None,
+            layout=None):
     """The sheet on the left and the model's renders (in folder) laid the same on the right; with `against`, a
     folder of another model's renders, that model's laid in the sheet's place on the left: the full model beside
     the one cut from it (the modelling pipeline's optimize)."""
     from PIL import Image
 
     sheet = Image.open(sheet_path).convert("RGB")
-    boxes, background = SheetViews(sheet, hidden) if given_boxes is None else (given_boxes, None)
+    boxes, background = SheetViews(sheet, hidden, layout) if given_boxes is None else (given_boxes, None)
     if background is None:
         background = tuple(int(value) for value in sheet.getpixel((10, 10)))
     measured = None
@@ -459,7 +510,7 @@ def Compose(sheet_path, folder, out, given_boxes=None, fit_top=False, measured_p
     review.paste(left, (0, 0))
     review.paste(laid, (sheet.width + 8, 0))
     review.save(out, quality=90)
-    print(json.dumps({"saved": str(out), "views": dict(zip(VIEWS, boxes)),
+    print(json.dumps({"saved": str(out), "views": dict(zip(ViewsOf(boxes), boxes)),
                       "against": bool(against)}))
 
 
@@ -470,11 +521,11 @@ def Lay(sheet, boxes, background, folder, fit_top, measured):
     with open(os.path.join(folder, "views.json")) as file:
         measures = json.load(file)
     # The front's height is the object's, or, where its set hides the front, the first elevation's that is drawn.
-    front_box = next(boxes[VIEWS.index(view)] for view in ("front", "back", "left", "right")
-                     if boxes[VIEWS.index(view)] is not None)
+    named = dict(zip(ViewsOf(boxes), boxes))
+    front_box = next(named[view] for view in ("front", "back", "left", "right") if named[view] is not None)
     sheet_pixels_per_metre = (front_box[3] - front_box[1]) / measures["height"]
     laid = Image.new("RGB", sheet.size, background)
-    for view, box in zip(VIEWS, boxes):
+    for view, box in named.items():
         if box is None:
             # A view its set hides is drawn on neither side.
             continue
@@ -492,14 +543,14 @@ def Lay(sheet, boxes, background, folder, fit_top, measured):
                                    Image.LANCZOS)
             laid.paste(render, (round(placed["x"] * factor), round(placed["y"] * factor)), render)
             continue
-        if view == "threequarter" or (view == "top" and fit_top):
+        if view in QUARTERS or (view in PLANS and fit_top):
             scale = min((box[3] - box[1]) / render.height, (box[2] - box[0]) / render.width)
         else:
             scale = sheet_pixels_per_metre / measures["pixelsPerMetre"][view]
         render = render.resize((max(1, round(render.width * scale)), max(1, round(render.height * scale))),
                                Image.LANCZOS)
         centre_x = (box[0] + box[2]) // 2
-        if view in ("top", "threequarter"):
+        if view in PLANS or view in QUARTERS:
             place = (centre_x - render.width // 2, (box[1] + box[3]) // 2 - render.height // 2)
         else:
             place = (centre_x - render.width // 2, box[3] - render.height)
@@ -514,8 +565,9 @@ def Main():
             RenderPanels(arguments[1], arguments[2], arguments[arguments.index("--panels") + 1])
         else:
             measured_path = arguments[arguments.index("--measured") + 1] if "--measured" in arguments else None
+            views = arguments[arguments.index("--views") + 1].split(",") if "--views" in arguments else None
             RenderViews(arguments[1], arguments[2], "--vehicle" in arguments, "--swap-ends" in arguments,
-                        measured_path)
+                        measured_path, views)
         return
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--model", required=True)
@@ -526,32 +578,42 @@ def Main():
     parser.add_argument("--panels", help="a close-up sheet's panels (a JSON file: each panel's target, the way "
                                          "to the camera, the width seen, what to hide): the model rendered from "
                                          "each, laid in the sheet's three-by-two cells")
-    parser.add_argument("--boxes", help="the six views' boxes on the sheet in its order, read by hand where the "
-                                        "background is too shaded to find them: x0,y0,x1,y1;... in its pixels")
+    parser.add_argument("--boxes", help="the views' boxes on the sheet in its order, six or eight, read by hand "
+                                        "where the background is too shaded to find them: x0,y0,x1,y1;... in its "
+                                        "pixels")
+    parser.add_argument("--layout", choices=sorted(LAYOUTS),
+                        help="how the sheet lays its views (object.json's \"sheet_layout\"): 3x2, six views, or "
+                             "4x2, eight, the bottom plan and a back three-quarter view among them; read by the "
+                             "views' count when left out")
     parser.add_argument("--swap-ends", action="store_true",
                         help="the sheet calls the other end its left: its left view is rendered from the right")
     parser.add_argument("--measured", help="the modelling pipeline's measure report (measure.json): the five views "
                                            "rendered from the directions it judged them from and laid where it "
                                            "laid the model, at its scale, a plan drawn turned turned the same")
-    parser.add_argument("--hidden", nargs="*", default=[], choices=VIEWS[:5],
+    parser.add_argument("--hidden", nargs="*", default=[], choices=MEASURED,
                         help="views the object's set hides (object.json's \"hidden_views\"): no box, nothing laid")
     parser.add_argument("--against", help="another model, the full one --model was cut from: rendered the same and "
                                           "laid in the sheet's place on the left, the two side by side")
     parser.add_argument("--blender", default=DefaultBlender())
     options = parser.parse_args()
     if options.against and options.panels:
-        raise SystemExit("--against lays the sheet's six views, not a close-up sheet's panels")
+        raise SystemExit("--against lays the sheet's views, not a close-up sheet's panels")
     boxes = None
     if options.boxes:
         boxes = [tuple(int(value) for value in box.split(",")) for box in options.boxes.split(";")]
-        if len(boxes) != 6:
-            raise SystemExit("--boxes needs six boxes")
+        if len(boxes) not in [len(views) for _, views in LAYOUTS.values()]:
+            raise SystemExit("--boxes needs six boxes or eight")
     with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as against:
         extra = (["--vehicle"] if options.vehicle else []) + (["--swap-ends"] if options.swap_ends else [])
         if options.measured:
             extra += ["--measured", str(pathlib.Path(options.measured).resolve())]
         if options.panels:
             extra = ["--panels", str(pathlib.Path(options.panels).resolve())]
+        else:
+            # Only the views the sheet draws are rendered: read its layout first.
+            from PIL import Image
+            found = boxes or SheetViews(Image.open(options.sheet).convert("RGB"), options.hidden, options.layout)[0]
+            extra += ["--views", ",".join(ViewsOf(found))]
         for model, into in [(options.model, folder)] + ([(options.against, against)] if options.against else []):
             done = subprocess.run([options.blender, "-b", "--factory-startup", "--python-exit-code", "1", "--python",
                                    str(pathlib.Path(__file__).resolve()), "--", "--render",
@@ -572,7 +634,7 @@ def Main():
             # A vehicle's sheet draws its plan smaller than its elevations:
             # fitted.
             Compose(options.sheet, folder, options.out, boxes, options.vehicle, options.measured, options.hidden,
-                    against if options.against else None)
+                    against if options.against else None, options.layout)
 
 
 Main()

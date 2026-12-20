@@ -92,11 +92,11 @@ its place step (Sands' G88 f).
 | ideas | candidate looks drawn from the brief at 1K, four at a time (`ideas/idea-NN.jpg`, laid as `ideas.jpg`) | the user's pick of one |
 | look | the picked idea copied as the look (`look-crop.jpg`) | its numbers: an idea was picked |
 | split | nothing: one model, or a set of parts each cut from the look (below, "Sets") | the user's choice, `one` or `parts` |
-| sheet | the six-view sheet, one Nano Banana edit of the look at 4K | the user's words |
+| sheet | the eight-view sheet ("The sheet's views", below), one Nano Banana edit of the look at 4K | the user's words |
 | closeups | each close-up an edit of its own cut of the sheet at 1K, laid as one sheet | the user's words |
 | breakdown | the parts breakdown, measured off the sheets (by hand, `{concepts}/<slug>-parts.md`); the step was named `parts` until 2026-12-12, and an older object.json and the command line's `parts` are read as it | the user's words |
 | build | the build script without the bake and with no triangle budget: a quick check; with a `recipe.json`, its nodes' parts applied to its base ("A recipe", below) | its numbers: box, n-gons (its triangles told, not judged) |
-| measure | the build's model's outlines over the sheet's five orthographic views (`measure.py`) | its numbers: no band off by more than `outline_mm` |
+| measure | the build's model's outlines over the sheet's orthographic views, the elevations and the plans (`measure.py`) | its numbers: no band off by more than `outline_mm` |
 | bake | the build again with no budget, the wear baked to colour, normal, ORM, exported | its numbers and its maps |
 | review | the baked model beside the sheet and each close-up (`review-sheet.py`) | the user's words |
 | optimize | the last thing done to the model: the build script again with `--budget <the object's budget>` and the bake, its maps baked from the full model, the model the game draws ("The budget", below), and `optimize.jpg`, the full model beside the cut one (`review-sheet.py --against`); a set's is its parts', a recipe's takes its bake as it is | its numbers first (triangles within the budget, box, n-gons, maps), then the user's words |
@@ -721,19 +721,46 @@ was wired and set, its note, the whole's measure before, the measure after
 once it has run, and the user's word at the review. A record whose node
 is made again before it was measured or reviewed is closed with none.
 
+## The sheet's views
+
+Since 2026-12-20 (the engine's plan, D11) the overall sheet is eight
+views in four columns (`templates/sheet.txt`): top row the front, left,
+back and right elevations, standing on a common ground line; bottom row
+the top plan, the bottom plan, and three-quarter views from the front
+and from the back, a little above. The plans are asked for as true
+orthographic projections standing on no ground, the top looking straight
+down with the front edge at the bottom of the view, the bottom looking
+straight up at the underside with the front edge at the top, the left
+end on the left in both, as in the front view (the Observer body's top
+plan, asked as one of five views "standing on a common ground line", was
+drawn three times in perspective, on the ground, its front face showing).
+
+A sheet drawn before is six views in three columns (the top plan and the
+front three-quarter view under the right elevation) and is read as it
+always was. The sheet step records which a sheet is from the prompt it
+drew with (object.json's `"sheet_layout"`, `3x2` or `4x2`), and every
+reader (the views, the grid, the measure, the volume, the review, a
+part held against its set, each sheet in its own) reads it so; a sheet
+with none recorded is read by how many views are found apart, and by its
+cells as a six-view sheet. `pipeline.py views <name> --layout 4x2`
+records it for a sheet placed by hand. An object whose prompt was
+written before keeps it until `prompt <name> sheet --force`.
+
 ## The measure
 
-`measure.py` finds the five orthographic views on the full-size sheet
-(each one's scale from its own height, the plan's fitted), renders the
+`measure.py` finds the orthographic views on the full-size sheet, the
+elevations and the plans (each one's scale from its own height, a plan's
+fitted), renders the
 model as a flat silhouette from each view's direction at that scale, lays
 it on its ground line and nudges it to fit, then measures each outline
 point's distance to the other outline, both ways. Each view is judged in
-ten bands (by height on an elevation, along the length on the plan): a
+ten bands (by height on an elevation, along the length on a plan): a
 band whose mean is over `outline_mm` (12 mm unless object.json says
 otherwise) fails the step, so a fault in one part, a head or a crown, is
 not averaged away in the whole outline. The ground band (`ground_mm`,
-50) is left out, where the drawing's contact shadow and dust lie; the
-plan is compared by its outer outline. A drawn sheet may call either end
+50) is left out, where the drawing's contact shadow and dust lie; a
+plan is compared by its outer outline, the bottom one as the top: the
+same footprint read a second time, from below. A drawn sheet may call either end
 its left: both are tried, and the answer says which (`ends`).
 
 A sheet drawn by a model can disagree with itself (the air tanks' end

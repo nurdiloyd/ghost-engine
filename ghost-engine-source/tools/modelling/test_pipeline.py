@@ -1503,6 +1503,133 @@ class ViewFindingTests(unittest.TestCase):
         self.assertAlmostEqual(views["right"]["pixelsPerMetre"], 256 / 3.2, delta=1.0)
 
 
+class EightViewSheetTests(unittest.TestCase):
+    """The sheet drawn since 2026-12-20 (modelling-pipeline.md D11, Sands' Observer body, whose top plan came out in
+    perspective three times): eight views in four columns, the bottom plan among them, read beside the six-view
+    sheets drawn before it."""
+
+    BACKGROUND = (205, 201, 198)
+
+    def Sheet(self, folder, name, shaded=False):
+        """Eight cells, four by two, 400 by 450 pixels: in each elevation and the two three-quarter views a dark
+        figure 60 pixels wide and 300 high standing on row 400 (850), across the front and back a bar for its arms
+        90 pixels to each side of its middle; in the top plan and the bottom plan a disc 120 across, as
+        SheetAgainstSetTests' six-view sheet draws the same figure."""
+        import numpy
+        from PIL import Image
+        pixels = numpy.zeros((900, 1600, 3), dtype=numpy.uint8)
+        pixels[:, :] = self.BACKGROUND
+        if shaded:
+            pixels[:, :] -= (numpy.arange(1600) // 160).astype(numpy.uint8)[None, :, None]
+        yy, xx = numpy.mgrid[0:900, 0:1600]
+        for row in range(2):
+            for column in range(4):
+                x, y = 400 * column + 200, 450 * row
+                if row == 1 and column < 2:
+                    pixels[(yy - (y + 225)) ** 2 + (xx - x) ** 2 < 60 ** 2] = (40, 90, 160)
+                    continue
+                pixels[y + 100:y + 400, x - 30:x + 30] = (40, 90, 160)
+                if row == 0 and column in (0, 2):
+                    pixels[y + 180:y + 200, x - 90:x + 90] = (40, 90, 160)
+        path = os.path.join(folder, name)
+        Image.fromarray(pixels).save(path)
+        return path
+
+    def test_eight_views_found_apart_are_the_eight_view_sheets(self):
+        import measure
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as folder:
+            sheet = Image.open(self.Sheet(folder, "sheet.png")).convert("RGB")
+        boxes, _ = measure.SheetViews(sheet)
+        self.assertEqual(measure.ViewsOf(boxes), ["front", "left", "back", "right", "top", "bottom", "threequarter",
+                                                  "rearquarter"])
+        # The bottom plan's disc, round (600, 675), 60 across each way.
+        self.assertEqual(boxes[5], (541, 616, 660, 735))
+        views = measure.Calibrate(sheet, (1.8, 0.6, 3.0), 0.0)
+        self.assertEqual(sorted(views), ["back", "bottom", "front", "left", "right", "top"])
+        # The bottom plan is read as the top plan is: no ground line, its scale its width over the object's length.
+        for plan in ("top", "bottom"):
+            self.assertIsNone(views[plan]["ground"])
+            self.assertAlmostEqual(views[plan]["pixelsPerMetre"], 119 / 1.8, delta=1.5)
+        self.assertAlmostEqual(views["right"]["pixelsPerMetre"], 100.0, delta=1.0)
+
+    def test_an_eight_view_sheet_read_by_its_cells_needs_its_layout(self):
+        # A view hidden (or a background too shaded to find the views apart) has the sheet read cell by cell: in
+        # four columns when its layout says so, the bottom plan's cell left out when its set hides it.
+        import measure
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as folder:
+            sheet = Image.open(self.Sheet(folder, "sheet.png", shaded=True)).convert("RGB")
+        boxes, _ = measure.SheetViews(sheet, ["bottom"], "4x2")
+        self.assertEqual(len(boxes), 8)
+        self.assertIsNone(boxes[5])
+        self.assertTrue(all(box is not None for index, box in enumerate(boxes) if index != 5))
+        self.assertEqual((boxes[3][0], boxes[3][2]), (1370, 1430))
+        views = measure.Calibrate(sheet, (1.8, 0.6, 3.0), 0.0, hidden=["bottom"], layout="4x2")
+        self.assertEqual(sorted(views), ["back", "front", "left", "right", "top"])
+        self.assertAlmostEqual(views["front"]["pixelsPerMetre"], 100.0, delta=1.0)
+
+    def test_a_six_view_sheet_is_read_as_it_always_was(self):
+        # Every sheet drawn before 2026-12-20, with no layout recorded: six views, no bottom plan.
+        import measure
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as folder:
+            sheet = Image.open(SheetAgainstSetTests().Sheet(folder, "set.png", 90)).convert("RGB")
+        boxes, _ = measure.SheetViews(sheet)
+        self.assertEqual(measure.ViewsOf(boxes), ["front", "left", "back", "right", "top", "threequarter"])
+        self.assertEqual(sorted(measure.Calibrate(sheet, (1.8, 0.6, 3.0), 0.0, layout="3x2")),
+                         ["back", "front", "left", "right", "top"])
+
+    def test_a_part_drawn_with_eight_views_is_held_against_a_set_drawn_with_six(self):
+        # The Observer's parts are drawn after the change, its set's sheet before it: each sheet read in its own
+        # layout, the bottom plan compared with nothing.
+        import measure
+        with tempfile.TemporaryDirectory() as folder:
+            found = measure.Against(self.Sheet(folder, "part.png"), SheetAgainstSetTests().Sheet(folder, "set.png", 90),
+                                    (1.8, 0.6, 3.0), 12, 0.0, layout="4x2", reference_layout="3x2")
+        self.assertEqual(found["problems"], [])
+        self.assertEqual(sorted(found["views"]), ["back", "front", "left", "right", "top"])
+
+    def test_the_sheet_step_records_the_layout_its_prompt_asked_for(self):
+        import runners
+        template = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "sheet.txt")
+        self.assertEqual(runners.SheetLayout(template), "4x2")
+        with tempfile.TemporaryDirectory() as folder:
+            old = os.path.join(folder, "sheet.txt")
+            with open(old, "w", encoding="utf-8") as file:
+                file.write("Layout: six separate views ... Bottom row: right side elevation, top plan view, "
+                           "three-quarter view from the front and slightly above.")
+            self.assertEqual(runners.SheetLayout(old), "3x2")
+
+    def test_the_prompt_asks_for_true_plans_from_above_and_below(self):
+        # The top plan came out in perspective, standing on the ground, its front face and lens seen at both ends.
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "sheet.txt"),
+                  encoding="utf-8") as file:
+            text = file.read()
+        for words in ("four equal columns and two rows", "top plan view, bottom plan view",
+                      "looks straight down on the object from directly above",
+                      "looks straight up at its underside from directly below", "stand on no ground",
+                      "front edge is at the bottom of the view", "its front edge is at the top"):
+            self.assertIn(words, text)
+        self.assertNotIn("five elevation and plan views", text)
+
+    def test_the_review_renders_the_bottom_plan_and_the_back_three_quarter_view(self):
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "review-sheet.py")
+        with open(path, encoding="utf-8") as file:
+            source = file.read()
+        namespace = {"__name__": "review_sheet_test"}
+        exec(compile(source.replace("\nMain()\n", "\n"), path, "exec"), namespace)
+        for directions in (namespace["DIRECTIONS"], namespace["VEHICLE_DIRECTIONS"]):
+            self.assertTrue(all(view in directions for _, views in namespace["LAYOUTS"].values() for view in views))
+            self.assertEqual(directions["bottom"], ((0.0, 0.0, -1.0), (0.0, 1.0, 0.0)))
+            (x, y, z), _ = directions["threequarter"]
+            self.assertEqual(directions["rearquarter"][0], (-x, -y, z))
+        found = namespace["MeasuredDirections"]({"views": {"front": {"seen_from": "front"},
+                                                           "left": {"seen_from": "right"}}})
+        self.assertEqual(found["rearquarter"][0][0], -found["threequarter"][0][0])
+        self.assertEqual(found["rearquarter"][0][1], -found["threequarter"][0][1])
+
+
 class RegisterTests(unittest.TestCase):
     """register.py: a close-up's drawing found on its cut, and the panel's camera moved to frame it."""
 

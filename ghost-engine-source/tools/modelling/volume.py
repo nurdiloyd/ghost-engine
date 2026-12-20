@@ -73,7 +73,7 @@ def Hull(sheet_path, size, ends="as named", ground_mm=0.0, step=STEP, **reading)
             seen &= ((columns >= 0) & (columns < mask.shape[1]))[:, None] & ((rows >= 0) & (rows < mask.shape[0]))[None, :]
             hull &= seen[:, None, :] if axis == 0 else seen[None, :, :]
         else:
-            # The plan: right is -x, up is -y (measure.DIRECTIONS' top).
+            # A plan: right is -x, up is -y from above and +y from below (measure.DIRECTIONS' top and bottom).
             centre = (box[1] + box[3]) / 2.0 - origin[1]
             columns = numpy.round(middle + right[0] * xs * ppm).astype(int)
             rows = numpy.round(centre - up[1] * ys * ppm).astype(int)

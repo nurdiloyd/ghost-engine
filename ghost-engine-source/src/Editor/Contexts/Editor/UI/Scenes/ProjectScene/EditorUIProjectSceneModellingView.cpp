@@ -197,7 +197,9 @@ namespace
             float middle = found["origin"][0].get<float>();
             float start = found["origin"][1].get<float>();
             float pixelsPerMetre = found["pixelsPerMetre"].get<float>();
-            bool isTop = view.key() == "top";
+            // A plan (the top, or the bottom on a sheet drawn since 2026-12-20)
+            // is measured from its middle both ways, not up from a ground line.
+            bool isTop = found.value("plan", view.key() == "top" || view.key() == "bottom");
             float onScreen = pixelsPerMetre * scale;
             if (onScreen <= 0.0f)
             {
