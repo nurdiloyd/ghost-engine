@@ -475,6 +475,26 @@ module cache under a hash of its own. To check one without Windows, read it
 with `llvm-readobj --coff-imports` and `--coff-exports`: every name the
 module and `<title>.exe` import from the folder's DLLs is one they export.
 
+## Steam
+
+A game on Steam names its app in its manifest, `"steamAppId": <id>`
+(sands-engine.md E12). Its player then opens Steam's own library,
+`steam_api64.dll`, from beside its `.exe` (`src/Player/SteamPlatform`): a
+shipping player started outside Steam asks Steam to start it and ends, a
+development one tells Steam its app by the environment and connects to the
+Steam client running on the machine. Without the library, or without Steam
+running, the game runs as before and its log says why (`[Steam]` lines).
+
+The library is the Steamworks SDK's, which may not go into the repository.
+On Windows the build copies `redistributable_bin/win64/steam_api64.dll` beside
+the player from the SDK's `sdk/` folder that `-DGHOST_STEAMWORKS_SDK=<dir>`
+names, else the environment's `STEAMWORKS_SDK`, else the newest
+`C:/tools/steamworks_sdk_*/sdk`; configure says which (`Carrying Steam's
+library beside the player`). An export keeps it only for a project whose
+manifest names a Steam app, and refuses to export such a project from an
+editor built without it. `GHOST_STEAM_RESTART=0` keeps a shipping player
+from asking Steam to restart it, to try one outside Steam.
+
 ## Export
 
 ```bash

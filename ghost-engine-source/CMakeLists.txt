@@ -342,7 +342,7 @@ endif()
 # project links this beside its own sources and gets an application; the
 # GhostCreateGame the module macro defined is resolved at link time here, because
 # a player has exactly one game and knows which.
-add_library(ghost-player-main STATIC src/Player/PlayerMain.cpp src/Player/PlayerSplash.cpp)
+add_library(ghost-player-main STATIC src/Player/PlayerMain.cpp src/Player/PlayerSplash.cpp src/Player/SteamPlatform.cpp)
 target_link_libraries(ghost-player-main PUBLIC ghost-engine-runtime)
 
 if(NOT GHOST_ENGINE_BUILD_EDITOR)
@@ -471,6 +471,41 @@ if(WIN32)
         COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:GhostPlayer>/PlugIns
         VERBATIM
     )
+
+    # Steam's library beside the player (sands-engine.md E12), which the
+    # player opens for a game whose manifest names a Steam app
+    # (SteamPlatform) and an export keeps only for such a game. It is the
+    # Steamworks SDK's, which is not in the repository (Valve's agreement):
+    # GHOST_STEAMWORKS_SDK names the SDK's sdk/ folder, else the environment's
+    # STEAMWORKS_SDK, else the newest C:/tools/steamworks_sdk_*/sdk. Without
+    # one, the player has no Steam and says so in its log.
+    if(NOT DEFINED GHOST_STEAMWORKS_SDK)
+        if(DEFINED ENV{STEAMWORKS_SDK})
+            file(TO_CMAKE_PATH "$ENV{STEAMWORKS_SDK}" GHOST_STEAMWORKS_SDK)
+        else()
+            file(GLOB GHOST_STEAMWORKS_SDKS LIST_DIRECTORIES true "C:/tools/steamworks_sdk_*/sdk")
+            list(SORT GHOST_STEAMWORKS_SDKS COMPARE NATURAL ORDER DESCENDING)
+            list(LENGTH GHOST_STEAMWORKS_SDKS GHOST_STEAMWORKS_SDK_COUNT)
+            if(GHOST_STEAMWORKS_SDK_COUNT GREATER 0)
+                list(GET GHOST_STEAMWORKS_SDKS 0 GHOST_STEAMWORKS_SDK)
+            endif()
+        endif()
+    endif()
+    set(GHOST_STEAM_LIBRARY "${GHOST_STEAMWORKS_SDK}/redistributable_bin/win64/steam_api64.dll")
+    if(NOT GHOST_STEAMWORKS_SDK STREQUAL "" AND EXISTS "${GHOST_STEAM_LIBRARY}")
+        message(STATUS "Carrying Steam's library beside the player, from ${GHOST_STEAMWORKS_SDK}")
+        add_custom_command(TARGET GhostPlayer POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy "${GHOST_STEAM_LIBRARY}" $<TARGET_FILE_DIR:GhostPlayer>/
+            VERBATIM
+        )
+    else()
+        message(STATUS "No Steamworks SDK (GHOST_STEAMWORKS_SDK, STEAMWORKS_SDK or C:/tools/steamworks_sdk_*): "
+                       "the player goes without Steam's library")
+        add_custom_command(TARGET GhostPlayer POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E rm -f $<TARGET_FILE_DIR:GhostPlayer>/steam_api64.dll
+            VERBATIM
+        )
+    endif()
 endif()
 
 set(APP_ICON "assets/GhostEngine.icns")

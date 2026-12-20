@@ -356,6 +356,20 @@ namespace
         return manifest["exportEncodesTextures"].get<bool>();
     }
 
+    // Whether the project's game is on Steam: its manifest names a Steam app,
+    // "steamAppId" (sands-engine.md E12, SteamPlatform). A Windows export
+    // then keeps Steam's library beside its player, and drops it otherwise.
+    bool NamesSteamApp(const std::filesystem::path& projectDirectory)
+    {
+        std::ifstream manifestIn(projectDirectory / "project.json");
+        if (!manifestIn.is_open())
+        {
+            return false;
+        }
+        nlohmann::json manifest = nlohmann::json::parse(manifestIn, nullptr, false);
+        return manifest.is_object() && manifest.contains("steamAppId") && !manifest["steamAppId"].is_null();
+    }
+
     // Whether an export's models keep the images it encoded (sands-engine.md
     // E118 b): they do not, unless the manifest's "exportKeepsModelImages"
     // is true, for a project whose game reads a model's images itself. A
@@ -1376,6 +1390,26 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
         std::filesystem::path playerExecutable = destination / (bundleName + ".exe");
         if (isForWindows && shipsCarriedPlayer)
         {
+            // Steam's library, which the player carries when the editor was
+            // built with the Steamworks SDK (sands-engine.md E12): kept for a
+            // game on Steam, which cannot be exported without it, and dropped
+            // from any other, which has no business with Steam.
+            const std::filesystem::path steamLibrary = destination / "steam_api64.dll";
+            if (NamesSteamApp(project.directory))
+            {
+                if (!std::filesystem::is_regular_file(steamLibrary, error))
+                {
+                    fail("The project names a Steam app, but this editor's player has no steam_api64.dll: "
+                         "build the editor with the Steamworks SDK (BUILD.md, \"Steam\").");
+                    return;
+                }
+            }
+            else
+            {
+                std::filesystem::remove(steamLibrary, error);
+                error.clear();
+            }
+
             // The debug information of what this export ships, in a folder
             // beside it (sands-engine.md E11): the player's, the runtime's it
             // carries and the module's. A crash's minidump names a module and
