@@ -1243,6 +1243,40 @@ class SetTests(unittest.TestCase):
         self.assertEqual(shed.InputsOf(steps["optimize"]), ["bake_model", "script", "kit", "kit_helpers"])
         self.assertEqual(shed.FileOf("matched_model"), shed.FileOf("bake_model"))
 
+    def test_a_set_stands_its_matched_parts_as_matched(self):
+        # Sands' user, 2026-12-21: "Önce pipeline'ı düzelt", when the floor channel's set stood its basin as drawn,
+        # 15 cm high, where its match had built it to the set's joints, 6 cm, and the game takes that.
+        import combine
+        steps = dict((step.name, step) for step in __import__("core").STEPS)
+        tools = FakeTools()
+        shed = self.SetWithJoints(tools)
+        Object.Load("yard", self.root).PlacePart("yard_shed", (4.0, 1.0, 0.0), 90)
+        # Passed as built: the set stands the part's models as drawn.
+        shed.Approve("match", "zaten buluşuyor", choice="none")
+        whole = Object.Load("yard", self.root)
+        self.assertEqual(whole.InputsOf(steps["build"])[2], "part:yard_shed:check_model")
+        self.assertEqual(whole.InputsOf(steps["bake"])[2], "part:yard_shed:bake_model")
+        shed = Object.Load("yard_shed", self.root)
+        self.assertEqual(whole.FileOf("part:yard_shed:assembled_check_model"), shed.FileOf("check_model"))
+        self.assertEqual(whole.FileOf("part:yard_shed:assembled_bake_model"), shed.FileOf("bake_model"))
+        # Matched: the set's build and bake both stand its model built to the joints, and watch that file.
+        path = os.path.join(Object.FolderOf(self.root, "yard_shed"), "object.json")
+        with open(path, encoding="utf-8") as file:
+            data = json.load(file)
+        data["steps"]["match"] = {"status": "passed", "runs": 1, "notes": [], "why": "", "fingerprint": {},
+                                  "passed": {"by": "user", "date": "2026-12-21", "words": "eşitlendi"}}
+        with open(path, "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps(data, indent=1))
+        shed = Object.Load("yard_shed", self.root)
+        self.assertTrue(shed.Matched())
+        whole = Object.Load("yard", self.root)
+        self.assertEqual(whole.InputsOf(steps["build"])[2], "part:yard_shed:match_model")
+        self.assertEqual(whole.InputsOf(steps["bake"])[2], "part:yard_shed:match_model")
+        self.assertEqual(whole.FileOf("part:yard_shed:assembled_check_model"), shed.FileOf("match_model"))
+        self.assertEqual(whole.FileOf("part:yard_shed:assembled_bake_model"), shed.FileOf("match_model"))
+        self.assertEqual([combine.PART_FILES[port] for port in ("out", "baked")],
+                         ["assembled_check_model", "assembled_bake_model"])
+
     def test_a_sets_match_is_its_parts(self):
         import runners
         self.Part()
