@@ -9769,6 +9769,45 @@ table has.
     it may stand in a harder light than the calm scene round it.
   - Module ABI 216 to 217 (GroundLayerLook grew).
 
+**E12a — The player joins Steam (built on branch `steam-sdk`, not
+merged).** The first of E12, for Sands' roadmap item "Steamworks SDK oyuna
+bağlı" (2026-12-21, the user's "Evet, başla" to the SDK and the service).
+
+- **What.** A game names its Steam app in its manifest, `"steamAppId"`.
+  Its player (`src/Player/SteamPlatform`) opens Steam's own
+  `steam_api64.dll` from beside its `.exe` and calls Steam's flat C
+  functions found by name (`SteamAPI_RestartAppIfNecessary`,
+  `SteamAPI_InitFlat`, `SteamAPI_RunCallbacks`, `SteamAPI_Shutdown`), so
+  no SDK header or import library is needed to build, and nothing changes
+  for a game that names no app or a machine without Steam: the log says
+  why (`[Steam]`). A shipping player started outside Steam asks Steam to
+  start it and ends; a development one never does (run_export starts it)
+  and tells Steam its app by `SteamAppId`/`SteamGameId`, as a
+  `steam_appid.txt` would. Callbacks run once a frame, the splash's
+  included; Steam is let go of after the game has saved. No ABI change: a
+  game module asks nothing of Steam yet (achievements, cloud and lobbies
+  are the next parts, and will).
+- **The library.** The Steamworks SDK is not in the repository (Valve's
+  agreement, coop.md G12f). The Windows build copies
+  `redistributable_bin/win64/steam_api64.dll` beside the player from the
+  SDK that `GHOST_STEAMWORKS_SDK`, `STEAMWORKS_SDK` or the newest
+  `C:/tools/steamworks_sdk_*/sdk` gives (SDK 1.65 on this PC); the editor
+  carries the player's folder whole. An export keeps it only for a project
+  that names a Steam app, and refuses one from an editor built without it.
+  `THIRD_PARTY_NOTICES.txt` 16. The editor's manifest save keeps
+  `steamAppId` (it writes back only the keys it knows).
+- **Verified (2026-12-21):** the engine worktree built (GE 1321 - Dev
+  (ekranda-alan-olusmas-c898be)), configure saying "Carrying Steam's library
+  beside the player, from C:/tools/steamworks_sdk_165/sdk"; Sands opened
+  and built in it kept `steamAppId` in its manifest; its development
+  export carries `steam_api64.dll`. Run with no Steam client: "[Steam]
+  Could not connect ... Steam is probably not running", the game ran and
+  quit with exit code 0. Run with Steam open: "[Steam] Connected to Steam
+  for app 4835480", at quit "[Steam] Let go of Steam" and exit code 0; the
+  user saw Steam's overlay open on Shift+Tab and "playing" in Steam
+  ("katman açıldı, oynuyor görünüyor"). The shipping player's restart
+  through Steam is tried with the shipping export uploaded to Steam.
+
 ## Acceptance
 
 - Every item is generic: nothing in the engine names Sands.
@@ -12165,3 +12204,10 @@ Moved here as it stood, since a Status is rewritten and not added to:
 - Merged into master at Sands' user's "master'a birleştir", with Sands'
   branch of the same name (GE 1320). Master's E123 was merged into the
   branch first; both had raised the module ABI to 217, so this one is 218.
+
+### 2026-12-21: E12a begun
+
+- Sands' Steam app exists (4835480, its store page public); the
+  Steamworks SDK 1.65 was downloaded to C:/tools at the user's word. E12a
+  (the player joins Steam) written on branch `steam-sdk`, with Sands'
+  branch of the same name naming the app.
