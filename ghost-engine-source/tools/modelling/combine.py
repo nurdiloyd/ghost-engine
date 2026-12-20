@@ -56,7 +56,8 @@ STATE_FORMAT = 2
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 SESSION_TOOLS = ("session.py", "placing.py")     # what builds the session: changed, its nodes are built again
 WORST = ("missing", "waits", "new", "stale", "fresh", "kept", "set")     # a group's condition is its worst node's
-PART_FILES = {"out": "check_model", "baked": "bake_model"}               # a part's outputs, as its own steps' files
+# A part's outputs, as its own steps' files: as built to its set's joints once matched (Object.AssembledKey).
+PART_FILES = {"out": "assembled_check_model", "baked": "assembled_bake_model"}
 PART_WORDS = {"out": ("checked model", "build"), "baked": ("baked model", "bake")}
 # What the graph is run to: the build's mesh, written as the check model, or the bake's, as the baked one.
 TARGETS = {"model": ("check_model", "check_stats"), "game": ("bake_model", "bake_stats")}

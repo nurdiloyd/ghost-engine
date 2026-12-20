@@ -135,7 +135,10 @@ in Sands is never broken by the move.
   matched part runs with `--match` too. A set's match is its parts'; one model alone has nothing to
   match and passes it as it is; an object cut to its budget before the step keeps its match as
   history until it is built again. The drawings are never bent to the joints: the measure stays the
-  part against its own sheet.
+  part against its own sheet. A set's build and bake stand a matched part as matched, its match's
+  model (`Object.AssembledKey`), and one passed as built as drawn, so the set's measure, review and
+  place show the parts the game takes (Sands' user, 2026-12-21: "Önce pipeline'ı düzelt", when the
+  floor channel's set stood its basin as drawn, 15 cm high, where the game takes it matched, 6 cm).
 - **D13 Each view its own words, and the views held together** (asked by Sands' Observer session,
   2026-12-21, after every part of the Observer set had its side elevations or plans drawn again or
   mended with Nano Banana 3, about $0.04 a mend and $0.113 a drawing, a cost the user minds). The
@@ -850,3 +853,11 @@ by piece).
   prevent). Told though passed: the set's bottom plan, whose thin wings are drawn too faint for the
   view's box, and the body's plans, 11 to 20 % off where its bottom plan's box takes in more than
   the body. Verified: test_pipeline.py, 145 tests (seven new, one updated); no drawing made.
+- 2026-12-21, D12, a set stands its matched parts as matched, at Sands' user's "Önce pipeline'ı
+  düzelt": the floor channel set's build, assembled of its four parts, stood the basin as drawn
+  (0.149 m high), not as its match built it to the set's joints (0.06 m), the model the game takes.
+  A set's build and bake now read a matched part's match model (`Object.AssembledKey`,
+  `PartModelKey`; the recipe graph's part node, `combine.PART_FILES`, through the keys
+  `assembled_check_model` and `assembled_bake_model`) and watch it, so a part matched again turns
+  its set stale; a part passed as built, or with no match, is read as before, its fingerprint keys
+  unchanged. Verified: test_pipeline.py, one test new.
