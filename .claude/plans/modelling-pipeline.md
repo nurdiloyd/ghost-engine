@@ -1,8 +1,8 @@
 # The modelling pipeline in the engine
 
-**Status:** active (2026-12-18): M1 to M4, M5 a and D9 merged; D10, the optimize moved to the end, on
-branch `claude/optimize-last`. M6 on branch `claude/modelling-node-renders`: each objects' map node
-shows its model as the engine draws it; D11, the sheet's bottom plan, on `claude/sheet-bottom-view`.
+**Status:** active (2026-12-21): M1 to M4, M5 a, D9, D10 (the optimize last) and D11 (the sheet's
+bottom plan) merged; M6 on branch `claude/modelling-node-renders`. D12, the match step that brings a
+set's parts to the set's joints, on `claude/pipeline-set-match-step-0f187c`, not merged.
 
 ## Problem
 
@@ -121,6 +121,20 @@ in Sands is never broken by the move.
   perspective, standing, its front face seen. The measure judges the bottom plan as the top, by its
   outer outline. A sheet drawn with six views keeps being read as six (object.json's
   `"sheet_layout"`, recorded by the sheet step from its prompt): nothing drawn turns stale.
+- **D12 A set's parts matched to its joints** (Sands' user, 2026-12-21, on the floor water channel
+  set, whose parts each drawn on their own sheet came out at sizes that do not meet: "diğer
+  modeller'le eşitleme, için pipeline'a yeni bir adım ekleyelim, orda olsun"; asked where,
+  "Review'dan sonra"; to what, "Setin ortak ölçüleri"; how, "Hep Codex'e düzeltme"). A step of its
+  own, `match`, between the review and the optimize: each part is built, measured, baked and
+  reviewed as drawn, then built again to the set's joints, the numbers written once in the set's
+  breakdown under `Joints` as a JSON block and approved with it. The part's build script, mended by
+  Codex, takes `--match <joints.json>` and reports each joint as it made it; the step judges those
+  against the set's, then lays the part as drawn beside it as matched (`match.jpg`) for the user's
+  word. A part that meets the joints as it is passes as built (`--choice none`). The optimize of a
+  matched part runs with `--match` too. A set's match is its parts'; one model alone has nothing to
+  match and passes it as it is; an object cut to its budget before the step keeps its match as
+  history until it is built again. The drawings are never bent to the joints: the measure stays the
+  part against its own sheet.
 
 ## Milestones
 
@@ -792,3 +806,18 @@ by piece).
   this branch as under master, and the plot stake's measure report and review picture are the same;
   a sheet of eight laid from the toolbox's own renders measures within 1.5 mm in every view (the
   bottom plan 0.4 mm) and its review lays all eight.
+- 2026-12-21, D12, at Sands' user's "diğer modeller'le eşitleme, için pipeline'a yeni bir adım
+  ekleyelim, orda olsun" ("Review'dan sonra", "Setin ortak ölçüleri", "Hep Codex'e düzeltme"): the
+  `match` step after the review and before the optimize (`core.py`: `Joints`, `SetJoints`,
+  `Matched`, `MatchesNothing`, `MatchProblems`; `runners.Match`, `WriteJoints`, `RunScript(...,
+  joints=)`). A part's match is watched for its set's joints alone (`JointsPrint`); its optimize
+  reads and cuts the matched model; `--choice none` passes it as built; a set's passes on its parts';
+  one model alone passes it by "alone" (neither run nor approved); an object whose optimize passed
+  before the step has it as history, asked again at its next build. The editor's panel lists the
+  step, shows its model on the stage and `match.jpg`, words its passes, hides Run and Approve for
+  one model alone and offers **As built** beside **Approve** for a part. Verified:
+  test_pipeline.py, 137 tests (five new, two updated for the new step); all 45 objects of Sands'
+  master show the same conditions under this branch as under master, the match line apart (13
+  alone, 28 history, the floor channel set's four pending); the worktree's editor (GE 1321) built
+  and its panel shown with the toolbox's match ("one model alone: nothing to match") and the floor
+  channel basin's (Run match, As built, Approve).

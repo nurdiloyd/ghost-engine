@@ -18,10 +18,19 @@ and its steps in the method's order, each with its outputs, its numbers and how 
     measure   the build's model's outlines over the sheet's views, in mm  passes on its numbers
     bake      the build again with the wear baked, exported, no budget    passes on its numbers
     review    the baked model beside the sheet and beside each close-up   passes on the user's words
+    match     a set's part brought to the set's joints (its breakdown's   passes on its numbers, then
+              "Joints"), its build script run again with --match, shown    on the user's words
+              beside the model as drawn; nothing to match for one model
     optimize  the build script run again at the object's triangle budget  passes on its numbers, then
               (--budget), its maps baked from the full model: the model   on the user's words
               the game draws, shown beside the full one
     place     the optimized model in the game                             passes on the user's words
+
+A set's parts are each drawn on a sheet of their own and built as drawn (the drawings win in form and proportion), so
+they come out at sizes that do not meet.  The match (Sands' user, 2026-12-21: "diğer modeller'le eşitleme, için
+pipeline'a yeni bir adım ekleyelim"; where, "Review'dan sonra"; to what, "Setin ortak ölçüleri"; how, "Hep Codex'e
+düzeltme") makes them agree in a step of its own, the drawings left as they are: the set's joint numbers are written
+once in its breakdown, and each part's build script, mended by Codex, builds the part to them when told --match.
 
 Optimization is the last thing done to a model (Sands' user, 2026-12-18: "point optimizasyonu her şeyden sonra
 olacak, bunu pipeline'a da kaydedelim"): the model is built, measured, baked and reviewed at full detail with no
@@ -99,6 +108,12 @@ STEPS = [
          "the build again, with no budget, with the wear baked to colour, normal and ORM, and exported"),
     Step("review", "user", ["bake_model", "sheet", "closeups", "panels", "measure_overlay"], ["review", "review_close"],
          "the baked model beside the sheet from its six directions and beside each close-up from its camera"),
+    # A set's parts brought to the set's joints (modelling-pipeline.md D12): after each part is reviewed as drawn,
+    # before it is cut to its budget.  One model alone has nothing to match and passes it as it is (Own).
+    Step("match", "user", ["bake_model", "script", "kit", "kit_helpers"], ["match_stats", "match_model", "match_review"],
+         "a set's part brought to the set's joints, the numbers written once in the set's breakdown: its build "
+         "script run again with --match and the bake, judged by the joints it reports, then shown beside the "
+         "model as drawn for the user's word", judged=True),
     Step("optimize", "user", ["bake_model", "script", "kit", "kit_helpers"],
          ["optimize_stats", "optimize_model", "optimize_review"],
          "the build script run again with the object's triangle budget (--budget), its maps baked from the full "
@@ -162,6 +177,11 @@ DEFAULT_FILES = {
     "check": "{drafts}/check",
     "check_stats": "{drafts}/check/stats.json",
     "check_model": "{drafts}/check/{asset}.glb",
+    "match": "{drafts}/match",
+    "match_stats": "{drafts}/match/stats.json",
+    "match_model": "{drafts}/match/{asset}.glb",
+    "match_joints": "{drafts}/match/joints.json",
+    "match_review": "{images}/match.jpg",
     "optimize": "{drafts}/optimize",
     "optimize_stats": "{drafts}/optimize/stats.json",
     "optimize_model": "{drafts}/optimize/{asset}.glb",
@@ -184,6 +204,9 @@ SET_FILES = ("brief", "ideas_prompt", "ideas", "ideas_folder")
 
 # The split step's two choices.
 SPLIT_CHOICES = ("one", "parts")
+
+# The heading of a set's breakdown under which its joints are written, as a ```json block (Joints).
+JOINTS_HEADING = "Joints"
 
 
 class PipelineError(Exception):
@@ -270,6 +293,13 @@ class Object:
                                                     "date": data["steps"]["build"].get("passed", {}).get("date", Today()),
                                                     "why": "built within its budget before the pipeline had its "
                                                            "optimize step"}}
+        # An object cut to its budget before the pipeline had its match step (2026-12-21) went on as drawn: its match
+        # is history, passed with nothing to watch, so nothing after it turns stale.  Its next build asks it again.
+        if "match" not in data["steps"] and data["steps"].get("optimize", {}).get("status") == "passed":
+            data["steps"]["match"] = {"status": "passed", "runs": 0, "notes": [], "why": "", "fingerprint": {},
+                                      "passed": {"by": "history",
+                                                 "date": data["steps"]["optimize"].get("passed", {}).get("date", Today()),
+                                                 "why": "cut to its budget before the pipeline had its match step"}}
         # A step or a setting added to the pipeline since the file was written starts as new.
         for step in STEPS:
             data["steps"].setdefault(step.name, {"status": "pending", "runs": 0, "notes": []})
@@ -495,6 +525,88 @@ class Object:
     def IsSet(self):
         return not self.data.get("parent") and bool(self.Parts())
 
+    def MatchesNothing(self):
+        """One model alone, neither a part nor a set: it has no joints to meet, and its match passes as it is."""
+        return not self.data.get("parent") and not self.IsSet()
+
+    def MatchChoice(self):
+        """How its match passed: "none" when the user passed it as built (the part meets its set's joints as it
+        is), else None."""
+        state = self.data["steps"].get("match", {})
+        return (state.get("passed") or {}).get("choice") if state.get("status") == "passed" else None
+
+    def MatchHistory(self):
+        state = self.data["steps"].get("match", {})
+        return state.get("status") == "passed" and (state.get("passed") or {}).get("by") == "history"
+
+    def Matched(self):
+        """A part built to its set's joints: its match passed on a model built with --match (not as built, and not
+        history), which its optimize then cuts."""
+        state = self.data["steps"].get("match", {})
+        return bool(self.data.get("parent")) and state.get("status") == "passed" and not self.MatchHistory() and \
+            self.MatchChoice() != "none"
+
+    def Joints(self):
+        """A set's joints: the numbers every part meets where it joins another (a scale, a kerb's height, a bed's
+        level, in metres), written once in its breakdown as a ```json block under a heading "Joints".  None when its
+        breakdown has none."""
+        path = self.PathOf("breakdown")
+        if not os.path.isfile(path):
+            return None
+        with open(path, encoding="utf-8") as file:
+            lines = file.read().splitlines()
+        heading = None
+        for number, line in enumerate(lines):
+            stripped = line.strip()
+            if stripped.startswith("#") and stripped.lstrip("#").strip().split(" ")[0].rstrip(":") == JOINTS_HEADING:
+                heading = number
+                break
+        if heading is None:
+            return None
+        block = None
+        for number in range(heading + 1, len(lines)):
+            stripped = lines[number].strip()
+            if stripped.startswith("#") and not stripped.startswith("#!"):
+                break
+            if stripped.startswith("```"):
+                if block is None:
+                    block = []
+                    continue
+                break
+            if block is not None:
+                block.append(lines[number])
+        if block is None:
+            raise PipelineError("{0}'s breakdown has a \"{1}\" heading with no ```json block under it: {2}".format(
+                self.name, JOINTS_HEADING, self.FileOf("breakdown")))
+        try:
+            joints = json.loads("\n".join(block))
+        except ValueError as error:
+            raise PipelineError("{0}'s joints are not JSON ({1}): {2}".format(self.name, error, self.FileOf("breakdown")))
+        if not isinstance(joints, dict) or not joints:
+            raise PipelineError("{0}'s joints are a JSON object of named numbers: {1}".format(
+                self.name, self.FileOf("breakdown")))
+        return joints
+
+    def SetJoints(self):
+        """A part's set's joints, which its match builds it to; refused while the set has none."""
+        whole = self.Whole()
+        if whole is None:
+            raise PipelineError("{0} is no part of a set: it has no joints to meet".format(self.name))
+        joints = whole.Joints()
+        if joints is None:
+            raise PipelineError("{0} has no joints: write them in its breakdown, {1}, as a ```json block under a "
+                                "heading \"{2}\"".format(whole.name, whole.FileOf("breakdown"), JOINTS_HEADING))
+        return joints
+
+    def JointsPrint(self):
+        """The set's joints as one SHA-1, which a part's match is watched for: the set's breakdown's other words
+        changed leave it as it was."""
+        try:
+            joints = self.SetJoints()
+        except PipelineError:
+            joints = None
+        return hashlib.sha1(json.dumps(joints, sort_keys=True).encode("utf-8")).hexdigest()
+
     def NoCloseups(self):
         """A part whose close-ups the user passed with none (approve closeups --choice none; Sands' Sand Officer's
         eyes, 2026-12-10: a part too small and plain to need one): its parts breakdown and its review read its
@@ -530,6 +642,18 @@ class Object:
         if step.name == "optimize" and self.IsSet():
             # A set's parts are each cut by their own optimize, and the set is placed as its parts.
             return ["part:{0}:game_model".format(name) for name in self.Parts()]
+        if step.name == "match":
+            if self.IsSet():
+                # A set's parts are each matched, and shown to the user, by their own match.
+                return ["part:{0}:matched_model".format(name) for name in self.Parts()]
+            if self.MatchesNothing():
+                return []
+            if self.MatchChoice() == "none":
+                # Passed as built: the user saw the baked model meet the joints.
+                return ["bake_model"]
+        if step.name == "optimize" and self.Matched():
+            # Cut from the part as matched: its build script run with --match and the budget.
+            return ["match_model", "script", "kit", "kit_helpers"]
         if step.name == "optimize" and self.HasRecipe():
             # A recipe's game mesh is its bake's (combined-modelling.md D39 c): no script of its own to run again.
             return ["bake_model"]
@@ -620,7 +744,9 @@ class Object:
             return ["optimize_stats", "optimize_model"]
         if step.name == "optimize" and self.OptimizedBefore():
             return []
-        if self.IsSet() and step.name in ("closeups", "place", "optimize"):
+        if self.IsSet() and step.name in ("closeups", "place", "optimize", "match"):
+            return []
+        if step.name == "match" and (self.MatchesNothing() or self.MatchHistory() or self.MatchChoice() == "none"):
             return []
         if self.IsSet() and step.name == "review":
             return ["review"]
@@ -733,6 +859,9 @@ class Object:
         if key == "game_model":
             # The model the game takes, whichever file that is (GameModelKey).
             return self.FileOf(self.GameModelKey())
+        if key == "matched_model":
+            # The model its match passed on: built to the joints, or the bake as built.
+            return self.FileOf("match_model" if self.Matched() else "bake_model")
         pattern = self.data["files"].get(key, DEFAULT_FILES.get(key))
         if pattern is None:
             raise PipelineError("no file named '{0}'".format(key))
@@ -792,6 +921,10 @@ class Object:
                 prints[key] = self.HashOf(self.PathOfKey(key))
         if step.name == "look" and self.data.get("parent") and self.data.get("cut"):
             prints["cut"] = hashlib.sha1(json.dumps(self.data.get("cut")).encode("utf-8")).hexdigest()
+        if step.name == "match" and self.data.get("parent") and self.MatchChoice() != "none" and \
+                not self.MatchHistory():
+            # Built to its set's joints: the joints changed, it is built again.
+            prints["joints"] = self.JointsPrint()
         if step.name == "split" and not self.data.get("parent"):
             # The choice was made of these parts: one made or taken away since asks it again.
             prints["split"] = self.SplitPrint()
@@ -820,6 +953,8 @@ class Object:
             return "its cut of " + self.data.get("parent", "the set") + "'s look"
         if key == "split":
             return "its parts"
+        if key == "joints":
+            return "its set's joints"
         return self.FileOf(key)
 
     def HashOf(self, path):
@@ -845,6 +980,8 @@ class Object:
         """'pending', 'passed', 'stale', 'absent', 'failed' or 'rejected', and why: a step that passed is stale when
         a file it saw has changed, absent when only its drafts are missing (git keeps no drafts, so another worktree
         has none until they are copied in), and either when a step before it is so."""
+        if name == "match" and self.MatchesNothing():
+            return self.Own(name)
         condition, why = self.Own(name)
         # A part's split is its set's (a part is one model), not something its own look waits on.
         if name == "split" and (self.StateOf(name).get("passed") or {}).get("by") == "set":
@@ -861,6 +998,8 @@ class Object:
 
     def Own(self, name):
         """The step's condition by its own files alone."""
+        if name == "match" and self.MatchesNothing():
+            return "passed", ""
         state = self.StateOf(name)
         step = STEPS[STEP_NAMES.index(name)]
         if state["status"] != "passed":
@@ -920,13 +1059,18 @@ class Object:
         """Run a step's tool, then, for a step its numbers pass, judge them."""
         step = STEPS[STEP_NAMES.index(name)]
         self.NotTheSets(name)
+        if name == "match" and self.MatchesNothing():
+            raise PipelineError("{0} is one model alone: it has no set's joints to meet, and its match passes as it "
+                                "is".format(self.name))
         blocker = self.Blocker(name)
         if blocker:
             raise PipelineError("{0} cannot run: {1}".format(name, blocker))
         if name not in runners:
             raise PipelineError("{0} has no tool to run: its outputs are made by hand ({1}), then approved"
                                 .format(name, ", ".join(self.FileOf(key) for key in step.outputs)))
-        if self.IsSet() and name in ("build", "bake", "optimize"):
+        if name == "match" and not self.IsSet():
+            self.JointsReady()
+        if self.IsSet() and name in ("build", "bake", "optimize", "match"):
             problems = self.PartsNotReady(name)
             if problems:
                 raise PipelineError("the set's {0} is its parts': {1}".format(name, "; ".join(problems)))
@@ -940,6 +1084,9 @@ class Object:
         if name == "build" and (self.OptimizedBefore() or self.OptimizedFirst()) and not options.get("dry_run"):
             # Built again, it is cut to its budget by the optimize step like any other, after its review.
             self.data["steps"]["optimize"] = {"status": "pending", "runs": 0, "notes": []}
+        if name == "build" and self.MatchHistory() and not options.get("dry_run"):
+            # Built again, a part meets its set's joints by the match step like any other.
+            self.data["steps"]["match"] = {"status": "pending", "runs": 0, "notes": []}
         state = self.StateOf(name)
         state["runs"] += 1
         self.Log(name, "run", run=state["runs"])
@@ -963,14 +1110,26 @@ class Object:
                 return numbers
         if step.gate == "numbers":
             self.Pass(name, by="numbers")
-        elif name == "optimize" and self.IsSet():
-            # A set's optimize is its parts': each was cut, and shown to the user, by its own.
+        elif name in ("optimize", "match") and self.IsSet():
+            # A set's optimize and match are its parts': each was cut, or matched, and shown to the user, by its own.
             self.Pass(name, by="parts")
         else:
             state["status"] = "pending"
             state["why"] = "run {0} waits for the user's words".format(state["runs"])
             self.Save()
         return numbers
+
+    def JointsReady(self):
+        """A part's match needs its set's joints, approved with the set's breakdown."""
+        if self.HasRecipe():
+            raise PipelineError("{0} is built by a recipe, which has no match mode yet: pass its match as built "
+                                "(--choice none) when it meets its set's joints".format(self.name))
+        whole = self.Whole()
+        self.SetJoints()
+        condition, why = whole.Condition("breakdown")
+        if condition != "passed":
+            raise PipelineError("{0}'s joints are its breakdown's, which is {1}{2}: the user approves them there "
+                                "first".format(whole.name, condition, (": " + why) if why else ""))
 
     def NotTheSets(self, name):
         """A part's brief and ideas are its set's: they are written, drawn and approved there."""
@@ -993,7 +1152,7 @@ class Object:
         if held.get("library") and path and os.path.exists(path):
             import materials
             if materials.Hash(path) != held["library"]:
-                model = self.PathOf("optimize_model" if name == "optimize" else "bake_model")
+                model = self.PathOf({"optimize": "optimize_model", "match": "match_model"}.get(name, "bake_model"))
                 if not os.path.exists(model):
                     return problems + ["materials: judged against another library; run it again"]
                 try:
@@ -1015,9 +1174,11 @@ class Object:
             if "problems" not in numbers:
                 return ["no judgement of the outlines"]
             return ["off its drawing: " + problem for problem in numbers["problems"]]
-        if name == "optimize" and self.IsSet():
-            # A set's parts are each cut, and judged, by their own optimize.
+        if name in ("optimize", "match") and self.IsSet():
+            # A set's parts are each cut, or matched, and judged, by their own.
             return []
+        if name == "match":
+            return self.MatchProblems(numbers)
         problems = []
         if numbers.get("tris") is None:
             problems.append("no triangle count")
@@ -1047,6 +1208,35 @@ class Object:
         for crossing in numbers.get("clearance", {}).get("problems", []):
             problems.append(crossing)
         return problems
+
+    def MatchProblems(self, numbers):
+        """A matched part's numbers: its build script took the joints (it reports them, as measured on the model it
+        made, under "match") and met each it reports within the object's tolerance; its faces and maps as a bake's.
+        Its box is the joints', not the drawing's, so it is not judged against the object's size."""
+        problems = []
+        took = numbers.get("match")
+        if not isinstance(took, dict) or not took:
+            problems.append("its build script took no joints (no \"match\" in its numbers): its match mode is a "
+                            "mend for Codex")
+        else:
+            try:
+                joints = self.SetJoints()
+            except PipelineError as error:
+                joints = {}
+                problems.append(str(error))
+            tolerance = self.data["tolerance_mm"] / 1000.0
+            for key in sorted(joints):
+                wanted, made = joints[key], took.get(key)
+                if isinstance(wanted, (int, float)) and isinstance(made, (int, float)) and \
+                        abs(made - wanted) > tolerance:
+                    problems.append("{0}: {1} where the set's joints say {2}".format(key, made, wanted))
+        if numbers.get("tris") is None:
+            problems.append("no triangle count")
+        if numbers.get("ngons"):
+            problems.append("{0} n-gons".format(numbers["ngons"]))
+        for missing in numbers.get("missing", []):
+            problems.append("no " + missing)
+        return problems + self.MaterialProblems("match", numbers)
 
     def Fail(self, name, why):
         state = self.StateOf(name)
@@ -1090,10 +1280,13 @@ class Object:
         self.NotTheSets(name)
         if step.gate != "user":
             raise PipelineError("{0} passes on its numbers, not on words: run it".format(name))
-        if name == "optimize" and self.IsSet():
-            raise PipelineError("a set's optimize is its parts': each part's is approved on its own, then the set's "
-                                "is run")
-        if step.judged:
+        if name in ("optimize", "match") and self.IsSet():
+            raise PipelineError("a set's {0} is its parts': each part's is approved on its own, then the set's "
+                                "is run".format(name))
+        if name == "match" and self.MatchesNothing():
+            raise PipelineError("{0} is one model alone: its match passes as it is".format(self.name))
+        asBuilt = name == "match" and choice == "none"
+        if step.judged and not asBuilt:
             # Its numbers first: only a run inside its limits is shown for the user's word.
             if not self.StateOf(name).get("numbers"):
                 raise PipelineError("{0} cannot be approved: run it first".format(name))
@@ -1124,12 +1317,17 @@ class Object:
                 raise PipelineError("the close-ups pass on their pictures, or with --choice none: none drawn")
             if not self.data.get("parent"):
                 raise PipelineError("only a part's close-ups pass with none: {0} is not a part".format(self.name))
+        elif name == "match" and choice:
+            # A part that meets its set's joints as it is passes on the user's word with none built to them.
+            if choice != "none":
+                raise PipelineError("the match passes on its run, or with --choice none: the part as built")
         elif choice:
-            raise PipelineError("only the ideas, the split and a part's close-ups (none) are chosen from")
+            raise PipelineError("only the ideas, the split, a part's close-ups (none) and its match (none) are "
+                                "chosen from")
         blocker = self.Blocker(name)
         if blocker:
             raise PipelineError("{0} cannot be approved: {1}".format(name, blocker))
-        outputs = [] if name == "closeups" and choice == "none" else self.OutputsOf(step)
+        outputs = [] if (name == "closeups" and choice == "none") or asBuilt else self.OutputsOf(step)
         missing = self.Missing(step, outputs)
         if missing:
             raise PipelineError("{0} cannot be approved: missing {1}".format(name, ", ".join(missing)))
@@ -1178,6 +1376,10 @@ class Object:
                 rows[-1]["choice"] = self.Chosen() if passed.get("by") == "set" else passed.get("choice")
             if step.name == "split":
                 rows[-1]["choice"] = (state.get("passed") or {}).get("choice")
+            if step.name == "match" and self.MatchesNothing():
+                # One model alone: nothing to match, passed as it is.
+                made = self.data["log"][0]["time"][:10] if self.data.get("log") else Today()
+                rows[-1]["passed"] = {"by": "alone", "date": made}
         following = next((row["step"] for row in rows if row["condition"] != "passed"), None)
         return {"name": self.name, "title": self.data["title"], "kind": self.data.get("kind", "prop"),
                 "wall": bool(self.data.get("wall")),

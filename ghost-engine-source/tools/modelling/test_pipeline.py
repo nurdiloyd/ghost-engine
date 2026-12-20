@@ -33,7 +33,7 @@ class FakeTools:
                     Write(thing.root, thing.FileOf(key), "{0} run {1}".format(step, len(self.calls)))
             if step == "measure":
                 return {"problems": list(self.problems), "views": {}}
-            return dict(self.numbers) if step in ("build", "optimize", "bake") else {}
+            return dict(self.numbers) if step in ("build", "optimize", "bake", "match") else {}
         return Run
 
     def Ideas(self, thing, count=None, **options):
@@ -59,6 +59,7 @@ class FakeTools:
             "sheet": self.Writer("sheet", ["sheet_full", "sheet"]),
             "closeups": self.Writer("closeups", ["closeups"]),
             "build": self.Writer("build", ["check_stats", "check_model"]),
+            "match": self.Writer("match", ["match_stats", "match_model", "match_review"]),
             "optimize": self.Writer("optimize", ["optimize_stats", "optimize_model", "optimize_review"]),
             "measure": self.Writer("measure", ["measure_report", "measure_overlay"]),
             "review": self.Writer("review", ["review", "review_close"]),
@@ -113,7 +114,10 @@ class PipelineTests(unittest.TestCase):
     def test_a_new_object_has_every_step_pending(self):
         summary = Object.Load("crate", self.root).Summary()
         self.assertEqual([row["step"] for row in summary["steps"]], STEP_NAMES)
-        self.assertTrue(all(row["condition"] == "pending" for row in summary["steps"]))
+        # One model alone has nothing to match: its match passes as it is (modelling-pipeline.md D12).
+        self.assertTrue(all(row["condition"] == "pending" for row in summary["steps"] if row["step"] != "match"))
+        match = [row for row in summary["steps"] if row["step"] == "match"][0]
+        self.assertEqual((match["condition"], match["passed"]["by"]), ("passed", "alone"))
         self.assertEqual(summary["next"], "brief")
 
     def test_a_new_object_starts_with_the_briefs_headings(self):
@@ -272,7 +276,7 @@ class PipelineTests(unittest.TestCase):
         # The user, 2026-12-17: "bütçe başta her zaman sınırsız olmalı"; 2026-12-18: "point optimizasyonu her
         # şeyden sonra olacak", after the review and before the place, and shown to them: "Evet, optimize'ı
         # ayrıca onaylayayım".
-        self.assertEqual(STEP_NAMES[-3:], ["review", "optimize", "place"])
+        self.assertEqual(STEP_NAMES[-4:], ["review", "match", "optimize", "place"])
         self.ThroughBreakdown()
         self.tools.numbers = {"tris": 250000, "bbox_err_mm": 1.0, "ngons": 0}
         self.MeasureAndBake(self.thing)
@@ -1138,6 +1142,141 @@ class SetTests(unittest.TestCase):
             whole.Approve("optimize", "olur")
         self.assertIn("its parts'", str(refused.exception))
         self.assertEqual(runners.Optimize(whole), {"parts": ["yard_shed"]})
+
+    JOINTS = "# the yard\n\n## Joints\n\n```json\n{\"kerb_height\": 0.06, \"bed_height\": 0.02}\n```\n\nThe rest.\n"
+
+    def SetWithJoints(self, tools, joints=None):
+        """The yard's breakdown written with its joints and approved, and its shed through its review."""
+        self.Part()
+        Object.Load("yard_shed", self.root).Run("look", self.runners)
+        self.Through("yard", "closeups", tools)
+        whole = Object.Load("yard", self.root)
+        Write(self.root, whole.FileOf("breakdown"), self.JOINTS if joints is None else joints)
+        whole.Approve("breakdown", "ölçüler bunlar")
+        self.Through("yard_shed", "review", tools)
+        return Object.Load("yard_shed", self.root)
+
+    def test_one_model_alone_has_nothing_to_match(self):
+        crate = Object.Create("crate", "the crate", "crate", "prop-crate", (1.0, 0.5, 0.6), 1000, root=self.root)
+        self.assertTrue(crate.MatchesNothing())
+        self.assertEqual(crate.Condition("match"), ("passed", ""))
+        match = [step for step in __import__("core").STEPS if step.name == "match"][0]
+        self.assertEqual((crate.InputsOf(match), crate.OutputsOf(match)), ([], []))
+        with self.assertRaises(PipelineError):
+            crate.Run("match", self.runners)
+        with self.assertRaises(PipelineError):
+            crate.Approve("match", "olur")
+        self.assertTrue(Object.Load("yard", self.root).MatchesNothing())    # no parts cut yet: alone too
+        self.Part()
+        self.assertFalse(Object.Load("yard", self.root).MatchesNothing())
+        self.assertFalse(Object.Load("yard_shed", self.root).MatchesNothing())
+
+    def test_a_part_is_built_to_its_sets_joints(self):
+        # Sands' user, 2026-12-21: "diğer modeller'le eşitleme, için pipeline'a yeni bir adım ekleyelim"; after the
+        # review, to the set's joints written once in its breakdown, by the part's build script mended by Codex.
+        import runners
+        tools = FakeTools()
+        self.Part()
+        Object.Load("yard_shed", self.root).Run("look", self.runners)
+        self.Through("yard", "closeups", tools)
+        self.Through("yard_shed", "review", tools)
+        shed = Object.Load("yard_shed", self.root)
+        with self.assertRaises(PipelineError):
+            shed.Run("optimize", tools.Runners())                      # its match is not through
+        with self.assertRaises(PipelineError) as refused:
+            shed.Run("match", tools.Runners())                         # the set has no joints yet
+        self.assertIn("no joints", str(refused.exception))
+        whole = Object.Load("yard", self.root)
+        Write(self.root, whole.FileOf("breakdown"), self.JOINTS)
+        self.assertEqual(whole.Joints(), {"kerb_height": 0.06, "bed_height": 0.02})
+        with self.assertRaises(PipelineError) as refused:
+            Object.Load("yard_shed", self.root).Run("match", tools.Runners())   # not approved with the breakdown
+        self.assertIn("breakdown", str(refused.exception))
+        whole.Approve("breakdown", "ölçüler bunlar")
+        # A build script that takes no joints is a mend for Codex.
+        Object.Load("yard_shed", self.root).Run("match", tools.Runners())
+        condition, why = Object.Load("yard_shed", self.root).Condition("match")
+        self.assertEqual(condition, "failed")
+        self.assertIn("mend for Codex", why)
+        # One that reports a joint off the set's.
+        tools.numbers = {"tris": 900, "ngons": 0, "match": {"kerb_height": 0.05, "bed_height": 0.02}}
+        Object.Load("yard_shed", self.root).Run("match", tools.Runners())
+        condition, why = Object.Load("yard_shed", self.root).Condition("match")
+        self.assertEqual(condition, "failed")
+        self.assertIn("kerb_height: 0.05 where the set's joints say 0.06", why)
+        with self.assertRaises(PipelineError):
+            Object.Load("yard_shed", self.root).Approve("match", "olur")
+        # Within the object's tolerance (5 mm): it waits for the user's word beside the model as drawn.
+        tools.numbers = {"tris": 900, "ngons": 0, "match": {"kerb_height": 0.0585, "bed_height": 0.02}}
+        Object.Load("yard_shed", self.root).Run("match", tools.Runners())
+        self.assertEqual(Object.Load("yard_shed", self.root).Condition("match")[0], "pending")
+        Object.Load("yard_shed", self.root).Approve("match", "artık uç taşıyla buluşuyor")
+        shed = Object.Load("yard_shed", self.root)
+        self.assertEqual(shed.Condition("match")[0], "passed")
+        self.assertTrue(shed.Matched())
+        self.assertIn("joints", shed.StateOf("match")["fingerprint"])
+        optimize = [step for step in __import__("core").STEPS if step.name == "optimize"][0]
+        self.assertEqual(shed.InputsOf(optimize), ["match_model", "script", "kit", "kit_helpers"])
+        self.assertEqual(shed.FileOf("matched_model"), shed.FileOf("match_model"))
+        # The joints file its build script is handed.
+        path = runners.WriteJoints(shed)
+        with open(path, encoding="utf-8") as file:
+            self.assertEqual(json.load(file), {"bed_height": 0.02, "kerb_height": 0.06})
+        # The set's breakdown's other words changed leave the match as it was; its joints changed make it stale.
+        Write(self.root, whole.FileOf("breakdown"), self.JOINTS.replace("The rest.", "The rest, said again."))
+        self.assertEqual(Object.Load("yard_shed", self.root).Condition("match")[0], "passed")
+        Write(self.root, whole.FileOf("breakdown"), self.JOINTS.replace("0.06", "0.025"))
+        condition, why = Object.Load("yard_shed", self.root).Condition("match")
+        self.assertEqual(condition, "stale")
+        self.assertIn("its set's joints", why)
+
+    def test_a_part_that_meets_its_sets_joints_passes_as_built(self):
+        shed = self.SetWithJoints(FakeTools())
+        with self.assertRaises(PipelineError):
+            shed.Approve("match", "olduğu gibi", choice="some")
+        shed.Approve("match", "zaten buluşuyor", choice="none")
+        shed = Object.Load("yard_shed", self.root)
+        self.assertEqual(shed.Condition("match")[0], "passed")
+        self.assertFalse(shed.Matched())
+        steps = dict((step.name, step) for step in __import__("core").STEPS)
+        self.assertEqual((shed.InputsOf(steps["match"]), shed.OutputsOf(steps["match"])), (["bake_model"], []))
+        self.assertEqual(shed.InputsOf(steps["optimize"]), ["bake_model", "script", "kit", "kit_helpers"])
+        self.assertEqual(shed.FileOf("matched_model"), shed.FileOf("bake_model"))
+
+    def test_a_sets_match_is_its_parts(self):
+        import runners
+        self.Part()
+        whole = Object.Load("yard", self.root)
+        whole.PlacePart("yard_shed", (4.0, 1.0, 0.0), 90)
+        match = [step for step in __import__("core").STEPS if step.name == "match"][0]
+        whole = Object.Load("yard", self.root)
+        self.assertEqual(whole.OutputsOf(match), [])
+        self.assertEqual(whole.InputsOf(match), ["part:yard_shed:matched_model"])
+        self.assertEqual(whole.PartsNotReady("match"), ["yard_shed's match is pending"])
+        self.assertEqual(whole.Judge("match", {}), [])
+        with self.assertRaises(PipelineError) as refused:
+            whole.Approve("match", "olur")
+        self.assertIn("its parts'", str(refused.exception))
+        self.assertEqual(runners.Match(whole), {"parts": ["yard_shed"]})
+
+    def test_a_part_cut_before_the_match_step_keeps_its_steps(self):
+        shed = self.SetWithJoints(FakeTools())
+        path = os.path.join(Object.FolderOf(self.root, "yard_shed"), "object.json")
+        with open(path, encoding="utf-8") as file:
+            data = json.load(file)
+        # As an object.json written before the step: no match, its optimize passed.
+        del data["steps"]["match"]
+        data["steps"]["optimize"] = {"status": "passed", "runs": 1, "notes": [], "why": "", "fingerprint": {},
+                                     "passed": {"by": "user", "date": "2026-12-20", "words": "olur"}}
+        with open(path, "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps(data, indent=1))
+        shed = Object.Load("yard_shed", self.root)
+        self.assertEqual(shed.StateOf("match")["passed"]["by"], "history")
+        self.assertEqual([shed.Condition(step)[0] for step in ("match", "optimize")], ["passed"] * 2)
+        self.assertFalse(shed.Matched())
+        # Built again, it is matched like any other part.
+        shed.Run("build", FakeTools().Runners())
+        self.assertEqual(Object.Load("yard_shed", self.root).StateOf("match")["status"], "pending")
 
     def test_a_set_is_placed_as_its_parts(self):
         # The user, 2026-12-06: "tek parÃ§a olmasÄ± yerine, diÄŸer parÃ§alarÄ±n birleÅŸimi olsun".
