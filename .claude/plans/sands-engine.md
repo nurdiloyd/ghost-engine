@@ -9769,8 +9769,8 @@ table has.
     it may stand in a harder light than the calm scene round it.
   - Module ABI 216 to 217 (GroundLayerLook grew).
 
-**E12a — The player joins Steam (built on branch `steam-sdk`, not
-merged).** The first of E12, for Sands' roadmap item "Steamworks SDK oyuna
+**E12a — The player joins Steam (landed).** The first of E12, for
+Sands' roadmap item "Steamworks SDK oyuna
 bağlı" (2026-12-21, the user's "Evet, başla" to the SDK and the service).
 
 - **What.** A game names its Steam app in its manifest, `"steamAppId"`.
@@ -9805,8 +9805,11 @@ bağlı" (2026-12-21, the user's "Evet, başla" to the SDK and the service).
   quit with exit code 0. Run with Steam open: "[Steam] Connected to Steam
   for app 4835480", at quit "[Steam] Let go of Steam" and exit code 0; the
   user saw Steam's overlay open on Shift+Tab and "playing" in Steam
-  ("katman açıldı, oynuyor görünüyor"). The shipping player's restart
-  through Steam is tried with the shipping export uploaded to Steam.
+  ("katman açıldı, oynuyor görünüyor"). Merged into master 2026-12-21
+  (GE 1323). The shipping export, uploaded as BuildID 27556233 and set
+  live on Sands' default branch, was started from Steam (the overlay,
+  "playing") and its .exe opened by hand was started again by Steam; the
+  user: "İkisi de çalıştı". Steam then counted five minutes played.
 
 ## Acceptance
 
@@ -12211,3 +12214,10 @@ Moved here as it stood, since a Status is rewritten and not added to:
   Steamworks SDK 1.65 was downloaded to C:/tools at the user's word. E12a
   (the player joins Steam) written on branch `steam-sdk`, with Sands'
   branch of the same name naming the app.
+
+### 2026-12-21: E12a merged and tried on Steam
+
+- Merged into master at the user's "Evet, ikisini de yap" (GE 1323), with
+  Sands' branch of the same name. Its shipping build, live on Sands'
+  default branch, joined Steam and was restarted by Steam when opened by
+  hand ("İkisi de çalıştı").
