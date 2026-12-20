@@ -799,6 +799,133 @@ def LaidOver(view, other):
     return Put(best[1], best[2]), 1.0
 
 
+AGREE = 0.10          # a view's size told when it is off the other views' by more than this share
+ACROSS = {"front": "length", "back": "length", "left": "depth", "right": "depth"}   # what an elevation is wide
+
+
+def ViewName(view):
+    return view + (" plan" if view in PLANS else " elevation")
+
+
+def Whose(views):
+    """The views a size is held against, as a problem names them: "right elevation's", "the left elevation, right
+    elevation and bottom plan's"."""
+    names = [ViewName(name) for name in sorted(views, key=lambda name: (name in PLANS, name))]
+    if len(names) == 1:
+        return names[0] + "'s"
+    return "the {0} and {1}'s".format(", ".join(names[:-1]), names[-1])
+
+
+def Agreement(found, size, tolerance=AGREE):
+    """The sizes a sheet's orthographic views must share, held against one another as soon as it is drawn, for
+    nothing (modelling-pipeline.md D13; Sands' Observer, whose parts' plans and side elevations were drawn again
+    with Nano Banana 3 for faults a size shows: the foot's plans stubbier than its elevations, the dish's plans a
+    full circle where its sides are narrower than its front, the wing's left elevation wider than its right).
+    found is Calibrate's.  The elevations stand on one ground line at one scale, the median of their pixels a
+    metre: there each one's height is held against the other three's, the front's length against the back's and
+    the left's depth against the right's.  The plans share a scale of their own: the top plan's length and depth
+    against the bottom plan's.  A plan is often drawn at another scale than the elevations (0.7 to 0.9 of it on
+    the Observer's sheets), which the measure fits, so across the rows the proportion is held: each plan's depth
+    at the elevations' length against the side elevations' depth and the other plan's.  Each size is held against
+    the median of the others that share it, and told when it is off by more than tolerance; every reading is kept
+    in "checks".
+    The plans' scale beside the elevations' and the size the elevations draw are told, judging nothing."""
+    import statistics
+    length, depth, height = size
+    pixels = {}
+    for view, numbers in found.items():
+        x0, y0, x1, y1 = numbers["box"]
+        if view in PLANS:
+            wide, high = x1 - x0, y1 - y0
+            turned = numbers.get("turned")
+            pixels[view] = {"length": high, "depth": wide} if turned else {"length": wide, "depth": high}
+        elif view in ACROSS:
+            pixels[view] = {ACROSS[view]: x1 - x0, "height": y1 - y0}
+    elevations = [view for view in ("front", "left", "back", "right") if view in pixels]
+    plans = [view for view in PLANS if view in pixels]
+    told = {"tolerance": tolerance, "scale": {}, "drawn": {}, "drawn_size": None, "checks": [], "problems": []}
+
+    def Hold(what, views, key):
+        """Each view's key against the median of the others', in metres at their row's scale."""
+        values = {view: told["drawn"][view][key] for view in views if key in told["drawn"].get(view, {})}
+        for view, value in values.items():
+            others = {name: other for name, other in values.items() if name != view}
+            against = statistics.median(others.values()) if others else 0.0
+            if against <= 0.0:
+                continue
+            off = value / against - 1.0
+            told["checks"].append({"what": what, "view": view, "metres": round(value, 4),
+                                   "against": sorted(others), "against_metres": round(against, 4),
+                                   "off": round(off, 3)})
+            if abs(off) > tolerance:
+                told["problems"].append("{0} {1} {2:.3f} m, {3:.0f} % {4} than {5} {6:.3f} m".format(
+                    ViewName(view), what, value, abs(off) * 100, "more" if off > 0 else "less", Whose(others),
+                    against))
+
+    if elevations:
+        scale = statistics.median(found[view]["pixelsPerMetre"] for view in elevations)
+        told["scale"]["elevations"] = round(scale, 1)
+        for view in elevations:
+            told["drawn"][view] = {key: round(value / scale, 4) for key, value in pixels[view].items()}
+        Hold("height", elevations, "height")
+        Hold("length", elevations, "length")
+        Hold("depth", elevations, "depth")
+    shared = {}
+    for key in ("length", "depth", "height"):
+        values = [told["drawn"][view][key] for view in elevations if key in told["drawn"][view]]
+        if values:
+            shared[key] = statistics.median(values)
+    if len(shared) == 3:
+        told["drawn_size"] = [round(shared[key], 4) for key in ("length", "depth", "height")]
+    if plans:
+        # The plans' own scale, fitted to the elevations' length and depth (or, with no elevation, to the object's
+        # size): only for the metres told, the two plans held against each other at it.
+        reference = {"length": shared.get("length", length), "depth": shared.get("depth", depth)}
+        logs = [math.log(pixels[view][key] / reference[key]) for view in plans for key in ("length", "depth")
+                if pixels[view][key] > 0 and reference[key] > 0]
+        plan_scale = math.exp(sum(logs) / len(logs)) if logs else None
+        if plan_scale:
+            told["scale"]["plans"] = round(plan_scale, 1)
+            if "elevations" in told["scale"]:
+                told["scale"]["plans_to_elevations"] = round(plan_scale / told["scale"]["elevations"], 3)
+            for view in plans:
+                told["drawn"][view] = {key: round(value / plan_scale, 4) for key, value in pixels[view].items()}
+            Hold("length", plans, "length")
+            Hold("depth", plans, "depth")
+        if "length" in shared and "depth" in shared:
+            # Each plan's depth at the elevations' length, against the side elevations' depth and the other plan's
+            # read so: the median of three, so that one side drawn wrong moves no plan's reading.
+            deeps = {view: pixels[view]["depth"] * shared["length"] / pixels[view]["length"] for view in plans
+                     if pixels[view]["length"] > 0}
+            sides = {name: told["drawn"][name]["depth"] for name in elevations if "depth" in told["drawn"][name]}
+            for view, deep in deeps.items():
+                others = dict(sides, **{name: other for name, other in deeps.items() if name != view})
+                against = statistics.median(others.values())
+                if against <= 0.0:
+                    continue
+                off = deep / against - 1.0
+                told["checks"].append({"what": "depth at the elevations' length", "view": view,
+                                       "metres": round(deep, 4), "against": sorted(others),
+                                       "against_metres": round(against, 4), "off": round(off, 3)})
+                if abs(off) > tolerance:
+                    told["problems"].append(
+                        "{0} {1:.3f} m deep at the elevations' {2:.3f} m length, {3:.0f} % {4} than {5} {6:.3f} "
+                        "m".format(ViewName(view), deep, shared["length"], abs(off) * 100,
+                                   "more" if off > 0 else "less", Whose(others), against))
+    return told
+
+
+def AgreementSaid(told):
+    """One line of Agreement's answer, for the status and the views command."""
+    if told.get("error"):
+        return "views not read: " + told["error"]
+    said = ("; ".join(told["problems"]) if told["problems"]
+            else "sizes agree within {0:.0f} %".format(told["tolerance"] * 100))
+    if told["scale"].get("plans_to_elevations"):
+        said += " (plans drawn at {0:.2f} of the elevations' scale)".format(told["scale"]["plans_to_elevations"])
+    return said
+
+
 def Against(sheet_path, reference_path, size, tolerance_mm, ground_mm=0.0, out=None, report=None, accepted=None,
             drawn_threshold=DRAWN, hole_differs=None, whole=False, hidden=(), layout=None, reference_layout=None):
     """A part's own sheet against its set's drawing of it, before anything is modelled (Sands' Sand Officer,

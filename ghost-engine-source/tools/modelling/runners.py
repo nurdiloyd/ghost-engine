@@ -229,9 +229,24 @@ def Sheet(thing, spend=False, dry_run=False, **unused):
     kept = SaveScaled(draft, thing.PathOf("sheet"), half=True)
     CopyRecord(draft, thing.PathOf("sheet"))
     numbers = {"draft": os.path.basename(draft), "kept": list(kept), "layout": thing.data["sheet_layout"]}
+    numbers["views_agree"] = ViewsAgree(thing)
     if thing.data.get("sheet_reference"):
         numbers["against_set"] = AgainstSet(thing)
     return numbers
+
+
+def ViewsAgree(thing):
+    """The sizes the sheet's orthographic views must share, held against one another (measure.Agreement,
+    modelling-pipeline.md D13), for nothing, told with the sheet before the user is asked to pass it.  A sheet whose
+    views cannot be read is told so: the drawing is paid for and kept whatever the check makes of it."""
+    import measure
+    from PIL import Image
+    try:
+        sheet = Image.open(thing.PathOf("sheet_full")).convert("RGB")
+        found = measure.Calibrate(sheet, thing.data["size"], thing.data["ground_mm"], **measure.ReadAs(thing.data))
+    except (SystemExit, ValueError, IndexError) as error:
+        return {"error": str(error) or type(error).__name__, "problems": []}
+    return measure.Agreement(found, thing.data["size"])
 
 
 def AgainstSet(thing):
