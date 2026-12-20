@@ -1,8 +1,8 @@
 # The modelling pipeline in the engine
 
-**Status:** active (2026-12-21): M1 to M4, M5 a, D9, D10 (the optimize last) and D11 (the sheet's
-bottom plan) merged; M6 on branch `claude/modelling-node-renders`. D12, the match step that brings a
-set's parts to the set's joints, on `claude/pipeline-set-match-step-0f187c`, not merged.
+**Status:** active (2026-12-21): M1 to M4, M5 a, D9 to D12 (the optimize last, the sheet's bottom
+plan, the match step) merged; M6 on branch `claude/modelling-node-renders`. D13, each sheet view's own
+words and the views' sizes held together, on `claude/sheet-view-checks`, not merged.
 
 ## Problem
 
@@ -135,6 +135,20 @@ in Sands is never broken by the move.
   match and passes it as it is; an object cut to its budget before the step keeps its match as
   history until it is built again. The drawings are never bent to the joints: the measure stays the
   part against its own sheet.
+- **D13 Each view its own words, and the views held together** (asked by Sands' Observer session,
+  2026-12-21, after every part of the Observer set had its side elevations or plans drawn again or
+  mended with Nano Banana 3, about $0.04 a mend and $0.113 a drawing, a cost the user minds). The
+  sheet's prompt had one hook for the views, `{front}` inside the front elevation's brackets, so the
+  wing's rules for its sides and plans were written there and still misread. `"look"` may now say
+  `"left"`, `"back"`, `"right"`, `"top"` and `"bottom"`, each set in brackets beside its own view
+  and left out when empty; the template says for every object that a view shows only what is seen
+  from its direction, the side elevations share one outline mirrored, the plans stand side by side
+  and the bottom plan is the underside, never the top turned over. After a sheet is drawn its views'
+  sizes are held against one another for nothing (`measure.Agreement`): heights, lengths and depths
+  within the elevations' row, the two plans against each other, and each plan's proportion against
+  the elevations' (a plan is often drawn at 0.7 to 0.9 of the elevations' scale, which the measure
+  fits, so its scale is told and not judged); one size more than 10 % off the median of the others
+  is told with the sheet before the user is asked to pass it. It refuses nothing.
 
 ## Milestones
 
@@ -821,3 +835,17 @@ by piece).
   alone, 28 history, the floor channel set's four pending); the worktree's editor (GE 1321) built
   and its panel shown with the toolbox's match ("one model alone: nothing to match") and the floor
   channel basin's (Run match, As built, Approve).
+- 2026-12-21, D13, asked by Sands' Observer session after its parts' sheets were mended with Nano
+  Banana 3 for faults in the side elevations and the plans: `templates/sheet.txt` gives the left,
+  back, right, top and bottom views their own hooks beside them (`pipeline.SheetViewWords`, empty
+  ones left out, `"front"` as it was) and says for every object what a view may not show; the sheet
+  step tells `numbers["views_agree"]` (`runners.ViewsAgree`, `measure.Agreement`), the status line
+  and `pipeline.py views` with it. Checked on the Observer's eight-view sheets of 2026-12-21 in their
+  part worktrees, before and after each mend: the foot's stubby plans (turns 2 and 3: 34 to 42 %),
+  the dish's round plans (turn 4: 30 %) and the wing's left elevation drawn with its hidden arm and
+  hub (run 7: 39 %) are told; the sheets the user passed, the foot's turn 4, the dish's turn 5 and
+  the lens's, agree. Not told, being no fault of size: the set's wing cells on its plans, the lens's
+  top plan in perspective, the wing's bottom plan drawn as its top turned over (the words' to
+  prevent). Told though passed: the set's bottom plan, whose thin wings are drawn too faint for the
+  view's box, and the body's plans, 11 to 20 % off where its bottom plan's box takes in more than
+  the body. Verified: test_pipeline.py, 145 tests (seven new, one updated); no drawing made.

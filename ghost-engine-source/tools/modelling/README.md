@@ -187,7 +187,7 @@ python -I ghost-engine-source/tools/modelling/pipeline.py approve cone ideas --c
 python -I ghost-engine-source/tools/modelling/pipeline.py run cone look              # the pick copied, free
 python -I ghost-engine-source/tools/modelling/pipeline.py prompt toolbox sheet       # from object.json's "look"
 python -I ghost-engine-source/tools/modelling/pipeline.py run toolbox sheet --spend
-python -I ghost-engine-source/tools/modelling/pipeline.py views toolbox              # the sheet's views, for cuts
+python -I ghost-engine-source/tools/modelling/pipeline.py views toolbox              # the sheet's views, for cuts, and their sizes held together
 python -I ghost-engine-source/tools/modelling/pipeline.py approve toolbox sheet --words "onaylıyorum"
 python -I ghost-engine-source/tools/modelling/pipeline.py reject toolbox review --note "başlık aynı değil"
 python -I ghost-engine-source/tools/modelling/pipeline.py file toolbox sheet_full "{drafts}/turn-02.jpg"
@@ -791,6 +791,52 @@ with none recorded is read by how many views are found apart, and by its
 cells as a six-view sheet. `pipeline.py views <name> --layout 4x2`
 records it for a sheet placed by hand. An object whose prompt was
 written before keeps it until `prompt <name> sheet --force`.
+
+### What each view shows, and the views held together
+
+Since 2026-12-21 (the engine's plan, D13) each view has its own words.
+`object.json`'s `"look"` says the front elevation's in `"front"`, as it
+always did, and may say any of `"left"`, `"back"`, `"right"`, `"top"`
+and `"bottom"`: what that view shows and what it hides, set in brackets
+beside its own view in the prompt (`left side elevation (the panel's thin
+edge; the arm and hub are hidden behind it)`). A view the look says
+nothing of is left out, with no brackets. `"front"` holds what the front
+elevation is and nothing else: the Observer's wing wrote its side and
+plan views' rules into it, inside the front elevation's brackets, and its
+two drawings after that still misread them. The template also says, for every object, that a
+view shows only what is seen from its own direction, that the two side
+elevations have the same outline mirrored, that the plans stand side by
+side, and that the bottom plan is the underside, never the top plan turned
+over.
+
+A drawn sheet's views are held against one another for nothing, as soon
+as the sheet step has drawn it (`numbers["views_agree"]`, told on the
+sheet's status line) and by `pipeline.py views <name>`, which reads the
+sheet as it is now (after a mend laid over it by hand): `measure.Agreement`
+over the boxes the measure finds. The elevations share one scale, the
+median of their pixels a metre: each one's height is held against the
+others', the front's length against the back's, the left's depth against
+the right's. The plans share a scale of their own: the top plan's length
+and depth against the bottom plan's. Across the rows the proportion is
+held, each plan's depth at the elevations' length against the sides' and
+the other plan's, since a plan is often drawn at another scale than the
+elevations (0.7 to 0.9 of it on the Observer's sheets), which the measure
+fits; the plans' scale beside the elevations' is told and judges nothing.
+Each size is held against the median of the others that share it, and one
+more than 10 % off (`measure.AGREE`) is told, with its metres; nothing is
+refused, the user still passes the sheet. A sheet whose views cannot be
+read is told so, and the drawing is kept.
+
+What it catches, on the Observer's sheets of 2026-12-21: the foot's
+plans stubbier than its elevations (34 to 42 %, passing once mended),
+the dish's plans drawn as full circles (30 %, passing once mended) and
+the wing's left elevation drawn with the arm and hub it hides (39 %).
+What a size cannot show is the words' to prevent: a face drawn on a plan
+that has the same footprint (the set's wings' cells, the lens's glass in
+a top plan in perspective), the bottom plan drawn as the top turned over,
+a lamp in the wrong place. A plan whose thin parts are drawn too faint
+to be read (the set's bottom plan, its wings a thin dark line) is told
+too: the measure reads it the same way.
 
 ## The measure
 

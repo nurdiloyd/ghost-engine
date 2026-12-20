@@ -1745,7 +1745,7 @@ class EightViewSheetTests(unittest.TestCase):
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "sheet.txt"),
                   encoding="utf-8") as file:
             text = file.read()
-        for words in ("four equal columns and two rows", "top plan view, bottom plan view",
+        for words in ("four equal columns and two rows", "top plan view{top}, bottom plan view{bottom}",
                       "looks straight down on the object from directly above",
                       "looks straight up at its underside from directly below", "stand on no ground",
                       "front edge is at the bottom of the view", "its front edge is at the top"):
@@ -1767,6 +1767,158 @@ class EightViewSheetTests(unittest.TestCase):
                                                            "left": {"seen_from": "right"}}})
         self.assertEqual(found["rearquarter"][0][0], -found["threequarter"][0][0])
         self.assertEqual(found["rearquarter"][0][1], -found["threequarter"][0][1])
+
+
+class SheetViewsTests(unittest.TestCase):
+    """What each of the sheet's views shows, said beside its own view, and the sizes the views must share, held
+    against one another as soon as the sheet is drawn (modelling-pipeline.md D13; Sands' Observer, whose parts'
+    plans and side elevations were drawn again with Nano Banana 3 on 2026-12-21)."""
+
+    BACKGROUND = (205, 201, 198)
+    LOOK = {"subject": "a small sweeper", "description": "It sweeps.", "front": "looking at its nozzle",
+            "colours": "azure blue", "wear": "Nearly new.", "joints": "how its parts meet."}
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.root = self.folder.name
+
+    def tearDown(self):
+        import project
+        project._ACTIVE[:] = []
+        self.folder.cleanup()
+
+    def Sheet(self, name, left=60, plan=(120, 60), bottom=None):
+        """Eight cells, four by two, 400 by 450 pixels, of a box 1.2 m long, 0.6 deep and 0.9 high at 100 pixels a
+        metre: the front and back elevations 120 by 90 pixels standing on row 400 (850), the sides 60 (the left
+        `left`) by 90, the plans `plan` (the bottom plan `bottom`, or the same) wide and deep, centred, and the two
+        three-quarter views a square 100 across."""
+        import numpy
+        from PIL import Image
+        pixels = numpy.zeros((900, 1600, 3), dtype=numpy.uint8)
+        pixels[:, :] = self.BACKGROUND
+        widths = {0: 120, 1: left, 2: 120, 3: 60}
+        for column in range(4):
+            x = 400 * column + 200
+            half = widths[column] // 2
+            pixels[310:400, x - half:x + half] = (40, 90, 160)
+        for column, (wide, deep) in ((0, plan), (1, bottom or plan)):
+            x, y = 400 * column + 200, 675
+            pixels[y - deep // 2:y + deep // 2, x - wide // 2:x + wide // 2] = (40, 90, 160)
+        for column in (2, 3):
+            x = 400 * column + 200
+            pixels[750:850, x - 50:x + 50] = (40, 90, 160)
+        path = os.path.join(self.root, name)
+        Image.fromarray(pixels).save(path)
+        return path
+
+    def Told(self, **drawn):
+        import measure
+        from PIL import Image
+        sheet = Image.open(self.Sheet("sheet.png", **drawn)).convert("RGB")
+        found = measure.Calibrate(sheet, (1.2, 0.6, 0.9), 0.0, layout="4x2")
+        return measure.Agreement(found, (1.2, 0.6, 0.9))
+
+    def test_each_view_has_its_own_words_beside_it(self):
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "sheet.txt"),
+                  encoding="utf-8") as file:
+            text = file.read()
+        for words in ("front elevation ({front}), left side elevation{left}, back elevation{back}, right side "
+                      "elevation{right}.", "top plan view{top}, bottom plan view{bottom}, three-quarter view",
+                      "a part hidden behind the object from that side is not drawn in it",
+                      "the left and right side elevations have the same outline, mirrored",
+                      "never the top plan view turned over", "side by side and never stacked in one column"):
+            self.assertIn(words, text)
+
+    def test_a_view_the_look_says_nothing_of_is_left_out(self):
+        import pipeline
+        import runners
+        thing = Object.Create("wing", "the wing", "wing", None, (0.22, 0.03, 0.13), 3000, root=self.root)
+
+        def Said(**views):
+            thing.data["look"] = dict(self.LOOK, **views)
+            pipeline.Prompt(thing, "sheet", force=True)
+            with open(thing.PathOf("sheet_prompt"), encoding="utf-8") as file:
+                return file.read()
+
+        said = Said()
+        self.assertIn("front elevation (looking at its nozzle), left side elevation, back elevation, right side "
+                      "elevation. Bottom row", said)
+        self.assertIn("top plan view, bottom plan view, three-quarter view", said)
+        self.assertNotIn("()", said)
+        self.assertNotIn("{", said)
+        self.assertEqual(runners.SheetLayout(thing.PathOf("sheet_prompt")), "4x2")
+        # The wing's rules for its side and plan views, each beside its own view, the front's brackets its own.
+        said = Said(left="the panel's thin edge; the arm and hub are hidden behind it.", right="  ",
+                    bottom="its plain back as a thin bar, the hub at its right end")
+        self.assertIn("front elevation (looking at its nozzle), left side elevation (the panel's thin edge; the arm "
+                      "and hub are hidden behind it), back elevation, right side elevation. Bottom row", said)
+        self.assertIn("top plan view, bottom plan view (its plain back as a thin bar, the hub at its right end), "
+                      "three-quarter view", said)
+        self.assertEqual(runners.SheetLayout(thing.PathOf("sheet_prompt")), "4x2")
+        with self.assertRaises(PipelineError):
+            Said(top=["the thin edge"])
+
+    def test_views_drawn_alike_agree(self):
+        told = self.Told()
+        self.assertEqual(told["problems"], [])
+        self.assertEqual(told["drawn_size"], [1.2, 0.6, 0.9])
+        self.assertAlmostEqual(told["scale"]["elevations"], 100.0, delta=1.5)
+        self.assertAlmostEqual(told["scale"]["plans_to_elevations"], 1.0, delta=0.02)
+        self.assertEqual(sorted({check["what"] for check in told["checks"]}),
+                         ["depth", "depth at the elevations' length", "height", "length"])
+
+    def test_plans_drawn_smaller_but_alike_agree(self):
+        # The Observer's plans were drawn at 0.7 to 0.9 of the elevations' scale, which the measure fits: the
+        # scale is told, and judges nothing.
+        told = self.Told(plan=(90, 45))
+        self.assertEqual(told["problems"], [])
+        self.assertAlmostEqual(told["scale"]["plans_to_elevations"], 0.75, delta=0.02)
+        self.assertIn("sizes agree within 10 % (plans drawn at 0.7", __import__("measure").AgreementSaid(told))
+
+    def test_a_side_drawn_with_what_it_hides_is_told(self):
+        # The wing's left elevation drew its arm and hub, hidden behind the panel from that side: the left and the
+        # right drawn apart, each told against the other.
+        told = self.Told(left=96)
+        self.assertEqual(len(told["problems"]), 2)
+        self.assertIn("left elevation depth 0.960 m, 60 % more than right elevation's 0.600 m", told["problems"])
+        self.assertTrue(told["problems"][1].startswith("right elevation depth 0.600 m, 38 % less"))
+
+    def test_plans_stubbier_than_the_elevations_are_told(self):
+        # The foot's plans: 2.05 to 1 where the elevations are 2.74 to 1; the dish's a full circle.
+        told = self.Told(plan=(120, 84))
+        self.assertEqual(told["problems"], [
+            "top plan 0.840 m deep at the elevations' 1.200 m length, 40 % more than the left elevation, right "
+            "elevation and bottom plan's 0.600 m",
+            "bottom plan 0.840 m deep at the elevations' 1.200 m length, 40 % more than the left elevation, right "
+            "elevation and top plan's 0.600 m"])
+        told = self.Told(bottom=(80, 60))
+        self.assertTrue(any(problem.startswith("top plan length") for problem in told["problems"]))
+        self.assertTrue(any(problem.startswith("bottom plan length") for problem in told["problems"]))
+
+    def test_a_plan_drawn_turned_is_read_by_its_length(self):
+        import measure
+        found = {"front": {"box": (0, 0, 120, 90), "pixelsPerMetre": 100.0},
+                 "left": {"box": (0, 0, 60, 90), "pixelsPerMetre": 100.0},
+                 "top": {"box": (0, 0, 60, 120), "pixelsPerMetre": 100.0, "turned": True}}
+        told = measure.Agreement(found, (1.2, 0.6, 0.9))
+        self.assertEqual(told["problems"], [])
+        self.assertEqual(told["drawn"]["top"], {"length": 1.2, "depth": 0.6})
+
+    def test_the_sheet_step_tells_the_views_with_the_sheet(self):
+        import runners
+        thing = Object.Create("crate", "the crate", "crate", None, (1.2, 0.6, 0.9), 1000, root=self.root)
+        thing.data["sheet_layout"] = "4x2"
+        os.makedirs(os.path.dirname(thing.PathOf("sheet_full")), exist_ok=True)
+        os.replace(self.Sheet("drawn.png", left=96), thing.PathOf("sheet_full"))
+        told = runners.ViewsAgree(thing)
+        self.assertEqual(len(told["problems"]), 2)
+        # A sheet with nothing drawn is told so, never a failed draw.
+        from PIL import Image
+        Image.new("RGB", (1600, 900), self.BACKGROUND).save(thing.PathOf("sheet_full"), format="PNG")
+        told = runners.ViewsAgree(thing)
+        self.assertTrue(told["error"])
+        self.assertEqual(told["problems"], [])
+        self.assertTrue(__import__("measure").AgreementSaid(told).startswith("views not read: "))
 
 
 class RegisterTests(unittest.TestCase):

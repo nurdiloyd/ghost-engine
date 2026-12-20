@@ -112,6 +112,10 @@ def ShowStatus(thing, as_json):
                     worst[1]["worst_band_mm"], worst[0], len(thing.data["accepted"]))
         elif row["why"]:
             line += " " + row["why"]
+        agree = row["numbers"].get("views_agree")
+        if agree:
+            # The sheet's views against one another, as it was drawn (measure.Agreement, D13).
+            line += "; its views: " + measure.AgreementSaid(agree)
         against = row["numbers"].get("against_set")
         if against:
             # A part's sheet against its set's drawing of it (runners.AgainstSet), told for the user who passes it.
@@ -174,6 +178,25 @@ SHEET_SAYS = {
 }
 
 
+# The sheet's views besides the front that an object's "look" may say what each shows and hides of it, each set in
+# brackets beside its own view in templates/sheet.txt, and left out when it says nothing (modelling-pipeline.md
+# D13): the Observer's wing wrote its side and plan views' rules into "front", inside the front elevation's
+# brackets, and its two drawings after that still misread the side and plan views.
+SHEET_VIEWS = ("left", "back", "right", "top", "bottom")
+
+
+def SheetViewWords(look):
+    """The look's words for the sheet's views besides the front, each " (what it shows)" or nothing."""
+    words = {}
+    for view in SHEET_VIEWS:
+        said = look.get(view) or ""
+        if not isinstance(said, str):
+            raise PipelineError("the look's \"{0}\" is what the {0} view shows, in words, not {1!r}".format(view, said))
+        said = said.strip().rstrip(".").strip()
+        words[view] = " ({0})".format(said) if said else ""
+    return words
+
+
 def Prompt(thing, which, force):
     look = dict(thing.data.get("look", {}))
     if which == "ideas":
@@ -199,6 +222,7 @@ def Prompt(thing, which, force):
         kind = (whole.data if whole else thing.data).get("kind", "prop")
         for key, value in SHEET_SAYS.get(kind, SHEET_SAYS["prop"]).items():
             look.setdefault(key, value)
+        look.update(SheetViewWords(look))
         WritePrompt(thing.PathOf("sheet_prompt"), Fill("sheet.txt", look, "the sheet's prompt"), force)
         return
     spec = runners.ReadSpec(thing)
@@ -634,6 +658,21 @@ def Main(argv):
                 print("  {0:<12} {1}  {2:.0f} px a metre".format(view, list(box), found[view]["pixelsPerMetre"]))
             else:
                 print("  {0:<12} {1}".format(view, list(box)))
+        # The sizes the views must share, held against one another (measure.Agreement, D13): told before the
+        # user is asked to pass the sheet, after a draw and after a mend laid over it by hand.
+        told = measure.Agreement(found, thing.data["size"])
+        if told["drawn_size"]:
+            print("  drawn {0} x {1} x {2} m by the elevations (its size {3} x {4} x {5} m)".format(
+                *(told["drawn_size"] + [Metres(value) for value in thing.data["size"]])))
+        if told["scale"].get("plans_to_elevations"):
+            print("  plans drawn at {0:.2f} of the elevations' scale".format(told["scale"]["plans_to_elevations"]))
+        if told["problems"]:
+            print("  {0} size(s) off the other views' by more than {1:.0f} %:".format(
+                len(told["problems"]), told["tolerance"] * 100))
+            for problem in told["problems"]:
+                print("    " + problem)
+        else:
+            print("  the views' sizes agree within {0:.0f} %".format(told["tolerance"] * 100))
     elif options.command == "accept":
         entry = {"view": options.view, "from": options.start, "to": options.end, "why": options.why.strip(),
                  "date": Today()}
