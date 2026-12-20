@@ -1,8 +1,8 @@
 # The modelling pipeline in the engine
 
-**Status:** active (2026-12-21): M1 to M4, M5 a, D9 to D12 (the optimize last, the sheet's bottom
-plan, the match step) merged; M6 on branch `claude/modelling-node-renders`. D13, each sheet view's own
-words and the views' sizes held together, on `claude/sheet-view-checks`, not merged.
+**Status:** active (2026-12-21): M1 to M4, M5 a and D9 to D13 (the optimize last, the sheet's bottom
+plan, the match step, each sheet view's own words and the views' sizes held together) merged; M6 on
+branch `claude/modelling-node-renders`.
 
 ## Problem
 
