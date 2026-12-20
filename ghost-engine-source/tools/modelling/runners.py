@@ -209,16 +209,26 @@ def CutLook(thing, dry_run=False):
 
 
 # ---- sheet: the overall sheet, one draw of the look at 4K
+def SheetLayout(prompt_path):
+    """How a sheet drawn from this prompt lays its views (review-sheet.py's LAYOUTS, modelling-pipeline.md D11):
+    eight in four columns when it asks for the bottom plan (templates/sheet.txt since 2026-12-20), else six in
+    three, as every prompt written before asked."""
+    with open(prompt_path, encoding="utf-8") as file:
+        return "4x2" if "bottom plan view" in file.read() else "3x2"
+
+
 def Sheet(thing, spend=False, dry_run=False, **unused):
     NeedsSpend("sheet", spend, dry_run)
     draft = NextDraft(os.path.dirname(thing.PathOf("sheet_full")), "turn")
     Draw(thing, "sheet", thing.PathOf("look"), thing.PathOf("sheet_prompt"), draft, SHEET_SIZE, SHEET_ASPECT, dry_run)
     if dry_run:
         return {}
+    # Its views are read in the layout its prompt asked for, every reader after it (measure.ReadAs).
+    thing.data["sheet_layout"] = SheetLayout(thing.PathOf("sheet_prompt"))
     shutil.copyfile(draft, thing.PathOf("sheet_full"))
     kept = SaveScaled(draft, thing.PathOf("sheet"), half=True)
     CopyRecord(draft, thing.PathOf("sheet"))
-    numbers = {"draft": os.path.basename(draft), "kept": list(kept)}
+    numbers = {"draft": os.path.basename(draft), "kept": list(kept), "layout": thing.data["sheet_layout"]}
     if thing.data.get("sheet_reference"):
         numbers["against_set"] = AgainstSet(thing)
     return numbers
@@ -238,9 +248,12 @@ def AgainstSet(thing):
     os.makedirs(os.path.dirname(out), exist_ok=True)
     reading = measure.ReadAs(thing.data)
     # The views its set leaves out leave its drawing of the part out too (the Sand Officer's plan, in perspective).
+    # The set's sheet is read in its own layout: a part drawn with the bottom plan may be held against a set drawn
+    # with six views.
     if thing.data.get("parent"):
-        hidden = Object.Load(thing.data["parent"], thing.root).data.get("hidden_views", [])
-        reading["hidden"] = sorted(set(reading["hidden"]) | set(hidden))
+        whole = Object.Load(thing.data["parent"], thing.root).data
+        reading["hidden"] = sorted(set(reading["hidden"]) | set(whole.get("hidden_views", [])))
+        reading["reference_layout"] = whole.get("sheet_layout")
     found = measure.Against(thing.PathOf("sheet_full"), reference, thing.data["size"], thing.data["outline_mm"],
                             thing.data["ground_mm"], out=out, **reading)
     return {"reference": thing.data["sheet_reference"], "ends": found["ends"],
@@ -523,7 +536,8 @@ def Measure(thing, dry_run=False, **unused):
                               report=thing.PathOf("measure_report"), accepted=thing.data["accepted"],
                               drawn_threshold=thing.data.get("drawn", measure.DRAWN),
                               hole_differs=thing.data.get("hole_differs"),
-                              solid=thing.data.get("solid", False), hidden=thing.data.get("hidden_views", []))
+                              solid=thing.data.get("solid", False), hidden=thing.data.get("hidden_views", []),
+                              layout=thing.data.get("sheet_layout"))
     views = {view: {"mean_mm": numbers["mean_mm"],
                     "worst_band_mm": max([band["mean_mm"] for band in numbers["bands"]
                                           if not measure.Accepted(view, band, thing.data["accepted"])] or [0.0])}
@@ -535,7 +549,7 @@ def Measure(thing, dry_run=False, **unused):
     return {"problems": summary["problems"], "ends": summary["ends"], "views": views}
 
 
-# ---- review: review-sheet.py (beside the pipeline), the sheet's six views and each close-up beside the model
+# ---- review: review-sheet.py (beside the pipeline), the sheet's views and each close-up beside the model
 def ReviewViews(thing):
     """How review-sheet.py renders and lays the object's views, as its arguments.  The measure found which end the
     sheet calls its left and where the model lies on each view: the five views are rendered from where it judged
@@ -553,6 +567,8 @@ def ReviewViews(thing):
         views.append("--vehicle")
     if thing.data.get("hidden_views"):
         views += ["--hidden"] + list(thing.data["hidden_views"])
+    if thing.data.get("sheet_layout"):
+        views += ["--layout", thing.data["sheet_layout"]]
     return views
 
 

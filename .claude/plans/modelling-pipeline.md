@@ -2,7 +2,7 @@
 
 **Status:** active (2026-12-18): M1 to M4, M5 a and D9 merged; D10, the optimize moved to the end, on
 branch `claude/optimize-last`. M6 on branch `claude/modelling-node-renders`: each objects' map node
-shows its model as the engine draws it.
+shows its model as the engine draws it; D11, the sheet's bottom plan, on `claude/sheet-bottom-view`.
 
 ## Problem
 
@@ -109,6 +109,18 @@ in Sands is never broken by the move.
   user's word; the place takes the optimized model. An object optimized under the order of
   2026-12-17 (straight after its build) keeps it until it is built again, nothing turning stale.
   This replaces where 2026-12-17's Log put the optimize ("B", straight after the build).
+- **D11 A bottom plan, and true plans** (Sands' user, 2026-12-20, on the Observer body's sheet,
+  its top plan drawn wrong three times: "üstten görünüm hatalı, ayrıca alttan çizim de olsun,
+  pipeline'a bunu da ekletelim, güncelleyelim"). The overall sheet is eight views in a grid of four
+  columns and two rows: the four elevations over the top plan, the bottom plan and three-quarter
+  views from the front and the back (a regular grid, which an image model draws more surely than
+  rows of four and three; the eighth cell a view of the back for the modeller). The prompt asks the
+  plans as true orthographic projections on no ground, straight down and straight up, the front edge
+  at the bottom of the top plan and at the top of the bottom plan, the left end on the left: the old
+  prompt had the plan "standing on a common ground line" with the elevations, and it came out in
+  perspective, standing, its front face seen. The measure judges the bottom plan as the top, by its
+  outer outline. A sheet drawn with six views keeps being read as six (object.json's
+  `"sheet_layout"`, recorded by the sheet step from its prompt): nothing drawn turns stale.
 
 ## Milestones
 
@@ -769,3 +781,14 @@ by piece).
   tests (three new: optimize last, an object optimized first, a set's optimize); every object of
   Sands' master and of the seven Dune Brush part worktrees shows the same conditions under this branch
   as under master.
+- 2026-12-20, D11, at Sands' user's "üstten görünüm hatalı, ayrıca alttan çizim de olsun, pipeline'a
+  bunu da ekletelim, güncelleyelim": the sheet is eight views, four by two, the bottom plan and a back
+  three-quarter view added and the plans asked as true orthographic views on no ground
+  (`templates/sheet.txt`). review-sheet.py keeps the layouts (`LAYOUTS`, `ViewsOf`) and finds either;
+  the sheet step records an object's (`"sheet_layout"`); the views, grid, measure, volume, relief,
+  review and a part held against its set read it, the bottom plan as a plan; `hide` and `accept` take
+  it; the editor's grid draws it as a plan. Verified: test_pipeline.py, 132 tests (seven new); twelve
+  of Sands' objects drawn as six views (four with hidden views) give the same views and grid under
+  this branch as under master, and the plot stake's measure report and review picture are the same;
+  a sheet of eight laid from the toolbox's own renders measures within 1.5 mm in every view (the
+  bottom plan 0.4 mm) and its review lays all eight.

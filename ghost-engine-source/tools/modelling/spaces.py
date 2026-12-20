@@ -235,14 +235,15 @@ GRIDS_LOCK = threading.Lock()
 
 def ReadAsKey(data):
     """What of an object.json changes how its sheet is read (measure.ReadAs), as a cache key."""
-    return {key: data.get(key) for key in ("drawn", "hole_differs", "solid", "hidden_views")}
+    return {key: data.get(key) for key in ("drawn", "hole_differs", "solid", "hidden_views", "sheet_layout")}
 
 
 def Grid(thing):
-    """Each of the overall sheet's five measured views, read as the measure step reads them (measure.Calibrate):
-    its box in the full-size sheet's pixels, its pixels a metre and where its metres start (an elevation's
-    middle on its ground, the plan's middle), for the page's grid of centimetres.  The plan's scale is the
-    elevations': its length is the front view's, whatever length was asked.  Kept until the sheet changes."""
+    """Each of the overall sheet's measured views (its elevations, its top plan and, drawn since 2026-12-20, its
+    bottom plan), read as the measure step reads them (measure.Calibrate): its box in the full-size sheet's
+    pixels, its pixels a metre and where its metres start (an elevation's middle on its ground, a plan's middle),
+    for the page's grid of centimetres.  A plan's scale is the elevations': its length is the front view's,
+    whatever length was asked.  Kept until the sheet changes."""
     path = thing.PathOf("sheet_full")
     if not os.path.isfile(path):
         raise PipelineError("no overall sheet yet: " + thing.FileOf("sheet_full"))
@@ -264,9 +265,10 @@ def Grid(thing):
     found = {}
     for view, numbers in views.items():
         x0, y0, x1, y1 = (int(value) for value in numbers["box"])
-        pixels_per_metre = (x1 - x0) / length if view == "top" else numbers["pixelsPerMetre"]
+        plan = view in measure.PLANS
+        pixels_per_metre = (x1 - x0) / length if plan else numbers["pixelsPerMetre"]
         found[view] = {"box": [x0, y0, x1, y1], "pixelsPerMetre": round(pixels_per_metre, 1),
-                       "origin": [(x0 + x1) / 2, y1 if view != "top" else (y0 + y1) / 2]}
+                       "origin": [(x0 + x1) / 2, y1 if not plan else (y0 + y1) / 2], "plan": plan}
     grid = {"size": list(sheet.size), "views": found}
     with GRIDS_LOCK:
         GRIDS[key] = grid
