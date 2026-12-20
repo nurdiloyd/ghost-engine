@@ -37,6 +37,7 @@
 #include "Infrastructure/Time.h"
 #include "Infrastructure/WindowPainter.h"
 #include "PlayerSplash.h"
+#include "SteamPlatform.h"
 
 #include <nlohmann/json.hpp>
 
@@ -249,6 +250,10 @@ namespace
         IGLBridge* bridge = windowService->GetBridge();
         AgentServer* agentServer = Contexts::Get<AgentServer>();
         GameHost* gameHost = Contexts::Get<GameHost>();
+
+        // Steam's callbacks, once a frame, the splash's and the load's
+        // included (SteamPlatform; nothing where Steam is not running).
+        SteamPlatform::RunCallbacks();
 
         // Whatever an agent injected since the last frame, before anything reads
         // input — the same order the editor uses.
@@ -600,6 +605,16 @@ int main()
             version = manifest["version"].is_string() ? manifest["version"].get<std::string>()
                                                       : manifest["version"].dump();
         }
+        // Which engine build and which runtime made it, beside the game's own
+        // number: the build's symbols are kept by that number, and a
+        // development runtime's are not a shipping one's. "58 (Ghost Engine
+        // 1323, shipping)"; the engine's number is the one the export wrote
+        // into the game's resources (Constants::BuildVersion), left out where
+        // there is none.
+        const std::string engineBuild = Constants::BuildVersion();
+        const std::string runtimeKind = IsDevelopmentRuntime() ? "development" : "shipping";
+        version += (version.empty() ? "(" : " (") +
+                   (engineBuild.empty() ? std::string() : "Ghost Engine " + engineBuild + ", ") + runtimeKind + ")";
         const std::string crashFolder = Constants::UserDataDir() + "/crashes";
         CrashReports::Install(crashFolder, title.empty() ? std::string("Ghost Engine Game") : title, version,
                               LogService::FilePath());
@@ -611,9 +626,22 @@ int main()
         }
     }
 
+    // Steam, where the manifest names the game's app (sands-engine.md E12):
+    // a shipping player started outside Steam is started again by Steam and
+    // ends here, before its window is shown; otherwise it connects, and a
+    // player that cannot runs without Steam.
+    const uint32_t steamAppId = SteamPlatform::ReadAppId(manifest);
+    if (SteamPlatform::RestartThroughSteamIfNeeded(steamAppId))
+    {
+        Contexts::DeactivateContexts();
+        return 0;
+    }
+    SteamPlatform::Start(steamAppId);
+
     WindowService* windowService = Contexts::Get<WindowService>();
     if (!windowService->HasWindow())
     {
+        SteamPlatform::Shutdown();
         return 1;
     }
     windowService->UseWindowForGame(title.empty() ? std::string("Ghost Engine Game") : title,
@@ -712,6 +740,7 @@ int main()
             g_agentOverlay.Release();
             g_windowPainter.Release();
             GLProgram::EndWarmUp();
+            SteamPlatform::Shutdown();
             Contexts::DeactivateContexts();
             return 0;
         }
@@ -825,6 +854,9 @@ int main()
     // GameHost's own shutdown would run.
     g_interpolation->Release();
     gameHost->Clear();
+    // After the game has saved: Steam Cloud, once there is one, takes the
+    // saves as Steam is let go of.
+    SteamPlatform::Shutdown();
     g_agentOverlay.Release();
     g_windowPainter.Release();
     GLProgram::EndWarmUp();

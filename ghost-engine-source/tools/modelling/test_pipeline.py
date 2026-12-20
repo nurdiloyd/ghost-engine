@@ -33,7 +33,7 @@ class FakeTools:
                     Write(thing.root, thing.FileOf(key), "{0} run {1}".format(step, len(self.calls)))
             if step == "measure":
                 return {"problems": list(self.problems), "views": {}}
-            return dict(self.numbers) if step in ("build", "optimize", "bake") else {}
+            return dict(self.numbers) if step in ("build", "optimize", "bake", "match") else {}
         return Run
 
     def Ideas(self, thing, count=None, **options):
@@ -59,6 +59,7 @@ class FakeTools:
             "sheet": self.Writer("sheet", ["sheet_full", "sheet"]),
             "closeups": self.Writer("closeups", ["closeups"]),
             "build": self.Writer("build", ["check_stats", "check_model"]),
+            "match": self.Writer("match", ["match_stats", "match_model", "match_review"]),
             "optimize": self.Writer("optimize", ["optimize_stats", "optimize_model", "optimize_review"]),
             "measure": self.Writer("measure", ["measure_report", "measure_overlay"]),
             "review": self.Writer("review", ["review", "review_close"]),
@@ -113,7 +114,10 @@ class PipelineTests(unittest.TestCase):
     def test_a_new_object_has_every_step_pending(self):
         summary = Object.Load("crate", self.root).Summary()
         self.assertEqual([row["step"] for row in summary["steps"]], STEP_NAMES)
-        self.assertTrue(all(row["condition"] == "pending" for row in summary["steps"]))
+        # One model alone has nothing to match: its match passes as it is (modelling-pipeline.md D12).
+        self.assertTrue(all(row["condition"] == "pending" for row in summary["steps"] if row["step"] != "match"))
+        match = [row for row in summary["steps"] if row["step"] == "match"][0]
+        self.assertEqual((match["condition"], match["passed"]["by"]), ("passed", "alone"))
         self.assertEqual(summary["next"], "brief")
 
     def test_a_new_object_starts_with_the_briefs_headings(self):
@@ -272,7 +276,7 @@ class PipelineTests(unittest.TestCase):
         # The user, 2026-12-17: "bütçe başta her zaman sınırsız olmalı"; 2026-12-18: "point optimizasyonu her
         # şeyden sonra olacak", after the review and before the place, and shown to them: "Evet, optimize'ı
         # ayrıca onaylayayım".
-        self.assertEqual(STEP_NAMES[-3:], ["review", "optimize", "place"])
+        self.assertEqual(STEP_NAMES[-4:], ["review", "match", "optimize", "place"])
         self.ThroughBreakdown()
         self.tools.numbers = {"tris": 250000, "bbox_err_mm": 1.0, "ngons": 0}
         self.MeasureAndBake(self.thing)
@@ -1139,6 +1143,141 @@ class SetTests(unittest.TestCase):
         self.assertIn("its parts'", str(refused.exception))
         self.assertEqual(runners.Optimize(whole), {"parts": ["yard_shed"]})
 
+    JOINTS = "# the yard\n\n## Joints\n\n```json\n{\"kerb_height\": 0.06, \"bed_height\": 0.02}\n```\n\nThe rest.\n"
+
+    def SetWithJoints(self, tools, joints=None):
+        """The yard's breakdown written with its joints and approved, and its shed through its review."""
+        self.Part()
+        Object.Load("yard_shed", self.root).Run("look", self.runners)
+        self.Through("yard", "closeups", tools)
+        whole = Object.Load("yard", self.root)
+        Write(self.root, whole.FileOf("breakdown"), self.JOINTS if joints is None else joints)
+        whole.Approve("breakdown", "ölçüler bunlar")
+        self.Through("yard_shed", "review", tools)
+        return Object.Load("yard_shed", self.root)
+
+    def test_one_model_alone_has_nothing_to_match(self):
+        crate = Object.Create("crate", "the crate", "crate", "prop-crate", (1.0, 0.5, 0.6), 1000, root=self.root)
+        self.assertTrue(crate.MatchesNothing())
+        self.assertEqual(crate.Condition("match"), ("passed", ""))
+        match = [step for step in __import__("core").STEPS if step.name == "match"][0]
+        self.assertEqual((crate.InputsOf(match), crate.OutputsOf(match)), ([], []))
+        with self.assertRaises(PipelineError):
+            crate.Run("match", self.runners)
+        with self.assertRaises(PipelineError):
+            crate.Approve("match", "olur")
+        self.assertTrue(Object.Load("yard", self.root).MatchesNothing())    # no parts cut yet: alone too
+        self.Part()
+        self.assertFalse(Object.Load("yard", self.root).MatchesNothing())
+        self.assertFalse(Object.Load("yard_shed", self.root).MatchesNothing())
+
+    def test_a_part_is_built_to_its_sets_joints(self):
+        # Sands' user, 2026-12-21: "diğer modeller'le eşitleme, için pipeline'a yeni bir adım ekleyelim"; after the
+        # review, to the set's joints written once in its breakdown, by the part's build script mended by Codex.
+        import runners
+        tools = FakeTools()
+        self.Part()
+        Object.Load("yard_shed", self.root).Run("look", self.runners)
+        self.Through("yard", "closeups", tools)
+        self.Through("yard_shed", "review", tools)
+        shed = Object.Load("yard_shed", self.root)
+        with self.assertRaises(PipelineError):
+            shed.Run("optimize", tools.Runners())                      # its match is not through
+        with self.assertRaises(PipelineError) as refused:
+            shed.Run("match", tools.Runners())                         # the set has no joints yet
+        self.assertIn("no joints", str(refused.exception))
+        whole = Object.Load("yard", self.root)
+        Write(self.root, whole.FileOf("breakdown"), self.JOINTS)
+        self.assertEqual(whole.Joints(), {"kerb_height": 0.06, "bed_height": 0.02})
+        with self.assertRaises(PipelineError) as refused:
+            Object.Load("yard_shed", self.root).Run("match", tools.Runners())   # not approved with the breakdown
+        self.assertIn("breakdown", str(refused.exception))
+        whole.Approve("breakdown", "ölçüler bunlar")
+        # A build script that takes no joints is a mend for Codex.
+        Object.Load("yard_shed", self.root).Run("match", tools.Runners())
+        condition, why = Object.Load("yard_shed", self.root).Condition("match")
+        self.assertEqual(condition, "failed")
+        self.assertIn("mend for Codex", why)
+        # One that reports a joint off the set's.
+        tools.numbers = {"tris": 900, "ngons": 0, "match": {"kerb_height": 0.05, "bed_height": 0.02}}
+        Object.Load("yard_shed", self.root).Run("match", tools.Runners())
+        condition, why = Object.Load("yard_shed", self.root).Condition("match")
+        self.assertEqual(condition, "failed")
+        self.assertIn("kerb_height: 0.05 where the set's joints say 0.06", why)
+        with self.assertRaises(PipelineError):
+            Object.Load("yard_shed", self.root).Approve("match", "olur")
+        # Within the object's tolerance (5 mm): it waits for the user's word beside the model as drawn.
+        tools.numbers = {"tris": 900, "ngons": 0, "match": {"kerb_height": 0.0585, "bed_height": 0.02}}
+        Object.Load("yard_shed", self.root).Run("match", tools.Runners())
+        self.assertEqual(Object.Load("yard_shed", self.root).Condition("match")[0], "pending")
+        Object.Load("yard_shed", self.root).Approve("match", "artık uç taşıyla buluşuyor")
+        shed = Object.Load("yard_shed", self.root)
+        self.assertEqual(shed.Condition("match")[0], "passed")
+        self.assertTrue(shed.Matched())
+        self.assertIn("joints", shed.StateOf("match")["fingerprint"])
+        optimize = [step for step in __import__("core").STEPS if step.name == "optimize"][0]
+        self.assertEqual(shed.InputsOf(optimize), ["match_model", "script", "kit", "kit_helpers"])
+        self.assertEqual(shed.FileOf("matched_model"), shed.FileOf("match_model"))
+        # The joints file its build script is handed.
+        path = runners.WriteJoints(shed)
+        with open(path, encoding="utf-8") as file:
+            self.assertEqual(json.load(file), {"bed_height": 0.02, "kerb_height": 0.06})
+        # The set's breakdown's other words changed leave the match as it was; its joints changed make it stale.
+        Write(self.root, whole.FileOf("breakdown"), self.JOINTS.replace("The rest.", "The rest, said again."))
+        self.assertEqual(Object.Load("yard_shed", self.root).Condition("match")[0], "passed")
+        Write(self.root, whole.FileOf("breakdown"), self.JOINTS.replace("0.06", "0.025"))
+        condition, why = Object.Load("yard_shed", self.root).Condition("match")
+        self.assertEqual(condition, "stale")
+        self.assertIn("its set's joints", why)
+
+    def test_a_part_that_meets_its_sets_joints_passes_as_built(self):
+        shed = self.SetWithJoints(FakeTools())
+        with self.assertRaises(PipelineError):
+            shed.Approve("match", "olduğu gibi", choice="some")
+        shed.Approve("match", "zaten buluşuyor", choice="none")
+        shed = Object.Load("yard_shed", self.root)
+        self.assertEqual(shed.Condition("match")[0], "passed")
+        self.assertFalse(shed.Matched())
+        steps = dict((step.name, step) for step in __import__("core").STEPS)
+        self.assertEqual((shed.InputsOf(steps["match"]), shed.OutputsOf(steps["match"])), (["bake_model"], []))
+        self.assertEqual(shed.InputsOf(steps["optimize"]), ["bake_model", "script", "kit", "kit_helpers"])
+        self.assertEqual(shed.FileOf("matched_model"), shed.FileOf("bake_model"))
+
+    def test_a_sets_match_is_its_parts(self):
+        import runners
+        self.Part()
+        whole = Object.Load("yard", self.root)
+        whole.PlacePart("yard_shed", (4.0, 1.0, 0.0), 90)
+        match = [step for step in __import__("core").STEPS if step.name == "match"][0]
+        whole = Object.Load("yard", self.root)
+        self.assertEqual(whole.OutputsOf(match), [])
+        self.assertEqual(whole.InputsOf(match), ["part:yard_shed:matched_model"])
+        self.assertEqual(whole.PartsNotReady("match"), ["yard_shed's match is pending"])
+        self.assertEqual(whole.Judge("match", {}), [])
+        with self.assertRaises(PipelineError) as refused:
+            whole.Approve("match", "olur")
+        self.assertIn("its parts'", str(refused.exception))
+        self.assertEqual(runners.Match(whole), {"parts": ["yard_shed"]})
+
+    def test_a_part_cut_before_the_match_step_keeps_its_steps(self):
+        shed = self.SetWithJoints(FakeTools())
+        path = os.path.join(Object.FolderOf(self.root, "yard_shed"), "object.json")
+        with open(path, encoding="utf-8") as file:
+            data = json.load(file)
+        # As an object.json written before the step: no match, its optimize passed.
+        del data["steps"]["match"]
+        data["steps"]["optimize"] = {"status": "passed", "runs": 1, "notes": [], "why": "", "fingerprint": {},
+                                     "passed": {"by": "user", "date": "2026-12-20", "words": "olur"}}
+        with open(path, "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps(data, indent=1))
+        shed = Object.Load("yard_shed", self.root)
+        self.assertEqual(shed.StateOf("match")["passed"]["by"], "history")
+        self.assertEqual([shed.Condition(step)[0] for step in ("match", "optimize")], ["passed"] * 2)
+        self.assertFalse(shed.Matched())
+        # Built again, it is matched like any other part.
+        shed.Run("build", FakeTools().Runners())
+        self.assertEqual(Object.Load("yard_shed", self.root).StateOf("match")["status"], "pending")
+
     def test_a_set_is_placed_as_its_parts(self):
         # The user, 2026-12-06: "tek parÃ§a olmasÄ± yerine, diÄŸer parÃ§alarÄ±n birleÅŸimi olsun".
         import runners
@@ -1501,6 +1640,285 @@ class ViewFindingTests(unittest.TestCase):
         views = measure.Calibrate(sheet, [9.0, 3.2, 0.3], 0.0)
         self.assertAlmostEqual(views["front"]["pixelsPerMetre"], 720 / 9.0, delta=1.0)
         self.assertAlmostEqual(views["right"]["pixelsPerMetre"], 256 / 3.2, delta=1.0)
+
+
+class EightViewSheetTests(unittest.TestCase):
+    """The sheet drawn since 2026-12-20 (modelling-pipeline.md D11, Sands' Observer body, whose top plan came out in
+    perspective three times): eight views in four columns, the bottom plan among them, read beside the six-view
+    sheets drawn before it."""
+
+    BACKGROUND = (205, 201, 198)
+
+    def Sheet(self, folder, name, shaded=False):
+        """Eight cells, four by two, 400 by 450 pixels: in each elevation and the two three-quarter views a dark
+        figure 60 pixels wide and 300 high standing on row 400 (850), across the front and back a bar for its arms
+        90 pixels to each side of its middle; in the top plan and the bottom plan a disc 120 across, as
+        SheetAgainstSetTests' six-view sheet draws the same figure."""
+        import numpy
+        from PIL import Image
+        pixels = numpy.zeros((900, 1600, 3), dtype=numpy.uint8)
+        pixels[:, :] = self.BACKGROUND
+        if shaded:
+            pixels[:, :] -= (numpy.arange(1600) // 160).astype(numpy.uint8)[None, :, None]
+        yy, xx = numpy.mgrid[0:900, 0:1600]
+        for row in range(2):
+            for column in range(4):
+                x, y = 400 * column + 200, 450 * row
+                if row == 1 and column < 2:
+                    pixels[(yy - (y + 225)) ** 2 + (xx - x) ** 2 < 60 ** 2] = (40, 90, 160)
+                    continue
+                pixels[y + 100:y + 400, x - 30:x + 30] = (40, 90, 160)
+                if row == 0 and column in (0, 2):
+                    pixels[y + 180:y + 200, x - 90:x + 90] = (40, 90, 160)
+        path = os.path.join(folder, name)
+        Image.fromarray(pixels).save(path)
+        return path
+
+    def test_eight_views_found_apart_are_the_eight_view_sheets(self):
+        import measure
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as folder:
+            sheet = Image.open(self.Sheet(folder, "sheet.png")).convert("RGB")
+        boxes, _ = measure.SheetViews(sheet)
+        self.assertEqual(measure.ViewsOf(boxes), ["front", "left", "back", "right", "top", "bottom", "threequarter",
+                                                  "rearquarter"])
+        # The bottom plan's disc, round (600, 675), 60 across each way.
+        self.assertEqual(boxes[5], (541, 616, 660, 735))
+        views = measure.Calibrate(sheet, (1.8, 0.6, 3.0), 0.0)
+        self.assertEqual(sorted(views), ["back", "bottom", "front", "left", "right", "top"])
+        # The bottom plan is read as the top plan is: no ground line, its scale its width over the object's length.
+        for plan in ("top", "bottom"):
+            self.assertIsNone(views[plan]["ground"])
+            self.assertAlmostEqual(views[plan]["pixelsPerMetre"], 119 / 1.8, delta=1.5)
+        self.assertAlmostEqual(views["right"]["pixelsPerMetre"], 100.0, delta=1.0)
+
+    def test_an_eight_view_sheet_read_by_its_cells_needs_its_layout(self):
+        # A view hidden (or a background too shaded to find the views apart) has the sheet read cell by cell: in
+        # four columns when its layout says so, the bottom plan's cell left out when its set hides it.
+        import measure
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as folder:
+            sheet = Image.open(self.Sheet(folder, "sheet.png", shaded=True)).convert("RGB")
+        boxes, _ = measure.SheetViews(sheet, ["bottom"], "4x2")
+        self.assertEqual(len(boxes), 8)
+        self.assertIsNone(boxes[5])
+        self.assertTrue(all(box is not None for index, box in enumerate(boxes) if index != 5))
+        self.assertEqual((boxes[3][0], boxes[3][2]), (1370, 1430))
+        views = measure.Calibrate(sheet, (1.8, 0.6, 3.0), 0.0, hidden=["bottom"], layout="4x2")
+        self.assertEqual(sorted(views), ["back", "front", "left", "right", "top"])
+        self.assertAlmostEqual(views["front"]["pixelsPerMetre"], 100.0, delta=1.0)
+
+    def test_a_six_view_sheet_is_read_as_it_always_was(self):
+        # Every sheet drawn before 2026-12-20, with no layout recorded: six views, no bottom plan.
+        import measure
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as folder:
+            sheet = Image.open(SheetAgainstSetTests().Sheet(folder, "set.png", 90)).convert("RGB")
+        boxes, _ = measure.SheetViews(sheet)
+        self.assertEqual(measure.ViewsOf(boxes), ["front", "left", "back", "right", "top", "threequarter"])
+        self.assertEqual(sorted(measure.Calibrate(sheet, (1.8, 0.6, 3.0), 0.0, layout="3x2")),
+                         ["back", "front", "left", "right", "top"])
+
+    def test_a_part_drawn_with_eight_views_is_held_against_a_set_drawn_with_six(self):
+        # The Observer's parts are drawn after the change, its set's sheet before it: each sheet read in its own
+        # layout, the bottom plan compared with nothing.
+        import measure
+        with tempfile.TemporaryDirectory() as folder:
+            found = measure.Against(self.Sheet(folder, "part.png"), SheetAgainstSetTests().Sheet(folder, "set.png", 90),
+                                    (1.8, 0.6, 3.0), 12, 0.0, layout="4x2", reference_layout="3x2")
+        self.assertEqual(found["problems"], [])
+        self.assertEqual(sorted(found["views"]), ["back", "front", "left", "right", "top"])
+
+    def test_the_sheet_step_records_the_layout_its_prompt_asked_for(self):
+        import runners
+        template = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "sheet.txt")
+        self.assertEqual(runners.SheetLayout(template), "4x2")
+        with tempfile.TemporaryDirectory() as folder:
+            old = os.path.join(folder, "sheet.txt")
+            with open(old, "w", encoding="utf-8") as file:
+                file.write("Layout: six separate views ... Bottom row: right side elevation, top plan view, "
+                           "three-quarter view from the front and slightly above.")
+            self.assertEqual(runners.SheetLayout(old), "3x2")
+
+    def test_the_prompt_asks_for_true_plans_from_above_and_below(self):
+        # The top plan came out in perspective, standing on the ground, its front face and lens seen at both ends.
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "sheet.txt"),
+                  encoding="utf-8") as file:
+            text = file.read()
+        for words in ("four equal columns and two rows", "top plan view{top}, bottom plan view{bottom}",
+                      "looks straight down on the object from directly above",
+                      "looks straight up at its underside from directly below", "stand on no ground",
+                      "front edge is at the bottom of the view", "its front edge is at the top"):
+            self.assertIn(words, text)
+        self.assertNotIn("five elevation and plan views", text)
+
+    def test_the_review_renders_the_bottom_plan_and_the_back_three_quarter_view(self):
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "review-sheet.py")
+        with open(path, encoding="utf-8") as file:
+            source = file.read()
+        namespace = {"__name__": "review_sheet_test"}
+        exec(compile(source.replace("\nMain()\n", "\n"), path, "exec"), namespace)
+        for directions in (namespace["DIRECTIONS"], namespace["VEHICLE_DIRECTIONS"]):
+            self.assertTrue(all(view in directions for _, views in namespace["LAYOUTS"].values() for view in views))
+            self.assertEqual(directions["bottom"], ((0.0, 0.0, -1.0), (0.0, 1.0, 0.0)))
+            (x, y, z), _ = directions["threequarter"]
+            self.assertEqual(directions["rearquarter"][0], (-x, -y, z))
+        found = namespace["MeasuredDirections"]({"views": {"front": {"seen_from": "front"},
+                                                           "left": {"seen_from": "right"}}})
+        self.assertEqual(found["rearquarter"][0][0], -found["threequarter"][0][0])
+        self.assertEqual(found["rearquarter"][0][1], -found["threequarter"][0][1])
+
+
+class SheetViewsTests(unittest.TestCase):
+    """What each of the sheet's views shows, said beside its own view, and the sizes the views must share, held
+    against one another as soon as the sheet is drawn (modelling-pipeline.md D13; Sands' Observer, whose parts'
+    plans and side elevations were drawn again with Nano Banana 3 on 2026-12-21)."""
+
+    BACKGROUND = (205, 201, 198)
+    LOOK = {"subject": "a small sweeper", "description": "It sweeps.", "front": "looking at its nozzle",
+            "colours": "azure blue", "wear": "Nearly new.", "joints": "how its parts meet."}
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.root = self.folder.name
+
+    def tearDown(self):
+        import project
+        project._ACTIVE[:] = []
+        self.folder.cleanup()
+
+    def Sheet(self, name, left=60, plan=(120, 60), bottom=None):
+        """Eight cells, four by two, 400 by 450 pixels, of a box 1.2 m long, 0.6 deep and 0.9 high at 100 pixels a
+        metre: the front and back elevations 120 by 90 pixels standing on row 400 (850), the sides 60 (the left
+        `left`) by 90, the plans `plan` (the bottom plan `bottom`, or the same) wide and deep, centred, and the two
+        three-quarter views a square 100 across."""
+        import numpy
+        from PIL import Image
+        pixels = numpy.zeros((900, 1600, 3), dtype=numpy.uint8)
+        pixels[:, :] = self.BACKGROUND
+        widths = {0: 120, 1: left, 2: 120, 3: 60}
+        for column in range(4):
+            x = 400 * column + 200
+            half = widths[column] // 2
+            pixels[310:400, x - half:x + half] = (40, 90, 160)
+        for column, (wide, deep) in ((0, plan), (1, bottom or plan)):
+            x, y = 400 * column + 200, 675
+            pixels[y - deep // 2:y + deep // 2, x - wide // 2:x + wide // 2] = (40, 90, 160)
+        for column in (2, 3):
+            x = 400 * column + 200
+            pixels[750:850, x - 50:x + 50] = (40, 90, 160)
+        path = os.path.join(self.root, name)
+        Image.fromarray(pixels).save(path)
+        return path
+
+    def Told(self, **drawn):
+        import measure
+        from PIL import Image
+        sheet = Image.open(self.Sheet("sheet.png", **drawn)).convert("RGB")
+        found = measure.Calibrate(sheet, (1.2, 0.6, 0.9), 0.0, layout="4x2")
+        return measure.Agreement(found, (1.2, 0.6, 0.9))
+
+    def test_each_view_has_its_own_words_beside_it(self):
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "sheet.txt"),
+                  encoding="utf-8") as file:
+            text = file.read()
+        for words in ("front elevation ({front}), left side elevation{left}, back elevation{back}, right side "
+                      "elevation{right}.", "top plan view{top}, bottom plan view{bottom}, three-quarter view",
+                      "a part hidden behind the object from that side is not drawn in it",
+                      "the left and right side elevations have the same outline, mirrored",
+                      "never the top plan view turned over", "side by side and never stacked in one column"):
+            self.assertIn(words, text)
+
+    def test_a_view_the_look_says_nothing_of_is_left_out(self):
+        import pipeline
+        import runners
+        thing = Object.Create("wing", "the wing", "wing", None, (0.22, 0.03, 0.13), 3000, root=self.root)
+
+        def Said(**views):
+            thing.data["look"] = dict(self.LOOK, **views)
+            pipeline.Prompt(thing, "sheet", force=True)
+            with open(thing.PathOf("sheet_prompt"), encoding="utf-8") as file:
+                return file.read()
+
+        said = Said()
+        self.assertIn("front elevation (looking at its nozzle), left side elevation, back elevation, right side "
+                      "elevation. Bottom row", said)
+        self.assertIn("top plan view, bottom plan view, three-quarter view", said)
+        self.assertNotIn("()", said)
+        self.assertNotIn("{", said)
+        self.assertEqual(runners.SheetLayout(thing.PathOf("sheet_prompt")), "4x2")
+        # The wing's rules for its side and plan views, each beside its own view, the front's brackets its own.
+        said = Said(left="the panel's thin edge; the arm and hub are hidden behind it.", right="  ",
+                    bottom="its plain back as a thin bar, the hub at its right end")
+        self.assertIn("front elevation (looking at its nozzle), left side elevation (the panel's thin edge; the arm "
+                      "and hub are hidden behind it), back elevation, right side elevation. Bottom row", said)
+        self.assertIn("top plan view, bottom plan view (its plain back as a thin bar, the hub at its right end), "
+                      "three-quarter view", said)
+        self.assertEqual(runners.SheetLayout(thing.PathOf("sheet_prompt")), "4x2")
+        with self.assertRaises(PipelineError):
+            Said(top=["the thin edge"])
+
+    def test_views_drawn_alike_agree(self):
+        told = self.Told()
+        self.assertEqual(told["problems"], [])
+        self.assertEqual(told["drawn_size"], [1.2, 0.6, 0.9])
+        self.assertAlmostEqual(told["scale"]["elevations"], 100.0, delta=1.5)
+        self.assertAlmostEqual(told["scale"]["plans_to_elevations"], 1.0, delta=0.02)
+        self.assertEqual(sorted({check["what"] for check in told["checks"]}),
+                         ["depth", "depth at the elevations' length", "height", "length"])
+
+    def test_plans_drawn_smaller_but_alike_agree(self):
+        # The Observer's plans were drawn at 0.7 to 0.9 of the elevations' scale, which the measure fits: the
+        # scale is told, and judges nothing.
+        told = self.Told(plan=(90, 45))
+        self.assertEqual(told["problems"], [])
+        self.assertAlmostEqual(told["scale"]["plans_to_elevations"], 0.75, delta=0.02)
+        self.assertIn("sizes agree within 10 % (plans drawn at 0.7", __import__("measure").AgreementSaid(told))
+
+    def test_a_side_drawn_with_what_it_hides_is_told(self):
+        # The wing's left elevation drew its arm and hub, hidden behind the panel from that side: the left and the
+        # right drawn apart, each told against the other.
+        told = self.Told(left=96)
+        self.assertEqual(len(told["problems"]), 2)
+        self.assertIn("left elevation depth 0.960 m, 60 % more than right elevation's 0.600 m", told["problems"])
+        self.assertTrue(told["problems"][1].startswith("right elevation depth 0.600 m, 38 % less"))
+
+    def test_plans_stubbier_than_the_elevations_are_told(self):
+        # The foot's plans: 2.05 to 1 where the elevations are 2.74 to 1; the dish's a full circle.
+        told = self.Told(plan=(120, 84))
+        self.assertEqual(told["problems"], [
+            "top plan 0.840 m deep at the elevations' 1.200 m length, 40 % more than the left elevation, right "
+            "elevation and bottom plan's 0.600 m",
+            "bottom plan 0.840 m deep at the elevations' 1.200 m length, 40 % more than the left elevation, right "
+            "elevation and top plan's 0.600 m"])
+        told = self.Told(bottom=(80, 60))
+        self.assertTrue(any(problem.startswith("top plan length") for problem in told["problems"]))
+        self.assertTrue(any(problem.startswith("bottom plan length") for problem in told["problems"]))
+
+    def test_a_plan_drawn_turned_is_read_by_its_length(self):
+        import measure
+        found = {"front": {"box": (0, 0, 120, 90), "pixelsPerMetre": 100.0},
+                 "left": {"box": (0, 0, 60, 90), "pixelsPerMetre": 100.0},
+                 "top": {"box": (0, 0, 60, 120), "pixelsPerMetre": 100.0, "turned": True}}
+        told = measure.Agreement(found, (1.2, 0.6, 0.9))
+        self.assertEqual(told["problems"], [])
+        self.assertEqual(told["drawn"]["top"], {"length": 1.2, "depth": 0.6})
+
+    def test_the_sheet_step_tells_the_views_with_the_sheet(self):
+        import runners
+        thing = Object.Create("crate", "the crate", "crate", None, (1.2, 0.6, 0.9), 1000, root=self.root)
+        thing.data["sheet_layout"] = "4x2"
+        os.makedirs(os.path.dirname(thing.PathOf("sheet_full")), exist_ok=True)
+        os.replace(self.Sheet("drawn.png", left=96), thing.PathOf("sheet_full"))
+        told = runners.ViewsAgree(thing)
+        self.assertEqual(len(told["problems"]), 2)
+        # A sheet with nothing drawn is told so, never a failed draw.
+        from PIL import Image
+        Image.new("RGB", (1600, 900), self.BACKGROUND).save(thing.PathOf("sheet_full"), format="PNG")
+        told = runners.ViewsAgree(thing)
+        self.assertTrue(told["error"])
+        self.assertEqual(told["problems"], [])
+        self.assertTrue(__import__("measure").AgreementSaid(told).startswith("views not read: "))
 
 
 class RegisterTests(unittest.TestCase):
@@ -3525,6 +3943,196 @@ class RecipeTests(unittest.TestCase):
             self.assertEqual(json.load(file), {"unit": "m", "triangles": 12})
         with self.assertRaises(SystemExit):
             nodekit.Asked(["x.py", "--", "--out", "a.glb"])
+
+
+def TinyGlb(path, materials):
+    """A binary glTF of one triangle a material, each material's maps one colour: what a bake writes, small.
+    materials: [{"name", "extras", "orm": (occlusion, roughness, metal) 0-255 or None, "colour": (r, g, b) 0-255,
+    "metal": factor, "rough": factor, "extensions": {...}, "emissive": [r, g, b]}]."""
+    import io
+    import struct
+    from PIL import Image
+    binary = bytearray()
+    views, accessors, images, textures, gltf_materials, primitives = [], [], [], [], [], []
+
+    def View(data):
+        while len(binary) % 4:
+            binary.append(0)
+        views.append({"buffer": 0, "byteOffset": len(binary), "byteLength": len(data)})
+        binary.extend(data)
+        return len(views) - 1
+
+    def Texture(colour, size=(4, 4)):
+        picture = io.BytesIO()
+        Image.new("RGB", size, colour).save(picture, "PNG")
+        images.append({"bufferView": View(picture.getvalue()), "mimeType": "image/png"})
+        textures.append({"source": len(images) - 1})
+        return {"index": len(textures) - 1}
+
+    for index, own in enumerate(materials):
+        positions = struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0)
+        uvs = struct.pack("<6f", 0.1, 0.1, 0.9, 0.1, 0.1, 0.9)
+        corners = struct.pack("<3H", 0, 1, 2)
+        accessors.append({"bufferView": View(positions), "componentType": 5126, "count": 3, "type": "VEC3",
+                          "min": [0, 0, 0], "max": [1, 1, 0]})
+        accessors.append({"bufferView": View(uvs), "componentType": 5126, "count": 3, "type": "VEC2"})
+        accessors.append({"bufferView": View(corners), "componentType": 5123, "count": 3, "type": "SCALAR"})
+        pbr = {"metallicFactor": own.get("metal", 1.0), "roughnessFactor": own.get("rough", 1.0)}
+        if own.get("orm") is not None:
+            pbr["metallicRoughnessTexture"] = Texture(own["orm"])
+        if own.get("colour") is not None:
+            pbr["baseColorTexture"] = Texture(own["colour"])
+        made = {"name": own["name"], "pbrMetallicRoughness": pbr}
+        if own.get("extras") is not None:
+            made["extras"] = own["extras"]
+        if own.get("extensions"):
+            made["extensions"] = own["extensions"]
+        if own.get("emissive"):
+            made["emissiveFactor"] = own["emissive"]
+        gltf_materials.append(made)
+        primitives.append({"attributes": {"POSITION": len(accessors) - 3, "TEXCOORD_0": len(accessors) - 2},
+                           "indices": len(accessors) - 1, "material": index})
+    while len(binary) % 4:
+        binary.append(0)
+    document = {"asset": {"version": "2.0"}, "buffers": [{"byteLength": len(binary)}], "bufferViews": views,
+                "accessors": accessors, "images": images, "textures": textures, "materials": gltf_materials,
+                "meshes": [{"primitives": primitives}], "nodes": [{"mesh": 0}], "scenes": [{"nodes": [0]}],
+                "scene": 0}
+    text = json.dumps(document).encode("utf-8")
+    while len(text) % 4:
+        text += b" "
+    whole = struct.pack("<III", 0x46546C67, 2, 12 + 8 + len(text) + 8 + len(binary))
+    whole += struct.pack("<II", len(text), 0x4E4F534A) + text + struct.pack("<II", len(binary), 0x004E4942) + bytes(binary)
+    with open(path, "wb") as file:
+        file.write(whole)
+
+
+class MaterialTests(unittest.TestCase):
+    """A project's material library and a baked model held to it (materials.md M1, Sands' D270, G120 b)."""
+
+    LIBRARY = {"materials": {
+        "rubber": {"metallic": 0, "roughness": [0.78, 0.95], "albedo": [0.008, 0.1], "coat": None,
+                   "sheen": {"weight": 0.35, "roughness": 0.5}},
+        "painted-metal": {"metallic": 0, "roughness": [0.3, 0.5], "albedo": [0.02, 0.8],
+                          "coat": {"weight": 0.5, "roughness": 0.15}, "chips": "bare-steel"},
+        "bare-steel": {"metallic": 1, "roughness": [0.3, 0.55], "albedo": [0.25, 0.65]},
+        "glass": {"metallic": 0, "roughness": [0.0, 0.1], "albedo": [0.3, 1.0],
+                  "transmission": {"weight": 0.9, "ior": 1.5}},
+        "screen": {"metallic": 0, "roughness": [0.1, 0.35], "albedo": [0.0, 0.6], "glow": "required"}}}
+
+    def setUp(self):
+        import materials
+        self.materials = materials
+        self.folder = tempfile.TemporaryDirectory()
+        self.root = self.folder.name
+        Write(self.root, "materials.json", json.dumps(self.LIBRARY))
+        self.library = materials.Library(os.path.join(self.root, "materials.json"))
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def Check(self, *materials):
+        path = os.path.join(self.root, "model.glb")
+        TinyGlb(path, list(materials))
+        return self.materials.Check(path, self.library)
+
+    # Each in the library's numbers: what a bake by its kit writes.
+    RUBBER = {"name": "tyre", "extras": {"material": "rubber"}, "orm": (255, 222, 0), "colour": (42, 42, 42),
+              "extensions": {"KHR_materials_sheen": {"sheenColorFactor": [0.35, 0.35, 0.35],
+                                                     "sheenRoughnessFactor": 0.5}}}
+    PAINT = {"name": "body", "extras": {"material": "painted-metal"}, "orm": (255, 102, 0), "colour": (200, 150, 60),
+             "extensions": {"KHR_materials_clearcoat": {"clearcoatFactor": 0.5, "clearcoatRoughnessFactor": 0.15}}}
+    STEEL = {"name": "hub", "extras": {"material": "bare-steel"}, "orm": (255, 110, 255), "colour": (150, 150, 155)}
+    GLASS = {"name": "pane", "extras": {"material": "glass"}, "metal": 0.0, "rough": 0.05, "colour": None,
+             "extensions": {"KHR_materials_transmission": {"transmissionFactor": 0.9}}}
+    SCREEN = {"name": "screen", "extras": {"material": "screen"}, "metal": 0.0, "rough": 0.3, "colour": (20, 30, 40),
+              "emissive": [1.0, 1.0, 1.0]}
+
+    def Changed(self, own, **said):
+        changed = dict(own)
+        changed.update(said)
+        return changed
+
+    def test_a_library_is_refused_for_a_half_metal_a_range_reversed_or_chips_of_nothing(self):
+        for name, broken, told in (
+                ("half", {"metallic": 0.55, "roughness": [0.3, 0.5], "albedo": [0, 1]}, "metallic is 0 or 1"),
+                ("reversed", {"metallic": 0, "roughness": [0.6, 0.4], "albedo": [0, 1]}, "roughness is [least, most]"),
+                ("chipped", {"metallic": 0, "roughness": [0.3, 0.5], "albedo": [0, 1], "chips": "gold"},
+                 "its chips name no material"),
+                ("glowing", {"metallic": 0, "roughness": [0.3, 0.5], "albedo": [0, 1], "glow": "bright"},
+                 "glow is one of"),
+                ("dazzling", {"metallic": 0, "roughness": [0.3, 0.5], "albedo": [0, 1], "glow": "allowed",
+                              "glowStrength": -1}, "glowStrength is a number")):
+            Write(self.root, "broken.json", json.dumps({"materials": {name: broken}}))
+            with self.assertRaises(self.materials.LibraryError) as raised:
+                self.materials.Library(os.path.join(self.root, "broken.json"))
+            self.assertIn(told, str(raised.exception))
+
+    def test_a_model_of_the_librarys_materials_passes_and_tells_what_it_read(self):
+        found = self.Check(self.RUBBER, self.PAINT, self.STEEL, self.GLASS, self.SCREEN)
+        self.assertEqual(found["problems"], [])
+        self.assertEqual(found["library"], self.library["hash"])
+        self.assertEqual(found["read"]["tyre"]["material"], "rubber")
+        self.assertEqual(found["read"]["tyre"]["roughness"][2], 0.87)
+        self.assertEqual(found["read"]["hub"]["metallic"][2], 1.0)
+        self.assertEqual(found["read"]["tyre"]["samples"], 4)
+
+    def test_a_material_named_nowhere_or_off_its_numbers_is_refused(self):
+        for broken, told in (
+                (self.Changed(self.RUBBER, extras=None), "tyre names no library material"),
+                (self.Changed(self.RUBBER, extras={"material": "leather"}), "'leather', which is not in the library"),
+                (self.Changed(self.STEEL, orm=(255, 110, 140)), "hub (bare-steel): metallic"),
+                (self.Changed(self.RUBBER, orm=(255, 117, 0)), "tyre (rubber): roughness"),
+                (self.Changed(self.RUBBER, colour=(200, 200, 200)), "tyre (rubber): base colour's luminance"),
+                (self.Changed(self.PAINT, extensions={}), "no coat (KHR_materials_clearcoat)"),
+                (self.Changed(self.PAINT, extensions={"KHR_materials_clearcoat": {"clearcoatFactor": 0.2,
+                                                                                   "clearcoatRoughnessFactor": 0.15}}),
+                 "its coat's weight is 0.2"),
+                (self.Changed(self.STEEL, extensions={"KHR_materials_clearcoat": {"clearcoatFactor": 0.5}}),
+                 "hub (bare-steel) has a coat"),
+                (self.Changed(self.GLASS, extensions={}), "no transmission"),
+                (self.Changed(self.RUBBER, extensions={"KHR_materials_sheen": {"sheenColorFactor": [1.0, 1.0, 1.0],
+                                                                               "sheenRoughnessFactor": 0.5}}),
+                 "its sheen's weight is 1.0"),
+                (self.Changed(self.RUBBER, emissive=[0.5, 0.2, 0.0]), "tyre (rubber) glows"),
+                (self.Changed(self.SCREEN, emissive=None), "screen (screen) does not glow")):
+            found = self.Check(broken)
+            self.assertTrue(any(told in problem for problem in found["problems"]),
+                            "{0} not in {1}".format(told, found["problems"]))
+
+    def test_a_paint_may_show_its_chips_numbers_where_the_wear_bares_them(self):
+        found = self.Check(self.Changed(self.PAINT, orm=(255, 110, 255), colour=(150, 150, 155)))
+        self.assertEqual(found["problems"], [])
+
+    def test_a_bake_off_the_library_or_judged_by_another_is_refused_and_a_project_with_none_is_not_held(self):
+        import runners
+        thing = Object.Create("wheel", "the wheel", "wheel", "prop-wheel", (0.6, 0.3, 0.6), 1000, root=self.root)
+        path = thing.PathOf("bake_model")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        TinyGlb(path, [self.Changed(self.STEEL, orm=(255, 110, 140))])
+        self.assertIsNone(runners.Materials(thing, "bake_model"))
+        Write(self.root, "modelling.json", json.dumps({"materials": "materials.json"}))
+        held = runners.Materials(thing, "bake_model")
+        numbers = {"tris": 900, "bbox_err_mm": 1.0, "ngons": 0, "missing": [], "materials": held}
+        self.assertTrue(any("materials: hub (bare-steel): metallic" in problem
+                            for problem in thing.Judge("bake", numbers)))
+        TinyGlb(path, [self.STEEL])
+        numbers["materials"] = runners.Materials(thing, "bake_model")
+        self.assertEqual(thing.Judge("bake", numbers), [])
+        # A library changed in what the model does not use, or still meets, leaves it as it was.
+        changed = json.loads(json.dumps(self.LIBRARY))
+        changed["materials"]["lamp"] = {"metallic": 0, "roughness": [0.1, 0.4], "albedo": [0.0, 1.0],
+                                        "glow": "allowed", "glowStrength": 0.6}
+        Write(self.root, "materials.json", json.dumps(changed))
+        self.assertEqual(thing.Judge("bake", numbers), [])
+        # One that refuses it now is told, the model checked again.
+        changed["materials"]["bare-steel"]["roughness"] = [0.6, 0.9]
+        Write(self.root, "materials.json", json.dumps(changed))
+        self.assertTrue(any(problem.startswith("materials (the library as it is now): hub (bare-steel): roughness")
+                            for problem in thing.Judge("bake", numbers)))
+        # With no model to check again, the bake is asked again.
+        os.remove(path)
+        self.assertIn("materials: judged against another library; run it again", thing.Judge("bake", numbers))
 
 
 if __name__ == "__main__":

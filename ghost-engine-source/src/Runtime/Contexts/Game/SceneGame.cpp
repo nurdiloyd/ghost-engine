@@ -460,6 +460,13 @@ namespace
             outFields.push_back(NumberField("transmission", meshRenderer.transmission));
             outFields.push_back(NumberField("ior", meshRenderer.ior));
         }
+        outFields.push_back(NumberField("coat", meshRenderer.coat));
+        outFields.push_back(NumberField("coatRoughness", meshRenderer.coatRoughness));
+        outFields.push_back(NumberField("sheen", meshRenderer.sheen));
+        outFields.push_back(NumberField("sheenRoughness", meshRenderer.sheenRoughness));
+        outFields.push_back(TextField("detail", meshRenderer.detail));
+        outFields.push_back(NumberField("detailMillimetres", meshRenderer.detailMillimetres));
+        outFields.push_back(NumberField("detailStrength", meshRenderer.detailStrength));
         // The lods as the scene file has them, shown and not edited, and
         // handed back whole, so an undo puts them back too.
         nlohmann::json lods = nlohmann::json::array();
@@ -560,6 +567,35 @@ namespace
         {
             // Below 1 is no material; past 3 none is known that is clear.
             TakeNumber(field, 1.0f, 3.0f, meshRenderer.ior);
+        }
+        else if (field.name == "coat")
+        {
+            // -1 the scene's coat.
+            TakeNumber(field, -1.0f, 1.0f, meshRenderer.coat);
+        }
+        else if (field.name == "coatRoughness")
+        {
+            TakeNumber(field, 0.0f, 1.0f, meshRenderer.coatRoughness);
+        }
+        else if (field.name == "sheen")
+        {
+            TakeNumber(field, 0.0f, 1.0f, meshRenderer.sheen);
+        }
+        else if (field.name == "sheenRoughness")
+        {
+            TakeNumber(field, 0.0f, 1.0f, meshRenderer.sheenRoughness);
+        }
+        else if (field.name == "detail")
+        {
+            meshRenderer.detail = field.text;
+        }
+        else if (field.name == "detailMillimetres")
+        {
+            TakeNumber(field, 0.05f, 100.0f, meshRenderer.detailMillimetres);
+        }
+        else if (field.name == "detailStrength")
+        {
+            TakeNumber(field, 0.0f, 1.0f, meshRenderer.detailStrength);
         }
         else if (field.name == "lods")
         {

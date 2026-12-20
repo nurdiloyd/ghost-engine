@@ -1,9 +1,10 @@
 """The measuring gate (modelling-pipeline.md; made in Sands, its plan D244, G82 b): a model's outlines against its
 overall sheet's, in millimetres.
 
-The overall sheet's five orthographic views (front, left, back, right, plan) are found on its full-size draft,
-each one's scale read off its own size (an elevation's height is the object's height, the plan's width its
-length). The model is rendered in Blender as a flat silhouette from each view's direction at that view's own
+The overall sheet's orthographic views (front, left, back, right, the top plan and, on a sheet drawn since
+2026-12-20, the bottom plan) are found on its full-size draft, each one's scale read off its own size (an
+elevation's height is the object's height, a plan's width its length).  The bottom plan is judged as the top one
+is, by its outer outline: it is the top's footprint seen from below, a second reading of the same outline. The model is rendered in Blender as a flat silhouette from each view's direction at that view's own
 scale, laid on it (standing on its ground line, centred, then nudged a few pixels to where it fits best), and
 the two outlines are compared point by point: for every point of one outline, the distance to the nearest of
 the other's.  A view's deviation is the 95th percentile of those distances, both ways, in millimetres; the
@@ -27,14 +28,19 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-ELEVATIONS = ["front", "left", "back", "right", "top"]
-# From the model towards the camera and the camera's up, the model facing +Y (north), as review-sheet.py's.
+# The views measured, in the sheet's order: the elevations and the plans, the bottom plan on a sheet drawn since
+# 2026-12-20 (modelling-pipeline.md D11).
+ELEVATIONS = ["front", "left", "back", "right", "top", "bottom"]
+PLANS = ("top", "bottom")
+# From the model towards the camera and the camera's up, the model facing +Y (north), as review-sheet.py's: the top
+# plan with the front at its bottom, the bottom plan with the front at its top, each with the left end on the left.
 DIRECTIONS = {
     "front": ((0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
     "left": ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0)),
     "back": ((0.0, -1.0, 0.0), (0.0, 0.0, 1.0)),
     "right": ((-1.0, 0.0, 0.0), (0.0, 0.0, 1.0)),
     "top": ((0.0, 0.0, 1.0), (0.0, -1.0, 0.0)),
+    "bottom": ((0.0, 0.0, -1.0), (0.0, 1.0, 0.0)),
 }
 DRAWN = 60            # a pixel differs from the background by more than this (summed over R, G, B): drawn
 FLAT = 3.0            # an elevation this many times wider than high takes its scale from its width ...
@@ -112,26 +118,46 @@ def Blender():
     return project.Blender()
 
 
-def SheetViews(sheet, hidden=()):
-    """review-sheet.py's view finding (beside this file), the six boxes in the sheet's order, None for a view the
-    object's set hides."""
-    spec = importlib.util.spec_from_file_location("review_sheet_views", os.path.join(HERE, "review-sheet.py"))
-    with open(spec.origin, encoding="utf-8") as file:
-        source = file.read()
-    # Only its functions: the file runs Main() when it is loaded.
-    namespace = {"__name__": "review_sheet_views"}
-    exec(compile(source.replace("\nMain()\n", "\n"), spec.origin, "exec"), namespace)
-    return namespace["SheetViews"](sheet, hidden)
+REVIEW_SHEET = {}
+
+
+def ReviewSheet():
+    """review-sheet.py's functions and names (beside this file), loaded once."""
+    if not REVIEW_SHEET:
+        spec = importlib.util.spec_from_file_location("review_sheet_views", os.path.join(HERE, "review-sheet.py"))
+        with open(spec.origin, encoding="utf-8") as file:
+            source = file.read()
+        # Only its functions: the file runs Main() when it is loaded.
+        namespace = {"__name__": "review_sheet_views"}
+        exec(compile(source.replace("\nMain()\n", "\n"), spec.origin, "exec"), namespace)
+        REVIEW_SHEET.update(namespace)
+    return REVIEW_SHEET
+
+
+def SheetViews(sheet, hidden=(), layout=None):
+    """review-sheet.py's view finding, the boxes in the sheet's order (six or eight, ViewsOf names them), None for
+    a view the object's set hides."""
+    return ReviewSheet()["SheetViews"](sheet, hidden, layout)
+
+
+def ViewsOf(boxes):
+    """The views of the boxes SheetViews found, in the sheet's order (review-sheet.py's LAYOUTS)."""
+    return ReviewSheet()["ViewsOf"](boxes)
+
+
+LAYOUTS = ("3x2", "4x2")     # review-sheet.py's: six views, and eight with the bottom plan (D11)
 
 
 def ReadAs(data):
-    """How an object's sheet is read, from its object.json: its own "drawn" threshold, "hole_differs", "solid" and
-    "hidden_views", as Calibrate takes them; the views, the grid and the outline read it as the measure does."""
+    """How an object's sheet is read, from its object.json: its own "drawn" threshold, "hole_differs", "solid",
+    "hidden_views" and "sheet_layout", as Calibrate takes them; the views, the grid and the outline read it as the
+    measure does."""
     return {"drawn_threshold": data.get("drawn", DRAWN), "hole_differs": data.get("hole_differs"),
-            "whole": data.get("solid", False), "hidden": data.get("hidden_views", [])}
+            "whole": data.get("solid", False), "hidden": data.get("hidden_views", []),
+            "layout": data.get("sheet_layout")}
 
 
-def Calibrate(sheet, size, ground_mm, drawn_threshold=DRAWN, hole_differs=None, whole=False, hidden=()):
+def Calibrate(sheet, size, ground_mm, drawn_threshold=DRAWN, hole_differs=None, whole=False, hidden=(), layout=None):
     """Each orthographic view's box, its pixels a metre and its mask of what is drawn.  drawn_threshold is DRAWN unless
     an object says otherwise (object.json's "drawn"): a sheet whose white parts are drawn a shade off its light grey
     background (the Sand Kart's nozzle, stripes and hose, 20 to 30 off) is read at a lower one.  hole_differs
@@ -141,17 +167,20 @@ def Calibrate(sheet, size, ground_mm, drawn_threshold=DRAWN, hole_differs=None, 
     object.json's "solid": no gap through it, as a building) is compared by its outer outline on every view, as the
     plan always is: what is drawn pale on it (a screen's sky, a white spoon) reads as background and would open
     holes in its drawing.  A view the object's set hides (hidden, object.json's "hidden_views": the Sand Officer's
-    eyes from behind, under its head) has no box and is left out of what it answers."""
+    eyes from behind, under its head) has no box and is left out of what it answers.  layout is the sheet's
+    (object.json's "sheet_layout"), read by its views' count when None.  The bottom plan, on a sheet that draws
+    one, is read as the top plan is."""
     import numpy
-    boxes, _ = SheetViews(sheet, hidden)
+    boxes, _ = SheetViews(sheet, hidden, layout)
     pixels = numpy.asarray(sheet.convert("RGB")).astype(int)
     length, depth, height = size
     views = {}
-    for view, box in zip(["front", "left", "back", "right", "top", "threequarter"], boxes):
-        if view == "threequarter" or box is None:
+    for view, box in zip(ViewsOf(boxes), boxes):
+        if view not in ELEVATIONS or box is None:
             continue
         x0, y0, x1, y1 = box
-        margin = MARGIN_PLAN if view == "top" else MARGIN
+        plan = view in PLANS
+        margin = MARGIN_PLAN if plan else MARGIN
         left, top = max(0, x0 - margin), max(0, y0 - margin)
         right, bottom = min(pixels.shape[1], x1 + margin), min(pixels.shape[0], y1 + margin)
         region = pixels[top:bottom, left:right]
@@ -159,8 +188,9 @@ def Calibrate(sheet, size, ground_mm, drawn_threshold=DRAWN, hole_differs=None, 
                                   region[:, :8].reshape(-1, 3), region[:, -8:].reshape(-1, 3)])
         background = numpy.median(ring, axis=0)
         difference = numpy.abs(region - background).sum(axis=2)
-        if view == "top":
-            # From above the object's soft shadow lies all round it, grey as the background and darker: there
+        if plan:
+            # From above the object's soft shadow lies all round it (and from below the one an image draws all the
+            # same), grey as the background and darker: there
             # what is drawn is what has colour, or is far darker than any shadow.
             chroma = region.max(axis=2) - region.min(axis=2)
             pale = region.sum(axis=2) - background.sum() > PALE_PLAN
@@ -184,7 +214,7 @@ def Calibrate(sheet, size, ground_mm, drawn_threshold=DRAWN, hole_differs=None, 
         body_rows = solid if drawn_threshold >= DRAWN else solid | Open(difference > drawn_threshold, 6)
         # From above, the plan's soft shadow lies round it as a thin part would: no plan is grown.
         # The gap under a floating head (Sands' Sand Officer, D251) is a few per cent of the view and is bridged.
-        kept = ObjectRows(body_rows.sum(axis=1), thin.sum(axis=1) if view != "top" else numpy.zeros(len(thin), int),
+        kept = ObjectRows(body_rows.sum(axis=1), thin.sum(axis=1) if not plan else numpy.zeros(len(thin), int),
                           gap=max(24, int(0.05 * region.shape[0])))
         outside = numpy.ones(solid.shape[0], dtype=bool)
         outside[kept] = False
@@ -198,7 +228,7 @@ def Calibrate(sheet, size, ground_mm, drawn_threshold=DRAWN, hole_differs=None, 
                 beyond[body[0]:body[-1] + 1] = False
             thin_part[beyond] = thin[beyond]
             solid |= thin_part
-        if view == "top":
+        if plan:
             # A white part reaches out as far as the plan's box: it is lighter than the background, its shadow darker.
             solid = solid | Open(pale, 6)
         rows = numpy.where(solid.any(axis=1))[0]
@@ -206,7 +236,7 @@ def Calibrate(sheet, size, ground_mm, drawn_threshold=DRAWN, hole_differs=None, 
             raise SystemExit("nothing drawn in the {0} view".format(view))
         first = int(rows[0])
         area = solid
-        if view != "top":
+        if not plan:
             # A lit lamp at the top (the plot stake's lens) is pale and strongly coloured, and differs from a light
             # background by less than EXTENT: the box reaches up over what has colour, row by row, as long as each
             # row has some, so the view's top, and with it its scale, is the object's own.
@@ -245,7 +275,7 @@ def Calibrate(sheet, size, ground_mm, drawn_threshold=DRAWN, hole_differs=None, 
                 area = area | Open(difference > drawn_threshold, 6)
         y0, y1 = top + first, top + int(rows[-1]) + 1
         turned = False
-        if view == "top":
+        if plan:
             first, last = Span(solid.sum(axis=0), solid.shape[0])
             x0, x1 = left + first, left + last
             # A plan may be drawn turned a quarter round, its depth across the picture (the Sand Kart's, its
@@ -284,7 +314,7 @@ def Calibrate(sheet, size, ground_mm, drawn_threshold=DRAWN, hole_differs=None, 
             # before the holes are filled, so the outer outline is the object's.
             close = int(WHOLE_CLOSE * pixels_per_metre)
             mask = Erode(Dilate(mask, close), close)
-        if view == "top" or whole:
+        if plan or whole:
             # From above the object covers its own inside, lit and shaded in ways no outline follows: the plan
             # is compared by its outer outline alone.
             mask = Filled(mask)
@@ -300,8 +330,8 @@ def Calibrate(sheet, size, ground_mm, drawn_threshold=DRAWN, hole_differs=None, 
             mask |= thin_part
         views[view] = {"box": (x0, y0, x1, y1), "origin": (left, top), "pixelsPerMetre": pixels_per_metre,
                        "mask": mask, "solid": whole, "turned": turned,
-                       "ground": (y1 - top) if view != "top" else None,
-                       "ignoreBelow": (y1 - top - ground_mm / 1000.0 * pixels_per_metre) if view != "top" else None}
+                       "ground": (y1 - top) if not plan else None,
+                       "ignoreBelow": (y1 - top - ground_mm / 1000.0 * pixels_per_metre) if not plan else None}
     return views
 
 
@@ -611,11 +641,11 @@ def Judge(summary, tolerance_mm, accepted=None):
 
 
 def Measure(model, sheet_path, size, tolerance_mm, ground_mm=50.0, out=None, report=None, blender=None,
-            accepted=None, drawn_threshold=DRAWN, hole_differs=None, solid=False, hidden=()):
+            accepted=None, drawn_threshold=DRAWN, hole_differs=None, solid=False, hidden=(), layout=None):
     import numpy
     from PIL import Image
     sheet = Image.open(sheet_path).convert("RGB")
-    views = Calibrate(sheet, size, ground_mm, drawn_threshold, hole_differs, solid, hidden)
+    views = Calibrate(sheet, size, ground_mm, drawn_threshold, hole_differs, solid, hidden, layout)
     with tempfile.TemporaryDirectory() as folder:
         # Each view rendered from its direction and, for the two ends, from the other end's too: a drawn sheet
         # may call either end its left.  Room round each, so a model larger than its drawing is not cut off.
@@ -652,7 +682,7 @@ def Measure(model, sheet_path, size, tolerance_mm, ground_mm=50.0, out=None, rep
     as_named = sum(compared[name][0]["mean_mm"] for name in ("left:left", "right:right") if name in compared)
     swapped = sum(compared[name][0]["mean_mm"] for name in ("left:right", "right:left") if name in compared)
     ends = "swapped" if swapped < as_named else "as named"
-    chosen = {"front": "front:front", "back": "back:back", "top": "top:top",
+    chosen = {"front": "front:front", "back": "back:back", "top": "top:top", "bottom": "bottom:bottom",
               "left": "left:right" if ends == "swapped" else "left:left",
               "right": "right:left" if ends == "swapped" else "right:right"}
     results, strips = {}, []
@@ -769,8 +799,135 @@ def LaidOver(view, other):
     return Put(best[1], best[2]), 1.0
 
 
+AGREE = 0.10          # a view's size told when it is off the other views' by more than this share
+ACROSS = {"front": "length", "back": "length", "left": "depth", "right": "depth"}   # what an elevation is wide
+
+
+def ViewName(view):
+    return view + (" plan" if view in PLANS else " elevation")
+
+
+def Whose(views):
+    """The views a size is held against, as a problem names them: "right elevation's", "the left elevation, right
+    elevation and bottom plan's"."""
+    names = [ViewName(name) for name in sorted(views, key=lambda name: (name in PLANS, name))]
+    if len(names) == 1:
+        return names[0] + "'s"
+    return "the {0} and {1}'s".format(", ".join(names[:-1]), names[-1])
+
+
+def Agreement(found, size, tolerance=AGREE):
+    """The sizes a sheet's orthographic views must share, held against one another as soon as it is drawn, for
+    nothing (modelling-pipeline.md D13; Sands' Observer, whose parts' plans and side elevations were drawn again
+    with Nano Banana 3 for faults a size shows: the foot's plans stubbier than its elevations, the dish's plans a
+    full circle where its sides are narrower than its front, the wing's left elevation wider than its right).
+    found is Calibrate's.  The elevations stand on one ground line at one scale, the median of their pixels a
+    metre: there each one's height is held against the other three's, the front's length against the back's and
+    the left's depth against the right's.  The plans share a scale of their own: the top plan's length and depth
+    against the bottom plan's.  A plan is often drawn at another scale than the elevations (0.7 to 0.9 of it on
+    the Observer's sheets), which the measure fits, so across the rows the proportion is held: each plan's depth
+    at the elevations' length against the side elevations' depth and the other plan's.  Each size is held against
+    the median of the others that share it, and told when it is off by more than tolerance; every reading is kept
+    in "checks".
+    The plans' scale beside the elevations' and the size the elevations draw are told, judging nothing."""
+    import statistics
+    length, depth, height = size
+    pixels = {}
+    for view, numbers in found.items():
+        x0, y0, x1, y1 = numbers["box"]
+        if view in PLANS:
+            wide, high = x1 - x0, y1 - y0
+            turned = numbers.get("turned")
+            pixels[view] = {"length": high, "depth": wide} if turned else {"length": wide, "depth": high}
+        elif view in ACROSS:
+            pixels[view] = {ACROSS[view]: x1 - x0, "height": y1 - y0}
+    elevations = [view for view in ("front", "left", "back", "right") if view in pixels]
+    plans = [view for view in PLANS if view in pixels]
+    told = {"tolerance": tolerance, "scale": {}, "drawn": {}, "drawn_size": None, "checks": [], "problems": []}
+
+    def Hold(what, views, key):
+        """Each view's key against the median of the others', in metres at their row's scale."""
+        values = {view: told["drawn"][view][key] for view in views if key in told["drawn"].get(view, {})}
+        for view, value in values.items():
+            others = {name: other for name, other in values.items() if name != view}
+            against = statistics.median(others.values()) if others else 0.0
+            if against <= 0.0:
+                continue
+            off = value / against - 1.0
+            told["checks"].append({"what": what, "view": view, "metres": round(value, 4),
+                                   "against": sorted(others), "against_metres": round(against, 4),
+                                   "off": round(off, 3)})
+            if abs(off) > tolerance:
+                told["problems"].append("{0} {1} {2:.3f} m, {3:.0f} % {4} than {5} {6:.3f} m".format(
+                    ViewName(view), what, value, abs(off) * 100, "more" if off > 0 else "less", Whose(others),
+                    against))
+
+    if elevations:
+        scale = statistics.median(found[view]["pixelsPerMetre"] for view in elevations)
+        told["scale"]["elevations"] = round(scale, 1)
+        for view in elevations:
+            told["drawn"][view] = {key: round(value / scale, 4) for key, value in pixels[view].items()}
+        Hold("height", elevations, "height")
+        Hold("length", elevations, "length")
+        Hold("depth", elevations, "depth")
+    shared = {}
+    for key in ("length", "depth", "height"):
+        values = [told["drawn"][view][key] for view in elevations if key in told["drawn"][view]]
+        if values:
+            shared[key] = statistics.median(values)
+    if len(shared) == 3:
+        told["drawn_size"] = [round(shared[key], 4) for key in ("length", "depth", "height")]
+    if plans:
+        # The plans' own scale, fitted to the elevations' length and depth (or, with no elevation, to the object's
+        # size): only for the metres told, the two plans held against each other at it.
+        reference = {"length": shared.get("length", length), "depth": shared.get("depth", depth)}
+        logs = [math.log(pixels[view][key] / reference[key]) for view in plans for key in ("length", "depth")
+                if pixels[view][key] > 0 and reference[key] > 0]
+        plan_scale = math.exp(sum(logs) / len(logs)) if logs else None
+        if plan_scale:
+            told["scale"]["plans"] = round(plan_scale, 1)
+            if "elevations" in told["scale"]:
+                told["scale"]["plans_to_elevations"] = round(plan_scale / told["scale"]["elevations"], 3)
+            for view in plans:
+                told["drawn"][view] = {key: round(value / plan_scale, 4) for key, value in pixels[view].items()}
+            Hold("length", plans, "length")
+            Hold("depth", plans, "depth")
+        if "length" in shared and "depth" in shared:
+            # Each plan's depth at the elevations' length, against the side elevations' depth and the other plan's
+            # read so: the median of three, so that one side drawn wrong moves no plan's reading.
+            deeps = {view: pixels[view]["depth"] * shared["length"] / pixels[view]["length"] for view in plans
+                     if pixels[view]["length"] > 0}
+            sides = {name: told["drawn"][name]["depth"] for name in elevations if "depth" in told["drawn"][name]}
+            for view, deep in deeps.items():
+                others = dict(sides, **{name: other for name, other in deeps.items() if name != view})
+                against = statistics.median(others.values())
+                if against <= 0.0:
+                    continue
+                off = deep / against - 1.0
+                told["checks"].append({"what": "depth at the elevations' length", "view": view,
+                                       "metres": round(deep, 4), "against": sorted(others),
+                                       "against_metres": round(against, 4), "off": round(off, 3)})
+                if abs(off) > tolerance:
+                    told["problems"].append(
+                        "{0} {1:.3f} m deep at the elevations' {2:.3f} m length, {3:.0f} % {4} than {5} {6:.3f} "
+                        "m".format(ViewName(view), deep, shared["length"], abs(off) * 100,
+                                   "more" if off > 0 else "less", Whose(others), against))
+    return told
+
+
+def AgreementSaid(told):
+    """One line of Agreement's answer, for the status and the views command."""
+    if told.get("error"):
+        return "views not read: " + told["error"]
+    said = ("; ".join(told["problems"]) if told["problems"]
+            else "sizes agree within {0:.0f} %".format(told["tolerance"] * 100))
+    if told["scale"].get("plans_to_elevations"):
+        said += " (plans drawn at {0:.2f} of the elevations' scale)".format(told["scale"]["plans_to_elevations"])
+    return said
+
+
 def Against(sheet_path, reference_path, size, tolerance_mm, ground_mm=0.0, out=None, report=None, accepted=None,
-            drawn_threshold=DRAWN, hole_differs=None, whole=False, hidden=()):
+            drawn_threshold=DRAWN, hole_differs=None, whole=False, hidden=(), layout=None, reference_layout=None):
     """A part's own sheet against its set's drawing of it, before anything is modelled (Sands' Sand Officer,
     2026-12-10): its body's sheet drew the arms 4 cm short of the set's, found only when the set was measured.
     reference is the set's sheet with only this part kept (a cut by its parts map), the same six views.  Both are
@@ -778,12 +935,14 @@ def Against(sheet_path, reference_path, size, tolerance_mm, ground_mm=0.0, out=N
     bands where the two outlines part by more than the tolerance are told, and each view drawn wider or narrower
     than the set draws it by more than the tolerance (both are read at the part's height, so a width is the part's
     proportion: an arm drawn shorter along itself moves its outline little but the hands' reach by its length).
-    Either end may be called left, as the measure allows."""
+    Either end may be called left, as the measure allows.  Each sheet is read in its own layout (layout, and
+    reference_layout the set's): a view only one of them draws (the bottom plan of a part drawn since 2026-12-20,
+    held against a set's six-view sheet) is compared with nothing."""
     from PIL import Image
     sheet = Image.open(sheet_path).convert("RGB")
-    ours = Calibrate(sheet, size, ground_mm, drawn_threshold, hole_differs, whole, hidden)
+    ours = Calibrate(sheet, size, ground_mm, drawn_threshold, hole_differs, whole, hidden, layout)
     theirs = Calibrate(Image.open(reference_path).convert("RGB"), size, ground_mm, drawn_threshold, hole_differs,
-                       whole, hidden)
+                       whole, hidden, reference_layout)
     compared = {}
     for view, found in ours.items():
         for other in {"left": ["left", "right"], "right": ["right", "left"]}.get(view, [view]):
@@ -889,10 +1048,12 @@ def Main(argv):
     parser.add_argument("--ground-mm", type=float, default=50.0)
     parser.add_argument("--out")
     parser.add_argument("--solid", action="store_true", help="compare every view by its outer outline")
+    parser.add_argument("--layout", choices=LAYOUTS, help="how the sheet lays its views: 3x2 (six) or 4x2 (eight, "
+                                                          "with the bottom plan); read by their count when left out")
     parser.add_argument("--json")
     options = parser.parse_args(argv)
     summary = Measure(options.model, options.sheet, options.size, options.tolerance, options.ground_mm,
-                      options.out, options.json, solid=options.solid)
+                      options.out, options.json, solid=options.solid, layout=options.layout)
     print(json.dumps(summary, indent=1))
 
 

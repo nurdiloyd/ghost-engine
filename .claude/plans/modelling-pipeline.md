@@ -1,8 +1,8 @@
 # The modelling pipeline in the engine
 
-**Status:** active (2026-12-18): M1 to M4, M5 a and D9 merged; D10, the optimize moved to the end, on
-branch `claude/optimize-last`. M6 on branch `claude/modelling-node-renders`: each objects' map node
-shows its model as the engine draws it.
+**Status:** active (2026-12-21): M1 to M4, M5 a and D9 to D13 (the optimize last, the sheet's bottom
+plan, the match step, each sheet view's own words and the views' sizes held together) merged; M6 on
+branch `claude/modelling-node-renders`.
 
 ## Problem
 
@@ -109,6 +109,46 @@ in Sands is never broken by the move.
   user's word; the place takes the optimized model. An object optimized under the order of
   2026-12-17 (straight after its build) keeps it until it is built again, nothing turning stale.
   This replaces where 2026-12-17's Log put the optimize ("B", straight after the build).
+- **D11 A bottom plan, and true plans** (Sands' user, 2026-12-20, on the Observer body's sheet,
+  its top plan drawn wrong three times: "üstten görünüm hatalı, ayrıca alttan çizim de olsun,
+  pipeline'a bunu da ekletelim, güncelleyelim"). The overall sheet is eight views in a grid of four
+  columns and two rows: the four elevations over the top plan, the bottom plan and three-quarter
+  views from the front and the back (a regular grid, which an image model draws more surely than
+  rows of four and three; the eighth cell a view of the back for the modeller). The prompt asks the
+  plans as true orthographic projections on no ground, straight down and straight up, the front edge
+  at the bottom of the top plan and at the top of the bottom plan, the left end on the left: the old
+  prompt had the plan "standing on a common ground line" with the elevations, and it came out in
+  perspective, standing, its front face seen. The measure judges the bottom plan as the top, by its
+  outer outline. A sheet drawn with six views keeps being read as six (object.json's
+  `"sheet_layout"`, recorded by the sheet step from its prompt): nothing drawn turns stale.
+- **D12 A set's parts matched to its joints** (Sands' user, 2026-12-21, on the floor water channel
+  set, whose parts each drawn on their own sheet came out at sizes that do not meet: "diğer
+  modeller'le eşitleme, için pipeline'a yeni bir adım ekleyelim, orda olsun"; asked where,
+  "Review'dan sonra"; to what, "Setin ortak ölçüleri"; how, "Hep Codex'e düzeltme"). A step of its
+  own, `match`, between the review and the optimize: each part is built, measured, baked and
+  reviewed as drawn, then built again to the set's joints, the numbers written once in the set's
+  breakdown under `Joints` as a JSON block and approved with it. The part's build script, mended by
+  Codex, takes `--match <joints.json>` and reports each joint as it made it; the step judges those
+  against the set's, then lays the part as drawn beside it as matched (`match.jpg`) for the user's
+  word. A part that meets the joints as it is passes as built (`--choice none`). The optimize of a
+  matched part runs with `--match` too. A set's match is its parts'; one model alone has nothing to
+  match and passes it as it is; an object cut to its budget before the step keeps its match as
+  history until it is built again. The drawings are never bent to the joints: the measure stays the
+  part against its own sheet.
+- **D13 Each view its own words, and the views held together** (asked by Sands' Observer session,
+  2026-12-21, after every part of the Observer set had its side elevations or plans drawn again or
+  mended with Nano Banana 3, about $0.04 a mend and $0.113 a drawing, a cost the user minds). The
+  sheet's prompt had one hook for the views, `{front}` inside the front elevation's brackets, so the
+  wing's rules for its sides and plans were written there and still misread. `"look"` may now say
+  `"left"`, `"back"`, `"right"`, `"top"` and `"bottom"`, each set in brackets beside its own view
+  and left out when empty; the template says for every object that a view shows only what is seen
+  from its direction, the side elevations share one outline mirrored, the plans stand side by side
+  and the bottom plan is the underside, never the top turned over. After a sheet is drawn its views'
+  sizes are held against one another for nothing (`measure.Agreement`): heights, lengths and depths
+  within the elevations' row, the two plans against each other, and each plan's proportion against
+  the elevations' (a plan is often drawn at 0.7 to 0.9 of the elevations' scale, which the measure
+  fits, so its scale is told and not judged); one size more than 10 % off the median of the others
+  is told with the sheet before the user is asked to pass it. It refuses nothing.
 
 ## Milestones
 
@@ -769,3 +809,43 @@ by piece).
   tests (three new: optimize last, an object optimized first, a set's optimize); every object of
   Sands' master and of the seven Dune Brush part worktrees shows the same conditions under this branch
   as under master.
+- 2026-12-20, D11, at Sands' user's "üstten görünüm hatalı, ayrıca alttan çizim de olsun, pipeline'a
+  bunu da ekletelim, güncelleyelim": the sheet is eight views, four by two, the bottom plan and a back
+  three-quarter view added and the plans asked as true orthographic views on no ground
+  (`templates/sheet.txt`). review-sheet.py keeps the layouts (`LAYOUTS`, `ViewsOf`) and finds either;
+  the sheet step records an object's (`"sheet_layout"`); the views, grid, measure, volume, relief,
+  review and a part held against its set read it, the bottom plan as a plan; `hide` and `accept` take
+  it; the editor's grid draws it as a plan. Verified: test_pipeline.py, 132 tests (seven new); twelve
+  of Sands' objects drawn as six views (four with hidden views) give the same views and grid under
+  this branch as under master, and the plot stake's measure report and review picture are the same;
+  a sheet of eight laid from the toolbox's own renders measures within 1.5 mm in every view (the
+  bottom plan 0.4 mm) and its review lays all eight.
+- 2026-12-21, D12, at Sands' user's "diğer modeller'le eşitleme, için pipeline'a yeni bir adım
+  ekleyelim, orda olsun" ("Review'dan sonra", "Setin ortak ölçüleri", "Hep Codex'e düzeltme"): the
+  `match` step after the review and before the optimize (`core.py`: `Joints`, `SetJoints`,
+  `Matched`, `MatchesNothing`, `MatchProblems`; `runners.Match`, `WriteJoints`, `RunScript(...,
+  joints=)`). A part's match is watched for its set's joints alone (`JointsPrint`); its optimize
+  reads and cuts the matched model; `--choice none` passes it as built; a set's passes on its parts';
+  one model alone passes it by "alone" (neither run nor approved); an object whose optimize passed
+  before the step has it as history, asked again at its next build. The editor's panel lists the
+  step, shows its model on the stage and `match.jpg`, words its passes, hides Run and Approve for
+  one model alone and offers **As built** beside **Approve** for a part. Verified:
+  test_pipeline.py, 137 tests (five new, two updated for the new step); all 45 objects of Sands'
+  master show the same conditions under this branch as under master, the match line apart (13
+  alone, 28 history, the floor channel set's four pending); the worktree's editor (GE 1321) built
+  and its panel shown with the toolbox's match ("one model alone: nothing to match") and the floor
+  channel basin's (Run match, As built, Approve).
+- 2026-12-21, D13, asked by Sands' Observer session after its parts' sheets were mended with Nano
+  Banana 3 for faults in the side elevations and the plans: `templates/sheet.txt` gives the left,
+  back, right, top and bottom views their own hooks beside them (`pipeline.SheetViewWords`, empty
+  ones left out, `"front"` as it was) and says for every object what a view may not show; the sheet
+  step tells `numbers["views_agree"]` (`runners.ViewsAgree`, `measure.Agreement`), the status line
+  and `pipeline.py views` with it. Checked on the Observer's eight-view sheets of 2026-12-21 in their
+  part worktrees, before and after each mend: the foot's stubby plans (turns 2 and 3: 34 to 42 %),
+  the dish's round plans (turn 4: 30 %) and the wing's left elevation drawn with its hidden arm and
+  hub (run 7: 39 %) are told; the sheets the user passed, the foot's turn 4, the dish's turn 5 and
+  the lens's, agree. Not told, being no fault of size: the set's wing cells on its plans, the lens's
+  top plan in perspective, the wing's bottom plan drawn as its top turned over (the words' to
+  prevent). Told though passed: the set's bottom plan, whose thin wings are drawn too faint for the
+  view's box, and the body's plans, 11 to 20 % off where its bottom plan's box takes in more than
+  the body. Verified: test_pipeline.py, 145 tests (seven new, one updated); no drawing made.

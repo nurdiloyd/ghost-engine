@@ -109,7 +109,7 @@ def Main():
              "budget": int(options.get("budget", 0)), "parts": per_part, "missing": []}
     os.makedirs(os.path.dirname(options["out"]), exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=options["out"], export_format="GLB", export_apply=True,
-                              export_yup=True)
+                              export_yup=True, export_extras=True)
     with open(options["stats"], "w", encoding="utf-8", newline="\n") as file:
         file.write(json.dumps(stats, indent=1) + "\n")
     print("assembled {0} parts, {1} triangles, box {2} m".format(len(per_part), triangles,

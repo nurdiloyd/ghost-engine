@@ -1,6 +1,6 @@
 # Sands — what the engine gains for it
 
-**Status:** E125, a ground layer's floor whose stones are each their own and on which the layer left some of itself (a, b) and whose image's special stones show only where a stone is picked (c), for Sands' varied paving (G121), is built on branch `claude/floor-variety` (2026-12-19, module ABI 218), not merged; E123, a ground layer's bare floor drawn in relief (the eye's ray marched through a height kept in its metal-roughness map's blue, its own shadow, its fill by depth) and lit by its own share of the fill and the sun, for Sands' paving (G115), is merged into master (2026-12-19, module ABI 217); E121, dust that shades the ground and itself and puffs that are long balls, for Sands' wheel dust (G105), is merged into master (2026-12-16, module ABI 216); E119, a ground layer's colour beneath its dry crust read off its marks, for Sands' damp sand under its cuts (G101), is merged into master (2026-12-16, GE 1314, module ABI 215); E118, a smaller export (BC7 where it belongs, its models' images left in the texture cache alone), is merged into master (2026-12-15, GE 1312, module ABI 214 kept): Sands' export 304 MB zipped where 696; its meshes' compression (c) was measured and dropped; E117, a vehicle's wheels turning as it goes under its rolling drag, for Sands' Sand Kart whose wheels stood still, is merged into master (2026-12-15, GE 1311, module ABI 214 kept); E115 and E116, a ParticleSystem's puffs turned, lit from six ways and moved by their own motion, for Sands' G96, are merged into master (2026-12-15, GE 1310, module ABI 214), and everything before them is told in the Log.
+**Status:** E125, a ground layer's floor whose stones are each their own and on which the layer left some of itself (a, b) and whose image's special stones show only where a stone is picked (c), for Sands' varied paving (G121), is merged into master (2026-12-21, module ABI 219); E124, materials read at a glance (a material view, a project's material library the modelling pipeline holds every bake to, and shading by material: a part's own coat, a sheen, Fresnel held by roughness, metals and glass), for Sands' G120, is merged into master (2026-12-20, GE 1320, module ABI 218); E123, a ground layer's bare floor drawn in relief (the eye's ray marched through a height kept in its metal-roughness map's blue, its own shadow, its fill by depth) and lit by its own share of the fill and the sun, for Sands' paving (G115), is merged into master (2026-12-19, module ABI 217); E121, dust that shades the ground and itself and puffs that are long balls, for Sands' wheel dust (G105), is merged into master (2026-12-16, module ABI 216); E119, a ground layer's colour beneath its dry crust read off its marks, for Sands' damp sand under its cuts (G101), is merged into master (2026-12-16, GE 1314, module ABI 215); E118, a smaller export (BC7 where it belongs, its models' images left in the texture cache alone), is merged into master (2026-12-15, GE 1312, module ABI 214 kept): Sands' export 304 MB zipped where 696; its meshes' compression (c) was measured and dropped; E117, a vehicle's wheels turning as it goes under its rolling drag, for Sands' Sand Kart whose wheels stood still, is merged into master (2026-12-15, GE 1311, module ABI 214 kept); E115 and E116, a ParticleSystem's puffs turned, lit from six ways and moved by their own motion, for Sands' G96, are merged into master (2026-12-15, GE 1310, module ABI 214), and everything before them is told in the Log.
 
 ## Problem
 
@@ -9709,6 +9709,36 @@ table has.
   - `set_raster_debug`'s `dustShadows`. Module ABI 216 (the component, the
     motion and the spec grew). E120 is another branch's.
   - Raster only; a system in an object's own space casts none.
+- **E124 Materials read at a glance: the material view first (2026-12-19;
+  branch `claude/materials-d58391`; Sands' G120, D270; its plan
+  [materials.md](materials.md)).** Sands' user wants a tyre to look like
+  rubber, metal like metal, plastic like plastic and glass like glass,
+  in the game's stylised look. The scene's one coat lacquers everything
+  and the models carry free numbers; the plan goes by stages, each shown
+  first.
+  - **M0, built:** `set_raster_debug`'s `materialView` draws each surface
+    as its metallic, roughness, transmission or coat in eleven steps of
+    colour, or the three as red, green and blue, past the tone curve, the
+    frame's occlusion, bloom, shimmer, mirage, grain and ink left out
+    meanwhile. Sands lays a board of eight materials beside its vehicles
+    to measure against. No module ABI change (a debug switch and the
+    renderer's own).
+  - **M1, built:** a project's material library (`modelling.json`'s
+    `"materials"`) and `tools/modelling/materials.py`, which reads every
+    bake and optimize back (each glTF material named from the library in
+    its extras, its ORM's metal and roughness where its triangles lie, its
+    colour's luminance, its clearcoat, sheen, see-through and glow) and
+    has `Judge` refuse what is off it; the place steps keep the names.
+  - **M2, built:** shading by material: a part's own coat (glTF's
+    clearcoat, or a library's name) in place of the scene's, which is held
+    off rough parts; every coat's and metal's Fresnel held to its roughness;
+    a soft sheen; metals' reflections blurred by their roughness; glass
+    reflecting 2.5 times its Fresnel share; a micro detail relief; a game's
+    MeshRenderer's `coat`, `sheen` and `detail` fields. Module ABI 218 (master took 217 for E123 meanwhile).
+  - **M3, done:** Sands' two vehicles baked again on its library and
+    passed by its user; a bake re-checked against a changed library, and
+    a vehicle piece's material names kept through its place.
+  - Next, on the user's word: the other models (M4).
 
 - **E123 The floor in relief (2026-12-19; branch `elegant-hofstadter-f710d5`;
   Sands' G115).** Sands' user, of a stylised octagon paving made as a
@@ -9780,9 +9810,52 @@ table has.
     lies. `GroundLayerFloorRead` gives where the images are read, and
     the colour, the normal map, the roughness and the relief's height
     read there, while a stone is still told by where it lies; no new
-    image and no new memory. Module ABI 218 kept (not yet merged).
+    image and no new memory. Module ABI 219: master's E124 had taken
+    218 meanwhile.
   - To come with Sands' stages d and e, if the engine is where they
     belong: channels, things lying on the floor.
+
+**E12a — The player joins Steam (landed).** The first of E12, for
+Sands' roadmap item "Steamworks SDK oyuna
+bağlı" (2026-12-21, the user's "Evet, başla" to the SDK and the service).
+
+- **What.** A game names its Steam app in its manifest, `"steamAppId"`.
+  Its player (`src/Player/SteamPlatform`) opens Steam's own
+  `steam_api64.dll` from beside its `.exe` and calls Steam's flat C
+  functions found by name (`SteamAPI_RestartAppIfNecessary`,
+  `SteamAPI_InitFlat`, `SteamAPI_RunCallbacks`, `SteamAPI_Shutdown`), so
+  no SDK header or import library is needed to build, and nothing changes
+  for a game that names no app or a machine without Steam: the log says
+  why (`[Steam]`). A shipping player started outside Steam asks Steam to
+  start it and ends; a development one never does (run_export starts it)
+  and tells Steam its app by `SteamAppId`/`SteamGameId`, as a
+  `steam_appid.txt` would. Callbacks run once a frame, the splash's
+  included; Steam is let go of after the game has saved. No ABI change: a
+  game module asks nothing of Steam yet (achievements, cloud and lobbies
+  are the next parts, and will).
+- **The library.** The Steamworks SDK is not in the repository (Valve's
+  agreement, coop.md G12f). The Windows build copies
+  `redistributable_bin/win64/steam_api64.dll` beside the player from the
+  SDK that `GHOST_STEAMWORKS_SDK`, `STEAMWORKS_SDK` or the newest
+  `C:/tools/steamworks_sdk_*/sdk` gives (SDK 1.65 on this PC); the editor
+  carries the player's folder whole. An export keeps it only for a project
+  that names a Steam app, and refuses one from an editor built without it.
+  `THIRD_PARTY_NOTICES.txt` 16. The editor's manifest save keeps
+  `steamAppId` (it writes back only the keys it knows).
+- **Verified (2026-12-21):** the engine worktree built (GE 1321 - Dev
+  (ekranda-alan-olusmas-c898be)), configure saying "Carrying Steam's library
+  beside the player, from C:/tools/steamworks_sdk_165/sdk"; Sands opened
+  and built in it kept `steamAppId` in its manifest; its development
+  export carries `steam_api64.dll`. Run with no Steam client: "[Steam]
+  Could not connect ... Steam is probably not running", the game ran and
+  quit with exit code 0. Run with Steam open: "[Steam] Connected to Steam
+  for app 4835480", at quit "[Steam] Let go of Steam" and exit code 0; the
+  user saw Steam's overlay open on Shift+Tab and "playing" in Steam
+  ("katman açıldı, oynuyor görünüyor"). Merged into master 2026-12-21
+  (GE 1323). The shipping export, uploaded as BuildID 27556233 and set
+  live on Sands' default branch, was started from Steam (the overlay,
+  "playing") and its .exe opened by hand was started again by Steam; the
+  user: "İkisi de çalıştı". Steam then counted five minutes played.
 
 ## Acceptance
 
@@ -12149,6 +12222,63 @@ Moved here as it stood, since a Status is rewritten and not added to:
 - Verified in this worktree's editor with Sands' branch of the same name: the editor built three times with no error (the last with b), the object program's longest literal 15,291 bytes of MSVC's 16,384; Sands' module built against ABI 217; its paving shot from the same places with `floorReliefMetres` 0 and 0.03 at 11:00, 16:36 and 20:00: at 0.03 a stone's edge hides its joint, a higher stone shades its neighbour, and the joints are darker; at 0 the paving lies level, lit by its normal map alone (the two differ by 16, 15 and 10 of 255 on average over the floor).
 - Merged into master on 2026-12-19 at Sands' user's "master'a merge et ve push et", before Sands' G115. Verified by merge-all on the branch brought up to master: the editor built, and its performance guard found nothing worse than this machine's baseline past its margin.
 
+### 2026-12-19: materials read at a glance, the material view (E124)
+
+- **Why:** Sands' user: "ben araç lastiğinin lastik gibi gözükmesini, metal
+  kısımların metal, plastik kısımların plastik, cam kısımların cam gibi
+  gözükmesini istiyorum"; the stages approved with "evet, yeni alan aç ve
+  malzeme tahtasıyla başla".
+- **Done:** the entry E124 above, M0 of [materials.md](materials.md).
+- **Verified** in this worktree's editor (GE 1318) with Sands' branch of the
+  same name: the board's balls and the vehicles read at their numbers in
+  each view, read off the screen's pixels. Not merged.
+
+### 2026-12-19: a project's material library held by the pipeline (E124 M1)
+
+- **Why:** Sands' user: "evet, aşama 1'e geç".
+- **Done:** the entry E124 above, M1 of [materials.md](materials.md).
+- **Verified:** `test_pipeline.py` whole; a Blender build by Sands' kit
+  baked, checked and rebaked as a vehicle's piece. Not merged.
+
+### 2026-12-19: shading by material (E124 M2)
+
+- **Why:** Sands' user: "evet, aşama 2'ye geç".
+- **Done:** the entry E124 above, M2 of [materials.md](materials.md);
+  module ABI 218 (master took 217 for E123 meanwhile).
+- **Verified** in this worktree's editor with Sands' branch of the same name
+  (its board and vehicles, three lights, before and after). Not merged.
+
+### 2026-12-20: E124 merged
+
+- Merged into master at Sands' user's "master'a birleştir", with Sands'
+  branch of the same name (GE 1320). Master's E123 was merged into the
+  branch first; both had raised the module ABI to 217, so this one is 218.
+
+### 2026-12-21: E12a begun
+
+- Sands' Steam app exists (4835480, its store page public); the
+  Steamworks SDK 1.65 was downloaded to C:/tools at the user's word. E12a
+  (the player joins Steam) written on branch `steam-sdk`, with Sands'
+  branch of the same name naming the app.
+
+### 2026-12-21: E12a merged and tried on Steam
+
+- Merged into master at the user's "Evet, ikisini de yap" (GE 1323), with
+  Sands' branch of the same name. Its shipping build, live on Sands'
+  default branch, joined Steam and was restarted by Steam when opened by
+  hand ("İkisi de çalıştı").
+
+### 2026-12-21: a crash report names the engine build
+
+- Sands' roadmap item "Sürüm numarası oyunda görünsün" said crash reports
+  lacked the version; they had the game's own ("Desert Sweepers 58", E11)
+  but not the engine build whose runtime's symbols read the dump, nor the
+  runtime's kind. An export now writes the editor's build number into the
+  game's `Resources/build-version.txt` (Constants::BuildVersion), and the
+  player writes both into its reports: "Desert Sweepers 58 (Ghost Engine
+  1323, development)". Verified with Sands' development export and
+  GHOST_CRASH_TEST=200 in a data folder of its own (branch crash-version).
+
 ### 2026-12-19: the floor's variety (E125 a, b)
 
 - Built on branch `claude/floor-variety` for Sands' G121: each stone of a ground layer's floor told by where it lies (tone, sink, a few paler), patches over the world, and what the layer left in the joints and as dust; module ABI 218.
@@ -12159,3 +12289,7 @@ Moved here as it stood, since a Status is rewritten and not added to:
 
 - Built on branch `claude/floor-variety` for Sands' G121 c: special stones held in the floor's own images, each shown only on stones picked by their place (`floorSpecialStones`, `floorSpecialKinds`, `floorSpecialColumn`, `floorSpecialRow`), the stones the images hold read from plain ones elsewhere; module ABI 218 kept.
 - Verified in this worktree's editor (GE 1319, built with no error; the object program's longest literal still 15,291 bytes) with Sands' branch: every stone made special to find the row the engine reads (the picture's bottom row is row 0; the joints run on round each special stone), then shares of 0.006, 0.01 and 0.015 at 11:00 and 0.015 at 17:30 on the swept plots. Its cost (a hash and a remap more for each of the relief's height reads) not measured.
+
+### 2026-12-21: E125 merged
+
+- Merged into master at Sands' user's "master'a merge et ve push et", with Sands' branch of the same name. Master (E124, E12a, the crash report's build) was merged into the branch first; only this plan conflicted, and as both had raised the module ABI to 218, this one is 219.

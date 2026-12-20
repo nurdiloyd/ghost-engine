@@ -8,7 +8,7 @@
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] run <name> <step> [--spend] [--dry-run] [--only <panel> ...]
         [--count 4] [--from idea-NN]
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] approve <name> <step> --words "<the user's own words>"
-        [--choice idea-NN | --choice one|parts]
+        [--choice idea-NN | --choice one|parts | --choice none]
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] reject <name> <step> --note "<what to mend>"
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] file <name> <key> <path>
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] views <name>
@@ -32,8 +32,11 @@ import project  # noqa: E402
 from core import Object, PipelineError, STEP_NAMES, StepName, DEFAULT_FILES, Today  # noqa: E402
 import runners  # noqa: E402
 import spaces  # noqa: E402
+import measure  # noqa: E402
 
 TEMPLATES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates")
+# The views a sheet's measure reads, the bottom plan on a sheet drawn since 2026-12-20 (modelling-pipeline.md D11).
+MEASURED_VIEWS = measure.ELEVATIONS
 MARKS = {"passed": "ok", "pending": "..", "stale": "!!", "absent": "--", "failed": "XX", "rejected": "no"}
 SEEN = "Seen from exactly the same direction as this picture, square-on and orthographic, with no perspective."
 
@@ -70,12 +73,18 @@ def ShowStatus(thing, as_json):
             line += " {0}".format(passed["date"])
             if passed.get("choice") and row["step"] == "split":
                 line += " one model" if passed["choice"] == "one" else " a set of parts"
+            elif passed.get("choice") == "none" and row["step"] == "match":
+                line += " as built, meeting its set's joints"
             elif passed.get("choice"):
                 line += " picked " + passed["choice"]
             if passed.get("by") == "history" and row["step"] == "split":
                 line += " before the pipeline asked"
             elif passed.get("by") == "history" and row["step"] == "optimize":
                 line += " built within its budget before the pipeline had this step"
+            elif passed.get("by") == "history" and row["step"] == "match":
+                line += " cut to its budget before the pipeline had this step"
+            elif passed.get("by") == "alone":
+                line += " one model alone: nothing to match"
             elif passed.get("by") == "history":
                 line += " before the pipeline's design steps"
             elif passed.get("by") == "set":
@@ -103,6 +112,10 @@ def ShowStatus(thing, as_json):
                     worst[1]["worst_band_mm"], worst[0], len(thing.data["accepted"]))
         elif row["why"]:
             line += " " + row["why"]
+        agree = row["numbers"].get("views_agree")
+        if agree:
+            # The sheet's views against one another, as it was drawn (measure.Agreement, D13).
+            line += "; its views: " + measure.AgreementSaid(agree)
         against = row["numbers"].get("against_set")
         if against:
             # A part's sheet against its set's drawing of it (runners.AgainstSet), told for the user who passes it.
@@ -165,6 +178,25 @@ SHEET_SAYS = {
 }
 
 
+# The sheet's views besides the front that an object's "look" may say what each shows and hides of it, each set in
+# brackets beside its own view in templates/sheet.txt, and left out when it says nothing (modelling-pipeline.md
+# D13): the Observer's wing wrote its side and plan views' rules into "front", inside the front elevation's
+# brackets, and its two drawings after that still misread the side and plan views.
+SHEET_VIEWS = ("left", "back", "right", "top", "bottom")
+
+
+def SheetViewWords(look):
+    """The look's words for the sheet's views besides the front, each " (what it shows)" or nothing."""
+    words = {}
+    for view in SHEET_VIEWS:
+        said = look.get(view) or ""
+        if not isinstance(said, str):
+            raise PipelineError("the look's \"{0}\" is what the {0} view shows, in words, not {1!r}".format(view, said))
+        said = said.strip().rstrip(".").strip()
+        words[view] = " ({0})".format(said) if said else ""
+    return words
+
+
 def Prompt(thing, which, force):
     look = dict(thing.data.get("look", {}))
     if which == "ideas":
@@ -190,6 +222,7 @@ def Prompt(thing, which, force):
         kind = (whole.data if whole else thing.data).get("kind", "prop")
         for key, value in SHEET_SAYS.get(kind, SHEET_SAYS["prop"]).items():
             look.setdefault(key, value)
+        look.update(SheetViewWords(look))
         WritePrompt(thing.PathOf("sheet_prompt"), Fill("sheet.txt", look, "the sheet's prompt"), force)
         return
     spec = runners.ReadSpec(thing)
@@ -245,7 +278,8 @@ def Main(argv):
     detail = commands.add_parser("detail", help="everything the editor's modelling panel shows of one object, as "
                                                 "JSON")
     detail.add_argument("name")
-    gridded = commands.add_parser("grid", help="the overall sheet's five views as the measure reads them, for the "
+    gridded = commands.add_parser("grid", help="the overall sheet's measured views (its elevations and plans) as "
+                                               "the measure reads them, for the "
                                                "editor's centimetre grid, as JSON")
     gridded.add_argument("name")
     made = commands.add_parser("new")
@@ -333,7 +367,8 @@ def Main(argv):
     approve.add_argument("--date", help="when they said them, YYYY-MM-DD; today when left out")
     approve.add_argument("--choice", help="ideas: the one the user picked, idea-NN; split: one (one model) or parts "
                                           "(a set of the parts cut from its look); a part's closeups: none, passed "
-                                          "with none drawn")
+                                          "with none drawn; a part's match: none, the part as built meeting its "
+                                          "set's joints")
     approve.add_argument("--via", choices=["editor", "panel"], help="where the words were given, kept beside them")
     approve.add_argument("--json", action="store_true", help="answer with the step's row and the object's next step")
     Retired(approve)
@@ -349,19 +384,24 @@ def Main(argv):
     placed.add_argument("key", choices=sorted(DEFAULT_FILES))
     placed.add_argument("path", help="relative to the project, forward slashes; may use {images}, {drafts}, "
                                      "{object}, {slug}, {asset}")
-    views = commands.add_parser("views", help="the overall sheet's six views, their boxes in its full-size pixels")
+    views = commands.add_parser("views", help="the overall sheet's views (six, or eight with the bottom plan), their "
+                                              "boxes in its full-size pixels")
     views.add_argument("name")
+    views.add_argument("--layout", choices=measure.LAYOUTS,
+                       help="record how the sheet lays its views (object.json's \"sheet_layout\"), for a sheet "
+                            "placed by hand: 3x2, six views, or 4x2, eight with the bottom plan; the sheet step "
+                            "records it from the prompt it drew with")
     accept = commands.add_parser("accept", help="a band of a view where the sheet disagrees with itself")
     accept.add_argument("name")
-    accept.add_argument("view", choices=["front", "left", "back", "right", "top"])
-    accept.add_argument("start", type=float, help="metres: from the ground on an elevation, from the left end on the plan")
+    accept.add_argument("view", choices=MEASURED_VIEWS)
+    accept.add_argument("start", type=float, help="metres: from the ground on an elevation, from the left end on a plan")
     accept.add_argument("end", type=float)
     accept.add_argument("--why", required=True)
     hide = commands.add_parser("hide", help="the views of the overall sheet left out of the views, the measure and "
                                             "the review: those a part's set hides, or one drawn untrue (a plan "
                                             "drawn in perspective)")
     hide.add_argument("name")
-    hide.add_argument("views", nargs="*", choices=["front", "left", "back", "right", "top"],
+    hide.add_argument("views", nargs="*", choices=MEASURED_VIEWS,
                       help="none to hide no view")
     hide.add_argument("--why", required=True)
     against = commands.add_parser("against", help="a part's sheet against its set's drawing of it, before it is "
@@ -598,14 +638,19 @@ def Main(argv):
             ShowStatus(thing, False)
     elif options.command == "views":
         # The boxes a close-up's cut is taken from (closeups.json's "cut", in the full-size sheet's pixels).
-        import measure
         from PIL import Image
         sheet = Image.open(thing.PathOf("sheet_full")).convert("RGB")
+        if options.layout:
+            thing.data["sheet_layout"] = options.layout
+            thing.Log("sheet", "layout", layout=options.layout)
+            thing.Save()
         hidden = thing.data.get("hidden_views", [])
-        boxes, _ = measure.SheetViews(sheet, hidden)
+        boxes, _ = measure.SheetViews(sheet, hidden, thing.data.get("sheet_layout"))
         found = measure.Calibrate(sheet, thing.data["size"], thing.data["ground_mm"], **measure.ReadAs(thing.data))
-        print("{0}: {1} x {2} pixels".format(thing.FileOf("sheet_full"), sheet.width, sheet.height))
-        for view, box in zip(["front", "left", "back", "right", "top", "threequarter"], boxes):
+        print("{0}: {1} x {2} pixels, {3} views ({4})".format(
+            thing.FileOf("sheet_full"), sheet.width, sheet.height, len(boxes),
+            thing.data.get("sheet_layout") or "layout read by their count"))
+        for view, box in zip(measure.ViewsOf(boxes), boxes):
             if box is None:
                 print("  {0:<12} hidden by its set".format(view))
             elif view in found:
@@ -613,6 +658,21 @@ def Main(argv):
                 print("  {0:<12} {1}  {2:.0f} px a metre".format(view, list(box), found[view]["pixelsPerMetre"]))
             else:
                 print("  {0:<12} {1}".format(view, list(box)))
+        # The sizes the views must share, held against one another (measure.Agreement, D13): told before the
+        # user is asked to pass the sheet, after a draw and after a mend laid over it by hand.
+        told = measure.Agreement(found, thing.data["size"])
+        if told["drawn_size"]:
+            print("  drawn {0} x {1} x {2} m by the elevations (its size {3} x {4} x {5} m)".format(
+                *(told["drawn_size"] + [Metres(value) for value in thing.data["size"]])))
+        if told["scale"].get("plans_to_elevations"):
+            print("  plans drawn at {0:.2f} of the elevations' scale".format(told["scale"]["plans_to_elevations"]))
+        if told["problems"]:
+            print("  {0} size(s) off the other views' by more than {1:.0f} %:".format(
+                len(told["problems"]), told["tolerance"] * 100))
+            for problem in told["problems"]:
+                print("    " + problem)
+        else:
+            print("  the views' sizes agree within {0:.0f} %".format(told["tolerance"] * 100))
     elif options.command == "accept":
         entry = {"view": options.view, "from": options.start, "to": options.end, "why": options.why.strip(),
                  "date": Today()}
@@ -630,7 +690,7 @@ def Main(argv):
         # A part its set hides from a view (Sands' Sand Officer's eyes, under its head from behind) is drawn there
         # by nothing: its sheet cut from the set's has that view empty, and nothing reads it.  So is a view the
         # sheet draws untrue (the Sand Officer's plan, drawn in perspective from in front).
-        thing.data["hidden_views"] = sorted(set(options.views), key=["front", "left", "back", "right", "top"].index)
+        thing.data["hidden_views"] = sorted(set(options.views), key=MEASURED_VIEWS.index)
         state = thing.StateOf("measure")
         if state["status"] == "passed" or state["status"] == "failed":
             state["status"] = "pending"
@@ -680,7 +740,6 @@ def Main(argv):
             print("  {0}: {1}".format(view, "; ".join(told)))
         print("  picture " + found["overlay"])
     elif options.command == "outline":
-        import measure
         from PIL import Image
         count = int((options.end - options.start) / options.step + 1e-9)
         heights = [round(options.start + options.step * index, 4) for index in range(count + 1)]

@@ -209,19 +209,44 @@ def CutLook(thing, dry_run=False):
 
 
 # ---- sheet: the overall sheet, one draw of the look at 4K
+def SheetLayout(prompt_path):
+    """How a sheet drawn from this prompt lays its views (review-sheet.py's LAYOUTS, modelling-pipeline.md D11):
+    eight in four columns when it asks for the bottom plan (templates/sheet.txt since 2026-12-20), else six in
+    three, as every prompt written before asked."""
+    with open(prompt_path, encoding="utf-8") as file:
+        return "4x2" if "bottom plan view" in file.read() else "3x2"
+
+
 def Sheet(thing, spend=False, dry_run=False, **unused):
     NeedsSpend("sheet", spend, dry_run)
     draft = NextDraft(os.path.dirname(thing.PathOf("sheet_full")), "turn")
     Draw(thing, "sheet", thing.PathOf("look"), thing.PathOf("sheet_prompt"), draft, SHEET_SIZE, SHEET_ASPECT, dry_run)
     if dry_run:
         return {}
+    # Its views are read in the layout its prompt asked for, every reader after it (measure.ReadAs).
+    thing.data["sheet_layout"] = SheetLayout(thing.PathOf("sheet_prompt"))
     shutil.copyfile(draft, thing.PathOf("sheet_full"))
     kept = SaveScaled(draft, thing.PathOf("sheet"), half=True)
     CopyRecord(draft, thing.PathOf("sheet"))
-    numbers = {"draft": os.path.basename(draft), "kept": list(kept)}
+    numbers = {"draft": os.path.basename(draft), "kept": list(kept), "layout": thing.data["sheet_layout"]}
+    numbers["views_agree"] = ViewsAgree(thing)
     if thing.data.get("sheet_reference"):
         numbers["against_set"] = AgainstSet(thing)
     return numbers
+
+
+def ViewsAgree(thing):
+    """The sizes the sheet's orthographic views must share, held against one another (measure.Agreement,
+    modelling-pipeline.md D13), for nothing, told with the sheet before the user is asked to pass it.  A sheet whose
+    views cannot be read is told so: the drawing is paid for and kept whatever the check makes of it."""
+    import measure
+    from PIL import Image
+    try:
+        sheet = Image.open(thing.PathOf("sheet_full")).convert("RGB")
+        found = measure.Calibrate(sheet, thing.data["size"], thing.data["ground_mm"], **measure.ReadAs(thing.data))
+    except (SystemExit, ValueError, IndexError) as error:
+        return {"error": str(error) or type(error).__name__, "problems": []}
+    return measure.Agreement(found, thing.data["size"])
 
 
 def AgainstSet(thing):
@@ -238,9 +263,12 @@ def AgainstSet(thing):
     os.makedirs(os.path.dirname(out), exist_ok=True)
     reading = measure.ReadAs(thing.data)
     # The views its set leaves out leave its drawing of the part out too (the Sand Officer's plan, in perspective).
+    # The set's sheet is read in its own layout: a part drawn with the bottom plan may be held against a set drawn
+    # with six views.
     if thing.data.get("parent"):
-        hidden = Object.Load(thing.data["parent"], thing.root).data.get("hidden_views", [])
-        reading["hidden"] = sorted(set(reading["hidden"]) | set(hidden))
+        whole = Object.Load(thing.data["parent"], thing.root).data
+        reading["hidden"] = sorted(set(reading["hidden"]) | set(whole.get("hidden_views", [])))
+        reading["reference_layout"] = whole.get("sheet_layout")
     found = measure.Against(thing.PathOf("sheet_full"), reference, thing.data["size"], thing.data["outline_mm"],
                             thing.data["ground_mm"], out=out, **reading)
     return {"reference": thing.data["sheet_reference"], "ends": found["ends"],
@@ -324,16 +352,20 @@ def LayCloseups(thing, spec):
 
 
 # ---- build, optimize and bake: the object's build script in Blender
-def RunScript(thing, step, out_key, stats_key, model_key, bake, dry_run, budget=None):
+def RunScript(thing, step, out_key, stats_key, model_key, bake, dry_run, budget=None, joints=None):
     """The build script run into out_key.  With a budget (the optimize, the last step before the place) it is
     told the object's triangle budget, --budget N, and makes the model the game draws within it, its maps baked
-    from the full model; without one (the build and the bake) it makes the model with no budget at all."""
+    from the full model; without one (the build and the bake) it makes the model with no budget at all.  With
+    joints (a set's part's match, and its optimize after it) it is told --match <the set's joints as a JSON file>
+    and builds the part to them in place of the drawing's sizes where they differ."""
     out = thing.PathOf(out_key)
     stats = thing.PathOf(stats_key)
     command = [Blender(thing.root), "-b", "--factory-startup", "-t", "4", "--python", thing.PathOf("script"), "--",
                "--out", out]
     if budget is not None:
         command += ["--budget", str(int(budget))]
+    if joints is not None:
+        command += ["--match", joints]
     if bake:
         command += ["--size", str(thing.data["texture"])]
     else:
@@ -356,7 +388,23 @@ def RunScript(thing, step, out_key, stats_key, model_key, bake, dry_run, budget=
     if bake:
         numbers["missing"] = [name for name in ("color", "normal", "orm")
                               if not os.path.exists(os.path.join(out, "{0}_{1}.png".format(thing.data["asset"], name)))]
+        held = Materials(thing, model_key)
+        if held is not None:
+            numbers["materials"] = held
     return numbers
+
+
+def Materials(thing, model_key):
+    """A baked model's materials against the project's library (materials.py, materials.md M1), None when the
+    project keeps none or the model was not written."""
+    import materials
+    path = project.MaterialsPath(thing.root)
+    if not path or not os.path.exists(thing.PathOf(model_key)):
+        return None
+    try:
+        return materials.Check(thing.PathOf(model_key), materials.Library(path))
+    except materials.LibraryError as error:
+        return {"library": None, "read": {}, "problems": [str(error)]}
 
 
 def Build(thing, dry_run=False, **unused):
@@ -470,19 +518,56 @@ def Optimize(thing, dry_run=False, **unused):
         with open(thing.PathOf("optimize_stats"), encoding="utf-8") as file:
             numbers = json.load(file)
     else:
+        # A part matched to its set's joints is cut as matched (modelling-pipeline.md D12).
+        joints = WriteJoints(thing, dry_run) if thing.Matched() else None
         numbers = RunScript(thing, "optimize", "optimize", "optimize_stats", "optimize_model", True, dry_run,
-                            budget=thing.data["budget"])
+                            budget=thing.data["budget"], joints=joints)
     if not dry_run and not os.path.exists(thing.PathOf("optimize_model")):
         return numbers
     # The cut model beside the full one, from the review's directions: the full model's renders on the left, the
     # cut one's on the right, each laid where the review laid it on the sheet.
     Call(thing, "optimize", [sys.executable, "-I", project.Tool("review-sheet.py"), "--model",
-                             thing.PathOf("optimize_model"), "--against", thing.PathOf("bake_model"),
+                             thing.PathOf("optimize_model"), "--against", thing.PathOf("matched_model"),
                              "--sheet", thing.PathOf("sheet"), "--out", thing.PathOf("optimize_review")] +
          ReviewViews(thing), dry_run)
     if not dry_run and os.path.exists(thing.PathOf("bake_stats")):
         with open(thing.PathOf("bake_stats"), encoding="utf-8") as file:
             numbers["full_tris"] = json.load(file).get("tris")
+    return numbers
+
+
+def WriteJoints(thing, dry_run=False):
+    """The part's set's joints written where its build script reads them, {drafts}/match/joints.json: its path."""
+    joints = thing.SetJoints()
+    path = thing.PathOf("match_joints")
+    if not dry_run:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps(joints, indent=1, sort_keys=True) + "\n")
+    return path
+
+
+def Match(thing, dry_run=False, **unused):
+    """A set's part brought to its set's joints (Sands' user, 2026-12-21: "diğer modeller'le eşitleme, için
+    pipeline'a yeni bir adım ekleyelim"; how, "Hep Codex'e düzeltme"): its build script, mended by Codex to take
+    --match, run again with the set's joints and the bake, at full detail, into {drafts}/match/; then the matched
+    model laid beside the model as drawn (the bake), the drawn on the left, the matched on the right (match.jpg),
+    for the user's word.  A set's is its parts': each is matched by its own, and nothing is run."""
+    if thing.IsSet():
+        if dry_run:
+            print("would pass on its parts' match: " + ", ".join(thing.Parts()))
+            return {}
+        return {"parts": thing.Parts()}
+    joints = WriteJoints(thing, dry_run)
+    numbers = RunScript(thing, "match", "match", "match_stats", "match_model", True, dry_run, joints=joints)
+    if not dry_run and not os.path.exists(thing.PathOf("match_model")):
+        return numbers
+    Call(thing, "match", [sys.executable, "-I", project.Tool("review-sheet.py"), "--model",
+                          thing.PathOf("match_model"), "--against", thing.PathOf("bake_model"),
+                          "--sheet", thing.PathOf("sheet"), "--out", thing.PathOf("match_review")] +
+         ReviewViews(thing), dry_run)
+    if not dry_run:
+        numbers["joints"] = thing.SetJoints()
     return numbers
 
 
@@ -507,7 +592,8 @@ def Measure(thing, dry_run=False, **unused):
                               report=thing.PathOf("measure_report"), accepted=thing.data["accepted"],
                               drawn_threshold=thing.data.get("drawn", measure.DRAWN),
                               hole_differs=thing.data.get("hole_differs"),
-                              solid=thing.data.get("solid", False), hidden=thing.data.get("hidden_views", []))
+                              solid=thing.data.get("solid", False), hidden=thing.data.get("hidden_views", []),
+                              layout=thing.data.get("sheet_layout"))
     views = {view: {"mean_mm": numbers["mean_mm"],
                     "worst_band_mm": max([band["mean_mm"] for band in numbers["bands"]
                                           if not measure.Accepted(view, band, thing.data["accepted"])] or [0.0])}
@@ -519,7 +605,7 @@ def Measure(thing, dry_run=False, **unused):
     return {"problems": summary["problems"], "ends": summary["ends"], "views": views}
 
 
-# ---- review: review-sheet.py (beside the pipeline), the sheet's six views and each close-up beside the model
+# ---- review: review-sheet.py (beside the pipeline), the sheet's views and each close-up beside the model
 def ReviewViews(thing):
     """How review-sheet.py renders and lays the object's views, as its arguments.  The measure found which end the
     sheet calls its left and where the model lies on each view: the five views are rendered from where it judged
@@ -537,6 +623,8 @@ def ReviewViews(thing):
         views.append("--vehicle")
     if thing.data.get("hidden_views"):
         views += ["--hidden"] + list(thing.data["hidden_views"])
+    if thing.data.get("sheet_layout"):
+        views += ["--layout", thing.data["sheet_layout"]]
     return views
 
 
@@ -808,6 +896,7 @@ def PlaceCharacter(thing, dry_run):
     return {"bytes": os.path.getsize(target), "rigged": said["animated"]}
 
 
-RUNNERS = {"ideas": Ideas, "look": Look, "sheet": Sheet, "closeups": Closeups, "build": Build, "optimize": Optimize,
+RUNNERS = {"ideas": Ideas, "look": Look, "sheet": Sheet, "closeups": Closeups, "build": Build, "match": Match,
+           "optimize": Optimize,
            "measure": Measure, "review": Review, "bake": Bake,
            "place": Place}

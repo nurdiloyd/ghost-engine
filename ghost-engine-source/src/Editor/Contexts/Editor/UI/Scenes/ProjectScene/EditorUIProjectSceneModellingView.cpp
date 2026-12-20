@@ -197,7 +197,9 @@ namespace
             float middle = found["origin"][0].get<float>();
             float start = found["origin"][1].get<float>();
             float pixelsPerMetre = found["pixelsPerMetre"].get<float>();
-            bool isTop = view.key() == "top";
+            // A plan (the top, or the bottom on a sheet drawn since 2026-12-20)
+            // is measured from its middle both ways, not up from a ground line.
+            bool isTop = found.value("plan", view.key() == "top" || view.key() == "bottom");
             float onScreen = pixelsPerMetre * scale;
             if (onScreen <= 0.0f)
             {
@@ -1181,7 +1183,8 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
             }
         }
     }
-    else if (stepName == "build" || stepName == "optimize" || stepName == "bake" || stepName == "place")
+    else if (stepName == "build" || stepName == "optimize" || stepName == "bake" || stepName == "match" ||
+             stepName == "place")
     {
         // Its model stands on the model stage at the card's top while the
         // step is shown (UpdateModellingView, M4 d, D8; project-flow.md M5 c),
@@ -1190,7 +1193,12 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
         nlohmann::json model = fileOf(stepName == "build"      ? "check_model"
                                       : stepName == "optimize" ? "optimize_model"
                                       : stepName == "bake"     ? "bake_model"
+                                      : stepName == "match"    ? "match_model"
                                                                : "asset");
+        if (stepName == "match" && !exists(model))
+        {
+            model = fileOf("bake_model");
+        }
         if (stepName == "place" && !exists(model))
         {
             model = fileOf("optimize_model");
@@ -1236,6 +1244,13 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
                         "when the workspace shuts.",
                         textX, textWidth, Theme::TextGray);
             }
+        }
+        if (stepName == "match")
+        {
+            // A set's part built to its set's joints (Sands' user,
+            // 2026-12-21, modelling-pipeline.md D12): the model as drawn
+            // beside it, for the user's word.
+            figure(fileOf("match_review"), "the part as drawn on the left, built to its set's joints on the right");
         }
         if (stepName == "optimize")
         {
@@ -1623,6 +1638,7 @@ nlohmann::json EditorUIProjectScene::ModellingStepPicture(const nlohmann::json& 
         {"closeups", {"closeups"}},
         {"measure", {"measure_overlay"}},
         {"review", {"review", "review_close"}},
+        {"match", {"match_review"}},
         {"optimize", {"optimize_review"}}};
     auto found = keys.find(stepName);
     if (found == keys.end())

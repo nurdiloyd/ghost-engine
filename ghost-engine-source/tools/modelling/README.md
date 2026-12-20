@@ -92,14 +92,15 @@ its place step (Sands' G88 f).
 | ideas | candidate looks drawn from the brief at 1K, four at a time (`ideas/idea-NN.jpg`, laid as `ideas.jpg`) | the user's pick of one |
 | look | the picked idea copied as the look (`look-crop.jpg`) | its numbers: an idea was picked |
 | split | nothing: one model, or a set of parts each cut from the look (below, "Sets") | the user's choice, `one` or `parts` |
-| sheet | the six-view sheet, one Nano Banana edit of the look at 4K | the user's words |
+| sheet | the eight-view sheet ("The sheet's views", below), one Nano Banana edit of the look at 4K | the user's words |
 | closeups | each close-up an edit of its own cut of the sheet at 1K, laid as one sheet | the user's words |
 | breakdown | the parts breakdown, measured off the sheets (by hand, `{concepts}/<slug>-parts.md`); the step was named `parts` until 2026-12-12, and an older object.json and the command line's `parts` are read as it | the user's words |
 | build | the build script without the bake and with no triangle budget: a quick check; with a `recipe.json`, its nodes' parts applied to its base ("A recipe", below) | its numbers: box, n-gons (its triangles told, not judged) |
-| measure | the build's model's outlines over the sheet's five orthographic views (`measure.py`) | its numbers: no band off by more than `outline_mm` |
+| measure | the build's model's outlines over the sheet's orthographic views, the elevations and the plans (`measure.py`) | its numbers: no band off by more than `outline_mm` |
 | bake | the build again with no budget, the wear baked to colour, normal, ORM, exported | its numbers and its maps |
 | review | the baked model beside the sheet and each close-up (`review-sheet.py`) | the user's words |
-| optimize | the last thing done to the model: the build script again with `--budget <the object's budget>` and the bake, its maps baked from the full model, the model the game draws ("The budget", below), and `optimize.jpg`, the full model beside the cut one (`review-sheet.py --against`); a set's is its parts', a recipe's takes its bake as it is | its numbers first (triangles within the budget, box, n-gons, maps), then the user's words |
+| match | a set's part brought to its set's joints ("A set's joints", below): the build script again with `--match <the joints as JSON>` and the bake, at full detail, into `{drafts}/match/`, and `match.jpg`, the part as drawn beside it as matched (`review-sheet.py --against`); passed as built (`--choice none`) by a part that meets them as it is; a set's is its parts'; one model alone has nothing to match and passes it as it is | its numbers first (the joints it reports within the object's tolerance, n-gons, maps), then the user's words |
+| optimize | the last thing done to the model: the build script again with `--budget <the object's budget>` (and `--match`, for a part matched to its set's joints) and the bake, its maps baked from the full model, the model the game draws ("The budget", below), and `optimize.jpg`, the full model beside the cut one (`review-sheet.py --against`); a set's is its parts', a recipe's takes its bake as it is | its numbers first (triangles within the budget, box, n-gons, maps), then the user's words |
 | place | the optimized model copied into the project's models, finished: putting it in the scene is the AI's, in the chat (`place_model`; the engine's D64) | the user's words |
 
 ### The budget
@@ -186,7 +187,7 @@ python -I ghost-engine-source/tools/modelling/pipeline.py approve cone ideas --c
 python -I ghost-engine-source/tools/modelling/pipeline.py run cone look              # the pick copied, free
 python -I ghost-engine-source/tools/modelling/pipeline.py prompt toolbox sheet       # from object.json's "look"
 python -I ghost-engine-source/tools/modelling/pipeline.py run toolbox sheet --spend
-python -I ghost-engine-source/tools/modelling/pipeline.py views toolbox              # the sheet's views, for cuts
+python -I ghost-engine-source/tools/modelling/pipeline.py views toolbox              # the sheet's views, for cuts, and their sizes held together
 python -I ghost-engine-source/tools/modelling/pipeline.py approve toolbox sheet --words "onaylıyorum"
 python -I ghost-engine-source/tools/modelling/pipeline.py reject toolbox review --note "başlık aynı değil"
 python -I ghost-engine-source/tools/modelling/pipeline.py file toolbox sheet_full "{drafts}/turn-02.jpg"
@@ -477,6 +478,51 @@ by the part's own step), copies no model of one piece and lists the
 parts and their places; `place_model` puts the parts under one object
 (or loose, at the top of the scene) where the assembly says, and the panel shows the parts' bakes there.
 
+### A set's joints
+
+Each part of a set is drawn on a sheet of its own and built as drawn (the
+drawings win in form and proportion), so the parts come out at sizes that
+do not meet: Sands' floor channel's end stone was built with kerbs 6 cm
+high and a bed 2 cm high, its basin's sheet reads 15 cm high with its
+spouts' bed 9.4 cm up. The match step makes them agree, the drawings
+left as they are (Sands' user, 2026-12-21: "diğer modeller'le eşitleme,
+için pipeline'a yeni bir adım ekleyelim"; asked where, "Review'dan
+sonra"; to what, "Setin ortak ölçüleri"; how, "Hep Codex'e düzeltme";
+the engine's plan D12):
+
+- **The joints** are written once, in the set's breakdown, under a
+  heading `Joints`, as a ```json block of named numbers in metres (a
+  scale, a kerb's height, a bed's level, a width): what every part meets
+  where it joins another. They are the set's design: the set's breakdown
+  passes on the user's words before a part is matched (its sheet and
+  close-ups, none drawn, passed first).
+- **A part's match** runs its build script again with `--match
+  {drafts}/match/joints.json` (the joints, written there by the step)
+  and the bake, at full detail, into `{drafts}/match/`. The script is
+  mended by Codex to take `--match`: without it the script builds the
+  part as drawn, for the build, the measure, the bake and the review;
+  with it, the part to the joints where they differ, and it reports each
+  joint as it measured it on the model it made, under `"match"` in its
+  numbers. A run with no `"match"` fails (its match mode is a mend for
+  Codex), as does a joint off the set's by more than the object's
+  `tolerance_mm`; one inside lays the part as drawn beside it as matched
+  (`match.jpg`, the drawn on the left) and waits for the user's words.
+- **As built**: a part that meets the joints as it is passes its match on
+  the user's word with `--choice none` (the panel's **As built**): no
+  model is made, its optimize cuts the bake.
+- **The optimize** of a matched part runs its script with `--match` and
+  `--budget`, and lays its cut model beside the matched one.
+- **Watched**: a part's match is watched for its set's joints alone: the
+  set's breakdown's other words changed leave it as it was; a joint
+  changed makes it stale, and its optimize and place after it.
+- **A set's match** is its parts': run, not approved, it passes when
+  every part's has, as its optimize does. **One model alone**, neither a
+  part nor a set, has nothing to match: its match passes as it is, by
+  "alone", and is neither run nor approved.
+- **An older object**: one whose optimize passed before the step existed
+  (2026-12-21) has its match passed as history, watching nothing; its
+  next build asks it again.
+
 Until M4 e the user worked in a local web page, `app.py` and `app.html`
 (with `engine_view.py` for its game view), served on 127.0.0.1:8765 and
 opened in a browser; the panel does all it did, and it was removed.
@@ -721,19 +767,92 @@ was wired and set, its note, the whole's measure before, the measure after
 once it has run, and the user's word at the review. A record whose node
 is made again before it was measured or reviewed is closed with none.
 
+## The sheet's views
+
+Since 2026-12-20 (the engine's plan, D11) the overall sheet is eight
+views in four columns (`templates/sheet.txt`): top row the front, left,
+back and right elevations, standing on a common ground line; bottom row
+the top plan, the bottom plan, and three-quarter views from the front
+and from the back, a little above. The plans are asked for as true
+orthographic projections standing on no ground, the top looking straight
+down with the front edge at the bottom of the view, the bottom looking
+straight up at the underside with the front edge at the top, the left
+end on the left in both, as in the front view (the Observer body's top
+plan, asked as one of five views "standing on a common ground line", was
+drawn three times in perspective, on the ground, its front face showing).
+
+A sheet drawn before is six views in three columns (the top plan and the
+front three-quarter view under the right elevation) and is read as it
+always was. The sheet step records which a sheet is from the prompt it
+drew with (object.json's `"sheet_layout"`, `3x2` or `4x2`), and every
+reader (the views, the grid, the measure, the volume, the review, a
+part held against its set, each sheet in its own) reads it so; a sheet
+with none recorded is read by how many views are found apart, and by its
+cells as a six-view sheet. `pipeline.py views <name> --layout 4x2`
+records it for a sheet placed by hand. An object whose prompt was
+written before keeps it until `prompt <name> sheet --force`.
+
+### What each view shows, and the views held together
+
+Since 2026-12-21 (the engine's plan, D13) each view has its own words.
+`object.json`'s `"look"` says the front elevation's in `"front"`, as it
+always did, and may say any of `"left"`, `"back"`, `"right"`, `"top"`
+and `"bottom"`: what that view shows and what it hides, set in brackets
+beside its own view in the prompt (`left side elevation (the panel's thin
+edge; the arm and hub are hidden behind it)`). A view the look says
+nothing of is left out, with no brackets. `"front"` holds what the front
+elevation is and nothing else: the Observer's wing wrote its side and
+plan views' rules into it, inside the front elevation's brackets, and its
+two drawings after that still misread them. The template also says, for every object, that a
+view shows only what is seen from its own direction, that the two side
+elevations have the same outline mirrored, that the plans stand side by
+side, and that the bottom plan is the underside, never the top plan turned
+over.
+
+A drawn sheet's views are held against one another for nothing, as soon
+as the sheet step has drawn it (`numbers["views_agree"]`, told on the
+sheet's status line) and by `pipeline.py views <name>`, which reads the
+sheet as it is now (after a mend laid over it by hand): `measure.Agreement`
+over the boxes the measure finds. The elevations share one scale, the
+median of their pixels a metre: each one's height is held against the
+others', the front's length against the back's, the left's depth against
+the right's. The plans share a scale of their own: the top plan's length
+and depth against the bottom plan's. Across the rows the proportion is
+held, each plan's depth at the elevations' length against the sides' and
+the other plan's, since a plan is often drawn at another scale than the
+elevations (0.7 to 0.9 of it on the Observer's sheets), which the measure
+fits; the plans' scale beside the elevations' is told and judges nothing.
+Each size is held against the median of the others that share it, and one
+more than 10 % off (`measure.AGREE`) is told, with its metres; nothing is
+refused, the user still passes the sheet. A sheet whose views cannot be
+read is told so, and the drawing is kept.
+
+What it catches, on the Observer's sheets of 2026-12-21: the foot's
+plans stubbier than its elevations (34 to 42 %, passing once mended),
+the dish's plans drawn as full circles (30 %, passing once mended) and
+the wing's left elevation drawn with the arm and hub it hides (39 %).
+What a size cannot show is the words' to prevent: a face drawn on a plan
+that has the same footprint (the set's wings' cells, the lens's glass in
+a top plan in perspective), the bottom plan drawn as the top turned over,
+a lamp in the wrong place. A plan whose thin parts are drawn too faint
+to be read (the set's bottom plan, its wings a thin dark line) is told
+too: the measure reads it the same way.
+
 ## The measure
 
-`measure.py` finds the five orthographic views on the full-size sheet
-(each one's scale from its own height, the plan's fitted), renders the
+`measure.py` finds the orthographic views on the full-size sheet, the
+elevations and the plans (each one's scale from its own height, a plan's
+fitted), renders the
 model as a flat silhouette from each view's direction at that scale, lays
 it on its ground line and nudges it to fit, then measures each outline
 point's distance to the other outline, both ways. Each view is judged in
-ten bands (by height on an elevation, along the length on the plan): a
+ten bands (by height on an elevation, along the length on a plan): a
 band whose mean is over `outline_mm` (12 mm unless object.json says
 otherwise) fails the step, so a fault in one part, a head or a crown, is
 not averaged away in the whole outline. The ground band (`ground_mm`,
-50) is left out, where the drawing's contact shadow and dust lie; the
-plan is compared by its outer outline. A drawn sheet may call either end
+50) is left out, where the drawing's contact shadow and dust lie; a
+plan is compared by its outer outline, the bottom one as the top: the
+same footprint read a second time, from below. A drawn sheet may call either end
 its left: both are tried, and the answer says which (`ends`).
 
 A sheet drawn by a model can disagree with itself (the air tanks' end
@@ -779,6 +898,31 @@ nodes built live in one file (in Blender), `placing.py` where a mesh
 stands and the frame checks, `combine_adopt.py` the places read back
 from its `.blend` (in Blender), `nodekit.py` what a program's script
 imports.
+
+## A model's materials
+
+A project may keep a library of named materials (`modelling.json`'s
+`"materials"`, a JSON file of its own; `materials.py`, materials.md M1,
+Sands' D270): each with its metallic, exactly 0 or 1, the range its
+roughness may move in, its base colour's linear luminance, and whether it
+has a clear coat, a sheen, a see-through and a glow, and the material the
+wear shows through it (paint's chips, bare steel). A model's glTF
+materials each name one in their extras (`{"material": "rubber"}`); a
+build names materials, never numbers, through the project's kit (Sands'
+`library.py`, which bakes each library material into a glTF material of
+its own, the baked maps shared). The bake and the optimize read each
+material back, the ORM map's metal and roughness and the colour map's
+luminance where its triangles lie, and its coat, sheen and see-through
+off its glTF extensions, and refuse a model whose materials name nothing
+in the library or stand off it (`"materials"` in their numbers); a bake
+judged against a library changed since is checked again against it as it
+is now, so only one the new library refuses is asked again. A material's
+`"glowStrength"` is the kit's to lay on, not read back. A project with no
+library is not held. `python -I materials.py <model.glb>` tells what it
+reads of any model. The place steps (`place_vehicle.py`, `place_tool.py`,
+`assemble.py`) keep the names: they write extras, and a part a vehicle's
+rig bakes to maps of its own keeps each of its materials, given the new
+maps.
 
 ## A vehicle's wheels
 

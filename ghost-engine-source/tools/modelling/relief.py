@@ -236,7 +236,8 @@ def Run(model, sheet_path, size, report_path, depth_map=None, normal_map=None, o
     import measure
     with open(report_path, encoding="utf-8") as file:
         measured = json.load(file)
-    views = {view: numbers for view, numbers in measured["views"].items() if view != "top" and numbers.get("laid")}
+    views = {view: numbers for view, numbers in measured["views"].items()
+             if view not in measure.PLANS and numbers.get("laid")}
     request = {"views": {}}
     for view, numbers in views.items():
         laid = numbers["laid"]
