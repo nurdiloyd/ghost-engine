@@ -1,6 +1,6 @@
 # Sands — what the engine gains for it
 
-**Status:** E124, materials read at a glance (a material view, a project's material library the modelling pipeline holds every bake to, and shading by material: a part's own coat, a sheen, Fresnel held by roughness, metals and glass), for Sands' G120, is merged into master (2026-12-20, GE 1320, module ABI 218); E123, a ground layer's bare floor drawn in relief (the eye's ray marched through a height kept in its metal-roughness map's blue, its own shadow, its fill by depth) and lit by its own share of the fill and the sun, for Sands' paving (G115), is merged into master (2026-12-19, module ABI 217); E121, dust that shades the ground and itself and puffs that are long balls, for Sands' wheel dust (G105), is merged into master (2026-12-16, module ABI 216); E119, a ground layer's colour beneath its dry crust read off its marks, for Sands' damp sand under its cuts (G101), is merged into master (2026-12-16, GE 1314, module ABI 215); E118, a smaller export (BC7 where it belongs, its models' images left in the texture cache alone), is merged into master (2026-12-15, GE 1312, module ABI 214 kept): Sands' export 304 MB zipped where 696; its meshes' compression (c) was measured and dropped; E117, a vehicle's wheels turning as it goes under its rolling drag, for Sands' Sand Kart whose wheels stood still, is merged into master (2026-12-15, GE 1311, module ABI 214 kept); E115 and E116, a ParticleSystem's puffs turned, lit from six ways and moved by their own motion, for Sands' G96, are merged into master (2026-12-15, GE 1310, module ABI 214), and everything before them is told in the Log.
+**Status:** E125, a ground layer's floor whose stones are each their own and on which the layer left some of itself (a, b) and whose image's special stones show only where a stone is picked (c), for Sands' varied paving (G121), is merged into master (2026-12-21, module ABI 219); E124, materials read at a glance (a material view, a project's material library the modelling pipeline holds every bake to, and shading by material: a part's own coat, a sheen, Fresnel held by roughness, metals and glass), for Sands' G120, is merged into master (2026-12-20, GE 1320, module ABI 218); E123, a ground layer's bare floor drawn in relief (the eye's ray marched through a height kept in its metal-roughness map's blue, its own shadow, its fill by depth) and lit by its own share of the fill and the sun, for Sands' paving (G115), is merged into master (2026-12-19, module ABI 217); E121, dust that shades the ground and itself and puffs that are long balls, for Sands' wheel dust (G105), is merged into master (2026-12-16, module ABI 216); E119, a ground layer's colour beneath its dry crust read off its marks, for Sands' damp sand under its cuts (G101), is merged into master (2026-12-16, GE 1314, module ABI 215); E118, a smaller export (BC7 where it belongs, its models' images left in the texture cache alone), is merged into master (2026-12-15, GE 1312, module ABI 214 kept): Sands' export 304 MB zipped where 696; its meshes' compression (c) was measured and dropped; E117, a vehicle's wheels turning as it goes under its rolling drag, for Sands' Sand Kart whose wheels stood still, is merged into master (2026-12-15, GE 1311, module ABI 214 kept); E115 and E116, a ParticleSystem's puffs turned, lit from six ways and moved by their own motion, for Sands' G96, are merged into master (2026-12-15, GE 1310, module ABI 214), and everything before them is told in the Log.
 
 ## Problem
 
@@ -9769,6 +9769,52 @@ table has.
     it may stand in a harder light than the calm scene round it.
   - Module ABI 216 to 217 (GroundLayerLook grew).
 
+- **E125 The floor's variety (2026-12-19; branch `claude/floor-variety`;
+  Sands' G121).** Sands' user, of its paving: "güzel, şimdi daha da nasıl
+  çeşitlendiririz, çok tek düze duruyor şuanda?", and of the ways drawn,
+  "A-B-D-F-M bunları uygulayabiliriz, doğal bir şekilde". A floor laid of
+  one image is the same every tile: here every stone is told by where it
+  lies in the world, so nothing repeats.
+  - **a Each stone its own, and patches.** Look fields in the Inspector's
+    "Floor variety": `floorStones` (stones across one tile of the floor's
+    image, 0 none) and `floorCornerStone` (the reach of a smaller stone at
+    each one's corner, a share of a stone's width); `floorStoneTone` (each
+    stone lighter or darker and a little warmer or cooler by a hash of its
+    place), `floorStoneSink` (each stone lower than its image has it, by
+    the hash's square: most hardly, a few plainly; in the relief's march,
+    its shadow and its fill), `floorNewStones` and `floorNewStoneTone` (a
+    share of them paler, laid later); `floorPatchMetres` and
+    `floorPatchTone` (the floor paler and greyer or deeper in patches of
+    value noise over the world).
+  - **b What the layer left.** `floorLeftColor`, `floorLeftInJoints`,
+    `floorLeftLevel`, `floorLeftMetres`, `floorLeftDust`: in drifts of
+    value noise the layer still lies in the floor's joints up to a level,
+    which the relief's height is not allowed under (so the joint is
+    shallower, shades less and takes more fill), level and matte there;
+    and a dust of it over the stones in drifts of its own, thicker toward
+    their edges.
+  - The object program gains two functions before its main
+    (`GroundLayerFloorStone`, `GroundLayerFloorHeight`, in a literal of
+    their own) and the colour's part in another; the relief reads its
+    height through the second. Module ABI 217 to 218 (GroundLayerLook
+    grew).
+  - **c Special stones (2026-12-20).** Sands' user, of a seal stone and
+    a drain cover designed as models: "evet, zemin oturumuna ilet, doku
+    yoluyla yapalım". The floor's image holds them side by side along
+    one of its rows of stones: `floorSpecialKinds` of them from stone
+    `floorSpecialColumn` of row `floorSpecialRow` (counted in the
+    image's coordinates, up from the picture's bottom). A stone picked
+    by a hash of its place, `floorSpecialStones` of them, is read from
+    one of them; a stone the image has as one but not picked, from a
+    plain stone three over and three along; a corner stone where it
+    lies. `GroundLayerFloorRead` gives where the images are read, and
+    the colour, the normal map, the roughness and the relief's height
+    read there, while a stone is still told by where it lies; no new
+    image and no new memory. Module ABI 219: master's E124 had taken
+    218 meanwhile.
+  - To come with Sands' stages d and e, if the engine is where they
+    belong: channels, things lying on the floor.
+
 **E12a — The player joins Steam (landed).** The first of E12, for
 Sands' roadmap item "Steamworks SDK oyuna
 bağlı" (2026-12-21, the user's "Evet, başla" to the SDK and the service).
@@ -12232,3 +12278,18 @@ Moved here as it stood, since a Status is rewritten and not added to:
   player writes both into its reports: "Desert Sweepers 58 (Ghost Engine
   1323, development)". Verified with Sands' development export and
   GHOST_CRASH_TEST=200 in a data folder of its own (branch crash-version).
+
+### 2026-12-19: the floor's variety (E125 a, b)
+
+- Built on branch `claude/floor-variety` for Sands' G121: each stone of a ground layer's floor told by where it lies (tone, sink, a few paler), patches over the world, and what the layer left in the joints and as dust; module ABI 218.
+- A first try let the layer stand 0.7 of the relief high in the joints: it drowned the floor, whose stones' tops lie from 0.27 to 1 of the relief; the level is a low one (0.2 in Sands), under the lowest stone.
+- Verified in this worktree's editor (GE 1319 by its own count, built with no error; the object program's longest literal still 15,291 bytes of MSVC's 16,384) with Sands' branch of the same name: its module built against ABI 218 in 44.7 s; a block of 81 swept plots shot from four views at 11:00 with the variety off and on (the floor's pixels 7 to 10 of 255 apart on average from the close and the low views), and on at 16:36 and 20:00.
+
+### 2026-12-20: the floor's special stones (E125 c)
+
+- Built on branch `claude/floor-variety` for Sands' G121 c: special stones held in the floor's own images, each shown only on stones picked by their place (`floorSpecialStones`, `floorSpecialKinds`, `floorSpecialColumn`, `floorSpecialRow`), the stones the images hold read from plain ones elsewhere; module ABI 218 kept.
+- Verified in this worktree's editor (GE 1319, built with no error; the object program's longest literal still 15,291 bytes) with Sands' branch: every stone made special to find the row the engine reads (the picture's bottom row is row 0; the joints run on round each special stone), then shares of 0.006, 0.01 and 0.015 at 11:00 and 0.015 at 17:30 on the swept plots. Its cost (a hash and a remap more for each of the relief's height reads) not measured.
+
+### 2026-12-21: E125 merged
+
+- Merged into master at Sands' user's "master'a merge et ve push et", with Sands' branch of the same name. Master (E124, E12a, the crash report's build) was merged into the branch first; only this plan conflicted, and as both had raised the module ABI to 218, this one is 219.

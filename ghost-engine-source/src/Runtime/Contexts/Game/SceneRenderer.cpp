@@ -1127,6 +1127,24 @@ uniform vec4 u_groundLayerFloorRelief;
 // The floor's own light (E123 b): its share of the scene's fill (x) and of
 // its sun (y), 1 each the scene's own.
 uniform vec2 u_groundLayerFloorLight;
+// The floor's variety (sands-engine.md E125): its image laid in stones, how
+// many across one of its tiles (x, 0 none) with a stone at each one's corner
+// of that reach (y, a share of a stone's width, 0 none); how far a stone's
+// tone differs from its neighbours' (z) and how much lower one may lie (w, a
+// share of the relief).
+uniform vec4 u_groundLayerFloorStones;
+// Its patches: how wide (x, metres) and how far their tone differs (y); the
+// share of its stones laid later (z) and how much paler those are (w).
+uniform vec4 u_groundLayerFloorPatches;
+// Its special stones (E125 c): the share of its stones that are one (x), how
+// many its image holds (y), and the first one's column and row there (z, w).
+uniform vec4 u_groundLayerFloorSpecial;
+// What the layer left on its floor: its colour; how much of the floor's
+// joints hold it (x), how high it stands in a joint (y, a share of the
+// relief), how wide its drifts are (z, metres) and how much of it lies over
+// the stones as dust (w).
+uniform vec3 u_groundLayerFloorLeftColor;
+uniform vec4 u_groundLayerFloorLeft;
 
 // Between four texels' centres: plusX is +X of the first, plusZ +Z of it.
 float GroundLayerBlend(float first, float plusX, float plusZ, float plusBoth, vec2 within)
@@ -3612,6 +3630,72 @@ float ShadeGrain(vec3 position, float grainMetres)
     return grain / max(length(vec2(1.0 - blend, blend)), 0.5);
 }
 
+)GLSL"
+    // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
+    R"GLSL(// The floor's stones (sands-engine.md E125). Which stone of the floor's image
+// a point of it lies on: its own, or the one at its corner, told apart by an
+// even or an odd number.
+ivec2 GroundLayerFloorStone(vec2 st)
+{
+    vec2 stones = st * u_groundLayerFloorStones.x;
+    vec2 corner = floor(stones + 0.5);
+    vec2 fromCorner = abs(stones - corner);
+    float reach = u_groundLayerFloorStones.y;
+    if (reach > 0.0 &&
+        fromCorner.x * sqrt(fromCorner.x) + fromCorner.y * sqrt(fromCorner.y) < reach * sqrt(reach))
+    {
+        return ivec2(corner) * 2 + ivec2(1);
+    }
+    return ivec2(floor(stones)) * 2;
+}
+
+// Where the floor's images are read at a point (E125 c). The image holds
+// special stones side by side along one of its rows: a stone picked by a hash
+// of its place is read from one of them, and a stone the image has as one but
+// not picked from a plain stone three over and three along, so each shows
+// only where it is picked. A corner stone is read where it lies.
+vec2 GroundLayerFloorRead(vec2 st)
+{
+    float count = u_groundLayerFloorStones.x;
+    float kinds = u_groundLayerFloorSpecial.y;
+    if (count <= 0.0 || kinds < 1.0)
+    {
+        return st;
+    }
+    ivec2 stone = GroundLayerFloorStone(st);
+    if ((stone.x & 1) == 1)
+    {
+        return st;
+    }
+    vec2 within = mod(floor(st * count), count);
+    vec2 first = u_groundLayerFloorSpecial.zw;
+    vec2 read = within;
+    if (GroundLayerHash(stone + ivec2(503, 89)) < u_groundLayerFloorSpecial.x)
+    {
+        read = first + vec2(min(floor(GroundLayerHash(stone + ivec2(37, 761)) * kinds), kinds - 1.0), 0.0);
+    }
+    else if (within.y == first.y && within.x >= first.x && within.x < first.x + kinds)
+    {
+        read = mod(within + vec2(3.0), count);
+    }
+    return st + (read - within) / count;
+}
+
+// The floor's height at a point of its image, 0 a joint's bottom to 1 a
+// stone's top (E123): a stone lower by its own share, most of them hardly and
+// a few plainly, and its joints no lower than what the layer left in them
+// (E125).
+float GroundLayerFloorHeight(vec2 st, vec2 stPerPixelX, vec2 stPerPixelY, float leftLevel)
+{
+    float height = SampleLaidOnGrad(u_metallicRoughnessMap, GroundLayerFloorRead(st), stPerPixelX, stPerPixelY).b;
+    if (u_groundLayerFloorStones.x > 0.0 && u_groundLayerFloorStones.w > 0.0)
+    {
+        float sunk = GroundLayerHash(GroundLayerFloorStone(st) + ivec2(71, 13));
+        height = max(height - u_groundLayerFloorStones.w * sunk * sunk, 0.0);
+    }
+    return max(height, leftLevel);
+}
+
 void main()
 {
     // The pass is confined to the panel rect by glScissor; the editor UI masks
@@ -3682,6 +3766,18 @@ void main()
     // are read where the ray met it, so a stone's edge hides its joint.
     // Near the camera, fading out toward its reach; the derivatives the
     // images are read with stay the floor's own, so no seam shows.
+    // What the layer left on its floor (E125): how high it stands in the
+    // joints here, in drifts over the world.
+    float floorLeftLevel = 0.0;
+    float floorLeftDrift = 0.0;
+    if (u_hasGroundLayer == 1 && u_heightfield == 1 && u_hasMetallicRoughnessMap == 1 &&
+        (u_groundLayerFloorLeft.x > 0.0 || u_groundLayerFloorLeft.w > 0.0))
+    {
+        vec2 place = vWorldPosition.xz / max(u_groundLayerFloorLeft.z, 0.01);
+        floorLeftDrift = 0.65 * GroundLayerNoise(place) + 0.35 * GroundLayerNoise(place * 3.7 + vec2(31.0, 7.0));
+        float held = smoothstep(0.88 - u_groundLayerFloorLeft.x, 1.12 - u_groundLayerFloorLeft.x, floorLeftDrift);
+        floorLeftLevel = (u_groundLayerFloorLeft.x > 0.0) ? u_groundLayerFloorLeft.y * held : 0.0;
+    }
     float floorReliefDepth = 0.0;
     float floorReliefShare = 0.0;
     float floorReliefMost = 0.0;
@@ -3705,7 +3801,7 @@ void main()
             float steps = mix(32.0, 10.0, clamp(-ray.y, 0.0, 1.0));
             float stepDepth = floorReliefMost / steps;
             float gapBefore = floorReliefMost *
-                              (1.0 - SampleLaidOnGrad(u_metallicRoughnessMap, st, stPerPixelX, stPerPixelY).b);
+                              (1.0 - GroundLayerFloorHeight(st, stPerPixelX, stPerPixelY, floorLeftLevel));
             float depthBefore = 0.0;
             float metDepth = 0.0;
             if (gapBefore > 0.0)
@@ -3718,9 +3814,9 @@ void main()
                         break;
                     }
                     float depth = float(marchStep) * stepDepth;
-                    float surface = floorReliefMost * (1.0 - SampleLaidOnGrad(u_metallicRoughnessMap,
-                                                                              st + shiftPerDepth * depth,
-                                                                              stPerPixelX, stPerPixelY).b);
+                    float surface = floorReliefMost * (1.0 - GroundLayerFloorHeight(st + shiftPerDepth * depth,
+                                                                                    stPerPixelX, stPerPixelY,
+                                                                                    floorLeftLevel));
                     float gap = surface - depth;
                     if (gap <= 0.0)
                     {
@@ -3734,9 +3830,9 @@ void main()
                         for (int halving = 0; halving < 5; halving++)
                         {
                             float middle = 0.5 * (above + below);
-                            float gapMiddle = floorReliefMost * (1.0 - SampleLaidOnGrad(u_metallicRoughnessMap,
-                                                                                        st + shiftPerDepth * middle,
-                                                                                        stPerPixelX, stPerPixelY).b) -
+                            float gapMiddle = floorReliefMost *
+                                              (1.0 - GroundLayerFloorHeight(st + shiftPerDepth * middle, stPerPixelX,
+                                                                            stPerPixelY, floorLeftLevel)) -
                                               middle;
                             if (gapMiddle > 0.0)
                             {
@@ -3759,6 +3855,18 @@ void main()
             floorReliefDepth = metDepth;
             st = st + shiftPerDepth * floorReliefDepth;
         }
+    }
+    // Where the floor's images are read here, its special stones' among them
+    // (E125 c); the stone a point lies on is still told by st.
+    vec2 readSt = (u_hasGroundLayer == 1 && u_heightfield == 1) ? GroundLayerFloorRead(st) : st;
+    // Where the eye's ray met what the layer left, not a stone (E125).
+    float floorLeft = 0.0;
+    float floorStoneHeight = 1.0;
+    if (u_hasGroundLayer == 1 && u_heightfield == 1 && u_hasMetallicRoughnessMap == 1 &&
+        (floorLeftLevel > 0.0 || u_groundLayerFloorLeft.w > 0.0))
+    {
+        floorStoneHeight = GroundLayerFloorHeight(st, stPerPixelX, stPerPixelY, 0.0);
+        floorLeft = (floorLeftLevel > 0.0) ? smoothstep(-0.03, 0.05, floorLeftLevel - floorStoneHeight) : 0.0;
     }
 )GLSL"
     // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
@@ -4195,10 +4303,12 @@ void main()
     float metallic = u_metallic;
     if (u_hasMetallicRoughnessMap == 1 && !isUnderLayer)
     {
-        vec4 texel = SampleLaidOnGrad(u_metallicRoughnessMap, st, stPerPixelX, stPerPixelY);
+        vec4 texel = SampleLaidOnGrad(u_metallicRoughnessMap, readSt, stPerPixelX, stPerPixelY);
         roughness = roughness * texel.g;
         metallic = metallic * texel.b;
     }
+    // What the layer left on its floor is as matte as sand (E125).
+    roughness = mix(roughness, 0.95, floorLeft);
 )GLSL"
     // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
     R"GLSL(    // A road on the ground under the layer (E81): its asphalt and paint
@@ -4253,9 +4363,11 @@ void main()
     if (u_hasNormalMap == 1 && !isUnderLayer)
     {
         vec3 unmappedNormal = normal;
-        normal = MappedNormal(normal, st, positionPerPixelX, positionPerPixelY, stPerPixelX, stPerPixelY);
+        normal = MappedNormal(normal, readSt, positionPerPixelX, positionPerPixelY, stPerPixelX, stPerPixelY);
         // A road has none of the ground's relief; its own is below.
         normal = normalize(mix(normal, unmappedNormal, groundRoad));
+        // What the layer left in the floor's joints lies level (E125).
+        normal = normalize(mix(normal, unmappedNormal, floorLeft));
         // Its photograph's relief given way to the paint (E61d).
         if (meshPainted > 0.0)
         {
@@ -4652,9 +4764,8 @@ void main()
         for (int sunStep = 1; sunStep <= 16; sunStep++)
         {
             float risen = floorReliefDepth * float(sunStep) / 16.0;
-            float surface = floorReliefMost * (1.0 - SampleLaidOnGrad(u_metallicRoughnessMap,
-                                                                      st + shiftPerRise * risen,
-                                                                      stPerPixelX, stPerPixelY).b);
+            float surface = floorReliefMost * (1.0 - GroundLayerFloorHeight(st + shiftPerRise * risen, stPerPixelX,
+                                                                            stPerPixelY, floorLeftLevel));
             float above = (floorReliefDepth - risen) - surface;
             blocked = max(blocked, above / (0.2 * floorReliefMost) * (1.0 - float(sunStep) / 17.0));
         }
@@ -4802,7 +4913,7 @@ void main()
     float cutoutCoverage = 1.0;
     if (u_hasTexture == 1 && !(isUnderLayer && u_opaqueTexture == 1))
     {
-        vec4 texel = SampleLaidOnGrad(u_texture, st, stPerPixelX, stPerPixelY);
+        vec4 texel = SampleLaidOnGrad(u_texture, readSt, stPerPixelX, stPerPixelY);
         vec3 texelColor = DecodeSrgb(texel.rgb);
         // Painted (E61d): the texture drawn toward its mean round the point,
         // the mip three finer levels coarser than the one the pixel reads
@@ -4814,7 +4925,7 @@ void main()
             vec2 texelsPerPixelY = stPerPixelY * vec2(textureSize(u_texture, 0));
             float readLevel = 0.5 * log2(max(max(dot(texelsPerPixelX, texelsPerPixelX),
                                                  dot(texelsPerPixelY, texelsPerPixelY)), 1e-8));
-            vec3 meanColor = DecodeSrgb(textureLod(u_texture, st, max(readLevel, 0.0) + 3.0).rgb);
+            vec3 meanColor = DecodeSrgb(textureLod(u_texture, readSt, max(readLevel, 0.0) + 3.0).rgb);
             texelColor = mix(texelColor, meanColor, u_meshPaintFlatten * meshPainted);
         }
         surface = surface * texelColor;
@@ -4844,7 +4955,53 @@ void main()
     {
         surface = surface * DecodeSrgb(vInstanceTint);
     }
-    // The scene's weathering (realistic-look.md M1): what has stood in
+)GLSL"
+    // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
+    R"GLSL(    // The floor's variety (sands-engine.md E125), on the bare floor under a
+    // layer: each stone its own tone, a little warmer or cooler, and a few
+    // laid later, paler; the floor paler where the sun bleached it and
+    // deeper where it did not, in patches over the world; and what the layer
+    // left, as dust over the stones, thicker toward their edges, and in the
+    // joints.
+    if (u_hasGroundLayer == 1 && u_heightfield == 1 && !isUnderLayer && u_hasTexture == 1)
+    {
+        if (u_groundLayerFloorStones.x > 0.0)
+        {
+            ivec2 stone = GroundLayerFloorStone(st);
+            float own = 2.0 * GroundLayerHash(stone) - 1.0;
+            float warm = 2.0 * GroundLayerHash(stone + ivec2(193, 57)) - 1.0;
+            float tone = u_groundLayerFloorStones.z;
+            surface = surface * (1.0 + tone * own) *
+                      vec3(1.0 + 0.35 * tone * warm, 1.0, 1.0 - 0.6 * tone * warm);
+            if (GroundLayerHash(stone + ivec2(11, 401)) < u_groundLayerFloorPatches.z)
+            {
+                float stoneGrey = dot(surface, vec3(0.2126, 0.7152, 0.0722));
+                surface = mix(surface, vec3(stoneGrey), 0.25 * u_groundLayerFloorPatches.w) *
+                          (1.0 + u_groundLayerFloorPatches.w);
+            }
+        }
+        if (u_groundLayerFloorPatches.y > 0.0)
+        {
+            vec2 place = vWorldPosition.xz / max(u_groundLayerFloorPatches.x, 0.01);
+            float patch = 2.0 * (0.7 * GroundLayerNoise(place) +
+                                 0.3 * GroundLayerNoise(place * 2.9 + vec2(11.0, 47.0))) - 1.0;
+            float patchGrey = dot(surface, vec3(0.2126, 0.7152, 0.0722));
+            surface = mix(vec3(patchGrey), surface, 1.0 - 0.5 * u_groundLayerFloorPatches.y * patch) *
+                      (1.0 + u_groundLayerFloorPatches.y * patch);
+        }
+        vec3 leftColor = u_groundLayerFloorLeftColor * (0.94 + 0.12 * floorLeftDrift);
+        if (u_groundLayerFloorLeft.w > 0.0)
+        {
+            vec2 place = vWorldPosition.xz / max(u_groundLayerFloorLeft.z, 0.01) * 1.9 + vec2(57.0, 23.0);
+            float dust = smoothstep(0.45, 0.85, 0.6 * GroundLayerNoise(place) + 0.4 * floorLeftDrift);
+            surface = mix(surface, leftColor,
+                          u_groundLayerFloorLeft.w * dust * mix(0.55, 1.0, 1.0 - floorStoneHeight));
+        }
+        surface = max(mix(surface, leftColor, floorLeft), vec3(0.0));
+    }
+)GLSL"
+    // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
+    R"GLSL(    // The scene's weathering (realistic-look.md M1): what has stood in
     // the desert. Its colour and roughness broken up over the world in lumps
     // of a third of a metre and of three; its edges, where the face bends
     // fast across the screen for the metres it spans, worn lighter and
@@ -7678,6 +7835,11 @@ void SceneRenderer::EnsureResources()
     groundLayerLocations.deep = glGetUniformLocation(shaderProgram, "u_groundLayerDeep");
     groundLayerLocations.floorRelief = glGetUniformLocation(shaderProgram, "u_groundLayerFloorRelief");
     groundLayerLocations.floorLight = glGetUniformLocation(shaderProgram, "u_groundLayerFloorLight");
+    groundLayerLocations.floorStones = glGetUniformLocation(shaderProgram, "u_groundLayerFloorStones");
+    groundLayerLocations.floorPatches = glGetUniformLocation(shaderProgram, "u_groundLayerFloorPatches");
+    groundLayerLocations.floorSpecial = glGetUniformLocation(shaderProgram, "u_groundLayerFloorSpecial");
+    groundLayerLocations.floorLeftColor = glGetUniformLocation(shaderProgram, "u_groundLayerFloorLeftColor");
+    groundLayerLocations.floorLeft = glGetUniformLocation(shaderProgram, "u_groundLayerFloorLeft");
     groundLayerLocations.speckle = glGetUniformLocation(shaderProgram, "u_groundLayerSpeckle");
     groundLayerLocations.specklePixels = glGetUniformLocation(shaderProgram, "u_groundLayerSpecklePixels");
     groundLayerLocations.speckleReach = glGetUniformLocation(shaderProgram, "u_groundLayerSpeckleReach");
@@ -12316,6 +12478,18 @@ bool SceneRenderer::UseGroundLayer(const GroundLayer& layer)
     glUniform4f(groundLayerLocations.floorRelief, spec.floorReliefMetres, spec.floorReliefReachMetres,
                 spec.floorReliefShadow, spec.floorReliefOcclusion);
     glUniform2f(groundLayerLocations.floorLight, spec.floorFill, spec.floorSun);
+    // E125: the floor's stones each their own, its patches, and what the
+    // layer left on it.
+    glUniform4f(groundLayerLocations.floorStones, spec.floorStones, spec.floorCornerStone, spec.floorStoneTone,
+                spec.floorStoneSink);
+    glUniform4f(groundLayerLocations.floorPatches, spec.floorPatchMetres, spec.floorPatchTone, spec.floorNewStones,
+                spec.floorNewStoneTone);
+    glUniform4f(groundLayerLocations.floorSpecial, spec.floorSpecialStones, spec.floorSpecialKinds,
+                spec.floorSpecialColumn, spec.floorSpecialRow);
+    glm::vec3 floorLeftLinear = DecodeSrgb(spec.floorLeftColor);
+    glUniform3fv(groundLayerLocations.floorLeftColor, 1, glm::value_ptr(floorLeftLinear));
+    glUniform4f(groundLayerLocations.floorLeft, spec.floorLeftInJoints, spec.floorLeftLevel, spec.floorLeftMetres,
+                spec.floorLeftDust);
     // E56: where it flows, as the game last said: the spots nearest the
     // camera, nearest first, as many as the program takes; how far its grain
     // runs in a period and the share of this period gone, worked out in

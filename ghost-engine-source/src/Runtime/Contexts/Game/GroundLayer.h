@@ -401,6 +401,53 @@ struct GroundLayerLook
     // layer's own sand and the road keep the scene's. Raster only.
     float floorFill = 1.0f;
     float floorSun = 1.0f;
+    // The floor's variety (sands-engine.md E125), on the bare floor under the
+    // layer, so a floor laid of one repeating image is not the same from
+    // stone to stone or from place to place. The image is laid in stones,
+    // `floorStones` of them across one of its tiles (0 none), with a smaller
+    // stone at each one's corner out to `floorCornerStone` of a stone's width
+    // (0 none). Each stone, told by where it lies in the world and so never
+    // repeating: its tone lighter or darker and a little warmer or cooler by
+    // up to `floorStoneTone`; and lower than its image has it by up to
+    // `floorStoneSink` of the relief, most of them hardly and a few plainly.
+    // `floorNewStones` of them (a share, 0 to 1) were laid later and are
+    // paler by `floorNewStoneTone`. Over the world the floor is paler and
+    // greyer or deeper in patches `floorPatchMetres` wide, by up to
+    // `floorPatchTone`.
+    float floorStones = 0.0f;
+    float floorCornerStone = 0.0f;
+    float floorStoneTone = 0.0f;
+    float floorStoneSink = 0.0f;
+    float floorNewStones = 0.0f;
+    float floorNewStoneTone = 0.2f;
+    float floorPatchMetres = 8.0f;
+    float floorPatchTone = 0.0f;
+    // Special stones (E125 c): the floor's image holds `floorSpecialKinds`
+    // of them (0 none) side by side along one of its rows of stones, the
+    // first at stone `floorSpecialColumn` of row `floorSpecialRow`, counted
+    // from 0 in the image's coordinates, which run up from the picture's
+    // bottom-left stone as it is laid. Each shows only where a stone is
+    // picked, `floorSpecialStones` of them (a share, 0 to 1) by a hash of its
+    // place, one of the kinds each; a stone the image has as a special one
+    // and that is not picked is read from a plain stone three over and three
+    // along. Its corner stones stay where they lie. Needs `floorStones`.
+    float floorSpecialStones = 0.0f;
+    float floorSpecialKinds = 0.0f;
+    float floorSpecialColumn = 0.0f;
+    float floorSpecialRow = 0.0f;
+    // What the layer left on its floor (E125 b), in `floorLeftColor`: in
+    // drifts `floorLeftMetres` wide it still lies in the floor's joints, in
+    // about `floorLeftInJoints` of them (0 none, 1 all), up to
+    // `floorLeftLevel` of the relief high, level and matte, so a joint
+    // holding it is shallower and shades less; and `floorLeftDust` of it (0
+    // none, 1 the colour itself) lies over the stones in drifts of its own,
+    // thicker toward their edges. Needs the floor's relief map (its
+    // metal-roughness map's blue); raster only.
+    glm::vec3 floorLeftColor = glm::vec3(1.0f);
+    float floorLeftInJoints = 0.0f;
+    float floorLeftLevel = 0.6f;
+    float floorLeftMetres = 3.0f;
+    float floorLeftDust = 0.0f;
     // Dry (sands-engine.md E54): what keeps a smooth layer from reading as
     // clay or dough, raster, each none at its default:
     // - `grainRelief`: the layer is rough at the size of a pixel wherever it

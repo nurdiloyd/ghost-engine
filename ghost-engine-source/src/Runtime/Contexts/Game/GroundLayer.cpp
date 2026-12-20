@@ -366,6 +366,38 @@ std::string GroundLayer::Problem(const GroundLayerSpec& spec)
         return "A ground layer's floor relief is 0 (none) to 0.5 m deep, out to a reach wider than nothing, with a "
                "shadow and a fill of 0 to 1, and takes 0 to 4 of the scene's fill and of its sun.";
     }
+    // E125: the floor's stones, patches and what the layer left on it.
+    if (!std::isfinite(spec.floorStones) || spec.floorStones < 0.0f || spec.floorStones > 256.0f ||
+        !std::isfinite(spec.floorCornerStone) || spec.floorCornerStone < 0.0f || spec.floorCornerStone > 0.5f ||
+        !IsFraction(spec.floorStoneTone) || !IsFraction(spec.floorStoneSink) || !IsFraction(spec.floorNewStones) ||
+        !IsFraction(spec.floorNewStoneTone) || !IsFraction(spec.floorPatchTone) ||
+        !std::isfinite(spec.floorPatchMetres) || spec.floorPatchMetres <= 0.0f)
+    {
+        return "A ground layer's floor is laid in 0 (none) to 256 stones across its image, a corner stone reaching 0 "
+               "to half a stone, with a stone's tone, its sink, its newer stones' share and tone and its patches' "
+               "tone 0 to 1 each, and patches wider than nothing.";
+    }
+    // E125 c: its special stones, whole stones of its image along one row.
+    if (!IsFraction(spec.floorSpecialStones) || !std::isfinite(spec.floorSpecialKinds) ||
+        spec.floorSpecialKinds < 0.0f || spec.floorSpecialKinds > 16.0f ||
+        spec.floorSpecialKinds != std::floor(spec.floorSpecialKinds) || !std::isfinite(spec.floorSpecialColumn) ||
+        !std::isfinite(spec.floorSpecialRow) || spec.floorSpecialColumn < 0.0f || spec.floorSpecialRow < 0.0f ||
+        spec.floorSpecialColumn != std::floor(spec.floorSpecialColumn) ||
+        spec.floorSpecialRow != std::floor(spec.floorSpecialRow) ||
+        (spec.floorSpecialKinds > 0.0f &&
+         (spec.floorSpecialColumn + spec.floorSpecialKinds > spec.floorStones || spec.floorSpecialRow >= spec.floorStones)))
+    {
+        return "A ground layer's floor holds 0 (none) to 16 special stones, shown on 0 to 1 of its stones, side by side "
+               "from a whole stone's column and row within its image's stones.";
+    }
+    if (!IsFraction(spec.floorLeftColor.r) || !IsFraction(spec.floorLeftColor.g) ||
+        !IsFraction(spec.floorLeftColor.b) || !IsFraction(spec.floorLeftInJoints) ||
+        !IsFraction(spec.floorLeftLevel) || !IsFraction(spec.floorLeftDust) ||
+        !std::isfinite(spec.floorLeftMetres) || spec.floorLeftMetres <= 0.0f)
+    {
+        return "What a ground layer left on its floor has a colour of channels 0 to 1, lies in 0 to 1 of its joints up "
+               "to 0 to 1 of the relief high and as 0 to 1 of dust, in drifts wider than nothing.";
+    }
     // E119: the colour beneath, of channels 0 to 1, taken 0 to 2 of the way,
     // under a crust of 0 to 1 metre and over a fade wider than nothing.
     if (!IsFraction(spec.deepColor.r) || !IsFraction(spec.deepColor.g) || !IsFraction(spec.deepColor.b) ||
