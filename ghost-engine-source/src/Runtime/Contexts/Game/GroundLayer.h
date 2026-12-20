@@ -422,6 +422,19 @@ struct GroundLayerLook
     float floorNewStoneTone = 0.2f;
     float floorPatchMetres = 8.0f;
     float floorPatchTone = 0.0f;
+    // Special stones (E125 c): the floor's image holds `floorSpecialKinds`
+    // of them (0 none) side by side along one of its rows of stones, the
+    // first at stone `floorSpecialColumn` of row `floorSpecialRow`, counted
+    // from 0 in the image's coordinates, which run up from the picture's
+    // bottom-left stone as it is laid. Each shows only where a stone is
+    // picked, `floorSpecialStones` of them (a share, 0 to 1) by a hash of its
+    // place, one of the kinds each; a stone the image has as a special one
+    // and that is not picked is read from a plain stone three over and three
+    // along. Its corner stones stay where they lie. Needs `floorStones`.
+    float floorSpecialStones = 0.0f;
+    float floorSpecialKinds = 0.0f;
+    float floorSpecialColumn = 0.0f;
+    float floorSpecialRow = 0.0f;
     // What the layer left on its floor (E125 b), in `floorLeftColor`: in
     // drifts `floorLeftMetres` wide it still lies in the floor's joints, in
     // about `floorLeftInJoints` of them (0 none, 1 all), up to

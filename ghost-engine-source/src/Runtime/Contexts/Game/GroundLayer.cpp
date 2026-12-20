@@ -377,6 +377,19 @@ std::string GroundLayer::Problem(const GroundLayerSpec& spec)
                "to half a stone, with a stone's tone, its sink, its newer stones' share and tone and its patches' "
                "tone 0 to 1 each, and patches wider than nothing.";
     }
+    // E125 c: its special stones, whole stones of its image along one row.
+    if (!IsFraction(spec.floorSpecialStones) || !std::isfinite(spec.floorSpecialKinds) ||
+        spec.floorSpecialKinds < 0.0f || spec.floorSpecialKinds > 16.0f ||
+        spec.floorSpecialKinds != std::floor(spec.floorSpecialKinds) || !std::isfinite(spec.floorSpecialColumn) ||
+        !std::isfinite(spec.floorSpecialRow) || spec.floorSpecialColumn < 0.0f || spec.floorSpecialRow < 0.0f ||
+        spec.floorSpecialColumn != std::floor(spec.floorSpecialColumn) ||
+        spec.floorSpecialRow != std::floor(spec.floorSpecialRow) ||
+        (spec.floorSpecialKinds > 0.0f &&
+         (spec.floorSpecialColumn + spec.floorSpecialKinds > spec.floorStones || spec.floorSpecialRow >= spec.floorStones)))
+    {
+        return "A ground layer's floor holds 0 (none) to 16 special stones, shown on 0 to 1 of its stones, side by side "
+               "from a whole stone's column and row within its image's stones.";
+    }
     if (!IsFraction(spec.floorLeftColor.r) || !IsFraction(spec.floorLeftColor.g) ||
         !IsFraction(spec.floorLeftColor.b) || !IsFraction(spec.floorLeftInJoints) ||
         !IsFraction(spec.floorLeftLevel) || !IsFraction(spec.floorLeftDust) ||

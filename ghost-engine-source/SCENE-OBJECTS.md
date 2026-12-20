@@ -459,7 +459,10 @@ few `floorNewStones` paler, the floor paler or deeper in patches
 `floorPatchMetres` wide by `floorPatchTone`; and in `floorLeftColor`,
 `floorLeftInJoints` of the joints still holding the layer up to
 `floorLeftLevel` of the relief, and `floorLeftDust` of it over the stones, in
-drifts `floorLeftMetres` wide);
+drifts `floorLeftMetres` wide; and E125 c: `floorSpecialKinds` special stones
+its image holds along a row from stone `floorSpecialColumn` of row
+`floorSpecialRow`, each shown on `floorSpecialStones` of the stones, picked by
+their place);
 and its marks may be pressed
 (E19e): a second byte a mark, how deep the ground is pressed there (255 at
 `pressedMarkMetres`), written as the marks are (`WritePressedMarks`,

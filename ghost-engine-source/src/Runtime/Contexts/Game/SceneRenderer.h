@@ -626,6 +626,7 @@ private:
         GLint floorLight = -1;
         GLint floorStones = -1;
         GLint floorPatches = -1;
+        GLint floorSpecial = -1;
         GLint floorLeftColor = -1;
         GLint floorLeft = -1;
         // Dry to the eye (E54), and flowing (E56).

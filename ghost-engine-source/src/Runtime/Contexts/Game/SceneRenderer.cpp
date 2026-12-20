@@ -1084,6 +1084,9 @@ uniform vec4 u_groundLayerFloorStones;
 // Its patches: how wide (x, metres) and how far their tone differs (y); the
 // share of its stones laid later (z) and how much paler those are (w).
 uniform vec4 u_groundLayerFloorPatches;
+// Its special stones (E125 c): the share of its stones that are one (x), how
+// many its image holds (y), and the first one's column and row there (z, w).
+uniform vec4 u_groundLayerFloorSpecial;
 // What the layer left on its floor: its colour; how much of the floor's
 // joints hold it (x), how high it stands in a joint (y, a share of the
 // relief), how wide its drifts are (z, metres) and how much of it lies over
@@ -3594,13 +3597,45 @@ ivec2 GroundLayerFloorStone(vec2 st)
     return ivec2(floor(stones)) * 2;
 }
 
+// Where the floor's images are read at a point (E125 c). The image holds
+// special stones side by side along one of its rows: a stone picked by a hash
+// of its place is read from one of them, and a stone the image has as one but
+// not picked from a plain stone three over and three along, so each shows
+// only where it is picked. A corner stone is read where it lies.
+vec2 GroundLayerFloorRead(vec2 st)
+{
+    float count = u_groundLayerFloorStones.x;
+    float kinds = u_groundLayerFloorSpecial.y;
+    if (count <= 0.0 || kinds < 1.0)
+    {
+        return st;
+    }
+    ivec2 stone = GroundLayerFloorStone(st);
+    if ((stone.x & 1) == 1)
+    {
+        return st;
+    }
+    vec2 within = mod(floor(st * count), count);
+    vec2 first = u_groundLayerFloorSpecial.zw;
+    vec2 read = within;
+    if (GroundLayerHash(stone + ivec2(503, 89)) < u_groundLayerFloorSpecial.x)
+    {
+        read = first + vec2(min(floor(GroundLayerHash(stone + ivec2(37, 761)) * kinds), kinds - 1.0), 0.0);
+    }
+    else if (within.y == first.y && within.x >= first.x && within.x < first.x + kinds)
+    {
+        read = mod(within + vec2(3.0), count);
+    }
+    return st + (read - within) / count;
+}
+
 // The floor's height at a point of its image, 0 a joint's bottom to 1 a
 // stone's top (E123): a stone lower by its own share, most of them hardly and
 // a few plainly, and its joints no lower than what the layer left in them
 // (E125).
 float GroundLayerFloorHeight(vec2 st, vec2 stPerPixelX, vec2 stPerPixelY, float leftLevel)
 {
-    float height = SampleLaidOnGrad(u_metallicRoughnessMap, st, stPerPixelX, stPerPixelY).b;
+    float height = SampleLaidOnGrad(u_metallicRoughnessMap, GroundLayerFloorRead(st), stPerPixelX, stPerPixelY).b;
     if (u_groundLayerFloorStones.x > 0.0 && u_groundLayerFloorStones.w > 0.0)
     {
         float sunk = GroundLayerHash(GroundLayerFloorStone(st) + ivec2(71, 13));
@@ -3769,6 +3804,9 @@ void main()
             st = st + shiftPerDepth * floorReliefDepth;
         }
     }
+    // Where the floor's images are read here, its special stones' among them
+    // (E125 c); the stone a point lies on is still told by st.
+    vec2 readSt = (u_hasGroundLayer == 1 && u_heightfield == 1) ? GroundLayerFloorRead(st) : st;
     // Where the eye's ray met what the layer left, not a stone (E125).
     float floorLeft = 0.0;
     float floorStoneHeight = 1.0;
@@ -4213,7 +4251,7 @@ void main()
     float metallic = u_metallic;
     if (u_hasMetallicRoughnessMap == 1 && !isUnderLayer)
     {
-        vec4 texel = SampleLaidOnGrad(u_metallicRoughnessMap, st, stPerPixelX, stPerPixelY);
+        vec4 texel = SampleLaidOnGrad(u_metallicRoughnessMap, readSt, stPerPixelX, stPerPixelY);
         roughness = roughness * texel.g;
         metallic = metallic * texel.b;
     }
@@ -4273,7 +4311,7 @@ void main()
     if (u_hasNormalMap == 1 && !isUnderLayer)
     {
         vec3 unmappedNormal = normal;
-        normal = MappedNormal(normal, st, positionPerPixelX, positionPerPixelY, stPerPixelX, stPerPixelY);
+        normal = MappedNormal(normal, readSt, positionPerPixelX, positionPerPixelY, stPerPixelX, stPerPixelY);
         // A road has none of the ground's relief; its own is below.
         normal = normalize(mix(normal, unmappedNormal, groundRoad));
         // What the layer left in the floor's joints lies level (E125).
@@ -4790,7 +4828,7 @@ void main()
     float cutoutCoverage = 1.0;
     if (u_hasTexture == 1 && !(isUnderLayer && u_opaqueTexture == 1))
     {
-        vec4 texel = SampleLaidOnGrad(u_texture, st, stPerPixelX, stPerPixelY);
+        vec4 texel = SampleLaidOnGrad(u_texture, readSt, stPerPixelX, stPerPixelY);
         vec3 texelColor = DecodeSrgb(texel.rgb);
         // Painted (E61d): the texture drawn toward its mean round the point,
         // the mip three finer levels coarser than the one the pixel reads
@@ -4802,7 +4840,7 @@ void main()
             vec2 texelsPerPixelY = stPerPixelY * vec2(textureSize(u_texture, 0));
             float readLevel = 0.5 * log2(max(max(dot(texelsPerPixelX, texelsPerPixelX),
                                                  dot(texelsPerPixelY, texelsPerPixelY)), 1e-8));
-            vec3 meanColor = DecodeSrgb(textureLod(u_texture, st, max(readLevel, 0.0) + 3.0).rgb);
+            vec3 meanColor = DecodeSrgb(textureLod(u_texture, readSt, max(readLevel, 0.0) + 3.0).rgb);
             texelColor = mix(texelColor, meanColor, u_meshPaintFlatten * meshPainted);
         }
         surface = surface * texelColor;
@@ -7580,6 +7618,7 @@ void SceneRenderer::EnsureResources()
     groundLayerLocations.floorLight = glGetUniformLocation(shaderProgram, "u_groundLayerFloorLight");
     groundLayerLocations.floorStones = glGetUniformLocation(shaderProgram, "u_groundLayerFloorStones");
     groundLayerLocations.floorPatches = glGetUniformLocation(shaderProgram, "u_groundLayerFloorPatches");
+    groundLayerLocations.floorSpecial = glGetUniformLocation(shaderProgram, "u_groundLayerFloorSpecial");
     groundLayerLocations.floorLeftColor = glGetUniformLocation(shaderProgram, "u_groundLayerFloorLeftColor");
     groundLayerLocations.floorLeft = glGetUniformLocation(shaderProgram, "u_groundLayerFloorLeft");
     groundLayerLocations.speckle = glGetUniformLocation(shaderProgram, "u_groundLayerSpeckle");
@@ -12203,6 +12242,8 @@ bool SceneRenderer::UseGroundLayer(const GroundLayer& layer)
                 spec.floorStoneSink);
     glUniform4f(groundLayerLocations.floorPatches, spec.floorPatchMetres, spec.floorPatchTone, spec.floorNewStones,
                 spec.floorNewStoneTone);
+    glUniform4f(groundLayerLocations.floorSpecial, spec.floorSpecialStones, spec.floorSpecialKinds,
+                spec.floorSpecialColumn, spec.floorSpecialRow);
     glm::vec3 floorLeftLinear = DecodeSrgb(spec.floorLeftColor);
     glUniform3fv(groundLayerLocations.floorLeftColor, 1, glm::value_ptr(floorLeftLinear));
     glUniform4f(groundLayerLocations.floorLeft, spec.floorLeftInJoints, spec.floorLeftLevel, spec.floorLeftMetres,
