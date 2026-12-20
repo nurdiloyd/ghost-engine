@@ -12221,3 +12221,14 @@ Moved here as it stood, since a Status is rewritten and not added to:
   Sands' branch of the same name. Its shipping build, live on Sands'
   default branch, joined Steam and was restarted by Steam when opened by
   hand ("İkisi de çalıştı").
+
+### 2026-12-21: a crash report names the engine build
+
+- Sands' roadmap item "Sürüm numarası oyunda görünsün" said crash reports
+  lacked the version; they had the game's own ("Desert Sweepers 58", E11)
+  but not the engine build whose runtime's symbols read the dump, nor the
+  runtime's kind. An export now writes the editor's build number into the
+  game's `Resources/build-version.txt` (Constants::BuildVersion), and the
+  player writes both into its reports: "Desert Sweepers 58 (Ghost Engine
+  1323, development)". Verified with Sands' development export and
+  GHOST_CRASH_TEST=200 in a data folder of its own (branch crash-version).
