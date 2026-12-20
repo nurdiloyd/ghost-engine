@@ -1,9 +1,9 @@
 # The modelling pipeline in the engine
 
 **Status:** active (2026-12-21): M1 to M4, M5 a, M6 and D9 to D13 (the optimize last, the sheet's
-bottom plan, the match step, each sheet view's own words and the views' sizes held together) merged.
-M6, each node showing its model, came into master with the open-source release of 2026-12-12
-(8113823), which began its history anew; its branch is gone.
+bottom plan, the match step, each sheet view's own words and the views' sizes held together) merged;
+M6 came into master with the open-source release of 2026-12-12 (8113823), its branch gone. D14, no
+band at the ground, on `claude/no-ground-band`, not merged.
 
 ## Problem
 
@@ -153,6 +153,17 @@ in Sands is never broken by the move.
   the elevations' (a plan is often drawn at 0.7 to 0.9 of the elevations' scale, which the measure
   fits, so its scale is told and not judged); one size more than 10 % off the median of the others
   is told with the sheet before the user is asked to pass it. It refuses nothing.
+- **D14 No band at the ground** (Sands' user, 2026-12-21, on the Observer lamp's left view, whose box
+  stopped short of its glowing face: "tamamen kaldırsak?", then, of testing it on every measure first,
+  "ölçümü boşver. direkt kaldıralım"). The views were read, and the measure judged them, above a band
+  at the ground (`ground_mm`, 50 mm by default) left out for a drawn contact shadow; on a small part
+  it was most of its height (the lamp 70 mm high, the Observer foot 62 mm), and the sessions set it
+  by hand to 0 or 5. It is taken out: an elevation's width is read over its whole height and its
+  whole outline judged. The view finder already leaves a faint shadow out (on 41 of Sands' drawn
+  sheets, reading them with no band moved a width 0.4 % or less on 38, 1.5 to 6.4 % on the outpost,
+  the survey cone and the floor grate). A new object has no `ground_mm`; an older one's is left in
+  its object.json and read by nothing, and a recipe's measure node that sets it reads without it
+  (`recipe.RETIRED`). A measure already passed stays passed; one run again judges the base too.
 
 ## Milestones
 
@@ -861,3 +872,12 @@ by piece).
   `assembled_check_model` and `assembled_bake_model`) and watch it, so a part matched again turns
   its set stale; a part passed as built, or with no match, is read as before, its fingerprint keys
   unchanged. Verified: test_pipeline.py, one test new.
+- 2026-12-21, D14, at Sands' user's "direkt kaldıralım": the band at the ground taken out of
+  `measure.Calibrate` (its readings after the size given by name, so a caller still passing the band
+  is refused), `Compare`, `Measure`, `Against`, `Outline`, `volume.Hull` and `Run`, the measure node
+  type, the step's runners, the grid's cache and the objects' defaults; `recipe.Retire` drops it from a
+  recipe written with it. Verified: test_pipeline.py, 150 tests (four new: a part wide at its foot read
+  whole, which master's band read 20 px wide of 60; a caller giving the band refused; no band on a new
+  object, an old one's left; a recipe with it read without); all 45 objects of Sands' master show the
+  same conditions under this branch as under master. Not done, at the user's word: each measure run
+  again without the band.

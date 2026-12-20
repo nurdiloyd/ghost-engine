@@ -850,9 +850,14 @@ point's distance to the other outline, both ways. Each view is judged in
 ten bands (by height on an elevation, along the length on a plan): a
 band whose mean is over `outline_mm` (12 mm unless object.json says
 otherwise) fails the step, so a fault in one part, a head or a crown, is
-not averaged away in the whole outline. The ground band (`ground_mm`,
-50) is left out, where the drawing's contact shadow and dust lie; a
-plan is compared by its outer outline, the bottom one as the top: the
+not averaged away in the whole outline. The whole outline is judged,
+down to the ground, and an elevation's width is read over its whole
+height: until 2026-12-21 a band at the ground (`ground_mm`, 50 mm unless
+object.json said less) was left out for the drawing's contact shadow,
+and on a small part it hid most of its height (the Observer lamp's left
+view stopped short of its glowing face). The view finder leaves a faint
+shadow out by itself, and an older object.json's `ground_mm` is read by
+nothing (the engine's plan, D14); a plan is compared by its outer outline, the bottom one as the top: the
 same footprint read a second time, from below. A drawn sheet may call either end
 its left: both are tried, and the answer says which (`ends`).
 

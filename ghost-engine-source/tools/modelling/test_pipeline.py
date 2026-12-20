@@ -1374,7 +1374,7 @@ class MeasureViewTests(unittest.TestCase):
 
     def test_a_lit_lamp_at_the_top_is_inside_the_view_and_its_scale(self):
         import measure
-        views = measure.Calibrate(self.Sheet(), (0.12, 0.12, 1.0), 50.0)
+        views = measure.Calibrate(self.Sheet(), (0.12, 0.12, 1.0))
         for view in ("front", "left", "back", "right"):
             x0, y0, x1, y1 = views[view]["box"]
             self.assertLessEqual(abs(y0 % 450 - 80), 1, view)
@@ -1382,7 +1382,7 @@ class MeasureViewTests(unittest.TestCase):
 
     def test_a_lamps_glow_and_a_pale_highlight_inside_an_elevation_are_no_holes(self):
         import measure
-        front = measure.Calibrate(self.Sheet(), (0.12, 0.12, 1.0), 50.0)["front"]
+        front = measure.Calibrate(self.Sheet(), (0.12, 0.12, 1.0))["front"]
         origin_x, origin_y = front["origin"]
         self.assertTrue(front["mask"][256 - origin_y, 250 - origin_x])
         for row in (86, 150, 190):
@@ -1460,7 +1460,7 @@ class SheetAgainstSetTests(unittest.TestCase):
         import measure
         with tempfile.TemporaryDirectory() as folder:
             found = measure.Against(self.Sheet(folder, "part.png", 90), self.Sheet(folder, "set.png", 90),
-                                    (1.8, 0.6, 3.0), 12, 0.0)
+                                    (1.8, 0.6, 3.0), 12)
         self.assertEqual(found["problems"], [])
         self.assertEqual(found["views"]["front"]["across_m"], [1.8, 1.8])
 
@@ -1469,7 +1469,7 @@ class SheetAgainstSetTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             out = os.path.join(folder, "against.jpg")
             found = measure.Against(self.Sheet(folder, "part.png", 70), self.Sheet(folder, "set.png", 90),
-                                    (1.8, 0.6, 3.0), 12, 0.0, out=out)
+                                    (1.8, 0.6, 3.0), 12, out=out)
             self.assertTrue(os.path.exists(out))
         self.assertIn("front 1.400 m across, its set 1.800 m", found["problems"])
         self.assertIn("back 1.400 m across, its set 1.800 m", found["problems"])
@@ -1568,7 +1568,7 @@ class ViewFindingTests(unittest.TestCase):
         boxes, _ = measure.SheetViews(sheet)
         front = boxes[0]
         self.assertEqual((front[1], front[3]), (40, 501))
-        views = measure.Calibrate(sheet, [0.4, 0.4, 2.3], 0.0)
+        views = measure.Calibrate(sheet, [0.4, 0.4, 2.3])
         self.assertEqual((views["front"]["box"][1], views["front"]["box"][3]), (40, 501))
         self.assertAlmostEqual(views["front"]["pixelsPerMetre"], 461 / 2.3, places=3)
 
@@ -1576,7 +1576,7 @@ class ViewFindingTests(unittest.TestCase):
         # An antenna 4 px wide is lost in the outline's opening; the light opening that found it keeps it there, or
         # the model's antenna would lie far off a sheet with none (the crew post's left and back views, Sands' G82).
         import measure
-        views = measure.Calibrate(self.Sheet(antenna=4), [0.4, 0.4, 2.3], 0.0)
+        views = measure.Calibrate(self.Sheet(antenna=4), [0.4, 0.4, 2.3])
         front = views["front"]
         left, top = front["origin"]
         self.assertEqual(front["box"][1], 40)
@@ -1604,7 +1604,7 @@ class ViewFindingTests(unittest.TestCase):
             for box in boxes:
                 self.assertLessEqual(box[1] % 850, 61, msg=str((shaded, box)))
                 self.assertGreaterEqual(box[3] % 850, 760, msg=str((shaded, box)))
-            views = measure.Calibrate(sheet, [0.3, 0.3, 1.75], 0.0)
+            views = measure.Calibrate(sheet, [0.3, 0.3, 1.75])
             self.assertAlmostEqual(views["front"]["pixelsPerMetre"], 701 / 1.75, delta=2.0)
             self.assertAlmostEqual(views["right"]["pixelsPerMetre"], 701 / 1.75, delta=2.0)
 
@@ -1631,12 +1631,12 @@ class ViewFindingTests(unittest.TestCase):
                                  width=8)
                     draw.ellipse([left + 25, top + 340, left + 55, top + 380], fill=(10, 10, 10))
         with self.assertRaises(SystemExit):
-            measure.Calibrate(sheet, [0.34, 0.09, 0.17], 0.0)
+            measure.Calibrate(sheet, [0.34, 0.09, 0.17])
         boxes, _ = measure.SheetViews(sheet, ["back"])
         self.assertEqual(len(boxes), 6)
         self.assertIsNone(boxes[2])
         self.assertTrue(all(box is not None for index, box in enumerate(boxes) if index != 2))
-        views = measure.Calibrate(sheet, [0.34, 0.09, 0.17], 0.0, hidden=["back"])
+        views = measure.Calibrate(sheet, [0.34, 0.09, 0.17], hidden=["back"])
         self.assertEqual(sorted(views), ["front", "left", "right", "top"])
         self.assertAlmostEqual(views["front"]["pixelsPerMetre"], 121 / 0.17, delta=2.0)
         self.assertAlmostEqual(views["left"]["pixelsPerMetre"], 121 / 0.17, delta=4.0)
@@ -1671,7 +1671,7 @@ class ViewFindingTests(unittest.TestCase):
                 draw.rectangle([left + 90, top + 200, left + 809, top + 225], fill=(60, 64, 66))      # 720 x 26 px
             else:
                 draw.rectangle([left + 322, top + 200, left + 577, top + 225], fill=(60, 64, 66))     # an end
-        views = measure.Calibrate(sheet, [9.0, 3.2, 0.3], 0.0)
+        views = measure.Calibrate(sheet, [9.0, 3.2, 0.3])
         self.assertAlmostEqual(views["front"]["pixelsPerMetre"], 720 / 9.0, delta=1.0)
         self.assertAlmostEqual(views["right"]["pixelsPerMetre"], 256 / 3.2, delta=1.0)
 
@@ -1718,7 +1718,7 @@ class EightViewSheetTests(unittest.TestCase):
                                                   "rearquarter"])
         # The bottom plan's disc, round (600, 675), 60 across each way.
         self.assertEqual(boxes[5], (541, 616, 660, 735))
-        views = measure.Calibrate(sheet, (1.8, 0.6, 3.0), 0.0)
+        views = measure.Calibrate(sheet, (1.8, 0.6, 3.0))
         self.assertEqual(sorted(views), ["back", "bottom", "front", "left", "right", "top"])
         # The bottom plan is read as the top plan is: no ground line, its scale its width over the object's length.
         for plan in ("top", "bottom"):
@@ -1738,7 +1738,7 @@ class EightViewSheetTests(unittest.TestCase):
         self.assertIsNone(boxes[5])
         self.assertTrue(all(box is not None for index, box in enumerate(boxes) if index != 5))
         self.assertEqual((boxes[3][0], boxes[3][2]), (1370, 1430))
-        views = measure.Calibrate(sheet, (1.8, 0.6, 3.0), 0.0, hidden=["bottom"], layout="4x2")
+        views = measure.Calibrate(sheet, (1.8, 0.6, 3.0), hidden=["bottom"], layout="4x2")
         self.assertEqual(sorted(views), ["back", "front", "left", "right", "top"])
         self.assertAlmostEqual(views["front"]["pixelsPerMetre"], 100.0, delta=1.0)
 
@@ -1750,7 +1750,7 @@ class EightViewSheetTests(unittest.TestCase):
             sheet = Image.open(SheetAgainstSetTests().Sheet(folder, "set.png", 90)).convert("RGB")
         boxes, _ = measure.SheetViews(sheet)
         self.assertEqual(measure.ViewsOf(boxes), ["front", "left", "back", "right", "top", "threequarter"])
-        self.assertEqual(sorted(measure.Calibrate(sheet, (1.8, 0.6, 3.0), 0.0, layout="3x2")),
+        self.assertEqual(sorted(measure.Calibrate(sheet, (1.8, 0.6, 3.0), layout="3x2")),
                          ["back", "front", "left", "right", "top"])
 
     def test_a_part_drawn_with_eight_views_is_held_against_a_set_drawn_with_six(self):
@@ -1759,7 +1759,7 @@ class EightViewSheetTests(unittest.TestCase):
         import measure
         with tempfile.TemporaryDirectory() as folder:
             found = measure.Against(self.Sheet(folder, "part.png"), SheetAgainstSetTests().Sheet(folder, "set.png", 90),
-                                    (1.8, 0.6, 3.0), 12, 0.0, layout="4x2", reference_layout="3x2")
+                                    (1.8, 0.6, 3.0), 12, layout="4x2", reference_layout="3x2")
         self.assertEqual(found["problems"], [])
         self.assertEqual(sorted(found["views"]), ["back", "front", "left", "right", "top"])
 
@@ -1849,7 +1849,7 @@ class SheetViewsTests(unittest.TestCase):
         import measure
         from PIL import Image
         sheet = Image.open(self.Sheet("sheet.png", **drawn)).convert("RGB")
-        found = measure.Calibrate(sheet, (1.2, 0.6, 0.9), 0.0, layout="4x2")
+        found = measure.Calibrate(sheet, (1.2, 0.6, 0.9), layout="4x2")
         return measure.Agreement(found, (1.2, 0.6, 0.9))
 
     def test_each_view_has_its_own_words_beside_it(self):
@@ -1953,6 +1953,64 @@ class SheetViewsTests(unittest.TestCase):
         self.assertTrue(told["error"])
         self.assertEqual(told["problems"], [])
         self.assertTrue(__import__("measure").AgreementSaid(told).startswith("views not read: "))
+
+
+class NoGroundBandTests(unittest.TestCase):
+    """No band at the ground is left out of a view since 2026-12-21 (modelling-pipeline.md D14): 50 mm by default, it
+    hid most of a small part's height, and the Observer lamp's left box stopped short of its glowing face."""
+
+    BACKGROUND = (205, 201, 198)
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.root = self.folder.name
+
+    def tearDown(self):
+        import project
+        project._ACTIVE[:] = []
+        self.folder.cleanup()
+
+    def test_a_part_wide_at_its_foot_is_read_whole(self):
+        # A lamp 7 cm high drawn 70 pixels high (1000 pixels a metre): a narrow body 20 wide over a foot 60 wide and
+        # 20 high, in every elevation of an eight-view sheet. The foot sets the box's width; the old band, 50 mm,
+        # was 50 of its 70 rows, and read the box 20 wide.
+        import measure
+        import numpy
+        from PIL import Image
+        pixels = numpy.zeros((900, 1600, 3), dtype=numpy.uint8)
+        pixels[:, :] = self.BACKGROUND
+        for column in range(4):
+            x = 400 * column + 200
+            pixels[330:380, x - 10:x + 10] = (40, 90, 160)
+            pixels[380:400, x - 30:x + 30] = (40, 90, 160)
+        for column in range(4):
+            x = 400 * column + 200
+            pixels[645:705, x - 30:x + 30] = (40, 90, 160)
+        views = measure.Calibrate(Image.fromarray(pixels), (0.06, 0.06, 0.07), layout="4x2")
+        for view in ("front", "left", "back", "right"):
+            x0, _, x1, _ = views[view]["box"]
+            self.assertEqual(x1 - x0, 60, view)
+
+    def test_a_caller_still_giving_the_band_is_refused(self):
+        import measure
+        from PIL import Image
+        with self.assertRaises(TypeError):
+            measure.Calibrate(Image.new("RGB", (1600, 900), self.BACKGROUND), (1.0, 1.0, 1.0), 50.0)
+
+    def test_an_object_has_no_band_and_an_old_one_is_read_by_nothing(self):
+        thing = Object.Create("lamp", "the lamp", "lamp", None, (0.07, 0.06, 0.07), 1000, root=self.root)
+        self.assertNotIn("ground_mm", thing.data)
+        thing.data["ground_mm"] = 50.0
+        thing.Save()
+        self.assertEqual(Object.Load("lamp", self.root).data["ground_mm"], 50.0)
+
+    def test_a_recipe_written_with_the_band_reads_without_it(self):
+        import recipe
+        said = {"nodes": [{"id": "bands", "type": "measure", "set": {"tolerance_mm": 12.0, "ground_mm": 50.0}},
+                          {"id": "other", "type": "file", "set": {"file": "x", "ground_mm": 1}}]}
+        recipe.Retire(said)
+        self.assertEqual(said["nodes"][0]["set"], {"tolerance_mm": 12.0})
+        self.assertEqual(said["nodes"][1]["set"], {"file": "x", "ground_mm": 1})
 
 
 class RegisterTests(unittest.TestCase):

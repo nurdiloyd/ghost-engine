@@ -55,7 +55,6 @@ STATE = "object.json"
 FORMAT = 1
 TEXT = {".md", ".txt", ".json", ".py"}
 OUTLINE_MM = 12.0     # the measure's tolerance: no band of an outline further off its drawing on average (G82 b)
-GROUND_MM = 50.0      # the band at the ground the measure leaves out: the drawing's contact shadow
 
 
 class Step:
@@ -305,7 +304,6 @@ class Object:
             data["steps"].setdefault(step.name, {"status": "pending", "runs": 0, "notes": []})
         data["steps"] = {step.name: data["steps"][step.name] for step in STEPS}
         data.setdefault("outline_mm", OUTLINE_MM)
-        data.setdefault("ground_mm", GROUND_MM)
         data.setdefault("accepted", [])
         made = cls(root, name, data)
         if undecided:
@@ -365,7 +363,6 @@ class Object:
             "texture": int(texture),
             "tolerance_mm": float(tolerance),
             "outline_mm": OUTLINE_MM,
-            "ground_mm": GROUND_MM,
             "accepted": [],
             "files": {},
             "steps": {step.name: {"status": "pending", "runs": 0, "notes": []} for step in STEPS},

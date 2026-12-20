@@ -628,7 +628,7 @@ The engine's first types, which are M1's and M2's work taken apart:
 | `lay` | `skin`, `onto`, `within`, `reach_mm`, `fade_mm`, `passes`, `voxel_mm` | `out` | `lay`, `guide` |
 | `join` | `meshes` (several) | `out`: the pieces in one mesh, each still its own | `attach` |
 | `remesh` | `mesh`, `voxel_mm` | `out`: the skin laid out anew | the lay's and the volume edge's laying out, by itself |
-| `measure` | `mesh`, `sheet` (a `file` node's), `tolerance_mm`, `ground_mm`, `solid` | `out`: each view's mean and worst band in millimetres and the problems; `overlay`: the picture | the measure step's reckoning (D14), run as a process |
+| `measure` | `mesh`, `sheet` (a `file` node's), `tolerance_mm`, `solid` (its `ground_mm` taken out on 2026-12-21, modelling-pipeline.md D14) | `out`: each view's mean and worst band in millimetres and the problems; `overlay`: the picture | the measure step's reckoning (D14), run as a process |
 
 A project's type is how a part made for one model enters: Sands' `smile_tube` (`runs`: `parametric`; in
 `base`, `line` (the smile's line and the slot's numbers, a values file) and `where`; out `out`, the tube
