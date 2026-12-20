@@ -668,10 +668,13 @@ class Object:
                 import recipe
                 written = ["recipe"] + ["path:" + pattern for pattern in recipe.Watched(self)]
             if step.name == "build":
-                return ["breakdown", "assembly"] + ["part:{0}:check_model".format(name) for name in self.Parts()] + written
+                return ["breakdown", "assembly"] + \
+                    ["part:{0}:{1}".format(name, self.PartModelKey(name, "check_model")) for name in self.Parts()] + \
+                    written
             if step.name == "bake":
                 return ["measure_report", "assembly"] + \
-                    ["part:{0}:bake_model".format(name) for name in self.Parts()] + written
+                    ["part:{0}:{1}".format(name, self.PartModelKey(name, "bake_model")) for name in self.Parts()] + \
+                    written
             if step.name == "closeups":
                 return ["sheet_full"]
             if step.name == "review":
@@ -862,10 +865,27 @@ class Object:
         if key == "matched_model":
             # The model its match passed on: built to the joints, or the bake as built.
             return self.FileOf("match_model" if self.Matched() else "bake_model")
+        if key in ("assembled_check_model", "assembled_bake_model"):
+            # What its set's build or bake stands where the assembly says (AssembledKey).
+            return self.FileOf(self.AssembledKey(key[len("assembled_"):]))
         pattern = self.data["files"].get(key, DEFAULT_FILES.get(key))
         if pattern is None:
             raise PipelineError("no file named '{0}'".format(key))
         return pattern.format(**self.Folders())
+
+    def AssembledKey(self, key):
+        """Which of a part's models its set's build ("check_model") or bake ("bake_model") stands in the set: the
+        model built to the set's joints once its match passed on it (Matched; Sands' user, 2026-12-21: "Önce
+        pipeline'ı düzelt", when the floor channel's set showed its basin as drawn, 15 cm high, where the game takes
+        it matched, 6 cm), else the model as drawn.  The match's model is baked at full detail, so it stands for
+        both."""
+        return "match_model" if self.Matched() else key
+
+    def PartModelKey(self, name, key):
+        """The file key, of a set's part named name, its set's build or bake reads (AssembledKey)."""
+        if name not in self.loaded:
+            self.loaded[name] = Object.Load(name, self.root)
+        return self.loaded[name].AssembledKey(key)
 
     def Folders(self):
         """What a file's pattern may name: the object's folders and the project's, its slug and its asset."""

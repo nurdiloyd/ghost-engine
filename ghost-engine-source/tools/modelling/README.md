@@ -468,7 +468,8 @@ sits (with `--again`, one more place for a part that stands more than
 once, as the campus's forecourt side before each wing: its entry becomes
 a list, and the build, bake, `place_model` and `view_model` put its model
 at each), and the set's build and bake put its parts' checked and baked
-models there as one, once every part's own has passed: they are the
+models there as one (a part matched to the set's joints as matched, its
+match's model), once every part's own has passed: they are the
 set's recipe run (below, "A set's recipe"), each part a node of it, put
 together by an `assemble` (`assemble.py`, in Blender); it draws no close-ups and its review is against its sheet
 alone. It is placed as its parts (the user, 2026-12-06: "tek parça
