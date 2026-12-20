@@ -243,7 +243,7 @@ def ViewsAgree(thing):
     from PIL import Image
     try:
         sheet = Image.open(thing.PathOf("sheet_full")).convert("RGB")
-        found = measure.Calibrate(sheet, thing.data["size"], thing.data["ground_mm"], **measure.ReadAs(thing.data))
+        found = measure.Calibrate(sheet, thing.data["size"], **measure.ReadAs(thing.data))
     except (SystemExit, ValueError, IndexError) as error:
         return {"error": str(error) or type(error).__name__, "problems": []}
     return measure.Agreement(found, thing.data["size"])
@@ -270,7 +270,7 @@ def AgainstSet(thing):
         reading["hidden"] = sorted(set(reading["hidden"]) | set(whole.get("hidden_views", [])))
         reading["reference_layout"] = whole.get("sheet_layout")
     found = measure.Against(thing.PathOf("sheet_full"), reference, thing.data["size"], thing.data["outline_mm"],
-                            thing.data["ground_mm"], out=out, **reading)
+                            out=out, **reading)
     return {"reference": thing.data["sheet_reference"], "ends": found["ends"],
             "views": {view: {"mean_mm": numbers["mean_mm"],
                              "worst_band_mm": max([band["mean_mm"] for band in numbers["bands"]] or [0.0]),
@@ -470,7 +470,7 @@ def Volume(thing, reference=None):
         hidden = Object.Load(thing.data["parent"], thing.root).data.get("hidden_views", [])
         reading["hidden"] = sorted(set(reading["hidden"]) | set(hidden))
     folder = os.path.dirname(thing.PathOf("check"))
-    found = volume.Run(model, thing.PathOf("sheet_full"), thing.data["size"], ends, thing.data["ground_mm"],
+    found = volume.Run(model, thing.PathOf("sheet_full"), thing.data["size"], ends,
                        reference=os.path.join(thing.root, reference) if reference else None,
                        out=os.path.join(folder, "volume.jpg"), report=os.path.join(folder, "volume.json"),
                        blender=Blender(thing.root), **reading)
@@ -588,7 +588,7 @@ def Measure(thing, dry_run=False, **unused):
         print("would measure {0} against {1}".format(thing.MeasuredModel(), thing.FileOf("sheet_full")))
         return {}
     summary = measure.Measure(thing.MeasuredModel(), thing.PathOf("sheet_full"), thing.data["size"],
-                              thing.data["outline_mm"], thing.data["ground_mm"], out=thing.PathOf("measure_overlay"),
+                              thing.data["outline_mm"], out=thing.PathOf("measure_overlay"),
                               report=thing.PathOf("measure_report"), accepted=thing.data["accepted"],
                               drawn_threshold=thing.data.get("drawn", measure.DRAWN),
                               hole_differs=thing.data.get("hole_differs"),

@@ -16,12 +16,6 @@
    "over": 0,
    "default": 10.0
   },
-  "ground_mm": {
-   "kind": "number",
-   "from": 0,
-   "default": 50.0,
-   "says": "a band at the ground left out: the drawing's contact shadow; 0 for a sheet with no floor"
-  },
   "hole_differs": {
    "kind": "number",
    "over": 0,

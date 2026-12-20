@@ -646,7 +646,7 @@ def Main(argv):
             thing.Save()
         hidden = thing.data.get("hidden_views", [])
         boxes, _ = measure.SheetViews(sheet, hidden, thing.data.get("sheet_layout"))
-        found = measure.Calibrate(sheet, thing.data["size"], thing.data["ground_mm"], **measure.ReadAs(thing.data))
+        found = measure.Calibrate(sheet, thing.data["size"], **measure.ReadAs(thing.data))
         print("{0}: {1} x {2} pixels, {3} views ({4})".format(
             thing.FileOf("sheet_full"), sheet.width, sheet.height, len(boxes),
             thing.data.get("sheet_layout") or "layout read by their count"))
@@ -744,7 +744,7 @@ def Main(argv):
         count = int((options.end - options.start) / options.step + 1e-9)
         heights = [round(options.start + options.step * index, 4) for index in range(count + 1)]
         views = measure.Calibrate(Image.open(thing.PathOf("sheet_full")).convert("RGB"), thing.data["size"],
-                                  thing.data["ground_mm"], **measure.ReadAs(thing.data))
+                                  **measure.ReadAs(thing.data))
         readings = {}
         for view in options.view:
             for axis in options.axis:

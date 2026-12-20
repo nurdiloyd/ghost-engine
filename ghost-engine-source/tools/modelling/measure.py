@@ -7,11 +7,11 @@ elevation's height is the object's height, a plan's width its length).  The bott
 is, by its outer outline: it is the top's footprint seen from below, a second reading of the same outline. The model is rendered in Blender as a flat silhouette from each view's direction at that view's own
 scale, laid on it (standing on its ground line, centred, then nudged a few pixels to where it fits best), and
 the two outlines are compared point by point: for every point of one outline, the distance to the nearest of
-the other's.  A view's deviation is the 95th percentile of those distances, both ways, in millimetres; the
-drawing's contact shadow is left out by ignoring a band at the ground.
+the other's.  A view's deviation is the 95th percentile of those distances, both ways, in millimetres, the whole
+outline judged down to the ground (no band at the ground is left out since 2026-12-21, D14).
 
     python -I ghost-engine-source/tools/modelling/measure.py --model <glb> --sheet <full sheet> --size L D H \
-        [--out <overlay.jpg>] [--json <report.json>] [--ground-mm 30]
+        [--out <overlay.jpg>] [--json <report.json>]
 
 The overlay shows each view with the model's outline on it, where it lies within the tolerance in magenta and
 beyond it in red.  Also `Outline`: half widths of a round part read off one view at heights, for a build
@@ -157,8 +157,11 @@ def ReadAs(data):
             "layout": data.get("sheet_layout")}
 
 
-def Calibrate(sheet, size, ground_mm, drawn_threshold=DRAWN, hole_differs=None, whole=False, hidden=(), layout=None):
-    """Each orthographic view's box, its pixels a metre and its mask of what is drawn.  drawn_threshold is DRAWN unless
+def Calibrate(sheet, size, *, drawn_threshold=DRAWN, hole_differs=None, whole=False, hidden=(), layout=None):
+    """Each orthographic view's box, its pixels a metre and its mask of what is drawn, an elevation's width read over
+    its whole height (a band at the ground was left out until 2026-12-21, modelling-pipeline.md D14: 50 mm by
+    default, it hid most of a small part's height, the Observer lamp's glowing face among it; the readings after
+    the size are given by name, so a caller that still passes the band is refused).  drawn_threshold is DRAWN unless
     an object says otherwise (object.json's "drawn"): a sheet whose white parts are drawn a shade off its light grey
     background (the Sand Kart's nozzle, stripes and hose, 20 to 30 off) is read at a lower one.  hole_differs
     (object.json's "hole_differs", none unless it says) fills, besides the pale holes, every hole inside an
@@ -285,7 +288,7 @@ def Calibrate(sheet, size, ground_mm, drawn_threshold=DRAWN, hole_differs=None, 
             pixels_per_metre = (x1 - x0) / (depth if turned else length)
         else:
             pixels_per_metre = (y1 - y0) / height
-            band = int((y1 - top) - ground_mm / 1000.0 * pixels_per_metre)
+            band = y1 - top
             spanned = solid
             if drawn_threshold < DRAWN:
                 # Read at a lower threshold, a pale end (the Sand Kart's white nozzle) is the object's too: its sides
@@ -296,14 +299,11 @@ def Calibrate(sheet, size, ground_mm, drawn_threshold=DRAWN, hole_differs=None, 
             # A flat object (a forecourt's slab, 9 m by 0.3) is drawn a few pixels high: a pixel of its height is
             # a few per cent of its scale, a pixel of its width a fraction of one.  Where the view is far wider than
             # high and its height is too few pixels to be read true, its width sets the scale (the length on the
-            # front and back, the depth on the ends), and its ground band follows.  A long view drawn tall enough
+            # front and back, the depth on the ends).  A long view drawn tall enough
             # keeps its height's: its width may take in what stands off its ends (the archive's doors, 4.6 %).
             wide = length if view in ("front", "back") else depth
             if (x1 - x0) > FLAT * (y1 - y0) and (y1 - y0) < FEW_ROWS and wide > 0:
                 pixels_per_metre = (x1 - x0) / wide
-                band = int((y1 - top) - ground_mm / 1000.0 * pixels_per_metre)
-                first, last = Span(spanned[:band].sum(axis=0), band)
-                x0, x1 = left + first, left + last
         # What is drawn, kept only where it joins the object: a streak of shadow or dust beyond it is not drawn.
         # A solid object's pale parts (a screen's sky) run out to its ends, where the background reaches in: its
         # strongly drawn parts are bridged over them before the holes are filled.
@@ -330,8 +330,7 @@ def Calibrate(sheet, size, ground_mm, drawn_threshold=DRAWN, hole_differs=None, 
             mask |= thin_part
         views[view] = {"box": (x0, y0, x1, y1), "origin": (left, top), "pixelsPerMetre": pixels_per_metre,
                        "mask": mask, "solid": whole, "turned": turned,
-                       "ground": (y1 - top) if not plan else None,
-                       "ignoreBelow": (y1 - top - ground_mm / 1000.0 * pixels_per_metre) if not plan else None}
+                       "ground": (y1 - top) if not plan else None}
     return views
 
 
@@ -577,10 +576,6 @@ def Compare(view, placed, tolerance_mm, scale=1.0, size=None):
     if view["ground"] is None or view.get("solid"):
         placed = Filled(placed)
     sheet_edge, model_edge = Edge(view["mask"]), Edge(placed)
-    if view["ignoreBelow"] is not None:
-        cut = int(view["ignoreBelow"])
-        sheet_edge[cut:] = False
-        model_edge[cut:] = False
     sheet_points = numpy.argwhere(sheet_edge)
     model_points = numpy.argwhere(model_edge)
     from_sheet = Nearest(sheet_points, model_points) * millimetres
@@ -640,12 +635,13 @@ def Judge(summary, tolerance_mm, accepted=None):
     return problems
 
 
-def Measure(model, sheet_path, size, tolerance_mm, ground_mm=50.0, out=None, report=None, blender=None,
+def Measure(model, sheet_path, size, tolerance_mm, *, out=None, report=None, blender=None,
             accepted=None, drawn_threshold=DRAWN, hole_differs=None, solid=False, hidden=(), layout=None):
     import numpy
     from PIL import Image
     sheet = Image.open(sheet_path).convert("RGB")
-    views = Calibrate(sheet, size, ground_mm, drawn_threshold, hole_differs, solid, hidden, layout)
+    views = Calibrate(sheet, size, drawn_threshold=drawn_threshold, hole_differs=hole_differs, whole=solid,
+                      hidden=hidden, layout=layout)
     with tempfile.TemporaryDirectory() as folder:
         # Each view rendered from its direction and, for the two ends, from the other end's too: a drawn sheet
         # may call either end its left.  Room round each, so a model larger than its drawing is not cut off.
@@ -696,7 +692,7 @@ def Measure(model, sheet_path, size, tolerance_mm, ground_mm=50.0, out=None, rep
         if out:
             strips.append(Strip(sheet, view, found, numbers, sheet_points, from_sheet, model_points, from_model,
                                 tolerance_mm, accepted))
-    summary = {"views": results, "ends": ends, "tolerance_mm": tolerance_mm, "ground_mm": ground_mm,
+    summary = {"views": results, "ends": ends, "tolerance_mm": tolerance_mm,
                "sheet_size": list(sheet.size), "hidden": list(hidden)}
     summary["problems"] = Judge(summary, tolerance_mm, accepted)
     summary["accepted"] = accepted or []
@@ -926,7 +922,7 @@ def AgreementSaid(told):
     return said
 
 
-def Against(sheet_path, reference_path, size, tolerance_mm, ground_mm=0.0, out=None, report=None, accepted=None,
+def Against(sheet_path, reference_path, size, tolerance_mm, *, out=None, report=None, accepted=None,
             drawn_threshold=DRAWN, hole_differs=None, whole=False, hidden=(), layout=None, reference_layout=None):
     """A part's own sheet against its set's drawing of it, before anything is modelled (Sands' Sand Officer,
     2026-12-10): its body's sheet drew the arms 4 cm short of the set's, found only when the set was measured.
@@ -940,9 +936,10 @@ def Against(sheet_path, reference_path, size, tolerance_mm, ground_mm=0.0, out=N
     held against a set's six-view sheet) is compared with nothing."""
     from PIL import Image
     sheet = Image.open(sheet_path).convert("RGB")
-    ours = Calibrate(sheet, size, ground_mm, drawn_threshold, hole_differs, whole, hidden, layout)
-    theirs = Calibrate(Image.open(reference_path).convert("RGB"), size, ground_mm, drawn_threshold, hole_differs,
-                       whole, hidden, reference_layout)
+    ours = Calibrate(sheet, size, drawn_threshold=drawn_threshold, hole_differs=hole_differs, whole=whole,
+                     hidden=hidden, layout=layout)
+    theirs = Calibrate(Image.open(reference_path).convert("RGB"), size, drawn_threshold=drawn_threshold,
+                       hole_differs=hole_differs, whole=whole, hidden=hidden, layout=reference_layout)
     compared = {}
     for view, found in ours.items():
         for other in {"left": ["left", "right"], "right": ["right", "left"]}.get(view, [view]):
@@ -994,13 +991,13 @@ def FitCircle(profile):
     return round(float(centre), 4), round(radius, 4), round(error * 1000.0, 1)
 
 
-def Outline(sheet_path, size, view, axis, heights, ground_mm=0.0, views=None):
+def Outline(sheet_path, size, view, axis, heights, views=None):
     """Half widths of a round part about a vertical axis on one elevation, at heights in metres: the distance
     from the axis to the drawing's edge on each side, averaged; the axis is in metres from the view's middle,
     + to the picture's right.  Heights where the part runs into another, or is not drawn, are skipped."""
     from PIL import Image
     if views is None:
-        views = Calibrate(Image.open(sheet_path).convert("RGB"), size, ground_mm)
+        views = Calibrate(Image.open(sheet_path).convert("RGB"), size)
     found = views[view]
     mask = found["mask"]
     pixels_per_metre = found["pixelsPerMetre"]
@@ -1045,15 +1042,14 @@ def Main(argv):
     parser.add_argument("--sheet", required=True, help="the overall sheet at full size")
     parser.add_argument("--size", type=float, nargs=3, required=True)
     parser.add_argument("--tolerance", type=float, default=10.0)
-    parser.add_argument("--ground-mm", type=float, default=50.0)
     parser.add_argument("--out")
     parser.add_argument("--solid", action="store_true", help="compare every view by its outer outline")
     parser.add_argument("--layout", choices=LAYOUTS, help="how the sheet lays its views: 3x2 (six) or 4x2 (eight, "
                                                           "with the bottom plan); read by their count when left out")
     parser.add_argument("--json")
     options = parser.parse_args(argv)
-    summary = Measure(options.model, options.sheet, options.size, options.tolerance, options.ground_mm,
-                      options.out, options.json, solid=options.solid, layout=options.layout)
+    summary = Measure(options.model, options.sheet, options.size, options.tolerance,
+                      out=options.out, report=options.json, solid=options.solid, layout=options.layout)
     print(json.dumps(summary, indent=1))
 
 

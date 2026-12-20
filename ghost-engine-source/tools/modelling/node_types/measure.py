@@ -14,7 +14,7 @@ import nodekit  # noqa: E402
 
 asked = nodekit.Asked()
 summary = measure.Measure(asked.inputs["mesh"], asked.inputs["sheet"], asked.size, asked.inputs["tolerance_mm"],
-                          asked.inputs["ground_mm"], out=asked.out["overlay"], solid=asked.inputs["solid"],
+                          out=asked.out["overlay"], solid=asked.inputs["solid"],
                           hole_differs=asked.Input("hole_differs"))
 views = {view: {"mean_mm": numbers["mean_mm"],
                 "worst_band_mm": max([band["mean_mm"] for band in numbers["bands"]] or [0.0])}

@@ -69,6 +69,19 @@ def A(kind):
 
 
 # ---- the recipe read and checked
+# Inputs a node type no longer has, dropped from a recipe written before, by type: the measure's band at the
+# ground, taken out on 2026-12-21 (modelling-pipeline.md D14).
+RETIRED = {"measure": ("ground_mm",)}
+
+
+def Retire(said):
+    """A recipe written before an input was taken out of its node's type, read as if it never had it."""
+    for node in said.get("nodes", []) if isinstance(said, dict) else []:
+        if isinstance(node, dict) and isinstance(node.get("set"), dict):
+            for key in RETIRED.get(node.get("type"), ()):
+                node["set"].pop(key, None)
+
+
 def Read(thing):
     """The object's recipe, checked, or None when it has none: its build is build.py alone.  A set's with no file
     is the plain one, reckoned from its parts (D39 a)."""
@@ -92,6 +105,7 @@ def Read(thing):
                 said = json.load(file)
         except ValueError as error:
             raise PipelineError("{0} is not JSON: {1}".format(where, error))
+        Retire(said)
     else:
         said = Reckoned(thing)
     Check(said, where, thing.Resolve, library, parts, thing.name)
@@ -131,7 +145,7 @@ def Reckoned(thing):
         {"id": "whole", "type": "assemble", "in": {"parts": list(ids.values()), "places": "places"}},
         {"id": "sheet", "type": "file", "set": {"file": patterns["sheet_full"]}},
         {"id": "bands", "type": "measure", "in": {"mesh": "whole", "sheet": "sheet"},
-         "set": {"tolerance_mm": thing.data["outline_mm"], "ground_mm": thing.data["ground_mm"]}},
+         "set": {"tolerance_mm": thing.data["outline_mm"]}},
         {"id": "game", "type": "assemble",
          "in": {"parts": [name + ".baked" for name in ids.values()], "places": "places"}}]
     return {"format": FILE_FORMAT, "nodes": nodes, "model": "whole", "game": "game"}

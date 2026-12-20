@@ -248,7 +248,7 @@ def Grid(thing):
     path = thing.PathOf("sheet_full")
     if not os.path.isfile(path):
         raise PipelineError("no overall sheet yet: " + thing.FileOf("sheet_full"))
-    key = (path, os.path.getmtime(path), tuple(thing.data["size"]), thing.data["ground_mm"],
+    key = (path, os.path.getmtime(path), tuple(thing.data["size"]),
            json.dumps(ReadAsKey(thing.data), sort_keys=True))
     with GRIDS_LOCK:
         if key in GRIDS:
@@ -257,7 +257,7 @@ def Grid(thing):
     from PIL import Image
     sheet = Image.open(path).convert("RGB")
     try:
-        views = measure.Calibrate(sheet, thing.data["size"], thing.data["ground_mm"], **measure.ReadAs(thing.data))
+        views = measure.Calibrate(sheet, thing.data["size"], **measure.ReadAs(thing.data))
     except SystemExit as failure:
         raise PipelineError("the sheet's views could not be read: {0}".format(failure))
     # The plan's length is the front's, or the back's where its set hides the front, else the length asked.

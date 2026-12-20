@@ -39,14 +39,14 @@ def Axes(direction):
     return right, up
 
 
-def Hull(sheet_path, size, ends="as named", ground_mm=0.0, step=STEP, **reading):
+def Hull(sheet_path, size, ends="as named", step=STEP, **reading):
     """The visual hull: a grid of voxels (x across, y deep, z up, the figure's foot on z 0, its middle at x 0 and
     y 0), each kept where every view the sheet draws covers it.  ends is the measure's: "swapped" when the
     sheet's left draws what a camera on the model's right sees."""
     import numpy
     from PIL import Image
     import measure
-    views = measure.Calibrate(Image.open(sheet_path).convert("RGB"), size, ground_mm, **reading)
+    views = measure.Calibrate(Image.open(sheet_path).convert("RGB"), size, **reading)
     half_x = size[0] / 2.0 + MARGIN
     half_y = size[1] / 2.0 + MARGIN
     top_z = size[2] + MARGIN
@@ -333,10 +333,10 @@ def Picture(hull, grid, model, reference, out, title=""):
     laid.save(out, quality=90)
 
 
-def Run(model, sheet_path, size, ends="as named", ground_mm=0.0, reference=None, out=None, report=None,
+def Run(model, sheet_path, size, ends="as named", reference=None, out=None, report=None,
         blender=None, step=STEP, **reading):
     import measure
-    hull, grid = Hull(sheet_path, size, ends, ground_mm, step, **reading)
+    hull, grid = Hull(sheet_path, size, ends, step, **reading)
     with tempfile.TemporaryDirectory() as folder:
         filled, placed = Fills(blender or measure.Blender(), model, grid, folder)
         other, other_placed = (Fills(blender or measure.Blender(), reference, grid, folder, hull, size[2])
