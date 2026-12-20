@@ -337,16 +337,20 @@ def LayCloseups(thing, spec):
 
 
 # ---- build, optimize and bake: the object's build script in Blender
-def RunScript(thing, step, out_key, stats_key, model_key, bake, dry_run, budget=None):
+def RunScript(thing, step, out_key, stats_key, model_key, bake, dry_run, budget=None, joints=None):
     """The build script run into out_key.  With a budget (the optimize, the last step before the place) it is
     told the object's triangle budget, --budget N, and makes the model the game draws within it, its maps baked
-    from the full model; without one (the build and the bake) it makes the model with no budget at all."""
+    from the full model; without one (the build and the bake) it makes the model with no budget at all.  With
+    joints (a set's part's match, and its optimize after it) it is told --match <the set's joints as a JSON file>
+    and builds the part to them in place of the drawing's sizes where they differ."""
     out = thing.PathOf(out_key)
     stats = thing.PathOf(stats_key)
     command = [Blender(thing.root), "-b", "--factory-startup", "-t", "4", "--python", thing.PathOf("script"), "--",
                "--out", out]
     if budget is not None:
         command += ["--budget", str(int(budget))]
+    if joints is not None:
+        command += ["--match", joints]
     if bake:
         command += ["--size", str(thing.data["texture"])]
     else:
@@ -499,19 +503,56 @@ def Optimize(thing, dry_run=False, **unused):
         with open(thing.PathOf("optimize_stats"), encoding="utf-8") as file:
             numbers = json.load(file)
     else:
+        # A part matched to its set's joints is cut as matched (modelling-pipeline.md D12).
+        joints = WriteJoints(thing, dry_run) if thing.Matched() else None
         numbers = RunScript(thing, "optimize", "optimize", "optimize_stats", "optimize_model", True, dry_run,
-                            budget=thing.data["budget"])
+                            budget=thing.data["budget"], joints=joints)
     if not dry_run and not os.path.exists(thing.PathOf("optimize_model")):
         return numbers
     # The cut model beside the full one, from the review's directions: the full model's renders on the left, the
     # cut one's on the right, each laid where the review laid it on the sheet.
     Call(thing, "optimize", [sys.executable, "-I", project.Tool("review-sheet.py"), "--model",
-                             thing.PathOf("optimize_model"), "--against", thing.PathOf("bake_model"),
+                             thing.PathOf("optimize_model"), "--against", thing.PathOf("matched_model"),
                              "--sheet", thing.PathOf("sheet"), "--out", thing.PathOf("optimize_review")] +
          ReviewViews(thing), dry_run)
     if not dry_run and os.path.exists(thing.PathOf("bake_stats")):
         with open(thing.PathOf("bake_stats"), encoding="utf-8") as file:
             numbers["full_tris"] = json.load(file).get("tris")
+    return numbers
+
+
+def WriteJoints(thing, dry_run=False):
+    """The part's set's joints written where its build script reads them, {drafts}/match/joints.json: its path."""
+    joints = thing.SetJoints()
+    path = thing.PathOf("match_joints")
+    if not dry_run:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps(joints, indent=1, sort_keys=True) + "\n")
+    return path
+
+
+def Match(thing, dry_run=False, **unused):
+    """A set's part brought to its set's joints (Sands' user, 2026-12-21: "diğer modeller'le eşitleme, için
+    pipeline'a yeni bir adım ekleyelim"; how, "Hep Codex'e düzeltme"): its build script, mended by Codex to take
+    --match, run again with the set's joints and the bake, at full detail, into {drafts}/match/; then the matched
+    model laid beside the model as drawn (the bake), the drawn on the left, the matched on the right (match.jpg),
+    for the user's word.  A set's is its parts': each is matched by its own, and nothing is run."""
+    if thing.IsSet():
+        if dry_run:
+            print("would pass on its parts' match: " + ", ".join(thing.Parts()))
+            return {}
+        return {"parts": thing.Parts()}
+    joints = WriteJoints(thing, dry_run)
+    numbers = RunScript(thing, "match", "match", "match_stats", "match_model", True, dry_run, joints=joints)
+    if not dry_run and not os.path.exists(thing.PathOf("match_model")):
+        return numbers
+    Call(thing, "match", [sys.executable, "-I", project.Tool("review-sheet.py"), "--model",
+                          thing.PathOf("match_model"), "--against", thing.PathOf("bake_model"),
+                          "--sheet", thing.PathOf("sheet"), "--out", thing.PathOf("match_review")] +
+         ReviewViews(thing), dry_run)
+    if not dry_run:
+        numbers["joints"] = thing.SetJoints()
     return numbers
 
 
@@ -840,6 +881,7 @@ def PlaceCharacter(thing, dry_run):
     return {"bytes": os.path.getsize(target), "rigged": said["animated"]}
 
 
-RUNNERS = {"ideas": Ideas, "look": Look, "sheet": Sheet, "closeups": Closeups, "build": Build, "optimize": Optimize,
+RUNNERS = {"ideas": Ideas, "look": Look, "sheet": Sheet, "closeups": Closeups, "build": Build, "match": Match,
+           "optimize": Optimize,
            "measure": Measure, "review": Review, "bake": Bake,
            "place": Place}

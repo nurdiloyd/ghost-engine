@@ -10,7 +10,7 @@ import threading
 
 from core import Object, PipelineError, STATE, STEPS
 
-FREE = {"look", "build", "measure", "bake", "review", "optimize", "place"}
+FREE = {"look", "build", "measure", "bake", "review", "match", "optimize", "place"}
 
 
 class Spaces:
@@ -65,7 +65,8 @@ def Detail(thing, jobs=None):
                 row["idea_files"].append({"name": idea, "path": folder + "/" + idea + ".jpg",
                                           "version": int(os.path.getmtime(path))})
         row["notes"] = thing.StateOf(row["step"])["notes"]
-        row["free"] = row["step"] in FREE
+        # One model alone has nothing to match: its match is not run (modelling-pipeline.md D12).
+        row["free"] = row["step"] in FREE and not (row["step"] == "match" and thing.MatchesNothing())
     report = thing.PathOf("measure_report")
     if os.path.isfile(report):
         with open(report, encoding="utf-8") as file:

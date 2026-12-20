@@ -99,7 +99,8 @@ its place step (Sands' G88 f).
 | measure | the build's model's outlines over the sheet's orthographic views, the elevations and the plans (`measure.py`) | its numbers: no band off by more than `outline_mm` |
 | bake | the build again with no budget, the wear baked to colour, normal, ORM, exported | its numbers and its maps |
 | review | the baked model beside the sheet and each close-up (`review-sheet.py`) | the user's words |
-| optimize | the last thing done to the model: the build script again with `--budget <the object's budget>` and the bake, its maps baked from the full model, the model the game draws ("The budget", below), and `optimize.jpg`, the full model beside the cut one (`review-sheet.py --against`); a set's is its parts', a recipe's takes its bake as it is | its numbers first (triangles within the budget, box, n-gons, maps), then the user's words |
+| match | a set's part brought to its set's joints ("A set's joints", below): the build script again with `--match <the joints as JSON>` and the bake, at full detail, into `{drafts}/match/`, and `match.jpg`, the part as drawn beside it as matched (`review-sheet.py --against`); passed as built (`--choice none`) by a part that meets them as it is; a set's is its parts'; one model alone has nothing to match and passes it as it is | its numbers first (the joints it reports within the object's tolerance, n-gons, maps), then the user's words |
+| optimize | the last thing done to the model: the build script again with `--budget <the object's budget>` (and `--match`, for a part matched to its set's joints) and the bake, its maps baked from the full model, the model the game draws ("The budget", below), and `optimize.jpg`, the full model beside the cut one (`review-sheet.py --against`); a set's is its parts', a recipe's takes its bake as it is | its numbers first (triangles within the budget, box, n-gons, maps), then the user's words |
 | place | the optimized model copied into the project's models, finished: putting it in the scene is the AI's, in the chat (`place_model`; the engine's D64) | the user's words |
 
 ### The budget
@@ -476,6 +477,51 @@ its review, its assembly and each part's model in the game (each placed
 by the part's own step), copies no model of one piece and lists the
 parts and their places; `place_model` puts the parts under one object
 (or loose, at the top of the scene) where the assembly says, and the panel shows the parts' bakes there.
+
+### A set's joints
+
+Each part of a set is drawn on a sheet of its own and built as drawn (the
+drawings win in form and proportion), so the parts come out at sizes that
+do not meet: Sands' floor channel's end stone was built with kerbs 6 cm
+high and a bed 2 cm high, its basin's sheet reads 15 cm high with its
+spouts' bed 9.4 cm up. The match step makes them agree, the drawings
+left as they are (Sands' user, 2026-12-21: "diğer modeller'le eşitleme,
+için pipeline'a yeni bir adım ekleyelim"; asked where, "Review'dan
+sonra"; to what, "Setin ortak ölçüleri"; how, "Hep Codex'e düzeltme";
+the engine's plan D12):
+
+- **The joints** are written once, in the set's breakdown, under a
+  heading `Joints`, as a ```json block of named numbers in metres (a
+  scale, a kerb's height, a bed's level, a width): what every part meets
+  where it joins another. They are the set's design: the set's breakdown
+  passes on the user's words before a part is matched (its sheet and
+  close-ups, none drawn, passed first).
+- **A part's match** runs its build script again with `--match
+  {drafts}/match/joints.json` (the joints, written there by the step)
+  and the bake, at full detail, into `{drafts}/match/`. The script is
+  mended by Codex to take `--match`: without it the script builds the
+  part as drawn, for the build, the measure, the bake and the review;
+  with it, the part to the joints where they differ, and it reports each
+  joint as it measured it on the model it made, under `"match"` in its
+  numbers. A run with no `"match"` fails (its match mode is a mend for
+  Codex), as does a joint off the set's by more than the object's
+  `tolerance_mm`; one inside lays the part as drawn beside it as matched
+  (`match.jpg`, the drawn on the left) and waits for the user's words.
+- **As built**: a part that meets the joints as it is passes its match on
+  the user's word with `--choice none` (the panel's **As built**): no
+  model is made, its optimize cuts the bake.
+- **The optimize** of a matched part runs its script with `--match` and
+  `--budget`, and lays its cut model beside the matched one.
+- **Watched**: a part's match is watched for its set's joints alone: the
+  set's breakdown's other words changed leave it as it was; a joint
+  changed makes it stale, and its optimize and place after it.
+- **A set's match** is its parts': run, not approved, it passes when
+  every part's has, as its optimize does. **One model alone**, neither a
+  part nor a set, has nothing to match: its match passes as it is, by
+  "alone", and is neither run nor approved.
+- **An older object**: one whose optimize passed before the step existed
+  (2026-12-21) has its match passed as history, watching nothing; its
+  next build asks it again.
 
 Until M4 e the user worked in a local web page, `app.py` and `app.html`
 (with `engine_view.py` for its game view), served on 127.0.0.1:8765 and

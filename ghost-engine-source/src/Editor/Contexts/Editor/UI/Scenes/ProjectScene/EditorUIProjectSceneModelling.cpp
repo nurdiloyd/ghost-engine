@@ -406,7 +406,7 @@ namespace
     // The pipeline's steps, in order (core.STEPS), for the commands' schemas.
     const std::vector<std::string> ModelSteps = {"brief", "ideas",   "look",    "split",  "sheet",
                                                  "closeups", "breakdown", "build", "measure", "bake",
-                                                 "review", "optimize", "place"};
+                                                 "review", "match", "optimize", "place"};
 
     nlohmann::json StepProperty(const std::string& description)
     {
@@ -490,6 +490,7 @@ namespace
             std::string on = words.empty() ? std::string(" on the user's press") : " on \"" + words + "\"";
             std::string chosen = choice.empty()   ? ""
                                  : step == "split" ? (choice == "parts" ? ", a set of its parts," : ", one model,")
+                                 : step == "match" ? std::string(", as built,")
                                                    : ", " + choice + " picked,";
             answering.Succeed("Passed " + object + "'s " + step + chosen + on + "; " + NextSaid(json) + ".", json);
         }, object);
@@ -1164,15 +1165,17 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         "before it has passed, and only with the user's own words for this very step, kept as they said them with "
         "the date (never an agent's own judgement: the user says yes, the command records it). The ideas pass on "
         "the idea the user picked (choice); the split on the user's choice of one model (one) or a set of the parts "
-        "cut from its look (parts), each part made first by new_model_part. Answers the step's row and the object's next step; the pipeline's refusal "
-        "in its own words.";
+        "cut from its look (parts), each part made first by new_model_part; a set's part's match on its run, or as "
+        "built (none) when the part meets its set's joints as it is. Answers the step's row and the object's next "
+        "step; the pipeline's refusal in its own words.";
     approveModelStep.category = "project";
     approveModelStep.inputSchema = Schema(
         {{"object", Property("string", "The object's name, as list_models names it.")},
          {"step", StepProperty("The step the user passes.")},
          {"words", Property("string", "The user's own words for this step, as they said them (\"onaylıyorum\").")},
          {"choice", Property("string", "For the ideas: the idea the user picked, idea-NN. For the split: one (one "
-                                       "model) or parts (a set of the parts cut from its look).")}},
+                                       "model) or parts (a set of the parts cut from its look). For a part's "
+                                       "match: none, the part as built.")}},
         {"object", "step", "words"});
     add(approveModelStep, [](const nlohmann::json& args, CommandReply reply)
     {
@@ -4022,6 +4025,15 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
             {
                 said = "built within its budget before the pipeline had this step";
             }
+            else if (by == "history" && stepName == "match")
+            {
+                said = "cut to its budget before the pipeline had this step";
+            }
+            else if (by == "alone")
+            {
+                // One model alone: no set's joints to meet (modelling-pipeline.md D12).
+                said = "one model alone: nothing to match";
+            }
             else if (by == "parts")
             {
                 said = "each part's own";
@@ -4045,6 +4057,10 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
                 if (!choice.empty() && stepName == "split")
                 {
                     said += choice == "parts" ? ", a set of parts" : ", one model";
+                }
+                else if (choice == "none" && stepName == "match")
+                {
+                    said += ", as built";
                 }
                 else if (!choice.empty())
                 {
@@ -4094,7 +4110,9 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
         };
         bool isSetsOwn = (!parent.empty() && !detail.value("own_design", false) &&
                           (stepName == "brief" || stepName == "ideas")) ||
-                         (!parent.empty() && stepName == "split");
+                         (!parent.empty() && stepName == "split") ||
+                         (stepName == "match" &&
+                          StringOf(step.value("passed", nlohmann::json::object()), "by") == "alone");
         bool isDrawing = stepName == "ideas" || stepName == "sheet" ||
                          stepName == "closeups";
         y += 6.0f;
@@ -4146,11 +4164,22 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
             }
             else if (condition != "passed")
             {
-                wrapped("Approve, with a word if you like; it is kept with the date. Or say what to mend: Claude reads "
-                        "it.",
+                // A set's part that meets its set's joints as it is passes its
+                // match as built, with none made to them (modelling-pipeline.md D12).
+                bool isMatchedPart = stepName == "match" && !parent.empty();
+                wrapped(isMatchedPart ? "Approve the part built to its set's joints, or pass it As built if it meets "
+                                        "them as it is; a word with it is kept with the date. Or say what to mend: "
+                                        "Claude reads it."
+                                      : "Approve, with a word if you like; it is kept with the date. Or say what to "
+                                        "mend: Claude reads it.",
                         textX, textWidth, smallScale, Theme::TextGray);
                 nlohmann::json approve = {{"kind", "approve"}, {"step", stepName}, {"primary", true}};
                 float width = button("Approve", approve, textX + textWidth);
+                if (isMatchedPart)
+                {
+                    nlohmann::json asBuilt = {{"kind", "approve"}, {"step", stepName}, {"choice", "none"}};
+                    width += button("As built", asBuilt, textX + textWidth - width - 6.0f) + 6.0f;
+                }
                 field("words", "a word with it (optional)", textWidth - width - 6.0f, approve);
                 y += fieldHeight + 4.0f;
             }
@@ -5160,7 +5189,8 @@ void EditorUIProjectScene::UpdateModellingView()
     nlohmann::json size = nlohmann::json::array();
     const std::string& step = modelling.chosenStep;
     if (canShow && modelling.hasDetail && StringOf(modelling.detail, "name") == modelling.chosenObject &&
-        (step == "build" || step == "optimize" || step == "bake" || step == "review" || step == "place"))
+        (step == "build" || step == "optimize" || step == "bake" || step == "review" || step == "match" ||
+         step == "place"))
     {
         std::string root = StringOf(modelling.detail.value("where", nlohmann::json::object()), "root");
         // The place step's own model once placed, else the bake it places.
@@ -5178,6 +5208,11 @@ void EditorUIProjectScene::UpdateModellingView()
         {
             // The review is of the bake (M5 c).
             keys = {"bake_model"};
+        }
+        else if (step == "match")
+        {
+            // The part built to its set's joints, or its bake when it passed as built.
+            keys = {"match_model", "bake_model"};
         }
         else
         {

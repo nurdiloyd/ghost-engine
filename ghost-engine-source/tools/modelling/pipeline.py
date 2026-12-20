@@ -8,7 +8,7 @@
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] run <name> <step> [--spend] [--dry-run] [--only <panel> ...]
         [--count 4] [--from idea-NN]
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] approve <name> <step> --words "<the user's own words>"
-        [--choice idea-NN | --choice one|parts]
+        [--choice idea-NN | --choice one|parts | --choice none]
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] reject <name> <step> --note "<what to mend>"
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] file <name> <key> <path>
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] views <name>
@@ -73,12 +73,18 @@ def ShowStatus(thing, as_json):
             line += " {0}".format(passed["date"])
             if passed.get("choice") and row["step"] == "split":
                 line += " one model" if passed["choice"] == "one" else " a set of parts"
+            elif passed.get("choice") == "none" and row["step"] == "match":
+                line += " as built, meeting its set's joints"
             elif passed.get("choice"):
                 line += " picked " + passed["choice"]
             if passed.get("by") == "history" and row["step"] == "split":
                 line += " before the pipeline asked"
             elif passed.get("by") == "history" and row["step"] == "optimize":
                 line += " built within its budget before the pipeline had this step"
+            elif passed.get("by") == "history" and row["step"] == "match":
+                line += " cut to its budget before the pipeline had this step"
+            elif passed.get("by") == "alone":
+                line += " one model alone: nothing to match"
             elif passed.get("by") == "history":
                 line += " before the pipeline's design steps"
             elif passed.get("by") == "set":
@@ -337,7 +343,8 @@ def Main(argv):
     approve.add_argument("--date", help="when they said them, YYYY-MM-DD; today when left out")
     approve.add_argument("--choice", help="ideas: the one the user picked, idea-NN; split: one (one model) or parts "
                                           "(a set of the parts cut from its look); a part's closeups: none, passed "
-                                          "with none drawn")
+                                          "with none drawn; a part's match: none, the part as built meeting its "
+                                          "set's joints")
     approve.add_argument("--via", choices=["editor", "panel"], help="where the words were given, kept beside them")
     approve.add_argument("--json", action="store_true", help="answer with the step's row and the object's next step")
     Retired(approve)
