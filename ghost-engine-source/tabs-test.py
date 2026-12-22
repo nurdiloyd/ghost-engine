@@ -37,7 +37,7 @@ by input on the shell, it checks:
 --dialog also opens the system's folder picker from Home, which the shell
 shows over its window for a second. It drives only the editors it started,
 and closes them at the end. The flash a switch must not show is another
-script's: .claude/plans/editor-tabs-flash-measure.py.
+script's: .claude/tools/editor-tabs-flash-measure.py.
 """
 import argparse
 import ctypes

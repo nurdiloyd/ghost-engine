@@ -5,7 +5,7 @@ description: Add, change or verify a Ghost Engine editor command — the named a
 
 # Editor commands
 
-Every editor action is a **command** (`.claude/plans/editor-commands.md`, DONE): a
+Every editor action is a **command** (DONE): a
 name, a description, its arguments as a JSON Schema, why it cannot run now, and
 its keys. It is registered once, in `CommandRegistry` (runtime), and every front
 end reaches it with no code of its own:
@@ -165,5 +165,4 @@ command appears as a tool once the editor runs it; `list_commands` if not).
 
 A command describes itself, so most need no doc change. Update CLAUDE.md,
 BUILD.md and README.md only when a route, a script or the convention changes;
-SCENES.md when a key or a visible part of the editor does. A command that changes
-how a whole area works gets its own plan in `.claude/plans/`.
+SCENES.md when a key or a visible part of the editor does.

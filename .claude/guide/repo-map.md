@@ -10,16 +10,15 @@ what this file says, change it here, in the same commit.
   clock, platform, log, audio, input, GL, the game host and the world a project's
   game can be (SceneGame, SceneService, SceneRenderer), and `src/Runtime/Text/`,
   the world's text package (namespace `GhostText`: `Font`, `GlyphAtlas`,
-  `TextLayout`; ui-objects.md D8), which includes nothing of BendGUI's or of
+  `TextLayout`), which includes nothing of BendGUI's or of
   `Contexts/` and compiles its own static stb_truetype (as `TextureLoader`
-  compiles stb_image, game-ui.md D8), and `WindowPainter`, the runtime's
+  compiles stb_image), and `WindowPainter`, the runtime's
   own 2D painter in window points that draws the player's opening and the
   agent's overlay, never in the SDK, and
   `RayTracingService`, the GPU's ray tracing for a scene that asks to be path
   traced, and `PathTracer`, a game's half of it that `SceneRenderer` owns (Metal
   on macOS, in their `.mm` halves, whose kernels are MSL strings the runtime
-  compiles when it starts, so a player carries them; nothing yet on Windows;
-  path-tracing.md).
+  compiles when it starts, so a player carries them; nothing yet on Windows).
   `src/Editor/` builds the app that links it: the AI service, the project store
   and the UI. `src/Player/` builds `ghost-player-main`, the `main()` a shipped
   game links instead of the editor, and `GhostPlayer.app` from it — a player with
@@ -38,21 +37,20 @@ what this file says, change it here, in the same commit.
   `GHOST_SKIP_SPLASH=1` has none — then it
   triggers the game's runtime itself with `GameHost::StartRun`, and gives its
   game the whole window at whatever aspect it is (`IGame::Shape` is the
-  editor's question). The window is the game's (sands-engine.md E10): it
+  editor's question). The window is the game's: it
   opens borderless over its display, the menu bar and Dock hidden while it
   is in front, or in macOS's own full screen or a framed window, with vsync
   and a render scale (the 3D drawn at that share of the window's pixels and
   made larger by an edge-keeping, sharpening upscale, `auto` keeping it to
   1920 × 1080's), and a quality block (`QualitySettings`: the textures'
   largest side, the shadow maps' size, the samples, ambient occlusion,
-  contact and soft shadows, the upscale's sharpness; graphics-quality.md
-  M2), as `display.json` in its data folder says, which a game's settings
+  contact and soft shadows, the upscale's sharpness), as `display.json` in its data folder says, which a game's settings
   menu sets through `WindowService::ApplyDisplay` and an agent through
   `set_display` (`get_state`'s `display`); in the editor the window's
   settings change nothing and the quality is drawn as set. For a
   scene whose `"camera"` asks for
   `"frameInterpolation"` it shows a frame MetalFX makes between each two the
-  game draws (`FrameInterpolation`, photoreal.md M7b; `set_frame_interpolation`
+  game draws (`FrameInterpolation`; `set_frame_interpolation`
   and `capture_frame_interpolation` in the player, `get_state`'s
   `frameInterpolation`). The library is shared so the editor, a
   game module and a player share one copy of its static state. A game module links
@@ -82,7 +80,7 @@ what this file says, change it here, in the same commit.
   No skill moves it on its own (`update-space` asks about what is not
   committed in it); `project-workflow:commit-changes` asks before committing a moved one. Its
   CMakeLists is built here with `BEND_GUI_HOSTED` ON. It never includes engine
-  headers, and only the editor links it (game-ui.md D1, D8): neither the runtime
+  headers, and only the editor links it: neither the runtime
   nor a player carries any of it. Its GLFW calls go to the runtime's GLFW, the
   one copy in the process, which the runtime DLL exports (GLFW's own
   `_GLFW_BUILD_DLL`, set on its target at the top level). Vendored `src/stb/`,
@@ -108,7 +106,7 @@ what this file says, change it here, in the same commit.
   (`Constants::MoveUpFormerDebugData`, the project list's paths rewritten) and
   what sat at that folder's top into `work/` (`MoveIntoWorkDirectory`); a shipped
   game's folder keeps `logs/` and `saves/` at its top.
-- `.claude/plans/` — roadmap and per-feature plans, each with a `Status:` line at the top.
+- `.claude/tools/` — two tests run by hand: the physics fixtures and the tabs' flash measure.
 - `archive/releases/GE <n> - Dev\` (Windows, with its `-symbols\` and `.zip`,
   as the shipping editor's `Ghost Engine <n>\` beside it, since 2026-12-13)
   and `ghost-engine-workspace/export/GE <n> - Dev.app` (Mac) — the development build: linked into

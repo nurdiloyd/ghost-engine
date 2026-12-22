@@ -66,8 +66,7 @@ python ghost-engine-source/dev.py open [<name>] [--project <directory>]
 
 ## Tabs
 
-Every window is a group of tabs in a window its shell owns
-(editor-tabs-shell.md). The process `dev.py open` starts is that shell, and
+Every window is a group of tabs in a window its shell owns. The process `dev.py open` starts is that shell, and
 the port it prints is the shell's: it draws Home, and a tab on Home is no
 process (D10). `open_project` or `new_project` there opens the project in a
 tab of its own, a whole editor process on a port of its own, and answers
