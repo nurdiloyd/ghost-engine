@@ -11,9 +11,8 @@ Ghost Engine is open source under the [MIT License](LICENSE); what it ships
 from others, and under which license, is in
 [THIRD_PARTY_NOTICES.txt](ghost-engine-source/THIRD_PARTY_NOTICES.txt).
 
-How work on it is done — its rules, decisions, skills and status — is
-`docs/workflow.html`. It is built mostly by Claude Code sessions, and what
-they follow is here too: [CLAUDE.md](CLAUDE.md), the plans under
+It is built mostly by Claude Code sessions, and what they follow — its rules,
+decisions, skills and status — is here too: [CLAUDE.md](CLAUDE.md), the plans under
 [.claude/plans/](.claude/plans/) and the skills under `.claude/skills/`.
 
 Several projects are open at once as tabs of one window, each tab a whole
