@@ -2,6 +2,9 @@
 
 **Status:** done (2026-12-05): M0 to M4 and the fix found on Sands afterwards are on master (`f32ffd41`, `49debbde`; build 1238, module ABI 192, behaviour ABI 12). The Architect's scenes are set aside by the user; the Log's last entries list what each milestone left open.
 
+Its `jolt-physics-baseline.py`, which measured the solver before Jolt, was
+taken out on 2026-12-22; it is in git at `cf44d9b`.
+
 File and line references are snapshots of master at `3b1de0c2` (build 1238,
 module ABI 183, behaviour ABI 8). Grep the symbol.
 

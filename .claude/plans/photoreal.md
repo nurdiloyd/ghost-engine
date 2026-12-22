@@ -2,6 +2,11 @@
 
 **Status:** done (2026-10-25), merged into master; the measurements owed then are in the Log.
 
+Its measuring files (`photoreal-measure.py`, `photoreal-baseline.py`,
+`photoreal-m4.sh`, `photoreal-city.patch`) and `path-tracing-city.py` were
+taken out on 2026-12-22, the work being done; they are in git at
+`cf44d9b`. `photoreal-sky.py` and `photoreal-sky-check.cpp` stay.
+
 ## Problem
 
 `path-tracing.md` made a scene that asks for it path traced, in the editor and

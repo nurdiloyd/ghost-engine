@@ -2,6 +2,10 @@
 
 **Status:** done (2026-10-22).
 
+Its `path-tracing-fixtures.py` and `path-tracing-city.py` were
+taken out on 2026-12-22, the work being done; they are in git at
+`cf44d9b`.
+
 ## Problem
 
 `SceneRenderer` rasterises: every MeshRenderer is drawn once, lit by the sun
