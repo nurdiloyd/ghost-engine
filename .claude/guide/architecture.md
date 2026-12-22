@@ -13,10 +13,9 @@ what this file says, change it here, in the same commit.
 - Services inherit `IContextUnit` (`Bind/Update/Shutdown`). Runtime: Log, Window,
   Time, Platform, Audio, CommandRegistry, RayTracingService, AgentServer
   (AppContext.cpp); editor: UI, Project, AI,
-  ProjectBuilder, ExportRunner (run_export), Update (Sparkle, auto-update.md) (ApplicationContextController.cpp). Game: GameHost,
+  ProjectBuilder, ExportRunner (run_export), Update (Sparkle) (ApplicationContextController.cpp). Game: GameHost,
   AssetService (GameContext.cpp); a SceneGame owns its SceneService and SceneRenderer.
-- The pace (`ApplicationContextController::SecondsToWait`, editor-performance.md
-  M4 (2)): a frame comes at once while something works
+- The pace (`ApplicationContextController::SecondsToWait`): a frame comes at once while something works
   (`TabService::IsWorking`: an agent's request in the last 5 s or its lock, a
   run, an AI turn, a build, an export, a recording, an asset loading, a
   command waiting on a later frame), for a second after the user's touch
@@ -32,7 +31,7 @@ what this file says, change it here, in the same commit.
   and the editor overlay draw into GameHost's 4x multisampled `GameRenderTarget`
   (the samples `QualitySettings` asks for), its depth reversed, near at 1
   and far at 0, between its Begin and Present where the GL has clip control
-  (`DepthRange`, graphics-quality.md M2: every shader that reads the
+  (`DepthRange`, every shader that reads the
   picture's depth reads it through `u_depthScale` and `u_depthEmpty`, and
   a pass with a projection of its own, the sun's cascades and the sky cube,
   draws with the GL's own), cleared to the scene background
@@ -40,7 +39,7 @@ what this file says, change it here, in the same commit.
   made larger by an edge-keeping upscale where it is smaller, and GL
   state restored; a mesh is drawn by its shared vertices' indices
   (`MeshShare.h`), a closed one's back faces left out; a `SceneRenderer` keeps the frame's LIGHT apart on the way
-  (`LightTarget`, graphics-quality.md M1): the sky, what is opaque, what is seen
+  (`LightTarget`): the sky, what is opaque, what is seen
   through and the puffs write linear, pre-exposed light into a multisampled
   half-float colour over that target's own depth, its alpha what covers a sample,
   a SpriteRenderer and a TextRenderer in the world are laid in their screen
@@ -55,10 +54,10 @@ what this file says, change it here, in the same commit.
   and opaque passes; a game's screens are objects drawn in that pass, its
   UI layer last, or, where the picture is shown larger than it is drawn,
   after the upscale at the window's own pixels (`GameFrame::isUiLayerDeferred`,
-  `IGame::RenderUiLayer`, graphics-quality.md M2); then, over the panel mask in the Game view only, the
+  `IGame::RenderUiLayer`); then, over the panel mask in the Game view only, the
   editor's "No camera" where the game has no picture
   (`GameHost::ActiveGameViewNotice`, `IGame::GameViewNotice`) — nothing of
-  a game's is drawn over its picture, game-ui.md M4) →
+  a game's is drawn over its picture) →
   `BendGUI::EndFrame` → game phase `GameHost::Update` (`IGame::Update` +
   `LateUpdate`) → the swap, where `GLBridge::SwapBuffers` notes the frame's work
   for the tracer's budget (`TimeService::NoteSwap`). Nothing else steps: a
@@ -74,8 +73,7 @@ what this file says, change it here, in the same commit.
   game's gizmos, the lines over its world, each as wide as it asks in points (a `GameGizmos` list, header-only; E59)
   that `GameHost` draws after its pass while the top bar's Gizmos button says
   so for the view shown — on in the Scene view, off in the Game view until
-  asked (`toggle_gizmos`, `set_gizmos`, `get_state`'s `game.gizmos`;
-  sands-engine.md E53)), whose defaults answer "nothing here". `GameHost` owns the selection,
+  asked (`toggle_gizmos`, `set_gizmos`, `get_state`'s `game.gizmos`)), whose defaults answer "nothing here". `GameHost` owns the selection,
   the picking ray, the gizmo, the selection's collider outline and the camera outlines
   (every object `ReadCamera` answers for, drawn in the Scene view); `EditorUIProjectScene` owns
   the side panel (Hierarchy above, Inspector below), the undo stacks and the saving.
@@ -84,11 +82,11 @@ what this file says, change it here, in the same commit.
   `RemoveAuthoredEntity`, saved like an editor edit and taken back by Stop;
   `SpawnEntity` for the run's world only; `WriteEntityTransform`; and by
   `SceneObjectHandle` for a game that writes many a frame, `SpawnObject`,
-  `WriteTransform` and the rest, scene-objects.md M2: a handle dies with its
+  `WriteTransform` and the rest, a handle dies with its
   object and with every ApplyScene, and a spawned object is listed dimmed
   as the run's, `IGame::IsRunObject`), rebuilding what it
   derives in `OnAuthoredSceneChanged`, which every editor edit, undo, load and Stop
-  calls (cities-on-scene-game.md M3). `SceneGame::Framing` opens the Scene view on
+  calls. `SceneGame::Framing` opens the Scene view on
   what the scene draws, or the default stage when it fits inside that.
 - Data flow: an agent outside the editor (a Claude Code session through
   `ghost-mcp.py`) writes the project's files, `scene.json` and `src/`, and runs
@@ -98,16 +96,15 @@ what this file says, change it here, in the same commit.
   the scene's first Camera object in the Game view, the editor's camera in the Scene view; one sun, lit
   in linear units, with a shadow map from it (`SunShadowMap`, a runtime class any
   game's renderer can own as it owns a `MeshLibrary`: four cascades, what the
-  camera sees within 5 m first (graphics-quality.md M3), then the old stage region, then two round slices of the view out to 100 m, each
-  culled to what can cast onto its slice; sands-engine.md E5b; a mesh outside
+  camera sees within 5 m first, then the old stage region, then two round slices of the view out to 100 m, each
+  culled to what can cast onto its slice; a mesh outside
   a pass's view is left out of it, E5a; and past them a heightfield's own
   far shadow, a dune's on the next and a far ridge's on the ground near
   by, from a map of the height over each point of its ground above which
-  the sun is seen, made again as the sun moves (`TerrainShadow`,
-  graphics-quality.md M3; `set_raster_debug`'s `terrainShadows`), and the shade dust casts (`DustShadow`, sands-engine.md E121; `dustShadows`) — the sun, the fill light and the Game
+  the sun is seen, made again as the sun moves (`TerrainShadow`; `set_raster_debug`'s `terrainShadows`), and the shade dust casts (`DustShadow`; `dustShadows`) — the sun, the fill light and the Game
   view's sky are the scene's own `environment`, defaulting to the engine's, and
   its `lighting` (`"raster"`, or `"pathTraced"`: path traced wherever the Mac
-  can, raster anywhere else (path-tracing.md) — paths of up to 3 bounces lit
+  can, raster anywhere else — paths of up to 3 bounces lit
   by the sun, the sky's `ambient` and the glows; a still picture keeps adding
   samples, a moving one is traced at 1 sample a pixel at a fraction of the
   size, denoised and upscaled, at the resolution and bounces a controller
@@ -116,11 +113,11 @@ what this file says, change it here, in the same commit.
   `set_path_tracing_quality {"bounces", "resolutionScale", "budgetMs",
   "samplesWhenStill", "enabled"}` pins them, and `{"bounces": 0}` lights every
   hit exactly as raster does; the Scene view draws as the Game view does,
-  as the scene's `lighting` says (D6); `"sky": {"model": "physical"}` (photoreal.md M2a, `set_sky`) is a
+  as the scene's `lighting` says (D6); `"sky": {"model": "physical"}` (`set_sky`) is a
   Hillaire atmosphere over the sun (`Atmosphere`, its tables built on the
   CPU: the air's when the sky changes, the sun's when the sun rises or sets
   by 0.1° and once more where it stops, on `AtmosphereBuilder`'s thread while
-  the frame draws the ones it has, sands-engine.md E6; `capture_frames`
+  the frame draws the ones it has; `capture_frames`
   waits for them), drawn behind the Game view and read by escaped
   rays (its `"horizon": {"color", "amount", "degrees"}`, `set_sky`, E33,
   takes the raster sky toward a colour at its own luminance near the
@@ -134,10 +131,10 @@ what this file says, change it here, in the same commit.
   brightness, toward grey only as far as the screen needs, where AgX
   alone pales a sunlit orange and yellows it), `"exposureCompensation"`,
   `"ev100Min"` (the least light `"auto"` opens up for) and, in a
-  traced frame, `"bloom"` (`set_camera`, photoreal.md M2b), and
+  traced frame, `"bloom"` (`set_camera`), and
   `"look"`, a grade on the encoded picture after the curve (contrast,
   saturation, a tint of the shadows and of the highlights;
-  `CameraLook.h`, `ToneCurveGlsl`'s `WithLook`, sands-engine.md E27); a
+  `CameraLook.h`, `ToneCurveGlsl`'s `WithLook`); a
   scene's light takes colours of its own, drawn raster
   (`set_light_style`, E27): `"bounceColor"` (the ground's colour, lighting
   a face from below as it looks down), `"shadeColor"`/`"shadeAmount"`
@@ -180,7 +177,7 @@ what this file says, change it here, in the same commit.
   time and only where a tile has something to darken — the fill's share
   of each pixel's light, which the object program leaves in the target's
   alpha while it is on and the occlusion sets back to 1, and the sun's too
-  (graphics-quality.md M3; `set_raster_debug`'s `ambientOcclusionSun` at
+  (`set_raster_debug`'s `ambientOcclusionSun` at
   0 is the fill's alone, E32's) — raster only and none unless named;
   `"skyReflection"` (0 to 4, `set_light_style`, E30) has what is not a
   metal reflect the fill — the sky's light above, the bounce below, a
@@ -271,7 +268,7 @@ what this file says, change it here, in the same commit.
   picture's composite at the depth raster drew, its distances times the
   sky's `"distanceScale"`), and `"sunTime": {"hour", "latitude",
   "dayOfYear", "north"}` (`set_sun_time`, `SunPosition`) puts the sun where
-  it stands at that hour (photoreal.md M6a);
+  it stands at that hour;
   `render_frames {"count", "seed"}` holds a still picture at exactly that many
   samples, and `capture_frames {"count", "directory"}` writes that many
   consecutive frames as PNGs while the game steps exactly 1/60 s a frame;
@@ -280,12 +277,11 @@ what this file says, change it here, in the same commit.
   add a highlight, a glow and see-through, drawn in a second pass back to front;
   `metallic` makes it a metal (its colour is its reflection's; the tracer's lobe
   gets back its multiple scattering, `SpecularAlbedo.h`), `normalMap` and
-  `metallicRoughnessMap` are glTF's maps, read as data, with no vertex tangents
-  (photoreal.md M3a); a `.glb`/`.gltf` mesh (`GltfLoader`, on the vendored
+  `metallicRoughnessMap` are glTF's maps, read as data, with no vertex tangents; a `.glb`/`.gltf` mesh (`GltfLoader`, on the vendored
   cgltf) is a `Mesh` of `MeshSection`s, each drawn and traced in its own
   `MeshMaterial`, which the MeshRenderer tints, dims and adds its glow to, its
   embedded images served by `AssetService` as `<mesh>#image<n>` (M3b); one
-  with a skin or a clip is rigged (`MeshRig.h`, skeletal-animation.md M1:
+  with a skin or a clip is rigged (`MeshRig.h`, 
   its nodes, one palette of its skins' joints, four joints and weights a
   vertex, every clip's translation, rotation and scale channels), its own
   vertices its rest pose, and an object with an Animator plays its clips
@@ -296,7 +292,7 @@ what this file says, change it here, in the same commit.
   D5), which every raster pass then draws as any mesh, alone, culled,
   picked and outlined by the box its pose fills; a traced frame traces
   its rest pose (D3);
-  What a material is made of (materials.md M2): a coat of its own
+  What a material is made of: a coat of its own
   (`coat`, `coatRoughness`, -1 the scene's; a glTF part's
   KHR_materials_clearcoat, or a library's name in its extras, makes its coat
   its own), the scene's coat held off what is rough itself, every coat's and
@@ -319,13 +315,13 @@ what this file says, change it here, in the same commit.
   first points take the glows' diffuse light from ReSTIR reservoirs (M5b);
   its texture repeats
   `tilingX` by `tilingY` times across the mesh, and `stochastic` hides the
-  repeats (hex-tiling in the object shader, rendering.md "Texture tiling"); `sunIntensity` and `exposure`
+  repeats (hex-tiling in the object shader); `sunIntensity` and `exposure`
   can light past white, and a tone curve rolls that off instead of clipping). `GameHost`
   owns which of the two views is live, the `EditorCamera` the Scene view is looked
   through and the pointer navigation that drives it, and hands all of it to the
   running game as a `GameFrame` — for its step as well as its draw.
 - Saves: what a player does is never the project. GameHost hands a game a folder
-  for its saves just before Load (`IGame::UseSaveDirectory`, sands-engine.md E7):
+  for its saves just before Load (`IGame::UseSaveDirectory`):
   a player's `saves/` in its own data folder, and the editor's Play the
   `saves/` of the folder the project's development exports keep their data
   in, `<title>-dev` as above (`Constants::GameSavesDir`, E7a), so a game
@@ -352,8 +348,7 @@ what this file says, change it here, in the same commit.
   New Project makes a directory in `Constants::ProjectsDir()`, writes its manifest
   and lists it at once; any other directory is listed when it is opened by path.
   Home's delete moves the directory to the system's trash (the Trash, the Recycle
-  Bin) and drops it from the list
-  (one-project-shape.md). LocalDataService and
+  Bin) and drops it from the list. LocalDataService and
   ProjectService own the manifest; a game writes its own files through
   `IGame::Save`, which `GameHost::Clear` calls on the way out. The Home list
   only says which directory: `ProjectService::OpenProject` reads the project

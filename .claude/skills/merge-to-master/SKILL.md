@@ -31,8 +31,8 @@ In the worktree (`.claude/worktrees/<name>` in the main checkout):
 1. `git status --short` is empty. A modified `version.txt` is the last
    build's count: commit it with the work (`chore(build): count the
    branch's editor`). Anything else uncommitted: show the user and ask.
-2. The work is verified: the branch's plan entry says how
-   (`.claude/plans/`, its Status line). Nothing verified is said so before
+2. The work is verified: its commits' bodies say how.
+   Nothing verified is said so before
    merging, and merged only if the user still wants it.
 3. Close its editors: `python ghost-engine-source/dev.py stop` there
    (Windows; on a Mac, quit `GE <n> - Dev (<name>).app`). `git worktree
@@ -94,10 +94,7 @@ Conflicts:
   writes `branch: master` over it.
 - **`GHOST_MODULE_ABI_VERSION`, `GHOST_BEHAVIOUR_ABI_VERSION`:** both sides
   raised it from the same number means two changes under one number: take
-  one past the higher, and say so in the plan entries that name it.
-- **A plan (`.claude/plans/*.md`):** keep both sides' entries. Two new
-  entries with one number (two E42s) are renumbered, the later one up, and
-  every reference to it in the code with it (`grep -rn "E42"`).
+  one past the higher.
 - **Code:** resolve it when both sides' intent is plain; otherwise `git
   merge --abort`, and tell the user which files and why.
 - **CLAUDE.md, README.md, BUILD.md:** both sides' facts, in one text.

@@ -3,10 +3,9 @@
 > Status: STUB. The previous version of this file (April 2026) described
 > `Update(float dt)`, `RenderingSystem` and `RenderFrame(float)`, none of which
 > exist, and predated the whole scene pipeline. It was reduced to this pointer
-> rather than left wrong. A current-state rewrite is sketched in
-> `.claude/plans/dev-process-2026-09.md` (Phase 2) but not scheduled.
+> rather than left wrong.
 
-Until then the accurate sources are:
+The accurate sources are:
 
 - [CLAUDE.md](../CLAUDE.md) — repo map, frame order, data flow, threading contract.
 - Header comments, which are the long-form truth for each subsystem:
@@ -34,7 +33,7 @@ Until then the accurate sources are:
   `Animation.h` (a rig posed on the CPU: a clip sampled, two crossfaded, the
   palette and the pose's box, and an object's `AnimatorState`),
   `SkinningPass.h` (a pose skinned on the GPU by transform feedback into an
-  object's own mesh, skeletal-animation.md D5), `GeneratedMesh.h` (a mesh a game makes, its sections
+  object's own mesh), `GeneratedMesh.h` (a mesh a game makes, its sections
   in colours or materials, for one object or shared by many as
   `"generated:<name>"`), `MeshLod.h` (an object's coarser meshes from a
   distance on), `GroundLayer.h` (a layer a game takes away from
@@ -50,13 +49,11 @@ Until then the accurate sources are:
   `HeightfieldFine.cpp`'s, which also bakes them into a texture's texels and
   is optimised in every build; `SceneRenderer` keeps that texture, draws the
   window's tiles near the camera as nodes of their own and has every
-  heightfield pixel read it, sands-engine.md E58),
+  heightfield pixel read it),
   objects alike but for their colour drawn together by instancing, a
-  coarser mesh for the far ones (`SceneRenderer::PlaceObjects`,
-  scene-objects.md M3), `src/Runtime/Infrastructure/Particles.h` (the
+  coarser mesh for the far ones (`SceneRenderer::PlaceObjects`), `src/Runtime/Infrastructure/Particles.h` (the
   particles a game writes into an object's ParticleSystem, drawn as
-  instanced copies or puffs, `PlaceParticleSystems` and `DrawPuffs`,
-  scene-objects.md M4; the instance and puff batches they replace went
+  instanced copies or puffs, `PlaceParticleSystems` and `DrawPuffs`; the instance and puff batches they replace went
   in M5),
   `FrameInterpolation.h` (a player's frames made
   between the game's), `RenderTiming.h` (what a game's picture costs, `measure_render`),
@@ -84,8 +81,7 @@ Until then the accurate sources are:
   availability that says why it cannot run now. Its button calls the method the
   command calls; its key, if it has one, is a line in
   `EditorUIProjectScene::BindKeys`. Then the keyboard, the agent server and every
-  later front end reach it with no code of their own
-  (`.claude/plans/editor-commands.md`).
+  later front end reach it with no code of their own.
 - [SCENES.md](SCENES.md) — the four editor scenes, their transitions, per-frame order.
 - [BUILD.md](BUILD.md) — build, export, runtime data directories, agent server.
 

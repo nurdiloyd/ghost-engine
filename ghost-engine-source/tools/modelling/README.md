@@ -1,6 +1,6 @@
 # The modelling pipeline
 
-The engine's (`.claude/plans/modelling-pipeline.md`), made in Sands
+The engine's, made in Sands
 (its plan D244, G82), where the `prop-modelle` skill
 (`.claude/skills/prop-modelle/` in project-sands) is how an object is
 walked through it.
@@ -22,7 +22,7 @@ with `--project <folder>`, else `$MODELLING_PROJECT`, else the nearest
 folder up from the working one with a `modelling.json`. Only that
 folder's objects are read: another worktree of the same repository is a
 project of its own, and an object made there is seen here once its
-branch is merged (modelling-pipeline.md D9). The pipeline's own
+branch is merged. The pipeline's own
 tools sit beside it: `review-sheet.py` (the review, and the measure's
 view finding), `assemble.py` (a set's parts as one model, in
 Blender: the Blender half of the node type `assemble`), and the place
@@ -30,7 +30,7 @@ steps of the kinds that need one,
 `place_vehicle.py` and `place_tool.py` (in Blender).
 
 A project may have more than one modelling (the editor's Modelling
-nodes, project-flow.md D18): `modelling.json`'s `"nodes"` names the
+nodes): `modelling.json`'s `"nodes"` names the
 others, each `{"name": "Vehicles"}` and, if it wants, its own
 `"objects"`, `"images"`, `"drafts"`, `"concepts"`, `"style"` and
 `"palette"`. A node's folders are `modelling/<id>/objects` and the rest
@@ -216,8 +216,7 @@ and the panel's own `shows`, `draw`, `seen` and `rules`.
 ## In the editor
 
 The editor runs this pipeline on the project it has open
-(`EditorUIProjectSceneModelling.cpp`, `.claude/plans/modelling-pipeline.md`
-M2), so its commands reach agents through the agent server and the
+(`EditorUIProjectSceneModelling.cpp`), so its commands reach agents through the agent server and the
 ghost-engine MCP tools like any other:
 
 | Command | What it does |
@@ -232,7 +231,7 @@ ghost-engine MCP tools like any other:
 | `new_model_part` | a new part of a set: the set, the part's name, title, its cut of the set's look in pixels, size and budget (`part --cut --panel`), as a box dragged over the set's look makes it |
 | `place_model` | the place step, then the model made in the open scene as `create_object` makes it (one undo step), at a position or beside an object, turned; a set as its parts where its assembly puts them (a part's `turn` one number about up or three about x, y and z, and a `"mirror": "x"` twin stood mirrored, its scale's x negative), under one object or with `loose` at the top of the scene each named after it (`parts` true puts them without running its place step); a model marked a wall gets a box Collider its size beside it, on `layer` (both default from its kind's `place` in `modelling.json`) |
 | `open_modelling_app` | the modelling panel opened, as `show_modelling_panel` with `show: true`; the name of the browser app's command, kept since M4 e removed the app (its `port`, `host` and `open` are no longer used) |
-| `view_model` | a model shown to be looked at, never saved, on the model stage: a scene of the editor's own (a grey floor, a plain sun and sky) drawn in the Scene view in the game's place, so the game's world, selection and Scene camera stay as they were (modelling-pipeline.md D8); the object's bake, or a `model` GLB with its `size`; at the stage's middle or a position; the stage's camera put on it, its focus and distance answered; `shown: false` takes it and the stage away |
+| `view_model` | a model shown to be looked at, never saved, on the model stage: a scene of the editor's own (a grey floor, a plain sun and sky) drawn in the Scene view in the game's place, so the game's world, selection and Scene camera stay as they were; the object's bake, or a `model` GLB with its `size`; at the stage's middle or a position; the stage's camera put on it, its focus and distance answered; `shown: false` takes it and the stage away |
 | `set_scene_overlay` | the editor's grid, gizmos and outlines over the world hidden or shown, for a clean picture |
 | `show_modelling_panel` | the modelling panel opened or shut, as the top bar's cube and Cmd+Shift+O (Ctrl+Shift+O) do; `object` and `step` choose what it shows; `picture` opens one of the step's pictures over the viewport (`""` closes it), `grid`, `review` (wipe, blend, sheet, model) and `wipe` (0 to 1) set how the sheet and review are drawn; `graph`, `graphCard`, `group` and `groupOpen` show an object's build graph, a node's card and a group open or shut (below) |
 
@@ -256,7 +255,7 @@ let go. It reads `pipeline.py list --json` every ten seconds and
 `detail <name>` every five while it is open (about 1 s each on Sands'
 seventeen objects, on threads of their own), and `get_state`'s
 `editor.modelling` says what it read and drew. The list is read while the
-project's map is shown too (the engine's `.claude/plans/project-flow.md`):
+project's map is shown too:
 its Modelling node counts the objects and those whose next step the user
 passes and is made, which wait on the user.
 
@@ -277,7 +276,7 @@ what to mend with Fix with a note; Run on a step that costs nothing, its
 button counting seconds while it runs and the object's other buttons
 resting meanwhile. A drawing step has no Run: it costs money, and Claude
 runs it once the user says so in chat. + New, a node of the objects'
-map (project-flow.md M6 a), opens a new object's form; a box dragged over a set's passed look opens a new
+map, opens a new object's form; a box dragged over a set's passed look opens a new
 part's, with its cut. A set's steps from its breakdown to place show its assembly.
 Each press runs its command's own function on a thread, via `panel`, is
 logged as `[Command] <name> (panel)`,
@@ -295,8 +294,7 @@ is shown. The place step puts nothing in the game's scene since the
 engine's D64: its card has no "Place it in the scene", and the AI does it
 in the chat (`place_model`).
 
-An object built by a recipe has its build's graph (the engine's
-`.claude/plans/combined-modelling.md` G3, D15): a double click on its
+An object built by a recipe has its build's graph: a double click on its
 build step's box (D57) shows it in the step map's place
 (`show_modelling_panel` `graph: true`), read only, from `pipeline.py
 recipe <name> --json` read every five seconds while it is shown. A box
@@ -371,16 +369,14 @@ a box each object that is no set's part, and + New. Where the user
 put them is kept in `objects-map.json` in the objects' folder, told by
 `list --json` as `map` and moved by `objects-map` (`--id <box> --at`,
 `--places`, `--auto`), as `recipe <obj> move` moves a recipe's nodes.
-An object's step map is drawn as its build's graph is (the engine's
-combined-modelling.md D43): `detail`'s `steps_graph` (`combine.StepsGraph`)
+An object's step map is drawn as its build's graph is: `detail`'s `steps_graph` (`combine.StepsGraph`)
 tells each step but the breakdown, what it makes (`makes`, each file's port
 and kind: values, image or mesh) and what it reads of another step's
 (`reads`, the port, the step it comes from and the kind; the build reads
 the breakdown's too), and `at`, where a box was put. `recipe <obj> move
 --steps` moves its boxes as `move` does a recipe's, into the object's
 `steps-map.json`; the breakdown is refused, since it has no box.
-A set's build is a graph too ("A set's recipe", below; the engine's
-combined-modelling.md D37, D38), and its step map is the two rows every
+A set's build is a graph too ("A set's recipe", below), and its step map is the two rows every
 object has: its build's node says how many of its parts are built and
 opens the graph, and its build's and bake's cards list each part's steps
 as a row of dots with the step it is at. In the graph a part is a box:
@@ -415,8 +411,7 @@ node, and the last session's refusal
 with the node it was building (`refused`); `detail` says whether an
 object has a recipe (`recipe`).
 
-The breakdown is drawn inside the build (the engine's
-`.claude/plans/combined-modelling.md` D41): it stays a step of its own,
+The breakdown is drawn inside the build: it stays a step of its own,
 passed on the user's yes before any geometry, and the build still waits
 on it, but it has no node on the step map. Eleven nodes stand there, the
 first row ending at the close-ups, and the build's node says the
@@ -530,9 +525,7 @@ opened in a browser; the panel does all it did, and it was removed.
 
 ## A recipe
 
-An object may be built by a recipe in place of one build script (the
-engine's `.claude/plans/combined-modelling.md`; G1 and G2 of it are
-built), and a set is always built by one ("A set's recipe", below): a
+An object may be built by a recipe in place of one build script, and a set is always built by one ("A set's recipe", below): a
 free graph of nodes, each a use of a type, each taking what it
 is wired and set and answering outputs another node may read.
 `recipe.json`, in the object's folder where `build.py` would be
@@ -650,8 +643,7 @@ side are refused, each with the node, the input and the millimetres.
 
 ### A set's recipe
 
-A set's build and bake are a recipe's run too (combined-modelling.md
-D37 to D39). A set with no `recipe.json` has the plain one, reckoned
+A set's build and bake are a recipe's run too. A set with no `recipe.json` has the plain one, reckoned
 from its parts each time it is read, so nothing need be written:
 
 ```
@@ -908,7 +900,7 @@ imports.
 ## A model's materials
 
 A project may keep a library of named materials (`modelling.json`'s
-`"materials"`, a JSON file of its own; `materials.py`, materials.md M1,
+`"materials"`, a JSON file of its own; `materials.py`, 
 Sands' D270): each with its metallic, exactly 0 or 1, the range its
 roughness may move in, its base colour's linear luminance, and whether it
 has a clear coat, a sheen, a see-through and a glow, and the material the

@@ -9,8 +9,8 @@ player built from a game project answers the same routes the editor does — whi
 is the only way to look at a game that has no editor around it. It is compiled in
 for every Windows editor and the Mac's Debug one (`GHOST_AGENT_SERVER`: Debug,
 Windows' optimised development editor, `GHOST_OPTIMIZED_EDITOR`, and Windows'
-shipping editor, `GHOST_SHIPPING_AGENT_SERVER`, drive-exports.md D5) and the
-development runtime a development export carries (drive-exports.md M3), binds
+shipping editor, `GHOST_SHIPPING_AGENT_SERVER`) and the
+development runtime a development export carries, binds
 loopback, and has no
 authentication but there: the editor's answers any origin (CORS `*`), and a
 development export's server answers only the token its endpoint file holds
@@ -34,7 +34,7 @@ application whose server listens says where in `<pid>.json` in
 `~/Library/Application Support/Ghost Engine/agents/`
 (`%LOCALAPPDATA%\Ghost Engine\agents\`; `Constants::AgentEndpointsDir`) —
 kind, name, pid, port, data folder — removed when it quits, and `get_state`'s
-`agentServer.identity` says the same (drive-exports.md M1). Wait for `Ghost Agent Protocol Listening` in
+`agentServer.identity` says the same. Wait for `Ghost Agent Protocol Listening` in
 the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and always pass
 `curl --max-time`, because `/screenshot` blocks until the render loop serves it.
 
@@ -60,7 +60,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   Claude Code skills of the attached target's project, kept in its own
   repository's `.claude/skills/`: an editor's those marked
   `ghost-targets: [editor]` or not marked, a development export's those
-  marked `player`, which the export carries; project-skills.md). The input tools take the
+  marked `player`, which the export carries). The input tools take the
   agent lock and keep it,
   so the user is shut out until `release` (or 120 s): call it when done. With
   no editor running it lists those and says how to start one; when one
@@ -85,16 +85,15 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   `$GHOST_PYTHON`, `python3` when that is unset. On Windows, where `python3` is
   the Microsoft Store's stub, set it once for the user (`setx GHOST_PYTHON
   python`) and restart Claude, whose sessions read it when it starts.
-- COMMANDS FIRST, clicks for what has none (`.claude/plans/editor-commands.md`).
+- COMMANDS FIRST, clicks for what has none.
   Every editor action is a named command: `./ghost-engine-source/command-debug.sh
   --list` shows them with their keys and whether each can run now, `--state`
   shows the selection, view, Scene camera, build and history (and what the
   game's picture costs, `game.render`: GPU and CPU milliseconds from the
   target's clear to its resolve, and the frame interval, over the last
   second, the GPU's of one frame in 32, since timing a frame on Apple's GL
-  costs it about 2 ms (sands-engine.md E19c), with the target's rectangle
-  in screenshot pixels, and with what does not jitter as milliseconds do
-  (sands-engine.md E58): `game.render.heightfield`, the nodes and triangles
+  costs it about 2 ms, with the target's rectangle
+  in screenshot pixels, and with what does not jitter as milliseconds do: `game.render.heightfield`, the nodes and triangles
   the last frame drew of a heightfield's ground, in the picture and in each
   of the sun's cascades, the same at the same held frame, with its fine
   window's under `fine` (the fine nodes among them, the texels baked and
@@ -105,8 +104,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   particles and the heightfields, a heightfield's changed detail baked,
   sent and measured, a ground layer's changed texels straightened and
   sent, the lamps' shadows) with the frames counted, so two reads a
-  stretch apart price each step over the frames between
-  (sands-engine.md E82),
+  stretch apart price each step over the frames between,
   `game.render.failedPrograms`, every program `GLProgram` links, and every
   stage it compiles, that this driver refused, empty while it took them
   all, `game.render.programWarmUp`, the programs the last run linked
@@ -116,8 +114,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   reads, by its label, since a link that succeeds does not say a stage is
   within `game.render.samplerLimit`, what this driver gives one (the
   context is OpenGL 4.6 core on Windows, where a driver gives 32 or more
-  and the engine refuses less, and 3.3 core anywhere else,
-  graphics-quality.md D2; `GHOST_GL_DEBUG=1` in an app's environment
+  and the engine refuses less, and 3.3 core anywhere else; `GHOST_GL_DEBUG=1` in an app's environment
   asks for a debug context and writes the driver's messages to the log),
   and `game.render.passes`, the last frame pass by pass in the order
   drawn (cloud volume, sky, ground layers, sun shadows and each cascade,
@@ -127,14 +124,14 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   the frames timed, by a `GL_TIMESTAMP` at each end (`RenderTiming::Pass`;
   each is a `KHR_debug` group too, so a frame captured in RenderDoc reads
   as the same list), with the frame's `drawCalls` and `vertices` in all
-  (graphics-quality.md M0; in a window with vsync on, the wait for the
+  (in a window with vsync on, the wait for the
   display falls inside "resolve and present" and so inside the whole
   span: read the passes, or measure with vsync off) — `measure_render`
   measures a window of its own, its last frame's passes with it,
   every frame timed on the GPU, or none with `{"gpu": false}`, the frames
   as a player has them, and where the agent server is,
   `set_raster_debug` leaves parts of a raster frame out to price each
-  (sands-engine.md E18; a heightfield's detail too, `heightfieldDetail`,
+  (a heightfield's detail too, `heightfieldDetail`,
   E19a, and a ground layer's marks, `groundMarks`, E19b, and its lines,
   `groundLines`, E55, whose cells drawn `game.render.groundLines`
   counts, and an object's shadow mesh in place of its own in the cascades and
@@ -186,7 +183,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   walking Home's rows. A command runs at the start of the next frame, before
   that frame reads keys.
 - WHAT THE WHOLE FRAME COSTS, the editor's UI and everything around the
-  game's picture (`FrameTiming`, editor-performance.md M0): `get_state`'s
+  game's picture (`FrameTiming`): `get_state`'s
   `frame` has the last second of frames — `workMs` (from the last swap's end
   to the frame's hand-over), `presentMs` (a tab handing its picture to its
   window's shell), `swapMs` (the swap, with its wait for the display),
@@ -223,8 +220,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   aside for a build's compilers), and `framesWorkOver50Ms` counts them all. `GHOST_FRAME_TIMING=off` in an application's
   environment turns the sections, the counts and the GPU's stamps off (the
   frame's own four numbers stay), to price the instruments themselves.
-  An editor nobody touches draws a frame in two seconds
-  (editor-performance.md M4 (2)), but for five seconds after any agent
+  An editor nobody touches draws a frame in two seconds, but for five seconds after any agent
   request it draws every frame, so what an agent reads is the editor at
   full pace; an untouched one is priced from outside
   (`editor-performance.py`'s S14, which waits those five seconds out).
@@ -246,7 +242,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   [--sands <dir>] [--scenarios S1,S3]` runs the plan's sixteen scenarios in
   a window of its own and writes one JSON a run to
   `ghost-engine-workspace/editor-performance/`; `compare A B` sets two runs
-  side by side (editor-performance.md M2). A measurement is marked when the
+  side by side. A measurement is marked when the
   machine's other processes use another core or more than 10 % of the GPU's
   3D engine: other editors' load moves the numbers by up to 2x. `check`
   is the guard (M5): the editor's main states (S2, S3, S6, S7, S14 at
@@ -286,7 +282,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   another agent's `/input` and any command that changes something get
   423 with the holder's name (reads — `/screenshot`, `/objects`, `/state`, a
   command that only reads — still work), and NONE of the user's input is
-  taken (agent-input-blocking.md): no key, character, wheel, click, hover,
+  taken: no key, character, wheel, click, hover,
   window drag or gamepad. So release the lock when you are done driving, and on a 423 wait or
   ask the holder. A `/command` never takes the lock, but the user's input is
   refused the same whenever an agent DRIVES
@@ -317,7 +313,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   a project's meshes and textures arrive over the seconds after it opens, so
   `wait_for_assets` first when the picture must have them all, and
   a game may go on making its world over frames after it opens or is
-  rebuilt (`get_state`'s `game.loading`, game-loads-aside.md D1), drawing
+  rebuilt (`get_state`'s `game.loading`), drawing
   nothing and its views saying "No view" until it is done, its `game_`
   commands not there yet and `play` refused meanwhile; and
   `get_state`'s `game.assets` counts them, with the vertices and indices
@@ -325,12 +321,10 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   no panels, cards or rounded corners, at the game target's own pixels, which
   in the editor's Game view are always 1080 down and as many across as the
   panel's shape makes that, 1920 x 1080 in a panel of sixteen to nine,
-  stretched to the panel, whatever the window's size (graphics-quality.md M3;
-  the Scene view is drawn at the panel's own pixels); 409
+  stretched to the panel, whatever the window's size (the Scene view is drawn at the panel's own pixels); 409
   while the editor shows the Scene view (a read never switches it; `set_view`
   first, or `view=scene` for that one), 404 with no game drawn.
-- A VIDEO is `start_recording` and `stop_recording` (screen-recording.md;
-  `toggle_recording`, Cmd+Shift+R, the user's key, records the window):
+- A VIDEO is `start_recording` and `stop_recording` (`toggle_recording`, Cmd+Shift+R, the user's key, records the window):
   H.264 in an MP4, in real time, of `view` `"window"` (the frame a screenshot
   reads, `overlay` for the glow and pointer), `"game"` or `"scene"` (the
   resolved picture while that view is on show), into `path` or
@@ -373,7 +367,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
 - Play/Stop button centre is `(win_w / 2, 20)` in an editor's own points, a tab's included, which
   begin under its window's tab strip (an `/input` to the window's shell counts from the window's
   top, the strip's 34 points more); the log prints `Play button toggled: ON|OFF`. While the game
-  runs, Pause stands right of it, one button and 4 points on (project-flow.md D27), and its press
+  runs, Pause stands right of it, one button and 4 points on, and its press
   logs `pause (click)` or `resume (click)`. Leaving the viewport while the game runs (a map,
   Modelling) holds it (D28, `pause (leaving the viewport)`): `resume` before input to a game you left.
   Every project has one. It calls `GameHost::StartUndoableRun` and `StopRun`,
@@ -387,7 +381,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   the Game view and only while Play is on, so click Play before driving its
   tools. `run-debug.sh` stops its own checkout's editor before opening the new
   one, and leaves other worktrees' editors running. Two editors of one data
-  folder (editor-tabs.md M1) share it safely: the project list, the theme
+  folder share it safely: the project list, the theme
   and every manifest are written whole under a lock of the folder's
   (`Infrastructure/FileLock.h`), Home's list and the theme follow a sibling's
   change within a second, the module cache spares what a live sibling has in
@@ -414,8 +408,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   `<title>`; `VersionedExportName`), so each version's is a folder of its own (`export_project {"development"}`, the default and the only kind in a
   Debug editor, whose player carries the development runtime; a Release
   editor's carries the shipping one and swaps in
-  `Resources/development-runtime/` for a development export; drive-exports.md
-  M3) — with the module (built or cached) in
+  `Resources/development-runtime/` for a development export) — with the module (built or cached) in
   `Contents/PlugIns/` and the project's manifest and data (everything but `src/`,
   `export/`, `build/`, the old chat (`project_log.txt`), hidden files and what the manifest's
   `"exportLeavesOut"` names) in `Contents/Resources/project/`,
@@ -434,8 +427,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   the module `/MD` for it (`ProjectBuilder::Target::WindowsX64`), so it runs on
   a PC without the Build Tools; `export_project {"development": false}` makes a
   shipping one there too (BUILD.md "Windows"). A
-  Mac exports for 64-bit Windows as well, `export_project {"platform": "windows"}`
-  (sands-engine.md E11a): an editor built where clang-cl, lld-link and Microsoft's
+  Mac exports for 64-bit Windows as well, `export_project {"platform": "windows"}`: an editor built where clang-cl, lld-link and Microsoft's
   SDK are (`windows-sdk.sh`, `windows-cross-toolchain.cmake`; BUILD.md "Windows
   exports from a Mac") carries the same Release Windows player in
   `Contents/Resources/windows-x64/`, cross-builds the module,
@@ -445,18 +437,15 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   `windows-x64/development-runtime/`); nothing runs it on the Mac. On
   macOS a Debug editor's export carries the development runtime its build also makes
   (`ghost-engine-runtime-development`: -O2, agent server with a token, asserts
-  kept; BUILD.md "Build files"), and every build, module and export requires macOS 26
-  (photoreal.md D9). A
+  kept; BUILD.md "Build files"), and every build, module and export requires macOS 26. A
   previous export whose player is running is left whole ("Close the running game
   first"). Its code must be trusted first. A Debug editor's export answers the agent
   server like the editor, on a port of its own beside it: `list_targets` and
   `attach` in the MCP server reach it with the editor still open; its data, its log and its game's saves, is in a folder named for its
   title in lower case with dashes for spaces, and `-dev` after it for a
   development export's — `~/Library/Application Support/desert-sweepers-dev/`
-  or `%LOCALAPPDATA%\desert-sweepers-dev`, a shipping one's without `-dev`
-  (sands-engine.md E7, E7a) — or the one `GHOST_DATA_DIR` names. A Windows
-  development export is also a folder an agent elsewhere can work in
-  (project-skills.md M2, M3): its `.claude/skills/` holds the project's skills
+  or `%LOCALAPPDATA%\desert-sweepers-dev`, a shipping one's without `-dev` — or the one `GHOST_DATA_DIR` names. A Windows
+  development export is also a folder an agent elsewhere can work in: its `.claude/skills/` holds the project's skills
   marked `ghost-targets: [player]`, copied at export time,
   `.claude/ghost-agent.exe` is an MCP server of the engine's own (C++, no
   Python) that `.mcp.json` names as `ghost-game` and that finds, starts
@@ -477,7 +466,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   port once it listens; `attach` that pid, `step_frames`, and `stop_export`
   asks it to quit (SIGTERM, which a player takes as its Quit, as is its own
   `quit` command; ended outright after 15 s) and answers its exit code and
-  how many files it saved (drive-exports.md M2). The editor's SIGTERM
+  how many files it saved. The editor's SIGTERM
   (run-debug.sh's pkill) takes the run's player along. A player
   traces as the editor does (its `/state` has `rayTracing`, and it has every
   runtime command — `get_state`, `list_objects`, `render_frames`,
@@ -496,7 +485,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   (`EditorUIProjectScene::CollectProjectBuild`), which stops a run first. A screenshot is
   one frame behind the reload.
 - A project with a `src/` and no `build` in its manifest, whose module the engine does
-  not carry, is BUILT BY THE EDITOR (`ProjectBuilder`, every-project-native.md): clang++
+  not carry, is BUILT BY THE EDITOR (`ProjectBuilder`): clang++
   on macOS, cl.exe on Windows (the Build Tools `DeveloperTools` finds, linking
   `Resources/sdk/lib/ghost-engine-runtime.lib`), each of `src/**/*.cpp` on its
   own, the cores less one at a time, against the headers in the bundle's
@@ -506,11 +495,9 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   project header it read changed (BUILD.md "The object store"). Cmd+B (Ctrl+B on Windows) rebuilds the open project (or runs its
   manifest's `build`) and swaps the game in place (`GameHost::Reload`); the log says
   `[Build] ...`. A build at its work (`get_state`'s `build.working`; a kept module never is) shows on
-  the Build card and over the game's picture on the Game and Scene cards, its word and a bar
-  (parallel-project-builds.md D6); there is no build popup, and the editor answers clicks while it
+  the Build card and over the game's picture on the Game and Scene cards, its word and a bar; there is no build popup, and the editor answers clicks while it
   builds: wait for the `[Build] Built` line before reading the game. Code not recorded as trusted for that path — any file under `src/`
-  edited outside the editor — is built only once trusted: the top bar asks nothing
-  (project-flow.md D23), the Game's map's Build card has Build it while the code waits, and
+  edited outside the editor — is built only once trusted: the top bar asks nothing, the Game's map's Build card has Build it while the code waits, and
   until the game exists the middle of the viewport says it in either view, with a button of its own ("Build it", "Ask again",
   "Build again"; `EditorUIProjectScene::DrawUnbuiltNotice`), centred on what the side
   panel leaves of it.
@@ -520,8 +507,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   A development export's player draws the same two (`AgentOverlay`, the
   runtime's, drawn by its `WindowPainter`; the editor hands it its theme's
   colours each frame) and refuses the user's own keys, wheel, pointer and
-  gamepad for as long, a key's release and the double Escape excepted
-  (drive-exports.md M4, agent-input-blocking.md).
+  gamepad for as long, a key's release and the double Escape excepted.
   Both are drawn after `/screenshot` reads the frame, so they are never in a screenshot
   and never move a pixel you measure. To see them — the glow, the cursor, the status
   dot, as the user's window shows them — ask `GET /screenshot?overlay=1`

@@ -76,12 +76,11 @@ number for a one-off export without touching the counter.
   `Xcode.app`, not `CommandLineTools`).
 - CMake 3.20+ (Jolt Physics' own CMake asks for it).
 
-On Windows (the port in progress, `.claude/plans/windows-port.md`): Windows 10
+On Windows (the port in progress): Windows 10
 1903 or newer, the Visual Studio 2022 Build Tools with the C++ toolset, the
 Windows 11 SDK and the CMake component (which brings cmake and ninja), a
 CPython 3.8+ as `python`, and long paths enabled. "Windows" below has the
-commands. The runtime is built for AVX2 and FMA, as Jolt Physics is
-(jolt-physics.md D3), so the editor and every game it exports need a processor
+commands. The runtime is built for AVX2 and FMA, as Jolt Physics is, so the editor and every game it exports need a processor
 that has them (Intel since 2013, AMD since 2015): one started on an older
 processor says so in a box and ends (`Infrastructure/CpuCheck.h`;
 `GHOST_PRETEND_OLD_CPU=1` shows the box on any machine).
@@ -123,7 +122,7 @@ knows nothing of the window the runtime made, and a second glad is a GL table
 nobody loaded. GLFW is built with its own DLL switch on Windows
 (`_GLFW_BUILD_DLL`, the top level's CMakeLists), so the runtime DLL exports its
 functions, as a dylib does on macOS. BendGUI's objects are compiled into the
-editor and nowhere else (game-ui.md D8): its GLFW calls go to the runtime's
+editor and nowhere else: its GLFW calls go to the runtime's
 copy (`GLFW_DLL` on Windows, the import side) and its GL calls to the runtime's
 glad table. The runtime compiles its own stb_truetype and stb_image, static to
 `Font.cpp` and `TextureLoader.cpp`, from BendGUI's vendored headers
@@ -131,7 +130,7 @@ glad table. The runtime compiles its own stb_truetype and stb_image, static to
 `file(GLOB ... CONFIGURE_DEPENDS)`; a file that is one platform's half of
 something (`ProcessPosix.cpp`/`ProcessWin32.cpp`, the `.mm` files and their
 Windows twins) is taken out of the glob and added back for its platform.
-The path tracer's halves (path-tracing.md) are chosen by
+The path tracer's halves are chosen by
 `GHOST_RAY_TRACING_BACKEND`: `metal` on macOS (`RayTracingServiceMacOS.mm`,
 `PathTracerMetal.mm` and `FrameInterpolationMetal.mm`, compiled with `-fobjc-arc
 -Werror=unguarded-availability-new`, and the runtime links
@@ -140,36 +139,33 @@ MetalPerformanceShaders, MetalFX and IOSurface), `none` elsewhere
 source strings compiled when the app starts (MSL 3.0), so no Metal toolchain
 is needed to build.
 
-Every Mac build runs on macOS 26 and later, and on nothing earlier
-(photoreal.md D9): the root CMakeLists sets `CMAKE_OSX_DEPLOYMENT_TARGET` to
+Every Mac build runs on macOS 26 and later, and on nothing earlier: the root CMakeLists sets `CMAKE_OSX_DEPLOYMENT_TARGET` to
 26.0 when nothing else does, `export.sh` passes 26.0, and the editor builds
 every project's module with `-mmacosx-version-min=26.0`
 (`DeveloperTools::DeploymentTarget`). So an API of macOS 26 is called without
 an `@available` guard, and the `.mm` files' `-Werror=unguarded-availability-new`
 stops anything newer at build time.
 
-Every macOS build makes the runtime twice (drive-exports.md M3, D1 b):
+Every macOS build makes the runtime twice:
 `ghost-engine-runtime`, which the editor runs, and
 `ghost-engine-runtime-development`, the same sources with the agent server
 and its token (`GHOST_AGENT_SERVER`, `GHOST_AGENT_TOKEN`), under the same file
 name in `development-runtime/`. In a Debug build the editor's runs at `-O0`
 and the development one at `-O2` with the asserts kept, and `GhostPlayer.app`
 carries the development one, so a game a Debug editor exports runs an
-optimised engine and can be measured through its agent server (photoreal.md
-M1). In a Release build `GhostPlayer.app` carries the editor's own, the
+optimised engine and can be measured through its agent server. In a Release build `GhostPlayer.app` carries the editor's own, the
 shipping runtime with no server code, and the development one is carried
 beside it in `Resources/development-runtime/`, swapped in by a development
 export. The Windows cross-build makes both DLLs in its one Release tree; the
 development one lands in `Resources/windows-x64/development-runtime/`. The
 test hooks (`X-Ghost-As-User`, `set_path_tracing_debug`) are
-`GHOST_DEBUG_HOOKS`, in every editor with the agent server (drive-exports.md
-D5) and in no export. Five runtime files are optimised in every
+`GHOST_DEBUG_HOOKS`, in every editor with the agent server and in no export. Five runtime files are optimised in every
 build: `Atmosphere.cpp`, the physical sky's tables, which a scene builds
 whenever its sun changes (943 ms at -O0, 70 at -O2; 80 since the aerial
-perspective's table, photoreal.md M6a), `SpecularAlbedo.cpp`,
+perspective's table), `SpecularAlbedo.cpp`,
 the table the tracer's kernels are compiled with (167 ms at -O0, 20 at -O2),
 `GroundLayerMarkPairs.cpp`, a ground layer's marks paired for the GPU a chunk
-at a time (13 ms of a frame at -O0, sands-engine.md E19e),
+at a time (13 ms of a frame at -O0),
 `GroundLayerStraight.cpp`, its texels straightened for its round edge (E57),
 and `HeightfieldFine.cpp`, a heightfield's fine window baked for the GPU
 (E58). That list (`set_source_files_properties` in the engine's CMakeLists)
@@ -178,7 +174,7 @@ builds the Windows half on a Mac, a Release tree that is `/O2` throughout, and
 cl.exe refuses `/O2` beside a Debug tree's `/RTC1` (D8016): so in a Windows
 Debug tree a file that must not run unoptimised turns the run-time checks off
 and the optimiser on for its own functions, with two pragmas round them, as
-`GroundLayerStraight.cpp` does (sands-engine.md E58: 2.5 ms a chunk of texels
+`GroundLayerStraight.cpp` does (2.5 ms a chunk of texels
 without them, 1.6 with, 0.56 at `/O2`) and `HeightfieldFine.cpp` (23.1 ns a
 texel baked without them, 5.4 with, 5.3 at `/O2`, in a window written whole),
 and the other three run there as that tree compiles them. Configuring a Mac with
@@ -206,7 +202,7 @@ editor has already loaded, which is what keeps one copy of the runtime's statics
 in the process. The editor opens the module a project's manifest names, and
 nothing else: there is no folder of games to scan and no catalog to be in. On
 Windows a DLL cannot leave symbols undefined, so `ghost-engine-api` links the
-runtime's import library there instead (windows-port.md D2).
+runtime's import library there instead.
 
 The dependency runs one way: the application links the runtime and bend-gui's
 objects, the runtime holds glad and GLFW, bend-gui includes glad, GLFW and glm
@@ -260,7 +256,7 @@ file came or went. `--reconfigure` is still the fix for a changed macOS SDK.
 
 ## Windows
 
-The port is in progress (`.claude/plans/windows-port.md`): the editor builds,
+The port is in progress: the editor builds,
 opens, builds a project's game with MSVC and plays it, and answers the agent
 server; export and the standalone player are next. The toolchain is MSVC from the Visual
 Studio 2022 Build Tools, with Ninja; nothing is on PATH, `dev.py` finds it all
@@ -314,7 +310,7 @@ one is made for the new folder (`refresh_desktop_shortcut`). A worktree's build,
 or the main checkout on another branch, leaves it alone.
 
 On Windows the development editor `build` makes is OPTIMISED
-(editor-performance.md M1, M4, the user's choice of 2026-12-10: the Debug
+(the user's choice of 2026-12-10: the Debug
 build cost 2 to 27 times its work a frame): a tree of its own,
 `ghost-engine-source/cache/optimized`, configured `-DCMAKE_BUILD_TYPE=Release
 -DGHOST_OPTIMIZED_EDITOR=ON`, so the shipping editor's compiler options with
@@ -326,7 +322,7 @@ the agent server and the Debug build's test hooks compiled in, into
 `GE <n> - Dev (<name>).zip` (about 70 MB, 8 s), taking the previous build's
 three away. Like the shipping folder it keeps the `.pdb` under
 `Resources\`, which every export it makes lays beside the game
-(sands-engine.md E11, which Sands' symbols bucket keeps); nothing of it is
+(which Sands' symbols bucket keeps); nothing of it is
 published. Every command, MCP tool and test drives it. What it
 builds a project's module with follows from it: `/MD` at iterator-debug level
 0, its own C runtime (`ProjectBuilder`), so a module a Debug editor built is
@@ -360,7 +356,7 @@ Every Windows editor that is not Debug, the optimised development one and
 the shipping one (`release`) alike, has the toolset's redistributable C++
 runtime (`vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll`,
 `msvcp140_1.dll`, `msvcp140_2.dll`) beside its executable and beside its own
-`Resources/GhostPlayer/` (auto-update.md D9): each loads the DLLs it was
+`Resources/GhostPlayer/`: each loads the DLLs it was
 linked against, not whatever `System32` holds, so what is tried in the
 development editor is what a release runs. The configure step finds them as
 it finds the Windows player's (VsDevCmd's `VCToolsRedistDir`, else the newest
@@ -381,13 +377,12 @@ Windows traps:
   (`CMAKE_MSVC_RUNTIME_LIBRARY`, `/MDd` in Debug), because strings, smart
   pointers and vtables cross between the editor, the runtime and a module.
 - **An export's images.** An export encodes every image its project's
-  mesh files embed into `texture-cache` beside the bundled project
-  (sands-engine.md E87), which its player reads before it encodes
+  mesh files embed into `texture-cache` beside the bundled project, which its player reads before it encodes
   anything itself: a first start waits for none. The folder is as large
   as the images are once block compressed (Sands: 720 MB); a project's
   manifest says `"exportEncodesTextures": false` to leave them out. A
   colour map is encoded BC7 where BC1 shows and the player's driver
-  takes it (every Windows player; sands-engine.md E118 a). The exported
+  takes it (every Windows player). The exported
   models then carry, in place of each image the folder holds, its key
   alone (32 bytes, E118 b): Sands' models went from 461 MB to 72 MB, its
   export from 696 MB to 304 MB zipped. `"exportKeepsModelImages": true`
@@ -408,7 +403,7 @@ Windows traps:
   runtime's import library, `development-runtime/`, and
   `development-tools/ghost-agent.exe`, the MCP server a development export
   carries in its `.claude/` (a console program linking no runtime, with the
-  C++ runtime static; project-skills.md M3). An export builds the
+  C++ runtime static). An export builds the
   module for it (`ProjectBuilder::Target::WindowsX64`: `/MD`,
   `_ITERATOR_DEBUG_LEVEL=0`) and copies that player, so its folder runs on any
   64-bit Windows 10 or later, the UCRT being Windows' own. A development
@@ -423,8 +418,7 @@ Windows traps:
   version handed out. A game that crashes leaves `crashes/crash-*.dmp` and
   `.txt` in its data folder (`CrashReports`), and `python
   ghost-engine-source/crash-address.py <image> <export>-symbols <offset>`
-  turns the `.txt`'s module and offset into a function and a line
-  (sands-engine.md E11).
+  turns the `.txt`'s module and offset into a function and a line.
 - **Flags.** `/utf-8 /permissive- /EHsc /Zc:__cplusplus` on every C++ file,
   for cl.exe and for the clang-cl a Mac builds the Windows half with (both set
   `MSVC`); the list sits in a quoted generator expression, since unquoted CMake
@@ -432,7 +426,7 @@ Windows traps:
 
 ## Windows exports from a Mac
 
-A Mac editor exports a game for 64-bit Windows too (sands-engine.md E11a): the
+A Mac editor exports a game for 64-bit Windows too: the
 editor's build cross-builds the engine's Windows half — the runtime DLL, its
 import library and `GhostPlayer.exe` — with clang-cl and lld-link, and carries
 it in `Contents/Resources/windows-x64/`; an export builds the game's module
@@ -477,8 +471,7 @@ module and `<title>.exe` import from the folder's DLLs is one they export.
 
 ## Steam
 
-A game on Steam names its app in its manifest, `"steamAppId": <id>`
-(sands-engine.md E12). Its player then opens Steam's own library,
+A game on Steam names its app in its manifest, `"steamAppId": <id>`. Its player then opens Steam's own library,
 `steam_api64.dll`, from beside its `.exe` (`src/Player/SteamPlatform`): a
 shipping player started outside Steam asks Steam to start it and ends, a
 development one tells Steam its app by the environment and connects to the
@@ -508,13 +501,13 @@ the checkout's ghost-engine-workspace/export alone. Overridable:
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `EXPORT_VERSION` | the `project()` version | Overrides the shared version for this export only. |
-| `EXPORT_DEPLOYMENT_TARGET` | `26.0` | Oldest macOS the export runs on (photoreal.md D9: none earlier). |
+| `EXPORT_DEPLOYMENT_TARGET` | `26.0` | Oldest macOS the export runs on (none earlier). |
 | `EXPORT_ARCHITECTURES` | native | `arm64;x86_64` for a universal build. |
 | `EXPORT_IDENTIFIER` | `com.nurdigames.ghostengine` | Bundle identifier. |
 | `EXPORT_SIGN_IDENTITY` | `-` (ad hoc) | A codesigning identity from the keychain; anything but `-` signs with the hardened runtime. |
 | `EXPORT_NOTARY_PROFILE` | none | A `notarytool` keychain profile: notarize, staple and zip. Needs a `Developer ID Application` identity. |
 | `EXPORT_SPARKLE_PUBLIC_KEY` | Ghost Engine's own | The public half of the update key (`generate_keys --account ghost-engine -p`). Empty (`EXPORT_SPARKLE_PUBLIC_KEY=`) makes an export that never checks for updates. |
-| `EXPORT_FEED_URL` | `https://nurdiloyd.github.io/ghost-engine/appcast.xml` | The appcast the export reads (auto-update.md D1, D7). |
+| `EXPORT_FEED_URL` | `https://nurdiloyd.github.io/ghost-engine/appcast.xml` | The appcast the export reads. |
 
 ```bash
 EXPORT_VERSION=1.1 EXPORT_ARCHITECTURES="arm64;x86_64" ./ghost-engine-source/export.sh
@@ -564,7 +557,7 @@ yourself if you need to send it somewhere: `ditto -c -k --sequesterRsrc
 
 ### Updates
 
-The editor updates itself with Sparkle 2 (auto-update.md), fetched by the root
+The editor updates itself with Sparkle 2, fetched by the root
 CMakeLists from its release archive, pinned by hash, linked into the editor only
 and copied by `ditto` into `Contents/Frameworks` without its XPC services (the
 editor is not sandboxed). `UpdateService` starts it only when Info.plist carries
@@ -599,7 +592,7 @@ while the engine was private; 843 and 844 went out there and read its feed,
 `https://nurdiloyd.github.io/ghost-engine-releases/appcast.xml`, which no
 build can be told to leave. Until that repository is archived the script puts
 the same item in its feed too (its checkout `ghost-engine-releases`, ignored
-as well), so they update to a build that reads the new one (auto-update.md D7);
+as well), so they update to a build that reads the new one;
 `PUBLISH_FORMER_REPOSITORY=` leaves it out, and once it is archived the script
 leaves it out by itself.
 
@@ -624,10 +617,10 @@ as a development window is; `stop --release`, `command --release` and
 `screenshot --release` reach it, and `stop` closes it with the development
 editors. `release` stops it before replacing its folder.
 
-`release` is `export.sh`'s Windows half (auto-update.md D8): the shipping
+`release` is `export.sh`'s Windows half: the shipping
 editor, Release (`GHOST_OPTIMIZED_EDITOR` off) with the agent server and
 the test hooks, as the development editor has them
-(`GHOST_SHIPPING_AGENT_SERVER`, on by default, drive-exports.md D5). So,
+(`GHOST_SHIPPING_AGENT_SERVER`, on by default). So,
 like the development editor, it carries the Windows player its exports
 ship, built in `windows-x64/` with no server, and the development runtime a
 development export swaps in; a shipping export stays its default. It is
@@ -646,14 +639,13 @@ no test hooks, or whose carried player's has either (`X-Ghost-Agent`,
 moved beside it into `Ghost Engine <n>-symbols` (kept with every version
 handed out, for `crash-address.py`) and those under `Resources\` kept, which
 every export it makes lays beside the game as the development editor's do
-(sands-engine.md E11; the user's word, 2026-12-13), and zips it as `archive/releases/GhostEngine-<n>-Windows.zip`,
+(the user's word, 2026-12-13), and zips it as `archive/releases/GhostEngine-<n>-Windows.zip`,
 which unzips to `Ghost Engine\Ghost Engine.exe`. Like a Mac export, it
 needs what a project's build needs on the user's PC: the Build Tools
 ("Windows" above).
 
 It is unsigned, so SmartScreen asks before a downloaded copy runs, and it
-does not update itself (Sparkle is the Mac's; auto-update.md "Not in this
-plan"). It is published by hand as release `b<n>` of `nurdiloyd/ghost-engine`,
+does not update itself (Sparkle is the Mac's). It is published by hand as release `b<n>` of `nurdiloyd/ghost-engine`,
 tagged at the commit it was built from, which GitHub must have:
 
 ```bash
@@ -690,8 +682,7 @@ Each step of the script exists because of a trap that is easy to walk back into:
   signature indicates they must be present`), though the editor's bundle
   verifies with it inside; exporting a project signs the copy it makes, which
   verifies. A shipping export's player has no agent server: drive a
-  development export (`export_project {"development": true}`; drive-exports.md
-  M3), whose server wants the token in its endpoint file.
+  development export (`export_project {"development": true}`), whose server wants the token in its endpoint file.
 - **Staging.** The bundle path is the `GHOST_ENGINE_OUTPUT_DIR` variable (a plain
   one, deliberately not cached: a cached path survives reconfigures and keeps
   writing to the old location) so the export can build into
@@ -727,7 +718,7 @@ the running executable, so no path is ever compiled in:
   `work/` what the editor makes and keeps for itself (`projects.json`,
   `theme.json`, `logs/` (`engine_execution.log`, and
   `engine_execution-<pid>.log` for each other editor sharing the folder), `module-cache/`, `agent-port`, `tabs/`
-  (the window's tabs: one record each, the shell's `shell.json` and `window.json`, editor-tabs-shell.md), `game-saves/`
+  (the window's tabs: one record each, the shell's `shell.json` and `window.json`), `game-saves/`
   (only in a worktree's build or one started with `GHOST_DATA_DIR`), `export-runs/`, `requests/`, `screenshots/`; `Constants::WorkDir()`). The first
   editor that opens a workspace from before moves its `debug-data/` up into it
   and rewrites the project list's paths that named it. The name decides, not the location: a release
@@ -736,8 +727,7 @@ the running executable, so no path is ever compiled in:
   Mac) — `~/Library/Application Support/Ghost Engine/`.
 - **A shipped game's player** — a folder named for the game's title in lower
   case with dashes for spaces, `~/Library/Application Support/desert-sweepers/`
-  (`%LOCALAPPDATA%\desert-sweepers`), holding its `saves/` and `logs/`
-  (sands-engine.md E7, E7a); a development export's has `-dev` after it,
+  (`%LOCALAPPDATA%\desert-sweepers`), holding its `saves/` and `logs/`; a development export's has `-dev` after it,
   `desert-sweepers-dev`, whose `saves/` the editor's Play keeps the project's
   saves in too (except in a worktree's build or one started with
   `GHOST_DATA_DIR`, which keeps them in `work/game-saves/<project id>/`). A
@@ -749,8 +739,7 @@ and writing into it invalidates the signature.
 
 ## Behaviours
 
-A behaviour is a C++ file of a project's own, under `src/behaviours/`
-(every-project-native.md D6): a struct deriving from `ghost::Behaviour`
+A behaviour is a C++ file of a project's own, under `src/behaviours/`: a struct deriving from `ghost::Behaviour`
 (`#include "Behaviour/GhostBehaviour.h"`), registered with
 `GHOST_BEHAVIOUR(Name)`, compiled into the project's module with the rest of its
 game (see "Projects the editor builds" below), and run by every object whose
@@ -778,17 +767,16 @@ Behaviour component names it: `{"type": "Behaviour", "name": "Name"}`.
 
 ## Projects the editor builds
 
-A project is C++ in its own directory (every-project-native.md). One whose
+A project is C++ in its own directory. One whose
 manifest names a `build` argv is built by running it, in its directory, through
-`Process` (Cities did, with CMake, until it became a project the editor builds;
-cities-on-scene-game.md). Any other
+`Process` (Cities did, with CMake, until it became a project the editor builds). Any other
 project whose module the engine does not carry, and that has a `src/`, is built
 by the editor itself — `ProjectBuilder`, on a worker thread — with nothing
 installed but the developer tools behaviours already need.
 
 - **The SDK.** A POST_BUILD step (`copy-project-sdk.cmake`) copies the headers
   `ghost-engine-api` names — `src/Runtime`, glad, EnTT, nlohmann_json, glm,
-  miniaudio, and not BendGUI, the editor's GUI (game-ui.md M4), nor the
+  miniaudio, and not BendGUI, the editor's GUI, nor the
   application's chrome, `WindowPainter.h` and `AgentOverlay.h` (M5) — into the
   bundle's `Resources/sdk/include/`
   (about 11 MB). clang is handed that and the project's `src/`, never the
@@ -803,8 +791,7 @@ installed but the developer tools behaviours already need.
   `ghost-engine-runtime.lib` instead, below). `dsymutil` gathers the debug
   information beside the module, and the objects are deleted. The log gives the
   three times: `[Build] Compiled in 4.03 s, linked in 0.04 s, debug information
-  in 0.26 s.` (Cities, 35 files, 9 at once; 18.9 s as one invocation,
-  parallel-project-builds.md M1). A build of the open project at its work
+  in 0.26 s.` (Cities, 35 files, 9 at once; 18.9 s as one invocation). A build of the open project at its work
   (compiling, linking or running the project's own build; never while it only
   finds the compiler and hashes to learn its module is kept, which an editor
   also does once at start, `ProjectBuilder::WarmUp`, D5) has no popup
@@ -844,7 +831,7 @@ installed but the developer tools behaviours already need.
   compiler and `GHOST_MODULE_ABI_VERSION`; an unchanged project reopens without
   building. The 8 most recently wanted are kept, beside those this run has open.
 - **The object store.** `<user data>/work/module-cache/objects/<key>/<headers>/`, one
-  object each (parallel-project-builds.md M2). `<key>` hashes the source's path
+  object each. `<key>` hashes the source's path
   and text, the project's directory, the SDK, the compile flags and the
   compiler; `<headers>` the project headers the compile read, which the compiler
   lists (`-MD -MF`, `/sourceDependencies`) and `headers.txt` records with their
@@ -869,7 +856,7 @@ installed but the developer tools behaviours already need.
   `projects.json`'s `trustedCode` for that path. Otherwise the empty viewport
   says "This project has code. Build it to see it." with a "Build it" button in
   its middle, in either view (`DrawUnbuiltNotice`), and the Game's map's Build
-  card has Build it too; the top bar asks nothing (project-flow.md D23). A file edited outside the editor
+  card has Build it too; the top bar asks nothing. A file edited outside the editor
   changes the hash and is asked about again; a project's data (`scene.json`, a
   city's save) is not code and never asks.
 - **Export.** `EditorUIExportScene::StartModuleExport`: the code must be
@@ -940,8 +927,7 @@ agent that sends `/input` locks the app to itself until it sends
 `POST /release` or goes 120 s without a request. Meanwhile other agents may
 only read, and the user's own input is ignored (AgentServer.h has the rules).
 
-What the editor can do is reached by COMMANDS before clicks
-(`.claude/plans/editor-commands.md`): each has a name, a description and its
+What the editor can do is reached by COMMANDS before clicks: each has a name, a description and its
 arguments as a JSON Schema, and answers whether it did it, a sentence and data
 to check. A command never takes the lock, so driving the editor by commands
 shuts no other agent out; one that changes anything is refused (423) while
@@ -1020,13 +1006,12 @@ frames over 33 and 83 ms (`"finish":true` waits for the GPU around each frame,
 which checks the GPU number against the wall clock). Timing a frame on the GPU
 costs it: ending the query makes Apple's GL submit and wait for room in its
 queue, about 2 ms of a busy frame, so `measure_render` times every frame by
-default and `"gpu":false` measures the frames as a player has them, untimed
-(sands-engine.md E19c). Beside the milliseconds `game.render` counts what the
+default and `"gpu":false` measures the frames as a player has them, untimed. Beside the milliseconds `game.render` counts what the
 last frame drew, and a count is the same at the same held frame where two
 sets of milliseconds are a few tenths apart: `objects`, `particles`,
 `groundLines`, and `heightfield`, the nodes and triangles of a heightfield's
 ground in the picture (`nodes`, `triangles`) and in each of the sun's cascades
-(`castNodes`, `castTriangles`; sands-engine.md E58), and under `fine` its fine
+(`castNodes`, `castTriangles`), and under `fine` its fine
 window's: the fine nodes among those (`nodes`, `castNodes`), the texels of the
 window's first level baked and sent in that frame (`texels`, in `squares`
 rectangles, each inside one square of the window; `bakeMicroseconds`,
@@ -1051,7 +1036,7 @@ stage that reads 33 textures against its limit of 32. So
 reads, by its label: its active uniforms of a sampler type, an array by its
 size, both stages' together, which bounds each. The bar is what the driver
 gives a stage, `game.render.samplerLimit` (`GLProgram::SamplerLimit`): on
-Windows the context is OpenGL 4.6 core (graphics-quality.md D2), whose
+Windows the context is OpenGL 4.6 core, whose
 drivers give 32 or more, and an editor or a player refuses to start on one
 that gives less or has no 4.6; anywhere else it is 3.3 core and the sixteen
 the specification promises, or what the driver adds. So a program that reads
@@ -1111,7 +1096,7 @@ chrome. `set_path_tracing_quality` pins the budget, the traced size and the
 bounces (`{"bounces":0}` lights every hit as raster does), `set_window_size
 '{"points":[w,h]}'` sizes the window (in a player, a framed one for the
 session), which with the display's content scale and, in a player, its render
-scale (`set_display`, sands-engine.md E10) sizes the target; the Scene view traces as the Game view does. `GHOST_RAY_TRACING=off` in an app's environment draws every
+scale (`set_display`) sizes the target; the Scene view traces as the Game view does. `GHOST_RAY_TRACING=off` in an app's environment draws every
 scene raster; `set_path_tracing_debug` (Debug builds only) holds the levers the
 plan's milestones were verified with.
 
@@ -1131,7 +1116,7 @@ development bundle.
 | Path | Contents | Tracked? |
 | --- | --- | --- |
 | `ghost-engine-source/cache/ghost-engine/` | Debug CMake tree (~530 MB, holds the FetchContent downloads); on Windows `dev.py build --debug`'s. | ignored |
-| `ghost-engine-source/cache/optimized/` | Windows: the development editor's Release tree, `dev.py build`'s (editor-performance.md M4). | ignored |
+| `ghost-engine-source/cache/optimized/` | Windows: the development editor's Release tree, `dev.py build`'s. | ignored |
 | `ghost-engine-source/cache/ghost-engine-release/` | Release CMake tree + the staged bundle (~90 MB, only needed while exporting). | ignored |
 | `ghost-engine-source/cache/ghost-engine/windows-x64/` | The Windows half cross-built for a Mac's Windows exports, when the tools are there. | ignored |
 | `ghost-engine-workspace/` | Nothing tracked: both bundles plus the development build's own data. | ignored |

@@ -12,16 +12,15 @@ from others, and under which license, is in
 [THIRD_PARTY_NOTICES.txt](ghost-engine-source/THIRD_PARTY_NOTICES.txt).
 
 It is built mostly by Claude Code sessions, and what they follow — its rules,
-decisions, skills and status — is here too: [CLAUDE.md](CLAUDE.md), the plans under
-[.claude/plans/](.claude/plans/) and the skills under `.claude/skills/`.
+decisions and skills — is here too: [CLAUDE.md](CLAUDE.md), the guide under
+`.claude/guide/` and the skills under `.claude/skills/`.
 
 Several projects are open at once as tabs of one window, each tab a whole
 editor process of its own, so a tab behind the one in front keeps building,
 playing and answering its agent, and one that crashes or hangs takes no
 other with it. The window itself belongs to a shell, a process that opens no
 project: it draws the tab strip and the picture the tab in front hands it,
-as a browser does (`.claude/plans/editor-tabs.md`,
-`.claude/plans/editor-tabs-shell.md`).
+as a browser does.
 
 It is built from source in this repository — a C++17 app on OpenGL and GLFW, with
 its own immediate mode GUI (BendGUI) rather than a third party toolkit, and Metal
@@ -45,8 +44,7 @@ git clone --recursive https://github.com/nurdiloyd/ghost-engine.git
 ./ghost-engine-source/run-debug.sh
 ```
 
-On Windows (10 1903 or newer; the port is in progress, see
-[.claude/plans/windows-port.md](.claude/plans/windows-port.md)) the editor builds and
+On Windows (10 1903 or newer; the port is in progress) the editor builds and
 opens with the Visual Studio 2022 Build Tools (the C++ workload, the Windows 11 SDK and
 the CMake component), a CPython 3.8+ and long paths enabled, through one Python tool:
 `python ghost-engine-source/dev.py doctor`, then `build` and `run`; the editor builds
@@ -91,21 +89,20 @@ Collider touches nothing, one without a Rigidbody is never moved by physics, and
 Game view is seen through the first object with a Camera (a "Main Camera" every new
 scene starts with). A Transform may name a parent, as in Unity: the object is then
 placed in its parent's space and moves with it, and the Hierarchy draws it under
-its parent (`.claude/plans/scene-objects.md`). A game's UI is objects too: a SpriteRenderer is a flat shape (a
+its parent. A game's UI is objects too: a SpriteRenderer is a flat shape (a
 square, a circle, a rounded box or an arc, with an outline and a soft edge) or a
 picture, which on the UI layer can blur what is behind it, as a menu's veil does; a
 TextRenderer a line of text in any language, in a font of the project's
 or the runtime's own, letter-spaced, with figures of one width and soft-edged when
 it asks (drawn by the runtime's own text package, `src/Runtime/Text/`),
 both placed in the world — UI that stays on screen sits in front of the camera, on
-the `"ui"` layer the Game view draws last and over everything
-(`.claude/plans/game-ui.md`) — and a button is a sprite, a label, a Collider and a
+the `"ui"` layer the Game view draws last and over everything — and a button is a sprite, a label, a Collider and a
 behaviour that asks whether the pointer is over it. A scene
 can carry an `environment` — the sun's direction, colour and strength, the exposure,
 the fill light in shade, the sky (a colour, or a physical atmosphere over the sun, with
 every light then in lux and candela, the sun a disk whose shadows soften with
 distance, what is far seen through the air, and a camera set by its EV100 or
-metering the light itself, `.claude/plans/photoreal.md`), the sun by the hour
+metering the light itself), the sun by the hour
 (`sunTime`: an hour, a latitude, a day of the year), the camera's response
 (AgX tone mapping, bloom, and in an exported game frames made between the
 game's own, `frameInterpolation`), and whether it asks to be path traced
@@ -113,8 +110,7 @@ game's own, `frameInterpolation`), and whether it asks to be path traced
 they meet and lamps that light a room, still or moving — a moving picture traced
 at a fraction of the screen, its light kept between frames and its lamps sampled
 by ReSTIR, with the screen's own texture and edges put back over it — in the Game
-view and the Scene view alike,
-`.claude/plans/path-tracing.md`; raster anywhere else) — which it leaves out to be lit by the default daylight (light past what the
+view and the Scene view alike; raster anywhere else) — which it leaves out to be lit by the default daylight (light past what the
 screen shows is rolled off, not clipped), and an entity can be glossy, metal, glowing
 (as brightly as its `emissiveIntensity` says) or see-through (`roughness`,
 `metallic`, `emissive`, `opacity`), glass that bends what is behind it in a
@@ -129,7 +125,7 @@ extras among them), its textures embedded or beside it (and a mesh a game makes 
 give its parts materials of their own, as Cities' asphalt has); a rigged glTF
 (a skin, clips) plays its clips on an object with an Animator, crossing from one
 clip to the next, skinned on the GPU, and a game or a behaviour reads where a
-joint is to put a prop in a hand (`.claude/plans/skeletal-animation.md`),
+joint is to put a prop in a hand,
 and its texture can repeat across it (`tilingX`, `tilingY`) with the repeats
 hidden (`stochastic`), so a ground reads as grass rather than as a grid of one tile.
 Only the main thread touches the registry, the behaviours or OpenGL.

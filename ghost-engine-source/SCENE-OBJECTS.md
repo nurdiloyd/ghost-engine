@@ -12,12 +12,12 @@ Transform always, and a MeshRenderer, SpriteRenderer, TextRenderer,
 ParticleSystem, Animator, GroundLayer, Collider, Rigidbody, Camera, Light and Behaviour only
 when it has one, at most one of each (`SceneSpec.h` optionals; `ApplyScene` emplaces
 only those). Absent is absent: no MeshRenderer is not drawn, no Collider touches
-nothing, no Rigidbody is never moved by the solver (components.md, decided
+nothing, no Rigidbody is never moved by the solver (decided
 2026-09-27).
 
 ## Colliders and Rigidbodies
 
-The bodies are Jolt Physics' (`.claude/plans/jolt-physics.md`). A scene file is
+The bodies are Jolt Physics'. A scene file is
 version 3; one written before is read as it was authored (a Collider that named
 no restitution bounces by 0.6, gravity is 9.8).
 
@@ -117,7 +117,7 @@ no restitution bounces by 0.6, gravity is 9.8).
   touches meet it as a kinematic capsule, on its own `layer` or on
   `bodyLayer` where that is named: a body whose layer meets `layer` and not
   `bodyLayer` is met by the character and does not meet it, so it shoves the
-  character out of its way and is not stopped by it (sands-engine.md E105).
+  character out of its way and is not stopped by it.
   It is moved once a step, after the behaviours and before the solver, by
   what it asks across what it stands on, which stands still for that move,
   and after the solver it is put where the place it stood at on that body
@@ -161,8 +161,7 @@ no restitution bounces by 0.6, gravity is 9.8).
   radius, four at the most and every one for most vehicles (a wheel
   of 0.5 m at 16 m/s); between two casts its contact stays on the
   plane the last one found.
-  As it is made nothing stops it rolling over; the numbers below do
-  (sands-engine.md E99 to E102), each as a vehicle always was when the
+  As it is made nothing stops it rolling over; the numbers below do, each as a vehicle always was when the
   scene names none.
   - **Its weight** (the Vehicle): `centerOfMassX/Y/Z`, metres along the
     chassis' own axes from where its Collider and mass put its centre of
@@ -170,8 +169,7 @@ no restitution bounces by 0.6, gravity is 9.8).
     turn times what they give. `maxLeanAngle` (180 degrees: none) is the
     furthest it leans or pitches from upright.
   - **Its steering** (the Vehicle): `ackermann` (0), how far each steered
-    wheel goes from the one angle the steering asks to its own
-    (sands-engine.md E104). At 1 each stands on a circle round one centre,
+    wheel goes from the one angle the steering asks to its own. At 1 each stands on a circle round one centre,
     on the line of the wheels that do not steer: the inner wheel is turned
     further than the asked angle and the outer less, so neither is dragged
     sideways through a turn. At 0 all turn alike. The asked angle, a share
@@ -212,8 +210,7 @@ no restitution bounces by 0.6, gravity is 9.8).
   - A vehicle is a dynamic body's: while its chassis is kinematic it has
     none, its wheels are the game's to place, and it is made again when the
     chassis is dynamic again.
-- **What a game's own C++ gets** (`SceneService.h`, by `SceneObjectHandle`;
-  sands-engine.md E94 to E98), each the run's world only and false for a
+- **What a game's own C++ gets** (`SceneService.h`, by `SceneObjectHandle`), each the run's world only and false for a
   dead handle:
   - `PlaceBody(handle, position, rotation, velocity, angularVelocity)`: a
     placement, a world read from a save. The Transform and the Rigidbody's
@@ -292,7 +289,7 @@ no restitution bounces by 0.6, gravity is 9.8).
 
 ## Parents
 
-A Transform may name a `"parent"` (scene-objects.md M1, decided 2026-11-07): its
+A Transform may name a `"parent"` (decided 2026-11-07): its
 numbers are then in the parent's space, as Unity's local ones, and the object
 moves, turns and grows with its parent. An entity's `TransformComponent` is
 always the WORLD's — what the renderer, the solver, rays and the editor read —
@@ -311,8 +308,7 @@ world place.
 
 A Behaviour may carry `"fields"`: named JSON values that are the game's own data
 (a road's points), kept and saved as written, edited in the inspector as
-numbers, switches and text, a list shown by its size (`BehaviourField`,
-cities-on-scene-game.md M1).
+numbers, switches and text, a list shown by its size (`BehaviourField`).
 
 ## Generated meshes
 
@@ -320,16 +316,14 @@ A MeshRenderer whose mesh is `"generated"` is drawn, shadowed, outlined and
 picked (by its triangles) by the mesh its game made for it
 (`SceneService::SetGeneratedMesh`, `GeneratedMesh.h`: sections, each in its own
 colour times the entity's, or in one of the mesh's `materials`, a `MeshMaterial`
-as a glTF part's, laid on by the entity's tiling, photoreal.md M6b), kept by
+as a glTF part's, laid on by the entity's tiling), kept by
 name across `ApplyScene` and never saved (M2); one handed over again unchanged
-keeps the one before and its version, so nothing that draws it makes it again
-(path-tracing.md M5).
+keeps the one before and its version, so nothing that draws it makes it again.
 
 ## Shared meshes
 
 A mesh named `"generated:<name>"` is one its game made once for many objects
-(`SceneService::SetSharedMesh`, as Unity's objects share a Mesh;
-scene-objects.md M3), carried by each object that names it as if it were its
+(`SceneService::SetSharedMesh`, as Unity's objects share a Mesh), carried by each object that names it as if it were its
 own.
 
 ## Levels of detail and drawing together
@@ -338,7 +332,7 @@ A MeshRenderer may name `"lods"` (coarser meshes from a distance on,
 `MeshLod.h`), a `"drawDistance"` and `"castsShadows"`, raster only; one
 that does not cast shadows neither the sun's light nor a lamp's, and a
 lamp's shadow map is drawn again only when something that casts moves
-in its reach (sands-engine.md E82). Objects
+in its reach. Objects
 whose MeshRenderers differ in nothing but their colour, opaque, with no mesh of
 their own and no ground layer, are drawn together when there are two or more
 (the renderer's `PlaceObjects`): culled a pass at a time and drawn in one
@@ -346,7 +340,7 @@ instanced call as a batch's copies are, each colour its copy's tint; any other
 object is drawn alone, as before (`get_state`'s `game.render.objects` says how
 the last raster frame drew them).
 
-A MeshRenderer may also name a `"shadowMesh"` (sands-engine.md E82): a mesh
+A MeshRenderer may also name a `"shadowMesh"`: a mesh
 file the sun's cascades and the lamps' shadow maps draw in place of its own
 mesh, which the picture still draws. A level by distance is chosen by the
 camera for the colour pass and the shadow passes alike, so it does nothing
@@ -359,7 +353,7 @@ it is read, or where the project has no such file, the mesh casts its own.
 ## Ground layers
 
 A game may lay a layer it takes away on an object's ground
-(`SceneService::SetGroundLayer`, `GroundLayer.h`, sands-engine.md E3): a grid of
+(`SceneService::SetGroundLayer`, `GroundLayer.h`): a grid of
 byte thicknesses in chunks over the world's X and Z, each chunk Full, Bare or
 Partial, and whole or bare past the grid as its spec says; every Partial chunk
 keeps a coarse coverage, and only the `residentChunks` nearest the camera keep
@@ -485,8 +479,7 @@ degrees, gone at 70; only the `LineWindowCells` (16) a side round the camera are
 drawn, handed to the object program as uniforms, since every texture unit it has
 is taken, and raster only.
 
-The layer's LOOK is a component of the object it lies on, `GroundLayer`
-(ground-layer-component.md): `GroundLayerSpec` is a `GroundLayerLook`, every
+The layer's LOOK is a component of the object it lies on, `GroundLayer`: `GroundLayerSpec` is a `GroundLayerLook`, every
 field of how it looks (its colour, ripples, light, colours by height and in
 shade, grain, stones, marks' shade, lip, road paint, wetness and flow), and the
 layout a game's own data decides (its grid, what is resident, what lies past
@@ -514,7 +507,7 @@ saying it. What bounds one field by another (a dash no longer than its period)
 ## Heightfields
 
 A game may give an object ground that rises and falls
-(`SceneService::SetHeightfield`, `Heightfield.h`, sands-engine.md E3b): 16-bit
+(`SceneService::SetHeightfield`, `Heightfield.h`): 16-bit
 heights over the world's X and Z, drawn in place of the object's mesh in its
 material and under its ground layer, after every other opaque draw so what
 stands on it hides it before it is shaded (E5c), as CDLOD (one grid laid
@@ -585,12 +578,12 @@ rest is; a face turned from the sun is left as its layer holds it.
 
 ## Particles
 
-Nothing is drawn that is not an object's component (scene-objects.md D1, decided
+Nothing is drawn that is not an object's component (decided
 2026-11-07): the instance and puff batches a game once drew with, no objects,
 are gone (M5, module ABI 117). Many of a thing a game derives from its own data
 are objects of the run's world written by handle, which the renderer draws
 together when alike (above), and a mass effect is ONE object with a
-ParticleSystem (`Particles.h`, scene-objects.md M4): a mode, `"mesh"` (each
+ParticleSystem (`Particles.h`): a mode, `"mesh"` (each
 particle a copy of the MeshRenderer its entry names, a file or a
 `"generated:<name>"`, culled a pass at a time and drawn in one instanced call a
 level, a copy drawn with a coarser mesh past each of its `lods` and not at all
@@ -599,7 +592,7 @@ camera, each a position, radius, colour and opacity, lit by the sun (its shadow
 and a cloud's looked up at each centre) and the fill, seen through the air and
 the haze, faded where they meet what is drawn behind them over `softMetres` (a
 copy of the frame's depth), brighter toward the sun by `sunGlow`, drawn after
-what is seen through, back to front; sands-engine.md E37; one given a `stretch`
+what is seen through, back to front; one given a `stretch`
 is a streak along it, as rain is, round at its ends and no thinner than about a
 pixel, as much fainter as it was drawn wider, E45; a `"crisp"` system's are 2D
 sprites, whole to their edges and cut there over about a pixel, lit by their own
@@ -618,7 +611,7 @@ alpha the shape and its colour times the puff's, cut into `"imageColumns"` by
 `"imageRows"` cells as a flipbook whose cell each particle's `frame` names, left
 to right and top to bottom, the fraction blending into the next, and none drawn
 until the picture is in; a `"litAcross"` one's round puffs are lit as a ball
-is, brighter on the side toward the sun and each lamp, graphics-quality.md M5;
+is, brighter on the side toward the sun and each lamp;
 a `"litSixWays"` one's picture is twice as wide and holds the light that
 reaches the eye from six ways, which the sun, the sky, the ground and each lamp
 light it by, and each puff may be `turn`ed; every puff is lit by the sky from
@@ -646,7 +639,7 @@ cells each cut the flipbook into several lumps, a puff keeping to one.
 
 ## Animators and joints
 
-An Animator (skeletal-animation.md D2) names the clip of its MeshRenderer's
+An Animator names the clip of its MeshRenderer's
 rigged `.glb`/`.gltf` the object plays, its `speed` and whether it `loop`s,
 saved; a game plays one by handle (`SceneService::PlayClip` with a `ClipPlay`
 fade, speed and loop, `SetClipSpeed`, `SetClipLooping`, `ReadAnimator`, and
@@ -656,7 +649,7 @@ only; `play_clip` and `read_animator` are its commands, `get_state`'s
 skinned and prices posing and skinning, and `set_raster_debug`'s `skinning`
 draws every rigged mesh at rest and `checkSkinning` reads a pose back from the
 GPU against the CPU's skin. Over the clip a game holds and writes joints by
-handle (inverse-kinematics.md, E47): `SceneService::ReachJoint` holds an end
+handle: `SceneService::ReachJoint` holds an end
 joint (a hand) on a point in the world by a two-bone solve of its parent and
 grandparent (`JointReach`: the target, a pole the elbow bends toward, the hand's
 world turn, a weight; `Animation::ReachTwoBone`), `WriteJoint` writes a joint's
@@ -670,26 +663,26 @@ and `game.render.animation` counts them.
 
 ## UI objects
 
-A game's UI is objects as well (ui-objects.md, decided 2026-10-13): a
+A game's UI is objects as well (decided 2026-10-13): a
 SpriteRenderer (a shape the shader draws, "square", "circle", "rounded", "arc",
 or a picture of the project's, with its corner radius, an outline and a soft
 edge as shares of its shorter half side, and on the UI layer a `backdropBlur`,
 the blur in world units of what was drawn behind it within its shape, as CSS's
-backdrop-filter, game-ui.md M8) and a TextRenderer (a line of UTF-8 text sized
+backdrop-filter) and a TextRenderer (a line of UTF-8 text sized
 by its own `size`, not the Transform's scale, in a font of the project's or the
 runtime's own, with an opacity, a `letterSpacing` in ems and, with
-`tabularFigures`, its figures in cells of one width, game-ui.md M6, and a
+`tabularFigures`, its figures in cells of one width, and a
 `softness`, its letters' edges faded over that share of the line either side of
 their outlines, up to the glyphs' field's 0.125, M7), both in the WORLD, facing
 their own +Z, drawn unlit in the see-through pass and never shadowed. There is
 no canvas and no screen space: UI that stays on screen sits in front of the
 camera, on the `"ui"` layer, which the Game view draws after everything else
 (the puffs, the bloom and the shimmer) in each part's `order`, with no depth
-test, so nothing hides it (game-ui.md D3; in the Scene view it is drawn as the
+test, so nothing hides it (in the Scene view it is drawn as the
 world's). A game writes such objects whole by handle
 (`SceneService::WriteSpriteRenderer`, `WriteTextRenderer`) and lays text out by
-`SceneService::MeasureText` (game-ui.md M1). BendGUI is the editor's alone,
-never a game's (game-ui.md D1): the SDK carries no `BendGUI.h`, so a module that
+`SceneService::MeasureText`. BendGUI is the editor's alone,
+never a game's: the SDK carries no `BendGUI.h`, so a module that
 names it does not compile, and `IGame` has no `DrawHud` (M4); the runtime and a
 player link none of it, and the editor's theme (`Theme`,
 `Contexts/Editor/UI/Theme.h`) is the editor's, handing the runtime the Scene
