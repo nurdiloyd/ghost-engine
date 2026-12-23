@@ -503,6 +503,23 @@ frame, each set where the user has it not. The name is the achievement's id
 in Steamworks, and it must be published there: one that is not is named in
 the log once, and nothing else happens.
 
+A game opens a room to its player's friends by `StoreRooms`
+(`Infrastructure/StoreRooms.h`) and knows no Steam: the player makes a lobby
+of friends, shows Steam's own list to ask some of them in, and carries what
+the machines say over Steam's relays (`src/Player/SteamRooms`), whole and in
+order. Who says yes to an invitation is told to the game, or starts it
+(`+connect_lobby`). To try a room with no Steam, on one machine:
+
+```bash
+python ghost-engine-source/tools/steam-stand-in/build.py
+```
+
+compares the player's shapes of Steam (`src/Player/SteamShapes.h`) with the
+SDK's headers and builds a stand-in for `steam_api64.dll`, which
+`steam_stand_in.cpp` says how to use. It is for trying: a room between two
+Steam accounts is still to be tried by hand. Run the check again when the SDK
+is a newer one.
+
 The library is the Steamworks SDK's, which may not go into the repository.
 On Windows the build copies `redistributable_bin/win64/steam_api64.dll` beside
 the player from the SDK's `sdk/` folder that `-DGHOST_STEAMWORKS_SDK=<dir>`
