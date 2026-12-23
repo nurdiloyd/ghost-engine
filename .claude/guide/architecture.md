@@ -26,7 +26,10 @@ what this file says, change it here, in the same commit.
   has it in a window with the keyboard. A run held by Pause stands still, so
   it is drawn as a stopped game is, and a frame no one can see (a tab behind,
   a window minimised) with nothing at work but a run leaves the game's
-  picture out and steps the run (`TabService::IsUnseen`). The agent server, the
+  picture out and steps the run (`TabService::IsUnseen`). On Windows the
+  thread that draws runs a step above the others
+  (`DrawAheadOfOthers`), so a build's compilers do not hold its frame.
+  The agent server, the
   tabs' channel and worker, and threads that finish work wake it
   (`WakeMainLoop`); the shell and a tab wake each other through `TabLink`.
 - Frame order: `AgentServer::ProcessEvents` → `BendGUI::BeginFrame` → editor scenes
