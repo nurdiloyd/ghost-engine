@@ -13,6 +13,7 @@
 #include "Contexts/Game/SceneSpec.h"
 #include "Contexts/Services/LogService.h"
 #include "Infrastructure/HexColor.h"
+#include "Infrastructure/SaveFiles.h"
 #include "Text/TextLayout.h"
 
 #include <nlohmann/json.hpp>
@@ -1475,8 +1476,10 @@ void SceneGame::Save(const std::string& projectDirectory)
         return;
     }
 
-    // The text first, then the file: opening it empties it, so nothing that
-    // can fail may come between the two, or the scene on disk is lost.
+    // Written after every edit, so written whole or not at all: a crash, a
+    // kill or a full disk in the middle of it leaves the scene that was there
+    // (SaveFiles). An edit that could not be written stays unsaved, and the
+    // next save writes it.
     std::string sceneText;
     try
     {
@@ -1489,13 +1492,14 @@ void SceneGame::Save(const std::string& projectDirectory)
         return;
     }
 
-    std::ofstream sceneOut(std::filesystem::path(projectDirectory) / "scene.json", std::ios::binary);
-    if (!sceneOut.is_open())
+    std::string scenePath = (std::filesystem::path(projectDirectory) / "scene.json").u8string();
+    std::string failure;
+    if (!SaveFiles::WriteAtomically(scenePath, sceneText, 0, failure))
     {
-        LogService::Log("[SceneGame] Could not write scene.json into " + projectDirectory);
+        LogService::Error("[SceneGame] Could not write scene.json into " + projectDirectory +
+                          ", so it was left as it was: " + failure);
         return;
     }
-    sceneOut << sceneText;
     hasUnsavedEdits = false;
 }
 

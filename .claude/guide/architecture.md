@@ -356,7 +356,9 @@ what this file says, change it here, in the same commit.
   a `"version"`, a whole number from 1 the project raises itself, which names
   its export), plus whatever its game keeps beside that and reads and
   writes itself (`IGame::Load`/`Save`; the editor never does) — `src/` and
-  `scene.json` for a SceneGame, Cities included. The manifest is what makes the
+  `scene.json` for a SceneGame, Cities included, written whole or not at all
+  (`SaveFiles::WriteAtomically`, as the manifest is), since every edit of the
+  editor's writes it. The manifest is what makes the
   directory a project: without a readable one it is not listed and does not open,
   and there is no older format to fall back to. Every project is named by its
   path in ONE list, `Constants::KnownProjectsFile()` (`{"version": 2, "projects":
