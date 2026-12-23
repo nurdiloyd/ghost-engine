@@ -83,7 +83,9 @@ namespace
     // A file another process has open without FILE_SHARE_DELETE (a reader
     // that is not SaveFiles::Read, Windows Defender scanning it) cannot be
     // replaced until it lets go, which is a moment: so the rename is tried
-    // for up to a second before it counts as failed (editor-tabs.md M1).
+    // for up to a second before it counts as failed (editor-tabs.md M1). A
+    // file marked read-only is refused with the same error and stays so: that
+    // one is not waited for.
     bool Replace(const std::string& from, const std::string& to, std::string& outError)
     {
         std::wstring fromWide = WideFromUtf8(from);
@@ -95,8 +97,11 @@ namespace
                 return true;
             }
             DWORD failure = GetLastError();
-            if (failure != ERROR_ACCESS_DENIED && failure != ERROR_SHARING_VIOLATION)
+            DWORD attributes = GetFileAttributesW(toWide.c_str());
+            bool isReadOnly = attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_READONLY) != 0;
+            if ((failure != ERROR_ACCESS_DENIED && failure != ERROR_SHARING_VIOLATION) || isReadOnly)
             {
+                SetLastError(failure);
                 break;
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(20));

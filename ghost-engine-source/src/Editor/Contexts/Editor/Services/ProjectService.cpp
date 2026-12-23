@@ -570,8 +570,12 @@ ProjectService::SavedProject ProjectService::WriteNewProject(const std::string& 
         {
             LogService::Log("[ProjectService] The new project's game could not be written: " + made.problem);
         }
-        std::ofstream sceneOut(std::filesystem::path(projectDirectory) / "scene.json", std::ios::binary);
-        sceneOut << SceneParser::SerializeSpec(scene);
+        std::string failure;
+        if (!SaveFiles::WriteAtomically((std::filesystem::path(projectDirectory) / "scene.json").u8string(),
+                                        SceneParser::SerializeSpec(scene), 0, failure))
+        {
+            LogService::Log("[ProjectService] The new project's scene could not be written: " + failure);
+        }
     }
     return createdProject;
 }
