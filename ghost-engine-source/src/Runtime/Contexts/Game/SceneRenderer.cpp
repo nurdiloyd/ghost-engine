@@ -9369,14 +9369,20 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         }
 
         // An image the project does not have is the flat square, said once by
-        // AssetService, as a missing mesh is the cube.
+        // AssetService, as a missing mesh is the cube; one still being
+        // decoded is nothing until it is in, as a puff's picture is.
         SpriteShape shape = SpriteShapeOf(sprite.spriteName);
         GLuint texture = 0;
         if (shape == SpriteShape::Image)
         {
-            texture = Contexts::Get<AssetService>()->TextureForName(sprite.spriteName);
+            AssetService* assets = Contexts::Get<AssetService>();
+            texture = assets->TextureForName(sprite.spriteName);
             if (texture == 0)
             {
+                if (assets->IsTextureLoading(sprite.spriteName))
+                {
+                    continue;
+                }
                 shape = SpriteShape::Square;
             }
         }
@@ -9463,13 +9469,17 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
     // hides another it is in front of. Sorting by centre is the one order an
     // entity can be given without splitting it, and is right for entities that
     // do not interpenetrate.
-    if (!seeThrough.empty())
+    std::stable_sort(seeThrough.begin(), seeThrough.end(),
+                     [](const SeeThroughDraw& first, const SeeThroughDraw& second)
+                     {
+                         return first.distanceSquared > second.distanceSquared;
+                     });
+    auto drawSeeThrough = [&](size_t firstDraw, size_t endDraw)
     {
-        std::stable_sort(seeThrough.begin(), seeThrough.end(),
-                         [](const SeeThroughDraw& first, const SeeThroughDraw& second)
-                         {
-                             return first.distanceSquared > second.distanceSquared;
-                         });
+        if (firstDraw >= endDraw)
+        {
+            return;
+        }
         glUseProgram(shaderProgram);
         glUniform1i(locFrontFacesOnly, 1);
         // The clouds' pattern again: the occlusion's pass uses its unit.
@@ -9482,8 +9492,9 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         lightTarget.UseLightAndLayer();
         glDepthMask(GL_FALSE);
         GLuint usedProgram = shaderProgram;
-        for (const SeeThroughDraw& draw : seeThrough)
+        for (size_t index = firstDraw; index < endDraw; ++index)
         {
+            const SeeThroughDraw& draw = seeThrough[index];
             GLuint wantedProgram = draw.isSprite ? spriteProgram : shaderProgram;
             if (wantedProgram != usedProgram)
             {
@@ -9527,7 +9538,17 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         glUniform1i(locFrontFacesOnly, 0);
         glBindVertexArray(0);
         glBindTexture(GL_TEXTURE_2D, 0);
+    };
+    // What is held before the eye (a can or a tool's clear chamber in a
+    // player's hands) waits for the puffs: they are farther than it and, since
+    // it writes no depth, would be laid over it.
+    constexpr float kHeldMetres = 1.5f;
+    size_t heldFrom = seeThrough.size();
+    while (!isTraced && heldFrom > 0 && seeThrough[heldFrom - 1].distanceSquared < kHeldMetres * kHeldMetres)
+    {
+        --heldFrom;
     }
+    drawSeeThrough(0, heldFrom);
     RenderTiming::EndPass();
 
     // Soft particles (sands-engine.md E37), over all of it, in this frame's
@@ -9557,6 +9578,11 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         puffLight.aerialSunDirection = Atmosphere::NormalizedSun(light.sunDirection);
         puffLight.aerialDistanceScale = aerialDistanceScale;
         DrawPuffs(targetWidth, targetHeight, puffLight);
+    }
+    if (heldFrom < seeThrough.size())
+    {
+        RenderTiming::Pass heldPass("held see-through");
+        drawSeeThrough(heldFrom, seeThrough.size());
     }
 
     // The light of the air (graphics-quality.md M4): the lamps' glow and the

@@ -133,6 +133,9 @@ public:
     // few later. While the picture must be exact it is decoded before this
     // answers, with every other one asked for.
     GLuint TextureForName(const std::string& assetName);
+    // Whether it is that zero of one still being decoded: a sprite and a puff
+    // draw nothing for those frames, never a flat box in their picture's place.
+    bool IsTextureLoading(const std::string& assetName) const;
 
     // Meshes and textures asked for and not yet in, and those that are.
     size_t MeshesLoading() const;

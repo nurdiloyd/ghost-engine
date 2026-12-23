@@ -119,7 +119,8 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   and `game.render.passes`, the last frame pass by pass in the order
   drawn (cloud volume, sky, ground layers, sun shadows and each cascade,
   opaque, instanced, ground, ambient occlusion, mirage, see-through,
-  puffs, post, ui layer, gizmos and overlay, resolve and present), each
+  puffs, held see-through, post, ui layer, gizmos and overlay, resolve and
+  present), each
   with its draw calls and vertices in that frame and its GPU time over
   the frames timed, by a `GL_TIMESTAMP` at each end (`RenderTiming::Pass`;
   each is a `KHR_debug` group too, so a frame captured in RenderDoc reads

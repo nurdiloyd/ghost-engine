@@ -316,6 +316,11 @@ bool AssetService::IsMeshLoading(const std::string& assetName) const
     return streaming->pendingMeshes.count(assetName) > 0;
 }
 
+bool AssetService::IsTextureLoading(const std::string& assetName) const
+{
+    return streaming->pendingTextures.count(assetName) > 0;
+}
+
 void AssetService::LoadRequestedAssetsNow()
 {
     UploadReadMeshes(-1.0);
