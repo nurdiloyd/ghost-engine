@@ -1,5 +1,8 @@
 #pragma once
 
+#include <cstdint>
+#include <vector>
+
 // WHAT THE MAIN THREAD LAST TOLD THE GL, answered without asking it
 // (editor-performance.md M6). Code that draws saves a binding, a viewport or
 // a switch with a glGet and puts it back after, and looks a uniform's
@@ -34,4 +37,33 @@ namespace GLStateShadow
 
     // Forgets everything known, for the main thread's context changed under it.
     void Forget();
+
+    // A uniform's value as it was last given to a program: `count` elements of
+    // `components` 32-bit words each (a matrix's its columns, one after another).
+    struct UniformValue
+    {
+        enum class Type
+        {
+            Float,
+            Integer,
+            UnsignedInteger,
+            Matrix
+        };
+        Type type = Type::Float;
+        int components = 0;
+        int count = 0;
+        std::vector<std::uint32_t> words;
+    };
+
+    // From now on, keeps what the main thread gives this program's uniforms,
+    // until it is deleted or linked again, so that another program made of
+    // the same source can be given the same (GroundProgram). Called before
+    // the first of them is set: one never given since is not known, and holds
+    // the 0 a link leaves. False where nothing is kept (GHOST_GL_SHADOW=off).
+    bool WatchUniforms(unsigned int program);
+
+    // What a watched program's uniform at this location was last given; null
+    // for one never given, or a program not watched. Good until the next
+    // uniform is set.
+    const UniformValue* WatchedUniform(unsigned int program, int location);
 }

@@ -103,6 +103,24 @@ namespace
         PFNGLTEXSTORAGE2DMULTISAMPLEPROC texStorage2DMultisample = nullptr;
         PFNGLRENDERBUFFERSTORAGEPROC renderbufferStorage = nullptr;
         PFNGLRENDERBUFFERSTORAGEMULTISAMPLEPROC renderbufferStorageMultisample = nullptr;
+        PFNGLUNIFORM1FPROC uniform1f = nullptr;
+        PFNGLUNIFORM2FPROC uniform2f = nullptr;
+        PFNGLUNIFORM3FPROC uniform3f = nullptr;
+        PFNGLUNIFORM4FPROC uniform4f = nullptr;
+        PFNGLUNIFORM1IPROC uniform1i = nullptr;
+        PFNGLUNIFORM2IPROC uniform2i = nullptr;
+        PFNGLUNIFORM3IPROC uniform3i = nullptr;
+        PFNGLUNIFORM4IPROC uniform4i = nullptr;
+        PFNGLUNIFORM1UIPROC uniform1ui = nullptr;
+        PFNGLUNIFORM1FVPROC uniform1fv = nullptr;
+        PFNGLUNIFORM2FVPROC uniform2fv = nullptr;
+        PFNGLUNIFORM3FVPROC uniform3fv = nullptr;
+        PFNGLUNIFORM4FVPROC uniform4fv = nullptr;
+        PFNGLUNIFORM1IVPROC uniform1iv = nullptr;
+        PFNGLUNIFORM4UIVPROC uniform4uiv = nullptr;
+        PFNGLUNIFORMMATRIX2FVPROC uniformMatrix2fv = nullptr;
+        PFNGLUNIFORMMATRIX3FVPROC uniformMatrix3fv = nullptr;
+        PFNGLUNIFORMMATRIX4FVPROC uniformMatrix4fv = nullptr;
     };
 
     Driver g_driver;
@@ -192,6 +210,11 @@ namespace
         std::vector<std::array<Integers, kTextureTargets.size()>> textureUnits;
         std::unordered_map<GLenum, GLint> constants;
         std::unordered_map<GLuint, std::unordered_map<std::string, GLint>> uniformLocations;
+        // The values of the watched programs' uniforms by location, and those
+        // of the program in use where it is one of them (null otherwise), so
+        // a uniform given to any other costs one comparison.
+        std::unordered_map<GLuint, std::unordered_map<GLint, GLStateShadow::UniformValue>> watchedUniforms;
+        std::unordered_map<GLint, GLStateShadow::UniformValue>* watchedInUse = nullptr;
 
         // What a framebuffer's attachments decide: its completeness, an
         // attachment's object, a renderbuffer's samples. Each kept with the
@@ -788,12 +811,159 @@ namespace
         }
     }
 
+    void NoteWatchedInUse()
+    {
+        g_state.watchedInUse = nullptr;
+        if (!g_state.program.isKnown)
+        {
+            return;
+        }
+        auto watched = g_state.watchedUniforms.find(static_cast<GLuint>(g_state.program.values[0]));
+        if (watched != g_state.watchedUniforms.end())
+        {
+            g_state.watchedInUse = &watched->second;
+        }
+    }
+
+    // Keeps what the program in use was just given, where it is watched.
+    void KeepUniform(GLint location, GLStateShadow::UniformValue::Type type, int components, GLsizei count,
+                     const void* words)
+    {
+        if (!t_isShadowed || g_state.watchedInUse == nullptr || location < 0 || count <= 0)
+        {
+            return;
+        }
+        GLStateShadow::UniformValue& kept = (*g_state.watchedInUse)[location];
+        kept.type = type;
+        kept.components = components;
+        kept.count = static_cast<int>(count);
+        kept.words.resize(static_cast<size_t>(components) * static_cast<size_t>(count));
+        std::memcpy(kept.words.data(), words, kept.words.size() * sizeof(std::uint32_t));
+    }
+
+    void APIENTRY ShadowUniform1f(GLint location, GLfloat x)
+    {
+        g_driver.uniform1f(location, x);
+        KeepUniform(location, GLStateShadow::UniformValue::Type::Float, 1, 1, &x);
+    }
+
+    void APIENTRY ShadowUniform2f(GLint location, GLfloat x, GLfloat y)
+    {
+        g_driver.uniform2f(location, x, y);
+        const GLfloat values[2] = {x, y};
+        KeepUniform(location, GLStateShadow::UniformValue::Type::Float, 2, 1, values);
+    }
+
+    void APIENTRY ShadowUniform3f(GLint location, GLfloat x, GLfloat y, GLfloat z)
+    {
+        g_driver.uniform3f(location, x, y, z);
+        const GLfloat values[3] = {x, y, z};
+        KeepUniform(location, GLStateShadow::UniformValue::Type::Float, 3, 1, values);
+    }
+
+    void APIENTRY ShadowUniform4f(GLint location, GLfloat x, GLfloat y, GLfloat z, GLfloat w)
+    {
+        g_driver.uniform4f(location, x, y, z, w);
+        const GLfloat values[4] = {x, y, z, w};
+        KeepUniform(location, GLStateShadow::UniformValue::Type::Float, 4, 1, values);
+    }
+
+    void APIENTRY ShadowUniform1i(GLint location, GLint x)
+    {
+        g_driver.uniform1i(location, x);
+        KeepUniform(location, GLStateShadow::UniformValue::Type::Integer, 1, 1, &x);
+    }
+
+    void APIENTRY ShadowUniform2i(GLint location, GLint x, GLint y)
+    {
+        g_driver.uniform2i(location, x, y);
+        const GLint values[2] = {x, y};
+        KeepUniform(location, GLStateShadow::UniformValue::Type::Integer, 2, 1, values);
+    }
+
+    void APIENTRY ShadowUniform3i(GLint location, GLint x, GLint y, GLint z)
+    {
+        g_driver.uniform3i(location, x, y, z);
+        const GLint values[3] = {x, y, z};
+        KeepUniform(location, GLStateShadow::UniformValue::Type::Integer, 3, 1, values);
+    }
+
+    void APIENTRY ShadowUniform4i(GLint location, GLint x, GLint y, GLint z, GLint w)
+    {
+        g_driver.uniform4i(location, x, y, z, w);
+        const GLint values[4] = {x, y, z, w};
+        KeepUniform(location, GLStateShadow::UniformValue::Type::Integer, 4, 1, values);
+    }
+
+    void APIENTRY ShadowUniform1ui(GLint location, GLuint x)
+    {
+        g_driver.uniform1ui(location, x);
+        KeepUniform(location, GLStateShadow::UniformValue::Type::UnsignedInteger, 1, 1, &x);
+    }
+
+    void APIENTRY ShadowUniform1fv(GLint location, GLsizei count, const GLfloat* values)
+    {
+        g_driver.uniform1fv(location, count, values);
+        KeepUniform(location, GLStateShadow::UniformValue::Type::Float, 1, count, values);
+    }
+
+    void APIENTRY ShadowUniform2fv(GLint location, GLsizei count, const GLfloat* values)
+    {
+        g_driver.uniform2fv(location, count, values);
+        KeepUniform(location, GLStateShadow::UniformValue::Type::Float, 2, count, values);
+    }
+
+    void APIENTRY ShadowUniform3fv(GLint location, GLsizei count, const GLfloat* values)
+    {
+        g_driver.uniform3fv(location, count, values);
+        KeepUniform(location, GLStateShadow::UniformValue::Type::Float, 3, count, values);
+    }
+
+    void APIENTRY ShadowUniform4fv(GLint location, GLsizei count, const GLfloat* values)
+    {
+        g_driver.uniform4fv(location, count, values);
+        KeepUniform(location, GLStateShadow::UniformValue::Type::Float, 4, count, values);
+    }
+
+    void APIENTRY ShadowUniform1iv(GLint location, GLsizei count, const GLint* values)
+    {
+        g_driver.uniform1iv(location, count, values);
+        KeepUniform(location, GLStateShadow::UniformValue::Type::Integer, 1, count, values);
+    }
+
+    void APIENTRY ShadowUniform4uiv(GLint location, GLsizei count, const GLuint* values)
+    {
+        g_driver.uniform4uiv(location, count, values);
+        KeepUniform(location, GLStateShadow::UniformValue::Type::UnsignedInteger, 4, count, values);
+    }
+
+    // No caller hands a matrix by its rows, so `isTransposed` is not kept: one
+    // that did would be told apart by GHOST_GL_SHADOW=check.
+    void APIENTRY ShadowUniformMatrix2fv(GLint location, GLsizei count, GLboolean isTransposed, const GLfloat* values)
+    {
+        g_driver.uniformMatrix2fv(location, count, isTransposed, values);
+        KeepUniform(location, GLStateShadow::UniformValue::Type::Matrix, 4, count, values);
+    }
+
+    void APIENTRY ShadowUniformMatrix3fv(GLint location, GLsizei count, GLboolean isTransposed, const GLfloat* values)
+    {
+        g_driver.uniformMatrix3fv(location, count, isTransposed, values);
+        KeepUniform(location, GLStateShadow::UniformValue::Type::Matrix, 9, count, values);
+    }
+
+    void APIENTRY ShadowUniformMatrix4fv(GLint location, GLsizei count, GLboolean isTransposed, const GLfloat* values)
+    {
+        g_driver.uniformMatrix4fv(location, count, isTransposed, values);
+        KeepUniform(location, GLStateShadow::UniformValue::Type::Matrix, 16, count, values);
+    }
+
     void APIENTRY ShadowUseProgram(GLuint program)
     {
         g_driver.useProgram(program);
         if (t_isShadowed)
         {
             Set(g_state.program, static_cast<GLint>(program));
+            NoteWatchedInUse();
         }
     }
 
@@ -1070,6 +1240,10 @@ namespace
         if (t_isShadowed)
         {
             g_state.uniformLocations.erase(program);
+            if (g_state.watchedUniforms.erase(program) > 0)
+            {
+                NoteWatchedInUse();
+            }
         }
     }
 
@@ -1307,6 +1481,25 @@ void GLStateShadow::Install()
     Take(glad_glRenderbufferStorageMultisample, g_driver.renderbufferStorageMultisample,
          &ShadowRenderbufferStorageMultisample);
 
+    Take(glad_glUniform1f, g_driver.uniform1f, &ShadowUniform1f);
+    Take(glad_glUniform2f, g_driver.uniform2f, &ShadowUniform2f);
+    Take(glad_glUniform3f, g_driver.uniform3f, &ShadowUniform3f);
+    Take(glad_glUniform4f, g_driver.uniform4f, &ShadowUniform4f);
+    Take(glad_glUniform1i, g_driver.uniform1i, &ShadowUniform1i);
+    Take(glad_glUniform2i, g_driver.uniform2i, &ShadowUniform2i);
+    Take(glad_glUniform3i, g_driver.uniform3i, &ShadowUniform3i);
+    Take(glad_glUniform4i, g_driver.uniform4i, &ShadowUniform4i);
+    Take(glad_glUniform1ui, g_driver.uniform1ui, &ShadowUniform1ui);
+    Take(glad_glUniform1fv, g_driver.uniform1fv, &ShadowUniform1fv);
+    Take(glad_glUniform2fv, g_driver.uniform2fv, &ShadowUniform2fv);
+    Take(glad_glUniform3fv, g_driver.uniform3fv, &ShadowUniform3fv);
+    Take(glad_glUniform4fv, g_driver.uniform4fv, &ShadowUniform4fv);
+    Take(glad_glUniform1iv, g_driver.uniform1iv, &ShadowUniform1iv);
+    Take(glad_glUniform4uiv, g_driver.uniform4uiv, &ShadowUniform4uiv);
+    Take(glad_glUniformMatrix2fv, g_driver.uniformMatrix2fv, &ShadowUniformMatrix2fv);
+    Take(glad_glUniformMatrix3fv, g_driver.uniformMatrix3fv, &ShadowUniformMatrix3fv);
+    Take(glad_glUniformMatrix4fv, g_driver.uniformMatrix4fv, &ShadowUniformMatrix4fv);
+
     // The rest that ask, passed through and counted.
     PassCounted<0>(glad_glGetError);
     PassCounted<1>(glad_glGetQueryObjectiv);
@@ -1331,4 +1524,56 @@ void GLStateShadow::Forget()
 {
     g_state = State();
     g_attachments.clear();
+}
+
+bool GLStateShadow::WatchUniforms(unsigned int program)
+{
+    if (!IsShadowed() || program == 0)
+    {
+        return false;
+    }
+    g_state.watchedUniforms[program];
+    NoteWatchedInUse();
+    return true;
+}
+
+const GLStateShadow::UniformValue* GLStateShadow::WatchedUniform(unsigned int program, int location)
+{
+    if (!IsShadowed())
+    {
+        return nullptr;
+    }
+    auto watched = g_state.watchedUniforms.find(program);
+    if (watched == g_state.watchedUniforms.end())
+    {
+        return nullptr;
+    }
+    auto found = watched->second.find(location);
+    if (found == watched->second.end())
+    {
+        return nullptr;
+    }
+    const UniformValue& kept = found->second;
+    if (g_mode == Mode::Check)
+    {
+        // The first element, which the driver answers for the location.
+        std::array<std::uint32_t, 16> driver{};
+        if (kept.type == UniformValue::Type::Integer)
+        {
+            glGetUniformiv(program, location, reinterpret_cast<GLint*>(driver.data()));
+        }
+        else if (kept.type == UniformValue::Type::UnsignedInteger)
+        {
+            glGetUniformuiv(program, location, reinterpret_cast<GLuint*>(driver.data()));
+        }
+        else
+        {
+            glGetUniformfv(program, location, reinterpret_cast<GLfloat*>(driver.data()));
+        }
+        if (std::memcmp(driver.data(), kept.words.data(), static_cast<size_t>(kept.components) * sizeof(std::uint32_t)) != 0)
+        {
+            LogDifference("the uniform at " + std::to_string(location) + " of program " + std::to_string(program));
+        }
+    }
+    return &kept;
 }

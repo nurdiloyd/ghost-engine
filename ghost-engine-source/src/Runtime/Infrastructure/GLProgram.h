@@ -122,6 +122,19 @@ namespace GLProgram
     // on.
     bool IsWarmingUp();
 
+    // A program wanted while the world is drawn already, compiled into the
+    // driver's cache the way the warm-up compiles, on a thread of its own
+    // with the context the warm-up leaves, so that LinkProgram of the same
+    // label and sources then takes the driver's work and holds no frame for
+    // the compile (GroundProgram). One at a time: false, and nothing begun,
+    // while another is compiled or the warm-up's thread still runs. Once it
+    // has begun, IsCompilingAhead says when to link. CanCompileAhead is
+    // false where the warm-up has no context (BeginWarmUp): the caller links
+    // where it stands, as every program is there.
+    bool CanCompileAhead();
+    bool BeginCompileAhead(const char* vertexShaderSource, const char* fragmentShaderSource, const char* debugLabel);
+    bool IsCompilingAhead();
+
     // Stops the worker after the program it is on, waits for it and lets go
     // of its context, and deletes the programs ReleaseProgram kept and the
     // objects GLKeep kept (each released after it is deleted at once): on
