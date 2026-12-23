@@ -220,15 +220,25 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   aside for a build's compilers), and `framesWorkOver50Ms` counts them all. `GHOST_FRAME_TIMING=off` in an application's
   environment turns the sections, the counts and the GPU's stamps off (the
   frame's own four numbers stay), to price the instruments themselves.
-  An editor nobody touches draws a frame in two seconds, but for five seconds after any agent
-  request it draws every frame, so what an agent reads is the editor at
-  full pace; an untouched one is priced from outside
-  (`editor-performance.py`'s S14, which waits those five seconds out).
+  An editor nobody touches draws a frame in two seconds, but for five seconds after an agent
+  CHANGED something (an `/input`, a command that does not only read) it
+  draws every frame. A read (`/state`, `/screenshot`, `/objects`, a command
+  that only reads) is answered by the frame it wakes and keeps no pace of
+  its own, so the last second of an idle editor is a frame or two: price a
+  frame with `measure_frame` and a picture with `measure_render`, which draw
+  at full pace for as long as they measure. An untouched editor is priced from outside
+  (`editor-performance.py`'s S14, which waits those five seconds out). A run
+  HELD by `pause` is drawn as a stopped game is. A run no one can see, in a
+  tab behind or a minimised window, is stepped at full pace with its picture
+  left out, unless something but the run works there (an agent's change in
+  the last five seconds, a build, a recording, a command waiting) or a
+  picture is asked for, which always gets the game as it stands; its
+  `game.render` numbers are the last picture's.
   Why one keeps waking is in `get_state`: `window.touches` counts the
   user's touches by where they came from (pointer, button, key, focus,
   size, a tab's link …) and `window.secondsSinceTouch` says when the last
   was; `tabs.framesByPace` counts the frames by why each came (agent,
-  run, game loading, touch, moving, caret, idle, unseen …).
+  agent read, run, run unseen, game loading, touch, moving, caret, idle, unseen …).
   The project's map's facts are worked out again only when what they are
   read from changed, or after a second (a quarter while a node works, every
   frame while a map is drawn), and at once for a command or `get_state`,

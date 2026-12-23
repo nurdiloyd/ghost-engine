@@ -135,7 +135,9 @@ double ApplicationContextController::SecondsToWait() const
     const char* workingReason = tabService->WorkingReason();
     if (workingReason != nullptr)
     {
-        tabService->NotePace(workingReason);
+        // A run no one can see is told apart: its frames step the game and
+        // leave its picture out (EditorUIProjectScene::DrawGamePanel).
+        tabService->NotePace(tabService->IsUnseen() ? "run unseen" : workingReason);
         return 0.0;
     }
     WindowService* windowService = Contexts::Get<WindowService>();

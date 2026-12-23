@@ -287,6 +287,17 @@ public:
     // server does every few seconds, so it does not count. Infinite until the first request, and always infinite in a build
     // without the server. Any thread.
     double SecondsSinceLastRequest() const;
+    // How long ago an agent last CHANGED something: an /input, or a command
+    // that does not only read. What the editor's pace counts from
+    // (TabService::WorkingReason): what a change set moving is drawn as it
+    // goes, while a read is answered by the frame it wakes. Infinite as the
+    // one above is. Any thread.
+    double SecondsSinceLastChange() const;
+    // Whether a route waits for a picture of the frame being drawn
+    // (/screenshot in any of its forms, /frame): the game's picture must then
+    // be in it, though no one can see the window (TabService::IsUnseen). Any
+    // thread.
+    bool IsPictureAsked() const;
 
     // Whether an AGENT holds the lock: false while the user does
     // (IsUserHolding), since the pointer and the keys are then the user's.

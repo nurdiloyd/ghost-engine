@@ -792,7 +792,7 @@ class Window:
         """Each process's frames counted by why it drew them (get_state's
         tabs.framesByPace, ApplicationContextController::SecondsToWait) and
         its touches by where they came from (window.touches), by pid. Asking
-        makes each one work for the five seconds after."""
+        wakes each one for a frame or a few ("agent read")."""
         ports = {}
         if self.shellPid and self.shellPort:
             ports[self.shellPid] = self.shellPort

@@ -20,6 +20,7 @@
 #include <sstream>
 #include "Contexts/Contexts.h"
 #include "Contexts/Editor/Builder/ProjectBuilder.h"
+#include "Contexts/Editor/Tabs/TabService.h"
 #include "Contexts/Editor/Builder/UnbuiltGame.h"
 #include "Contexts/Services/WindowService.h"
 #include "Contexts/Editor/UI/UIService.h"
@@ -71,6 +72,7 @@ EditorUIProjectScene::EditorUIProjectScene(EditorUI& in_ui) : AEditorUIScene(in_
 void EditorUIProjectScene::DrawScene(int win_w, int win_h)
 {
     int topPanelHeight = (int)std::round(TopPanelHeight());
+    isGamePictureLeftOut = false;
 
     // Leaving the Game's viewport for a map or Modelling, however it is left,
     // holds a running game (project-flow.md D28, the user, 2026-12-14:
@@ -483,7 +485,12 @@ void EditorUIProjectScene::StopPlayMode()
         static float fadeAccum = 0.0f;
         
         if (gameHost->IsRunning()) {
-            timeAccum += Time::DeltaTime();
+            // A held run's frame stands at the pulse it was held in: nothing
+            // is drawn between two touches of one, and it would jump.
+            if (!gameHost->IsPaused())
+            {
+                timeAccum += Time::DeltaTime();
+            }
             fadeAccum = std::min(fadeAccum + Time::DeltaTime() * 8.0f, 1.0f);
         } else {
             timeAccum = 0.0f;
@@ -537,7 +544,14 @@ void EditorUIProjectScene::StopPlayMode()
             viewport.panelY = gamePanelInnerY;
             viewport.panelWidth = gamePanelInnerWidth;
             viewport.panelHeight = gamePanelInnerHeight;
-            gameHost->RenderActiveGame(viewport, Theme::SceneBackground);
+            // Not where no one can see it: a run behind another tab or in a
+            // minimised window is stepped on, and its picture, most of what
+            // it costs, waits until it is looked at or asked for.
+            isGamePictureLeftOut = Contexts::Get<TabService>()->IsUnseen();
+            if (!isGamePictureLeftOut)
+            {
+                gameHost->RenderActiveGame(viewport, Theme::SceneBackground);
+            }
             gameViewport = viewport;
         }
 
@@ -634,6 +648,12 @@ bool EditorUIProjectScene::SaveGameScreenshot(const std::string& requestedPath, 
     {
         outFailure = "The Game view is not shown.";
         return false;
+    }
+    // The picture kept is an old one where the last frames left it out: the
+    // game as it stands now is drawn first, under the frame to come.
+    if (isGamePictureLeftOut)
+    {
+        gameHost->RenderActiveGame(gameViewport, Theme::SceneBackground);
     }
 
     // At the target's own pixels: as wide as any target can be, so nothing

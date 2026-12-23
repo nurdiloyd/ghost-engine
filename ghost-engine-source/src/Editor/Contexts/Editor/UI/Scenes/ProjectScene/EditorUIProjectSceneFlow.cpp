@@ -608,7 +608,9 @@ void EditorUIProjectScene::MeasureGameRun()
 {
     // A run measured by the frames the editor draws while it plays: a frame
     // is the time since the last one, counted only while the game was not
-    // held, so a pause is neither time played nor a slow frame. The first
+    // held, so a pause is neither time played nor a slow frame, nor is the
+    // frame that ends one, which an editor asleep over a held run may draw
+    // two seconds after the last (TabService::WorkingReason). The first
     // frame (the run starting) is counted as played but not as the slowest.
     ProjectFlow::RunMeasure& run = flow.run;
     GameHost* gameHost = Contexts::Get<GameHost>();
@@ -632,7 +634,9 @@ void EditorUIProjectScene::MeasureGameRun()
     {
         double frameSeconds = std::chrono::duration<double>(now - run.lastFrame).count();
         run.lastFrame = now;
-        if (!gameHost->IsPaused())
+        bool wasHeld = run.isHeld;
+        run.isHeld = gameHost->IsPaused();
+        if (!run.isHeld && !wasHeld)
         {
             run.playedSeconds += frameSeconds;
             if (run.frames > 0)

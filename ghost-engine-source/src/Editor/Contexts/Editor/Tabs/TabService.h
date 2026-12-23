@@ -216,12 +216,19 @@ public:
     // Whether something works in this editor that is drawn as it goes, so
     // its main loop draws every frame whatever the user does
     // (editor-performance.md M4 (2)): its first seconds, an agent at work
-    // (a request in the last few seconds, or the lock), a run, a
+    // (a change of its in the last few seconds, a read in the last moment,
+    // or the lock), a run that is stepped (a held one stands still), a
     // build, an export, a recording, a mesh or a texture still loading, a
     // command waiting on a later frame, a reply or a request of the tabs'.
     bool IsWorking() const;
-    // Why, in a word, or null when nothing works.
+    // Why, in a word, or null when nothing works. A run is said only when
+    // nothing else works.
     const char* WorkingReason() const;
+    // Whether no one can see this frame and nothing in it asks for the
+    // game's picture: a tab behind another or a window minimised, with
+    // nothing at work but a run. The run is stepped
+    // all the same; its picture is left out (EditorUIProjectScene::DrawGamePanel).
+    bool IsUnseen() const;
     // Why each frame came when it did (ApplicationContextController's pace),
     // counted since the start: get_state's tabs.framesByPace.
     void NotePace(const char* reason);
@@ -233,6 +240,12 @@ public:
     bool IsIdleHidden() const;
 
 private:
+    // Whether an agent holds this editor's lock or asked it something a
+    // moment ago: who it is, is in its marks (OwnMarks).
+    bool IsAgentAtTab() const;
+    // WorkingReason but for a run.
+    const char* WorkBesideTheRun() const;
+
     struct Record
     {
         long processId = 0;
@@ -420,6 +433,8 @@ private:
     WindowRecord window;
     std::chrono::steady_clock::time_point startedAtClock;
     std::chrono::steady_clock::time_point heartbeatAt;
+    // Whether an agent was at the tab as its record was written last.
+    bool wasAgentHere = false;
     std::map<std::string, long long> framesByPace;
     std::chrono::steady_clock::time_point stripReadAt;
     int framesSinceBind = 0;
