@@ -422,7 +422,11 @@ Windows traps:
   the log of the run that crashed beside them as `crash-*.log.txt`, and a game
   may say so on its title (`CrashReports::ReportOfLastRun`,
   `SystemDialog::OpenFolder`). `GHOST_CRASH_TEST=300` makes one on purpose
-  after 300 frames, `"300 throw"` by an exception nothing catches. `python
+  after 300 frames, `"300 throw"` by an exception nothing catches. A game that
+  draws no frame for fifteen seconds, and whose window answers nobody, leaves
+  the same two files as `hang-*` while it stands (`CrashReports::WatchFrames`;
+  `"300 hang"` stands still for thirty), named `-went-on` when it comes out of
+  it and ends as it should. `python
   ghost-engine-source/crash-address.py <image> <export>-symbols <offset>`
   turns the `.txt`'s module and offset into a function and a line.
   What a player must say with no window or no game, it says in Windows' own

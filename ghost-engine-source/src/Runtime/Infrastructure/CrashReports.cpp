@@ -1,6 +1,7 @@
 #include "Infrastructure/CrashReports.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
@@ -8,6 +9,7 @@
 #include <exception>
 #include <filesystem>
 #include <system_error>
+#include <thread>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -30,6 +32,8 @@ namespace
 {
     // What a report's own run's log is kept as, beside it.
     const char* const kKeptLogEnding = ".log.txt";
+    // What the report of a hang the game came out of is named at its end.
+    const char* const kWentOnEnding = "-went-on";
 
     std::string& LastRunsReport()
     {
@@ -40,7 +44,7 @@ namespace
     bool IsReportText(const std::filesystem::path& path)
     {
         const std::string name = path.filename().string();
-        return name.rfind("crash-", 0) == 0 && path.extension() == ".txt" &&
+        return (name.rfind("crash-", 0) == 0 || name.rfind("hang-", 0) == 0) && path.extension() == ".txt" &&
                name.find(kKeptLogEnding) == std::string::npos;
     }
 
@@ -131,6 +135,77 @@ namespace
         }
     }
 
+    // The report's beginning: whose it is, and when.
+    void WriteHeading(HANDLE text, const SYSTEMTIME& now, DWORD thread)
+    {
+        char line[kPathLength + 128];
+        _snprintf_s(line, sizeof(line), _TRUNCATE, "%s %s\r\n", s_application, s_version);
+        WriteText(text, line);
+        _snprintf_s(line, sizeof(line), _TRUNCATE, "%04u-%02u-%02u %02u:%02u:%02u UTC, process %lu, thread %lu\r\n",
+                    now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond, GetCurrentProcessId(), thread);
+        WriteText(text, line);
+    }
+
+    // The module an address is in, and how far into it: with the build's map
+    // or .pdb that is a function and a line.
+    void WriteModule(HANDLE text, void* address)
+    {
+        HMODULE module = nullptr;
+        if (address != nullptr &&
+            GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                               static_cast<LPCWSTR>(address), &module) &&
+            module != nullptr)
+        {
+            char line[kPathLength + 128];
+            char moduleName[kPathLength] = {};
+            GetModuleFileNameA(module, moduleName, static_cast<DWORD>(sizeof(moduleName) - 1));
+            _snprintf_s(line, sizeof(line), _TRUNCATE, "in %s + 0x%llX\r\n", moduleName,
+                        static_cast<unsigned long long>(static_cast<char*>(address) - reinterpret_cast<char*>(module)));
+            WriteText(text, line);
+        }
+    }
+
+    // What the machine is, and where the log and the dump are.
+    void WriteFacts(HANDLE text)
+    {
+        char line[kPathLength + 128];
+        for (int fact = 0; fact < kMostFacts; fact++)
+        {
+            if (s_factNames[fact][0] != '\0')
+            {
+                _snprintf_s(line, sizeof(line), _TRUNCATE, "%s: %s\r\n", s_factNames[fact], s_facts[fact]);
+                WriteText(text, line);
+            }
+        }
+        _snprintf_s(line, sizeof(line), _TRUNCATE,
+                    "The log: %s (kept beside this file as .log.txt once the game has started again)\r\n"
+                    "The dump is beside this file (.dmp).\r\n",
+                    s_logPath);
+        WriteText(text, line);
+    }
+
+    void WriteDump(const wchar_t* stem, MINIDUMP_EXCEPTION_INFORMATION* information)
+    {
+        wchar_t path[kPathLength];
+        _snwprintf_s(path, kPathLength, _TRUNCATE, L"%s.dmp", stem);
+        HANDLE dump = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (dump != INVALID_HANDLE_VALUE)
+        {
+            MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), dump,
+                              static_cast<MINIDUMP_TYPE>(MiniDumpNormal | MiniDumpWithThreadInfo |
+                                                         MiniDumpWithIndirectlyReferencedMemory),
+                              information, nullptr, nullptr);
+            FlushFileBuffers(dump);
+            CloseHandle(dump);
+        }
+    }
+
+    void StemOf(const wchar_t* kind, const SYSTEMTIME& now, wchar_t* outStem)
+    {
+        _snwprintf_s(outStem, kPathLength, _TRUNCATE, L"%s\\%s-%04u%02u%02u-%02u%02u%02u-%lu", s_folder, kind, now.wYear,
+                     now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond, GetCurrentProcessId());
+    }
+
     LONG WINAPI WriteReport(EXCEPTION_POINTERS* exception)
     {
         if (InterlockedExchange(&s_isWriting, 1) != 0)
@@ -140,8 +215,7 @@ namespace
         SYSTEMTIME now;
         GetSystemTime(&now);
         wchar_t stem[kPathLength];
-        _snwprintf_s(stem, kPathLength, _TRUNCATE, L"%s\\crash-%04u%02u%02u-%02u%02u%02u-%lu", s_folder, now.wYear,
-                     now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond, GetCurrentProcessId());
+        StemOf(L"crash", now, stem);
         wchar_t path[kPathLength];
 
         // The words first: they are written whatever becomes of the dump.
@@ -156,29 +230,10 @@ namespace
         if (text != INVALID_HANDLE_VALUE)
         {
             char line[kPathLength + 128];
-            _snprintf_s(line, sizeof(line), _TRUNCATE, "%s %s\r\n", s_application, s_version);
-            WriteText(text, line);
-            _snprintf_s(line, sizeof(line), _TRUNCATE, "%04u-%02u-%02u %02u:%02u:%02u UTC, process %lu, thread %lu\r\n",
-                        now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond, GetCurrentProcessId(),
-                        GetCurrentThreadId());
-            WriteText(text, line);
+            WriteHeading(text, now, GetCurrentThreadId());
             _snprintf_s(line, sizeof(line), _TRUNCATE, "%s (0x%08lX) at %p\r\n", NameOf(code), code, address);
             WriteText(text, line);
-            // The module the address is in, and how far into it: with the
-            // build's map or .pdb that is a function and a line.
-            HMODULE module = nullptr;
-            if (address != nullptr &&
-                GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                                   static_cast<LPCWSTR>(address), &module) &&
-                module != nullptr)
-            {
-                char moduleName[kPathLength] = {};
-                GetModuleFileNameA(module, moduleName, static_cast<DWORD>(sizeof(moduleName) - 1));
-                _snprintf_s(line, sizeof(line), _TRUNCATE, "in %s + 0x%llX\r\n", moduleName,
-                            static_cast<unsigned long long>(static_cast<char*>(address) -
-                                                            reinterpret_cast<char*>(module)));
-                WriteText(text, line);
-            }
+            WriteModule(text, address);
             if (code == EXCEPTION_ACCESS_VIOLATION && exception->ExceptionRecord->NumberParameters >= 2)
             {
                 _snprintf_s(line, sizeof(line), _TRUNCATE, "%s address 0x%llX\r\n",
@@ -186,19 +241,7 @@ namespace
                             static_cast<unsigned long long>(exception->ExceptionRecord->ExceptionInformation[1]));
                 WriteText(text, line);
             }
-            for (int fact = 0; fact < kMostFacts; fact++)
-            {
-                if (s_factNames[fact][0] != '\0')
-                {
-                    _snprintf_s(line, sizeof(line), _TRUNCATE, "%s: %s\r\n", s_factNames[fact], s_facts[fact]);
-                    WriteText(text, line);
-                }
-            }
-            _snprintf_s(line, sizeof(line), _TRUNCATE,
-                        "The log: %s (kept beside this file as .log.txt once the game has started again)\r\n"
-                        "The dump is beside this file (.dmp).\r\n",
-                        s_logPath);
-            WriteText(text, line);
+            WriteFacts(text);
             FlushFileBuffers(text);
             // Last, since it runs the exception's own code: whatever becomes
             // of it, the words above are written.
@@ -212,24 +255,100 @@ namespace
             CloseHandle(text);
         }
 
-        _snwprintf_s(path, kPathLength, _TRUNCATE, L"%s.dmp", stem);
-        HANDLE dump = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (dump != INVALID_HANDLE_VALUE)
-        {
-            MINIDUMP_EXCEPTION_INFORMATION information;
-            information.ThreadId = GetCurrentThreadId();
-            information.ExceptionPointers = exception;
-            information.ClientPointers = FALSE;
-            MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), dump,
-                              static_cast<MINIDUMP_TYPE>(MiniDumpNormal | MiniDumpWithThreadInfo |
-                                                         MiniDumpWithIndirectlyReferencedMemory),
-                              exception != nullptr ? &information : nullptr, nullptr, nullptr);
-            FlushFileBuffers(dump);
-            CloseHandle(dump);
-        }
+        MINIDUMP_EXCEPTION_INFORMATION information;
+        information.ThreadId = GetCurrentThreadId();
+        information.ExceptionPointers = exception;
+        information.ClientPointers = FALSE;
+        WriteDump(stem, exception != nullptr ? &information : nullptr);
         // On to whatever would have happened: the system's own handling,
         // which ends the process.
         return EXCEPTION_CONTINUE_SEARCH;
+    }
+
+    // The watcher of the frames, and what the main thread tells it.
+    constexpr int kMostHangReports = 2;
+    constexpr DWORD kLookEveryMilliseconds = 500;
+    std::thread s_watcher;
+    HANDLE s_stopWatching = nullptr;
+    HANDLE s_watchedThread = nullptr;
+    DWORD s_watchedThreadId = 0;
+    HWND s_watchedWindow = nullptr;
+    int s_hangSeconds = 0;
+    std::atomic<unsigned long long> s_frames{0};
+    std::vector<std::wstring> s_hangStems;
+
+    // Where the main thread stands, as a crash's report says where it fell.
+    void WriteHangReport()
+    {
+        SYSTEMTIME now;
+        GetSystemTime(&now);
+        wchar_t stem[kPathLength];
+        StemOf(L"hang", now, stem);
+        void* address = nullptr;
+        if (SuspendThread(s_watchedThread) != static_cast<DWORD>(-1))
+        {
+            CONTEXT context = {};
+            context.ContextFlags = CONTEXT_CONTROL;
+            if (GetThreadContext(s_watchedThread, &context))
+            {
+#if defined(_M_X64)
+                address = reinterpret_cast<void*>(context.Rip);
+#endif
+            }
+            ResumeThread(s_watchedThread);
+        }
+        wchar_t path[kPathLength];
+        _snwprintf_s(path, kPathLength, _TRUNCATE, L"%s.txt", stem);
+        HANDLE text = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (text != INVALID_HANDLE_VALUE)
+        {
+            WriteHeading(text, now, s_watchedThreadId);
+            char line[256];
+            _snprintf_s(line, sizeof(line), _TRUNCATE, "no frame drawn for %d seconds; the main thread is at %p\r\n",
+                        s_hangSeconds, address);
+            WriteText(text, line);
+            WriteModule(text, address);
+            WriteFacts(text);
+            FlushFileBuffers(text);
+            CloseHandle(text);
+        }
+        WriteDump(stem, nullptr);
+        s_hangStems.push_back(stem);
+    }
+
+    void WatchTheFrames()
+    {
+        unsigned long long seen = 0;
+        int looksStill = 0;
+        bool isWritten = false;
+        while (WaitForSingleObject(s_stopWatching, kLookEveryMilliseconds) == WAIT_TIMEOUT)
+        {
+            const unsigned long long frames = s_frames.load(std::memory_order_relaxed);
+            if (frames != seen || frames == 0)
+            {
+                seen = frames;
+                looksStill = 0;
+                isWritten = false;
+                continue;
+            }
+            // Looks of its own counted, not the clock: a machine that slept is
+            // not a game that hung.
+            looksStill++;
+            const bool isLong = looksStill * static_cast<int>(kLookEveryMilliseconds) >= s_hangSeconds * 1000;
+            if (!isLong || isWritten || static_cast<int>(s_hangStems.size()) >= kMostHangReports || IsDebuggerPresent())
+            {
+                continue;
+            }
+            DWORD_PTR answer = 0;
+            if (s_watchedWindow != nullptr &&
+                SendMessageTimeoutW(s_watchedWindow, WM_NULL, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, 2000, &answer) != 0)
+            {
+                looksStill = 0;
+                continue;
+            }
+            WriteHangReport();
+            isWritten = true;
+        }
     }
 
     // What is not an exception is made one, so that the filter above writes
@@ -323,10 +442,74 @@ void CrashReports::NoteFact(const std::string& name, const std::string& value)
 #endif
 }
 
+std::vector<std::string> CrashReports::Facts()
+{
+    std::vector<std::string> facts;
+#ifdef _WIN32
+    for (int fact = 0; fact < kMostFacts && s_factNames[fact][0] != '\0'; fact++)
+    {
+        facts.push_back(std::string(s_factNames[fact]) + ": " + s_facts[fact]);
+    }
+#endif
+    return facts;
+}
+
+void CrashReports::WatchFrames(void* window, int seconds)
+{
+#ifdef _WIN32
+    if (s_watcher.joinable() || s_folder[0] == L'\0')
+    {
+        return;
+    }
+    s_watchedWindow = static_cast<HWND>(window);
+    s_hangSeconds = seconds;
+    s_watchedThreadId = GetCurrentThreadId();
+    DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &s_watchedThread, 0, FALSE,
+                    DUPLICATE_SAME_ACCESS);
+    s_stopWatching = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    s_frames.store(0, std::memory_order_relaxed);
+    s_watcher = std::thread(WatchTheFrames);
+#else
+    (void)window;
+    (void)seconds;
+#endif
+}
+
+void CrashReports::NoteFrame()
+{
+#ifdef _WIN32
+    s_frames.fetch_add(1, std::memory_order_relaxed);
+#endif
+}
+
+void CrashReports::StopWatching()
+{
+#ifdef _WIN32
+    if (!s_watcher.joinable())
+    {
+        return;
+    }
+    SetEvent(s_stopWatching);
+    s_watcher.join();
+    CloseHandle(s_stopWatching);
+    CloseHandle(s_watchedThread);
+    s_stopWatching = nullptr;
+    s_watchedThread = nullptr;
+    for (const std::wstring& stem : s_hangStems)
+    {
+        const std::wstring wentOn = stem + std::filesystem::u8path(kWentOnEnding).wstring();
+        std::error_code error;
+        std::filesystem::rename(stem + L".txt", wentOn + L".txt", error);
+        std::filesystem::rename(stem + L".dmp", wentOn + L".dmp", error);
+    }
+    s_hangStems.clear();
+#endif
+}
+
 bool CrashReports::KeepLogOfLast(const std::string& folder, const std::string& previousLogPath)
 {
     const std::vector<std::string> reports = List(folder);
-    if (reports.empty())
+    if (reports.empty() || reports.front().find(kWentOnEnding) != std::string::npos)
     {
         return false;
     }
@@ -375,11 +558,16 @@ std::vector<std::string> CrashReports::List(const std::string& folder)
             reports.push_back(entry->path().u8string());
         }
     }
-    // The name holds the date and the time, so the names in order are the
-    // reports in order.
-    std::sort(reports.begin(), reports.end(), [](const std::string& first, const std::string& second)
+    // The name holds the date and the time after its kind, so the names in
+    // order of those are the reports in order.
+    auto when = [](const std::string& report)
     {
-        return first > second;
+        const std::string name = std::filesystem::u8path(report).filename().u8string();
+        return name.substr(name.find('-'));
+    };
+    std::sort(reports.begin(), reports.end(), [&when](const std::string& first, const std::string& second)
+    {
+        return when(first) > when(second);
     });
     return reports;
 }

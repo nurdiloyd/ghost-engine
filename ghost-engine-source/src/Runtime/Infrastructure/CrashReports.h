@@ -21,8 +21,10 @@
 //                                         machine (NoteFact), and where the
 //                                         log is;
 //
-// and the process then ends as it would have. Nothing is sent anywhere: the
-// files stay on the player's disk. Elsewhere this does nothing: macOS writes
+// and the process then ends as it would have. One that stands still is not
+// dead: while no frame is drawn for a while a watcher writes the same two files
+// as hang-<...>, and the process goes on if it can. Nothing is sent anywhere:
+// the files stay on the player's disk. Elsewhere this does nothing: macOS writes
 // its own report of a crashed application.
 namespace CrashReports
 {
@@ -38,6 +40,9 @@ namespace CrashReports
     // here on; said again under the same name it is written over. Kept in room
     // made beforehand, so that writing it takes nothing from a broken process.
     void NoteFact(const std::string& name, const std::string& value);
+    // Every one noted so far, "name: value" each, for what a game writes of a
+    // machine itself.
+    std::vector<std::string> Facts();
 
     // At a start: the log of the run that left the newest report, kept beside
     // it as "<report>.log.txt", so the report and what led to it go together.
@@ -45,6 +50,18 @@ namespace CrashReports
     // whose last line is far from the report's time is another run's and is
     // left. True when it was kept.
     bool KeepLogOfLast(const std::string& folder, const std::string& previousLogPath);
+
+    // Watches the main thread from one of its own: when it has said NoteFrame
+    // and then not again for `seconds`, and its window answers nobody either
+    // (one being dragged draws no frame, and answers), where it stands is
+    // written, a report as a crash's. Twice a run at the most. `window` is the
+    // system's handle of it, or null.
+    void WatchFrames(void* window, int seconds);
+    // The main thread's, each frame drawn.
+    void NoteFrame();
+    // At the end of a run that ended as it should: the watcher joined, and the
+    // reports it wrote marked as of a game that went on.
+    void StopWatching();
 
     // The report the run before this one left, its .txt's path, once
     // KeepLogOfLast has found it to be that run's: what a game can say on its

@@ -1055,17 +1055,21 @@ int main()
     {
         RenderFrame();
         bridge->SwapBuffers();
+        CrashReports::NoteFrame();
     });
 
     // A fault made on purpose after so many frames (GHOST_CRASH_TEST), for
     // checking that a crash leaves its report (CrashReports): "300" writes
-    // through a null pointer, "300 throw" throws what nothing catches.
+    // through a null pointer, "300 throw" throws what nothing catches, and
+    // "300 hang" stands still for half a minute and goes on.
     int framesUntilFault = 0;
     bool isFaultThrown = false;
+    bool isFaultAHang = false;
     if (const char* asked = std::getenv("GHOST_CRASH_TEST"))
     {
         framesUntilFault = std::max(1, std::atoi(asked));
         isFaultThrown = std::string(asked).find("throw") != std::string::npos;
+        isFaultAHang = std::string(asked).find("hang") != std::string::npos;
     }
 
     // The computer shut down with the game open, or its user signed out: the
@@ -1075,6 +1079,10 @@ int main()
         SystemDialog::SayNothing();
         gameHost->SaveActiveGame();
     });
+
+    // A game that stands still leaves a report of where, as one that crashes.
+    constexpr int kHangSeconds = 15;
+    CrashReports::WatchFrames(bridge->GetNativeWindow(), kHangSeconds);
 
     while (!bridge->ShouldClose())
     {
@@ -1099,6 +1107,11 @@ int main()
         if (framesUntilFault > 0 && --framesUntilFault == 0)
         {
             LogService::Log("[Player] Faulting on purpose (GHOST_CRASH_TEST).");
+            if (isFaultAHang)
+            {
+                std::this_thread::sleep_for(std::chrono::seconds(30));
+                continue;
+            }
             if (isFaultThrown)
             {
                 throw std::runtime_error("Thrown on purpose (GHOST_CRASH_TEST).");
@@ -1115,7 +1128,9 @@ int main()
         }
         bridge->SwapBuffers();
         bridge->PollEvents();
+        CrashReports::NoteFrame();
     }
+    CrashReports::StopWatching();
 
     // Saves the game before anything is torn down, the same way going Home does
     // in the editor — and while the GL context is still current, which the
