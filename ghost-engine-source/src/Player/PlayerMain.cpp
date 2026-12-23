@@ -438,8 +438,10 @@ namespace
 
     // The studio's card the manifest names, played after the engine's:
     // "studioSplash": {"logo": a PNG's path in the project, "background":
-    // "#RRGGBB", black where it names none}. A logo that is not there is
-    // logged, and no card is played.
+    // "#RRGGBB", black where it names none, "sound": a WAV's path in the
+    // project, none where it names none}. A logo that is not there is logged,
+    // and no card is played; a sound that is not there is logged, and the
+    // card is silent.
     void UseStudioCard(PlayerSplash& splash, const nlohmann::json& manifest)
     {
         if (!manifest.contains("studioSplash") || !manifest["studioSplash"].is_object())
@@ -461,7 +463,22 @@ namespace
         {
             LogService::Log("[Player] The manifest's studioSplash background is not #RRGGBB: " + backgroundText);
         }
-        splash.UseStudioCard(logoPath.string(), background);
+        std::string soundPath;
+        std::string sound = card.value("sound", std::string());
+        if (!sound.empty())
+        {
+            std::filesystem::path projectSoundPath = std::filesystem::path(PlayerProjectDirectory()) / sound;
+            if (std::filesystem::is_regular_file(projectSoundPath, existsError))
+            {
+                soundPath = projectSoundPath.string();
+            }
+            else
+            {
+                LogService::Log("[Player] The manifest's studioSplash names a sound the project does not carry: " +
+                                sound);
+            }
+        }
+        splash.UseStudioCard(logoPath.string(), background, soundPath);
     }
 
     // The splash's last card while the game is read behind it. A first start

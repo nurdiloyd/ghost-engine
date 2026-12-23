@@ -30,7 +30,8 @@ what this file says, change it here, in the same commit.
   ghost, from `assets/splash/`, drawn by the runtime's `WindowPainter`, the
   name in the editor's Gabarito Bold, which the player's build copies
   there), then the studio's card its manifest's
-  `"studioSplash"` names (a logo of the project's on a colour), loads the
+  `"studioSplash"` names (a logo of the project's on a colour, with a sound
+  of the project's where it names one), loads the
   game behind its last frame,
   three small dots taking turns on it (`PlayerSplash::DrawLoading`, drawn
   between the game's loading steps, its modules and its shaders' links

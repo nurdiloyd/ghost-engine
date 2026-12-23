@@ -81,14 +81,16 @@ PlayerSplash::~PlayerSplash()
     AudioService* audioService = Contexts::Get<AudioService>();
     audioService->ReleaseClip(soundClip);
     audioService->ReleaseClip(longSoundClip);
+    audioService->ReleaseClip(studioSoundClip);
     painter.Release();
 }
 
-void PlayerSplash::UseStudioCard(const std::string& logoPath, glm::vec4 background)
+void PlayerSplash::UseStudioCard(const std::string& logoPath, glm::vec4 background, const std::string& soundPath)
 {
     hasStudioCard = true;
     studioLogoPath = logoPath;
     studioBackground = background;
+    studioSoundPath = soundPath;
 }
 
 void PlayerSplash::Begin()
@@ -96,6 +98,10 @@ void PlayerSplash::Begin()
     AudioService* audioService = Contexts::Get<AudioService>();
     soundClip = audioService->LoadClip(SoundPath);
     longSoundClip = audioService->LoadClip(LongSoundPath);
+    if (!studioSoundPath.empty())
+    {
+        studioSoundClip = audioService->LoadClip(studioSoundPath);
+    }
 }
 
 void PlayerSplash::Advance(float seconds)
@@ -109,13 +115,19 @@ void PlayerSplash::Advance(float seconds)
                                             hit.pitch);
         hitsPlayed++;
     }
+    if (hasStudioCard && !isStudioSoundDone && introTime >= EngineCardLength)
+    {
+        Contexts::Get<AudioService>()->Play(studioSoundClip, AudioBus::Interface, 1.0f);
+        isStudioSoundDone = true;
+    }
 }
 
 void PlayerSplash::Skip()
 {
     introTime = IntroLength();
-    // A skipped intro plays none of the hits it had not reached.
+    // A skipped intro plays none of the sounds it had not reached.
     hitsPlayed = HitCount;
+    isStudioSoundDone = true;
 }
 
 bool PlayerSplash::IsIntroOver() const

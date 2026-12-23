@@ -29,7 +29,9 @@
 // The studio's card is the project's: its manifest's "studioSplash", a logo
 // (a PNG of the project's, drawn in its own colours at its own aspect) on a
 // background colour, which takes the engine's card's place at once when that
-// has played, and stays until the game's first frame (PlayerMain).
+// has played, and stays until the game's first frame (PlayerMain). Where it
+// names a sound, that plays once as the card comes, on the same bus, and rings
+// out into the load; an intro skipped before the card plays none.
 class PlayerSplash
 {
 public:
@@ -39,10 +41,11 @@ public:
     ~PlayerSplash();
 
     // Before Begin: the studio's card, played after the engine's. The logo is
-    // a PNG's absolute path.
-    void UseStudioCard(const std::string& logoPath, glm::vec4 background);
+    // a PNG's absolute path, and the sound a clip's (AudioService::LoadClip),
+    // empty for a card without one.
+    void UseStudioCard(const std::string& logoPath, glm::vec4 background, const std::string& soundPath);
 
-    // Once, as its first frame is shown: its sound is loaded.
+    // Once, as its first frame is shown: its sounds are loaded.
     void Begin();
 
     // Once a frame, before Draw: how far the animation moves, and each of the
@@ -79,6 +82,7 @@ private:
     bool hasStudioCard = false;
     std::string studioLogoPath;
     glm::vec4 studioBackground = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+    std::string studioSoundPath;
     // Read once, on the studio card's first frame; a logo that would not read
     // stays invalid and leaves the card its colour alone.
     bool hasReadStudioLogo = false;
@@ -97,4 +101,8 @@ private:
     int longSoundClip = -1;
     // How many of the sound's hits have been played, or passed over by a skip.
     int hitsPlayed = 0;
+    // The studio card's own sound, and whether it has been played or passed
+    // over; the clip stays invalid where the card names none.
+    int studioSoundClip = -1;
+    bool isStudioSoundDone = false;
 };
