@@ -419,7 +419,10 @@ Windows traps:
   `.txt` in its data folder (`CrashReports`), the `.txt` with the machine in it
   (`CrashReports::NoteFact`: the build, Windows, the processor, the GPU and its
   driver, the memory) and a C++ exception's own words; the next start keeps
-  the log of the run that crashed beside them as `crash-*.log.txt`. `python
+  the log of the run that crashed beside them as `crash-*.log.txt`, and a game
+  may say so on its title (`CrashReports::ReportOfLastRun`,
+  `SystemDialog::OpenFolder`). `GHOST_CRASH_TEST=300` makes one on purpose
+  after 300 frames, `"300 throw"` by an exception nothing catches. `python
   ghost-engine-source/crash-address.py <image> <export>-symbols <offset>`
   turns the `.txt`'s module and offset into a function and a line.
   What a player must say with no window or no game, it says in Windows' own

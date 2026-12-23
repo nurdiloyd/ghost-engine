@@ -24,4 +24,8 @@ namespace SystemDialog
     // Asked, with Retry and Cancel: true for Retry. False where no box can be
     // shown.
     bool AskToRetry(const std::string& text);
+
+    // The system's file manager opened on a folder, over the game. False where
+    // it cannot be.
+    bool OpenFolder(const std::string& folder);
 }

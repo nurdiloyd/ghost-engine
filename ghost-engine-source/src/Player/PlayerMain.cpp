@@ -52,6 +52,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -1043,11 +1044,14 @@ int main()
     });
 
     // A fault made on purpose after so many frames (GHOST_CRASH_TEST), for
-    // checking that a crash leaves its report (CrashReports).
+    // checking that a crash leaves its report (CrashReports): "300" writes
+    // through a null pointer, "300 throw" throws what nothing catches.
     int framesUntilFault = 0;
+    bool isFaultThrown = false;
     if (const char* asked = std::getenv("GHOST_CRASH_TEST"))
     {
         framesUntilFault = std::max(1, std::atoi(asked));
+        isFaultThrown = std::string(asked).find("throw") != std::string::npos;
     }
 
     // The computer shut down with the game open, or its user signed out: the
@@ -1081,6 +1085,10 @@ int main()
         if (framesUntilFault > 0 && --framesUntilFault == 0)
         {
             LogService::Log("[Player] Faulting on purpose (GHOST_CRASH_TEST).");
+            if (isFaultThrown)
+            {
+                throw std::runtime_error("Thrown on purpose (GHOST_CRASH_TEST).");
+            }
             CrashReports::FaultForTest();
         }
         // How long the frame between holds this one back: from when it was

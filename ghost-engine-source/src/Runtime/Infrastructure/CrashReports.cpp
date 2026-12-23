@@ -31,6 +31,12 @@ namespace
     // What a report's own run's log is kept as, beside it.
     const char* const kKeptLogEnding = ".log.txt";
 
+    std::string& LastRunsReport()
+    {
+        static std::string path;
+        return path;
+    }
+
     bool IsReportText(const std::filesystem::path& path)
     {
         const std::string name = path.filename().string();
@@ -348,7 +354,13 @@ bool CrashReports::KeepLogOfLast(const std::string& folder, const std::string& p
     {
         return false;
     }
+    LastRunsReport() = reports.front();
     return std::filesystem::copy_file(log, kept, std::filesystem::copy_options::overwrite_existing, error) && !error;
+}
+
+const std::string& CrashReports::ReportOfLastRun()
+{
+    return LastRunsReport();
 }
 
 std::vector<std::string> CrashReports::List(const std::string& folder)

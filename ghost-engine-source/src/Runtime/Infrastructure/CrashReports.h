@@ -46,6 +46,11 @@ namespace CrashReports
     // left. True when it was kept.
     bool KeepLogOfLast(const std::string& folder, const std::string& previousLogPath);
 
+    // The report the run before this one left, its .txt's path, once
+    // KeepLogOfLast has found it to be that run's: what a game can say on its
+    // title. Empty where that run ended as it should.
+    const std::string& ReportOfLastRun();
+
     // The reports' .txt files in `folder`, the newest first.
     std::vector<std::string> List(const std::string& folder);
 

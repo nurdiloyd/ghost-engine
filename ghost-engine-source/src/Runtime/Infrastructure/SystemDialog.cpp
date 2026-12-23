@@ -7,6 +7,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <shellapi.h>
+#pragma comment(lib, "shell32.lib")
 #endif
 
 namespace
@@ -75,6 +77,18 @@ bool SystemDialog::AskToRetry(const std::string& text)
     LogService::Error("[SystemDialog] " + text);
 #ifdef _WIN32
     return !g_isSilent && Show(text, MB_RETRYCANCEL | MB_ICONWARNING) == IDRETRY;
+#else
+    return false;
+#endif
+}
+
+bool SystemDialog::OpenFolder(const std::string& folder)
+{
+    LogService::Log("[SystemDialog] Opening " + folder);
+#ifdef _WIN32
+    // An answer over 32 is a success, as ShellExecute's always was.
+    return !g_isSilent && reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", Wide(folder).c_str(), nullptr, nullptr,
+                                                                  SW_SHOWNORMAL)) > 32;
 #else
     return false;
 #endif
