@@ -7421,6 +7421,34 @@ void main()
         return material;
     }
 
+    // How much of what is behind it a mesh file's part lets through: what its
+    // file's transmission says, or, of a blended part with none, what its
+    // base colour's alpha leaves uncovered. Clear plastic is drawn as glass
+    // is, what it reflects whole over what is seen through it.
+    float TransmissionOf(const MeshMaterial& own)
+    {
+        const float transmission = std::isfinite(own.transmission) ? std::clamp(own.transmission, 0.0f, 1.0f) : 0.0f;
+        if (transmission > 0.0f || own.alphaMode != MeshMaterial::AlphaMode::Blend || !std::isfinite(own.opacity))
+        {
+            return transmission;
+        }
+        return 1.0f - std::clamp(own.opacity, 0.0f, 1.0f);
+    }
+
+    // Whether a mesh file's part lets more of the light through than it
+    // stops.
+    bool IsClear(const MeshMaterial& own)
+    {
+        return TransmissionOf(own) > 0.5f;
+    }
+
+    // Whether a mesh file's part is drawn over what is behind it, after the
+    // opaque world: a blended one, whatever covers it, and glass.
+    bool IsSeenThrough(const MeshMaterial& own)
+    {
+        return own.alphaMode == MeshMaterial::AlphaMode::Blend || own.transmission > 0.0f;
+    }
+
     // A mesh file's part as it is lit (photoreal.md M3b): in the material its
     // file gave it, laid on once across its UVs, which the entity's opacity
     // dims and its glow adds to. The rest of the MeshRenderer's material is
@@ -7437,7 +7465,7 @@ void main()
         material.normalMap = assets.TextureForName(own.normalTexture);
         material.metallicRoughnessMap = assets.TextureForName(own.metallicRoughnessTexture);
         material.opaqueTexture = true;
-        material.transmission = std::isfinite(own.transmission) ? std::clamp(own.transmission, 0.0f, 1.0f) : 0.0f;
+        material.transmission = TransmissionOf(own);
         material.ior = std::isfinite(own.ior) ? std::clamp(own.ior, 1.0f, 3.0f) : 1.5f;
         material.emissiveMap = assets.TextureForName(own.emissiveTexture);
         material.occlusionMap = assets.TextureForName(own.occlusionTexture);
@@ -8410,8 +8438,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                 if (partsDrawn != PartsDrawn::All)
                 {
                     const bool isSeenThrough =
-                        hasOwn ? (mesh->materials[section.materialIndex].alphaMode == MeshMaterial::AlphaMode::Blend ||
-                                  mesh->materials[section.materialIndex].transmission > 0.0f)
+                        hasOwn ? IsSeenThrough(mesh->materials[section.materialIndex])
                                : (material.opacity < 1.0f || material.transmission > 0.0f);
                     if (isSeenThrough != (partsDrawn == PartsDrawn::SeenThrough))
                     {
@@ -9008,8 +9035,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
             {
                 for (const MeshMaterial& own : mesh->materials)
                 {
-                    hasGlass = hasGlass || own.transmission > 0.0f ||
-                               own.alphaMode == MeshMaterial::AlphaMode::Blend;
+                    hasGlass = hasGlass || IsSeenThrough(own);
                 }
             }
             if (placedHeightfield == nullptr && (material.opacity < 1.0f || hasGlass))
@@ -10031,8 +10057,7 @@ void SceneRenderer::GatherTracedWorld(PathTracedFrame& frame)
         part.normalMapIndex = textureIndexFor(material.normalTexture);
         part.metallicRoughnessMapIndex = textureIndexFor(material.metallicRoughnessTexture);
         part.opaqueTexture = true;
-        part.transmission = std::isfinite(material.transmission) ? std::clamp(material.transmission, 0.0f, 1.0f)
-                                                                 : 0.0f;
+        part.transmission = TransmissionOf(material);
         part.ior = std::isfinite(material.ior) ? std::clamp(material.ior, 1.0f, 3.0f) : 1.5f;
         return part;
     };
@@ -10601,7 +10626,7 @@ void SceneRenderer::DrawShadowMap(const glm::vec3& sunDirection, const SunShadow
             // the map keeps: the same depth, fewer fragments.
             SetBackFacesCulled(MayCullBackFaces(*caster.mesh, caster.model));
             glBindVertexArray(caster.mesh->vao);
-            if (!HasCutoutPart(*caster.mesh))
+            if (!CastsByParts(*caster.mesh))
             {
                 DrawMeshIndices(0, caster.mesh->indexCount);
                 continue;
@@ -10835,12 +10860,16 @@ void SceneRenderer::UnbindInstanceCopies()
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
-bool SceneRenderer::HasCutoutPart(const Mesh& mesh) const
+bool SceneRenderer::CastsByParts(const Mesh& mesh) const
 {
     for (const MeshSection& section : mesh.sections)
     {
-        if (section.materialIndex >= 0 && section.materialIndex < static_cast<int>(mesh.materials.size()) &&
-            mesh.materials[static_cast<size_t>(section.materialIndex)].alphaMode == MeshMaterial::AlphaMode::Mask)
+        if (section.materialIndex < 0 || section.materialIndex >= static_cast<int>(mesh.materials.size()))
+        {
+            continue;
+        }
+        const MeshMaterial& own = mesh.materials[static_cast<size_t>(section.materialIndex)];
+        if (own.alphaMode == MeshMaterial::AlphaMode::Mask || IsClear(own))
         {
             return true;
         }
@@ -10851,8 +10880,10 @@ bool SceneRenderer::HasCutoutPart(const Mesh& mesh) const
 void SceneRenderer::DrawCasterParts(const Mesh& mesh, const glm::mat4& model, bool isInstanced, GLsizei copies)
 {
     // A part at a time: a cutout's by its image's alpha (graphics-quality.md
-    // M5), the rest by the depth program alone. The mesh's vertex array is
-    // bound, and the copies' too where instanced.
+    // M5), the rest by the depth program alone, but for a clear one: what
+    // lies behind a pane is in the sun, as it is behind an entity drawn
+    // see-through. The mesh's vertex array is bound, and the copies' too
+    // where instanced.
     AssetService* assets = Contexts::Get<AssetService>();
     for (const MeshSection& section : mesh.sections)
     {
@@ -10860,6 +10891,10 @@ void SceneRenderer::DrawCasterParts(const Mesh& mesh, const glm::mat4& model, bo
                                    section.materialIndex < static_cast<int>(mesh.materials.size()))
                                       ? &mesh.materials[static_cast<size_t>(section.materialIndex)]
                                       : nullptr;
+        if (own != nullptr && IsClear(*own))
+        {
+            continue;
+        }
         const GLuint image = (own != nullptr && own->alphaMode == MeshMaterial::AlphaMode::Mask)
                                  ? assets->TextureForName(own->baseColorTexture)
                                  : 0;
@@ -10900,7 +10935,7 @@ void SceneRenderer::DrawInstanceCasters(const InstanceDraw& draw)
         SetBackFacesCulled(draw.mesh.mesh->isClosed && AreCopiesUnmirrored(draw.firstCopy, draw.copyCount));
         glBindVertexArray(draw.mesh.mesh->vao);
         BindInstanceCopies(draw.firstCopy);
-        if (HasCutoutPart(*draw.mesh.mesh))
+        if (CastsByParts(*draw.mesh.mesh))
         {
             DrawCasterParts(*draw.mesh.mesh, glm::mat4(1.0f), true, draw.copyCount);
         }
@@ -11060,7 +11095,7 @@ SceneRenderer::ObjectGroup SceneRenderer::ResolveObjectLevels(const MeshRenderer
             hasBox = mesh.mesh->hasBounds;
             for (const MeshMaterial& part : mesh.mesh->materials)
             {
-                canInstance = canInstance && part.transmission <= 0.0f;
+                canInstance = canInstance && !IsSeenThrough(part);
             }
         }
         if (level == 0)
