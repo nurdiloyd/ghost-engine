@@ -16,6 +16,7 @@
 
 
 #include "Contexts/Editor/UI/Scenes/AEditorUIScene.h"
+#include "Contexts/Editor/UI/Scenes/ProjectScene/StillPicture.h"
 #include "Contexts/Editor/UI/Theme.h"
 #include "Contexts/Game/GameHost.h"
 #include "Contexts/Game/IGame.h"
@@ -137,6 +138,14 @@ public:
     ~EditorUIProjectScene() override;
     void DrawScene(int win_w, int win_h) override;
     void DrawGamePanel(int offsetX, int width, int win_h, int topOffset);
+    // The game drawn into its viewport, or the picture last drawn there shown
+    // again where nothing in it can have changed (StillPicture).
+    void DrawGamePicture(const GameViewport& viewport);
+    // Whether the game's picture may change from this frame to the next: a
+    // run that is stepped, a world still loading, a hand on a button or a key,
+    // an agent's change, a picture someone waits for. Not a pointer that only
+    // moves.
+    bool IsGamePictureMoving() const;
     // The game's frame rate under the Game view's frame, at the window's
     // bottom-right, the mirror of the agent status dot at its bottom-left.
     void DrawGameFramesPerSecond();
@@ -1891,5 +1900,6 @@ private:
     bool wasGameViewportShown = false;
     bool isMuteButtonHovered = false;
     bool isGamePictureLeftOut = false;
+    StillPicture stillPicture;
 
 };

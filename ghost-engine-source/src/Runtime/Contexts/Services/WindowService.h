@@ -92,14 +92,22 @@ public:
         Size,
         LinkEvent,
         LinkWindow,
+        LinkPointer,
         Count
     };
     static void NoteUserInput(Touch touch);
     static double SecondsSinceUserInput();
+    // The same for a touch that can change something: any but the pointer's
+    // own moves (Pointer, PointerEnter, and LinkPointer in a tab), which
+    // light a button and turn no world.
+    static double SecondsSinceUserActed();
     static long long TouchCount(Touch touch);
     static const char* TouchName(Touch touch);
     static void KeepDrawing();
     static bool TakeKeepDrawing();
+    // Whether this frame is one KeepDrawing asked for (what TakeKeepDrawing
+    // last answered).
+    static bool IsKeepDrawingFrame();
     // Whether the window the user sees is minimised: this process's own, or
     // the shell's for a tab.
     bool IsWindowMinimized() const;

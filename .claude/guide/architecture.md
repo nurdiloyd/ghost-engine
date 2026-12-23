@@ -26,7 +26,17 @@ what this file says, change it here, in the same commit.
   has it in a window with the keyboard. A run held by Pause stands still, so
   it is drawn as a stopped game is, and a frame no one can see (a tab behind,
   a window minimised) with nothing at work but a run leaves the game's
-  picture out and steps the run (`TabService::IsUnseen`). On Windows the
+  picture out and steps the run (`TabService::IsUnseen`). A frame drawn for
+  the interface alone (a pointer passing over a panel, a build's progress)
+  shows the viewport's last picture again (`StillPicture`, one copy on the
+  GPU) while nothing in it can have changed
+  (`EditorUIProjectScene::IsGamePictureMoving`: a stepped run, a world still
+  loading, a button held, any touch but a pointer's move or an agent's change
+  in the last second, a picture asked for), for a quarter of a second at a
+  time, so what that misses is on screen that much later at most (with an
+  idle editor's next frame at the latest); something
+  new that moves the picture with no touch asks for its frames with
+  `KeepDrawing`. On Windows the
   thread that draws runs a step above the others
   (`DrawAheadOfOthers`), so a build's compilers do not hold its frame.
   The agent server, the

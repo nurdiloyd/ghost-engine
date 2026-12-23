@@ -325,20 +325,26 @@ EditorUI::EditorUI()
     // takes the user's path from here (AgentServer::SetUserInputHandler).
     Contexts::Get<AgentServer>()->SetUserInputHandler([](const AgentServer::UserInputEvent& event)
     {
+        // Counted as the hand's own are, by the window's callbacks.
         if (event.type == "key")
         {
+            WindowService::NoteUserInput(WindowService::Touch::Key);
             HandleUserKey(event.key, event.action);
         }
         else if (event.type == "char")
         {
+            WindowService::NoteUserInput(WindowService::Touch::Character);
             HandleUserChar(event.codepoint);
         }
         else if (event.type == "scroll")
         {
+            WindowService::NoteUserInput(WindowService::Touch::Wheel);
             HandleUserScroll(0.0, event.scrollY);
         }
         else if (event.type == "mouse")
         {
+            WindowService::NoteUserInput(event.action == 1 || event.action == 2 ? WindowService::Touch::Button
+                                                                                : WindowService::Touch::Pointer);
             s_simulatedUserPointer.x = event.x;
             s_simulatedUserPointer.y = event.y;
             if (event.action == 1 || event.action == 2)

@@ -4307,6 +4307,8 @@ void EditorUIProjectScene::RegisterCommands()
                             {"goHomeMs", known(actionTiming.goHome)},
                             {"saveMs", known(actionTiming.save)},
                             {"saves", actionTiming.saves}};
+        // The viewport's pictures: drawn by the game, and shown again.
+        editor["gamePicture"] = {{"drawn", stillPicture.drawn}, {"shownAgain", stillPicture.shownAgain}};
 
         ProjectBuilder* builder = Contexts::Get<ProjectBuilder>();
         nlohmann::json buildState;

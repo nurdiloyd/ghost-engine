@@ -239,6 +239,12 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   the last five seconds, a build, a recording, a command waiting) or a
   picture is asked for, which always gets the game as it stands; its
   `game.render` numbers are the last picture's.
+  The game's picture is not drawn anew for a frame that is the interface's
+  alone: `editor.gamePicture` counts the pictures `drawn` and those
+  `shownAgain` (architecture.md, `StillPicture`), and
+  `GHOST_STILL_PICTURE=off` in the editor's environment draws every one, to
+  compare. `/screenshot` always has it drawn, so an old picture on screen is
+  looked for with the system's own (`PrintWindow`).
   Why one keeps waking is in `get_state`: `window.touches` counts the
   user's touches by where they came from (pointer, button, key, focus,
   size, a tab's link …) and `window.secondsSinceTouch` says when the last
@@ -314,7 +320,8 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   not count as driving. Wait it out, never work around it.
 - To test the user's path, send `/input` with the header
   `X-Ghost-As-User: 1` (Debug only): it takes the user's own path — no lock, no
-  activity — and its mouse stands in for the user's cursor for 5 s; two
+  activity — it counts as the user's touch (`window.touches`), and its mouse
+  stands in for the user's cursor for 5 s; two
   `key` 256 presses sent so while an agent drives take the app over.
 
 - `./ghost-engine-source/screenshot-debug.sh [out.png]` waits for the server and saves
