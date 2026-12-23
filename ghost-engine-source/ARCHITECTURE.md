@@ -49,7 +49,10 @@ The accurate sources are:
   `HeightfieldFine.cpp`'s, which also bakes them into a texture's texels and
   is optimised in every build; `SceneRenderer` keeps that texture, draws the
   window's tiles near the camera as nodes of their own and has every
-  heightfield pixel read it),
+  heightfield pixel read it), `GroundProgram.h` (the program that ground is
+  drawn by: the object program with what the scene leaves out compiled out,
+  compiled on a thread while the object program draws; a new part of the
+  ground's shader is listed there by the uniform that turns it off),
   objects alike but for their colour drawn together by instancing, a
   coarser mesh for the far ones (`SceneRenderer::PlaceObjects`), `src/Runtime/Infrastructure/Particles.h` (the
   particles a game writes into an object's ParticleSystem, drawn as

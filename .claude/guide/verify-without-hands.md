@@ -157,7 +157,12 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   `ambientOcclusionOnly` draws alone, white where nothing crowds, and
   its haze and clouds, `haze` and `clouds`, E35, and its heat's mirage,
   `mirage`, E43, which `mirageAlone` draws as its parts, red the share
-  mirrored, green the graze against its `degrees`); and the
+  mirrored, green the graze against its `degrees`, and the ground's own
+  program, `groundProgram`: off, the object program draws the ground, the
+  same picture, so hold a frame and shoot it both ways after a change to its
+  shader, `game.render.groundProgram` saying which drew; and price a part of
+  that shader by taking it out of the program, since switched off by its
+  uniform it is paid for still); and the
   GPU's ray
   tracing, `rayTracing`:
   whether this machine traces (`available`, `reason`) and each stage's GPU

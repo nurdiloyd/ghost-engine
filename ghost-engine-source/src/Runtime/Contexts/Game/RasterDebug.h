@@ -201,6 +201,11 @@ struct RasterDebugSettings
     // A ground layer's contour lines (E66b). Off, none, whatever the game
     // wrote.
     bool groundContours = true;
+    // A heightfield drawn by a program of its own, with what its scene leaves
+    // out compiled out (GroundProgram.h), once it is in. Off, by the object
+    // program, as everything else is: the same picture, to price the two
+    // against each other and to hold one beside the other.
+    bool groundProgram = true;
     // A scene's ambient occlusion (E29). Off, none, whatever the scene asks.
     bool ambientOcclusion = true;
     // The picture as that occlusion alone, white where nothing crowds a
@@ -319,6 +324,11 @@ struct RasterObjectCounts
     int heightfieldFineSendMicroseconds = 0;
     int heightfieldFinePresent = 0;
     float heightfieldFineReachMetres = 0.0f;
+    // The heightfields drawn, those of them drawn by a program of their own
+    // (GroundProgram.h), and how many of those programs are linked.
+    int groundDraws = 0;
+    int groundDrawsByOwnProgram = 0;
+    int groundPrograms = 0;
 };
 
 RasterObjectCounts& LastRasterObjects();

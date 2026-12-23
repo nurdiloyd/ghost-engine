@@ -6,6 +6,7 @@
 #include "Contexts/Game/CloudVolume.h"
 #include "Contexts/Game/GroundLayer.h"
 #include "Contexts/Game/Heightfield.h"
+#include "Contexts/Game/GroundProgram.h"
 #include "Contexts/Game/HeightfieldGlsl.h"
 #include "Contexts/Game/IGame.h"
 #include "Contexts/Game/LightTarget.h"
@@ -885,6 +886,8 @@ private:
     // uploads allocate nothing.
     std::vector<std::uint16_t> heightfieldDetailStaging;
     HeightfieldGlsl::Locations heightfieldLocations;
+    // The ground's own variant of the object program.
+    GroundProgram groundProgram;
     // The fine window's uploads (E58): a rectangle's texels as baked, kept,
     // so a frame's uploads allocate nothing; a square of none; the tiles
     // chosen this frame, a byte a tile of the square of tiles in reach, for
