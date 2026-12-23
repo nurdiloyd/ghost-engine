@@ -8,6 +8,7 @@
 #include "Contexts/Game/PictureCompleteness.h"
 #include "Contexts/Game/DefaultCamera.h"
 #include "Contexts/Game/FrameCapture.h"
+#include "Contexts/Game/PlayMode.h"
 #include "Contexts/Game/GroundLayer.h"
 #include "Contexts/Game/GroundLayerGlsl.h"
 #include "Contexts/Game/GroundLayerMarkPairs.h"
@@ -9632,7 +9633,11 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                                   ? std::clamp(environment.cameraGrainSize, 0.5f, 8.0f)
                                   : 1.0f;
             post.grainPixels = std::max(grainSize * static_cast<float>(targetHeight) / 1080.0f, 1.0f);
-            post.grainFrame = ++postGrainFrames;
+            // New with every frame of a run. A stopped world's stands still:
+            // the editor draws one again only now and then (StillPicture),
+            // and a grain that jumped with it would flicker.
+            postGrainFrames += g_isPlaying.load() ? 1u : 0u;
+            post.grainFrame = postGrainFrames;
         }
         if (debug.ink && std::isfinite(environment.cameraInk) && environment.cameraInk > 0.0f)
         {

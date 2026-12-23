@@ -25,9 +25,11 @@
 #include "Contexts/Services/WindowService.h"
 #include "Contexts/Editor/UI/UIService.h"
 #include "Contexts/Editor/Services/ProjectService.h"
+#include "Contexts/Game/AssetService.h"
 #include "Contexts/Game/GameHost.h"
 #include "Contexts/Game/PhysicsWorld.h"
 #include "Contexts/Game/GameLoader.h"
+#include "Contexts/Game/PictureCompleteness.h"
 #include "Contexts/Game/RenderTiming.h"
 #include "Contexts/Game/SceneParser.h"
 #include "Contexts/Services/AgentServer.h"
@@ -550,7 +552,7 @@ void EditorUIProjectScene::StopPlayMode()
             isGamePictureLeftOut = Contexts::Get<TabService>()->IsUnseen();
             if (!isGamePictureLeftOut)
             {
-                gameHost->RenderActiveGame(viewport, Theme::SceneBackground);
+                DrawGamePicture(viewport);
             }
             gameViewport = viewport;
         }
@@ -586,6 +588,84 @@ void EditorUIProjectScene::StopPlayMode()
     }
 }
 
+bool EditorUIProjectScene::IsGamePictureMoving() const
+{
+    // How long after something that can change the picture it is still drawn
+    // with every frame, for what that set moving to settle.
+    constexpr double kSettleSeconds = 1.0;
+
+    // A run that is stepped, now or in the last frame, after its picture.
+    GameHost* gameHost = Contexts::Get<GameHost>();
+    if (gameHost->IsRunning() && (gameHost->WillUpdateGame() || gameHost->DidUpdateGameLastFrame()))
+    {
+        return true;
+    }
+    // A picture still being put together: the game loading, its meshes and
+    // images coming in, its programs or its sky not made yet.
+    AssetService* assetService = Contexts::Get<AssetService>();
+    if (gameHost->IsGameLoading() || assetService->MeshesLoading() > 0 || assetService->TexturesLoading() > 0 ||
+        !PictureCompleteness::WasLastFrameWhole())
+    {
+        return true;
+    }
+    // A picture that is traced goes on getting better while it stands still.
+    if (Contexts::Get<RayTracingService>()->CanTrace())
+    {
+        return true;
+    }
+    // Someone who takes the picture as it is drawn, or counts its frames.
+    AgentServer* agentServer = Contexts::Get<AgentServer>();
+    if (agentServer->IsPictureAsked() || Contexts::Get<CommandRegistry>()->WaitingCount() > 0 ||
+        Contexts::Get<ScreenRecorder>()->IsRecording())
+    {
+        return true;
+    }
+    // Whatever moves on its own and says so (the particles of a selected
+    // system), a hand on a button, and what a hand or an agent did last.
+    IGLBridge* bridge = Contexts::Get<WindowService>()->GetBridge();
+    bool isButtonDown = bridge->IsLeftMouseButtonDown() || bridge->IsMiddleMouseButtonDown() ||
+                        bridge->IsRightMouseButtonDown() || Input::Editor::IsMouseDown(MouseButton::Left) ||
+                        Input::Editor::IsMouseDown(MouseButton::Middle) ||
+                        Input::Editor::IsMouseDown(MouseButton::Right);
+    return isButtonDown || WindowService::IsKeepDrawingFrame() ||
+           WindowService::SecondsSinceUserActed() < kSettleSeconds ||
+           agentServer->SecondsSinceLastChange() < kSettleSeconds;
+}
+
+void EditorUIProjectScene::DrawGamePicture(const GameViewport& viewport)
+{
+    GameHost* gameHost = Contexts::Get<GameHost>();
+    const IGame* activeGame = gameHost->ActiveGame();
+    const EditorCamera& camera = gameHost->SceneViewCamera();
+    StillPicture::Look look;
+    look.game = activeGame;
+    look.objectsVersion = activeGame != nullptr ? activeGame->ObjectsVersion() : 0;
+    look.view = gameHost->ActiveView();
+    look.selection = gameHost->SelectedObject();
+    look.gizmoMode = gameHost->ActiveGizmoMode();
+    look.cameraEye = camera.EyePosition();
+    look.cameraFocus = camera.FocusPoint();
+    look.cameraUp = camera.UpDirection();
+    look.background = Theme::SceneBackground;
+    look.x = viewport.framebufferX;
+    look.y = viewport.framebufferY;
+    look.width = viewport.framebufferWidth;
+    look.height = viewport.framebufferHeight;
+
+    bool isMoving = IsGamePictureMoving();
+    if (!isMoving && stillPicture.Show(look))
+    {
+        stillPicture.shownAgain++;
+        return;
+    }
+    gameHost->RenderActiveGame(viewport, Theme::SceneBackground);
+    stillPicture.drawn++;
+    if (!isMoving && PictureCompleteness::WasLastFrameWhole())
+    {
+        stillPicture.Keep(look);
+    }
+}
+
 void EditorUIProjectScene::DrawGameFramesPerSecond()
 {
     // How fast the game's picture is drawn: the last second of frames
@@ -597,11 +677,14 @@ void EditorUIProjectScene::DrawGameFramesPerSecond()
     // left edge is from the left, centred on the dot's height, in the branch
     // label's size and colour beside it. The editor's, so it is in no Game
     // view capture (/screenshot?view=game).
+    // A still picture shown again is no frame of the game's, and says nothing
+    // of how fast it is drawn: the number stays the last one of a picture
+    // that moved.
     constexpr double kRefreshSeconds = 0.25;
     using Clock = std::chrono::steady_clock;
     Clock::time_point now = Clock::now();
     if (framesPerSecondText.empty() ||
-        std::chrono::duration<double>(now - framesPerSecondWritten).count() >= kRefreshSeconds)
+        (std::chrono::duration<double>(now - framesPerSecondWritten).count() >= kRefreshSeconds && IsGamePictureMoving()))
     {
         double framesPerSecond = RenderTiming::FramesPerSecond();
         if (framesPerSecond <= 0.0)
@@ -3544,6 +3627,7 @@ void EditorUIProjectScene::DrawUnbuiltNotice(float left, float right, float top,
 
 void EditorUIProjectScene::GoHome()
 {
+    stillPicture.Release();
     // A field still being typed into is an edit that has not been written down
     // yet. Close it here, while the game is still loaded and can be asked what
     // it now says, and drop the history: it names objects in a world that is
