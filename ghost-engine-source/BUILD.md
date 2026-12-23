@@ -510,8 +510,8 @@ the log once, and nothing else happens.
 A game opens a room to its player's friends by `StoreRooms`
 (`Infrastructure/StoreRooms.h`) and knows no Steam: the player makes a lobby
 of friends, shows Steam's own list to ask some of them in, and carries what
-the machines say over Steam's relays (`src/Player/SteamRooms`), whole and in
-order. Who says yes to an invitation is told to the game, or starts it
+the machines say over the line Steam finds between them, its relays for the
+most part (`src/Player/SteamRooms`), whole and in order. Who says yes to an invitation is told to the game, or starts it
 (`+connect_lobby`). To try a room with no Steam, on one machine:
 
 ```bash

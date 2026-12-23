@@ -163,6 +163,7 @@ namespace SteamShapes
     constexpr int32_t ConfigSendBufferSize = 9;
     constexpr int32_t ConfigSendRateMin = 10;
     constexpr int32_t ConfigSendRateMax = 11;
+    constexpr int32_t ConfigTimeoutInitial = 24;
     constexpr int32_t MostMessageBytes = 512 * 1024;
 
     // The flat functions, by what steam_api_flat.h and steam_api.h declare.
@@ -181,6 +182,7 @@ namespace SteamShapes
     using HasFriendFunction = bool (*)(void* friends, uint64_t steamId, int flags);
     using InviteDialogFunction = void (*)(void* friends, uint64_t lobby);
     using IsOverlayEnabledFunction = bool (*)(void* utils);
+    using LaunchCommandLineFunction = int (*)(void* apps, char* outLine, int size);
 
     using CreateLobbyFunction = uint64_t (*)(void* matchmaking, int32_t type, int mostMembers);
     using JoinLobbyFunction = uint64_t (*)(void* matchmaking, uint64_t lobby);

@@ -63,7 +63,9 @@ static_assert(shapes::ConnectionStatusChanged::Id == SteamNetConnectionStatusCha
 
 SAME_SIZE(ConnectionStatus, SteamNetConnectionRealTimeStatus_t);
 SAME_PLACE(ConnectionStatus, qualityHere, SteamNetConnectionRealTimeStatus_t, m_flConnectionQualityLocal);
+SAME_PLACE(ConnectionStatus, ping, SteamNetConnectionRealTimeStatus_t, m_nPing);
 SAME_PLACE(ConnectionStatus, pendingReliable, SteamNetConnectionRealTimeStatus_t, m_cbPendingReliable);
+SAME_PLACE(ConnectionStatus, sentUnacknowledged, SteamNetConnectionRealTimeStatus_t, m_cbSentUnackedReliable);
 
 // Its destructor is its own, so it is read through one that has none.
 struct OpenMessage : SteamNetworkingMessage_t
@@ -89,6 +91,7 @@ static_assert(shapes::EndedByTheGame == k_ESteamNetConnectionEnd_App_Generic);
 static_assert(shapes::ConfigSendBufferSize == k_ESteamNetworkingConfig_SendBufferSize);
 static_assert(shapes::ConfigSendRateMin == k_ESteamNetworkingConfig_SendRateMin);
 static_assert(shapes::ConfigSendRateMax == k_ESteamNetworkingConfig_SendRateMax);
+static_assert(shapes::ConfigTimeoutInitial == k_ESteamNetworkingConfig_TimeoutInitial);
 static_assert(shapes::MostMessageBytes == k_cbMaxSteamNetworkingSocketsMessageSizeSend);
 
 // A function's type with every pointer and reference one pointer, every
@@ -167,6 +170,8 @@ SAME_CALL(FriendNameFunction, SteamAPI_ISteamFriends_GetFriendPersonaName);
 SAME_CALL(HasFriendFunction, SteamAPI_ISteamFriends_HasFriend);
 SAME_CALL(InviteDialogFunction, SteamAPI_ISteamFriends_ActivateGameOverlayInviteDialog);
 SAME_CALL(IsOverlayEnabledFunction, SteamAPI_ISteamUtils_IsOverlayEnabled);
+SAME_CALL(InterfaceFunction, SteamAPI_SteamApps_v009);
+SAME_CALL(LaunchCommandLineFunction, SteamAPI_ISteamApps_GetLaunchCommandLine);
 SAME_CALL(CreateLobbyFunction, SteamAPI_ISteamMatchmaking_CreateLobby);
 SAME_CALL(JoinLobbyFunction, SteamAPI_ISteamMatchmaking_JoinLobby);
 SAME_CALL(LeaveLobbyFunction, SteamAPI_ISteamMatchmaking_LeaveLobby);

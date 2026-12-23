@@ -12,8 +12,14 @@
 //     GHOST_STAND_IN_USER    who it is: "1:Ada" for one, "2:Bora" for another
 //     GHOST_STAND_IN_ACCEPTS 1 where a friend's invitation is said yes to
 //     GHOST_STAND_IN_RATE    bytes a second a connection carries at most
+//     GHOST_STAND_IN_ANSWERS milliseconds an answer to a call takes (30)
+//     GHOST_STAND_IN_NO_FRIENDS 1 where nobody at the door is a friend
+//     GHOST_STAND_IN_LAUNCH  what Steam says the game was started with
 //
-// Asking friends in asks every other user of the folder.
+// Asking friends in asks every other user of the folder. A lobby's files
+// deleted while it is open are Steam losing its host. Where the SDK's comments
+// leave no doubt it is as hard as they say: a listen socket closed takes the
+// connections it accepted with it and tells nobody.
 #define _CRT_SECURE_NO_WARNINGS
 #define NOMINMAX
 #include <winsock2.h>
@@ -61,6 +67,8 @@ namespace
         uint32_t listenSocket = 0;
         int32_t state = 0;
         bool hasGreeted = false;
+        // Closed here and still flushing what waits.
+        bool isLingering = false;
         std::string incoming;
         std::string outgoing;
         int rate = 256 * 1024;
@@ -74,6 +82,8 @@ namespace
     std::deque<Said> g_said;
     std::vector<unsigned char> g_lastSaid;
     std::map<uint64_t, Answer> g_answers;
+    // Answers on their way, each said once its time has come.
+    std::deque<std::pair<Clock::time_point, Said>> g_coming;
     uint64_t g_lastCall = 100;
     std::map<uint32_t, Connection> g_connections;
     uint32_t g_lastConnection = 1000;
@@ -142,7 +152,8 @@ namespace
         completed.call = call;
         completed.callback = Type::Id;
         completed.parameterSize = sizeof(Type);
-        g_said.push_back({CallCompleted::Id, BytesOf(completed)});
+        const int delay = std::atoi(Setting("GHOST_STAND_IN_ANSWERS", "30").c_str());
+        g_coming.push_back({Clock::now() + std::chrono::milliseconds(delay), {CallCompleted::Id, BytesOf(completed)}});
         return call;
     }
     void SayState(uint32_t handle, int32_t state, int32_t reason)
@@ -238,6 +249,11 @@ namespace
 
     void Step()
     {
+        while (!g_coming.empty() && Clock::now() >= g_coming.front().first)
+        {
+            g_said.push_back(g_coming.front().second);
+            g_coming.pop_front();
+        }
         while (g_listening != INVALID_SOCKET)
         {
             const SOCKET accepted = accept(g_listening, nullptr, nullptr);
@@ -259,8 +275,18 @@ namespace
         }
         for (uint32_t handle : handles)
         {
-            Take(handle);
-            Drain(g_connections[handle], false);
+            Connection& connection = g_connections[handle];
+            if (!connection.isLingering)
+            {
+                Take(handle);
+            }
+            Drain(connection, false);
+            if (connection.isLingering && connection.outgoing.empty())
+            {
+                shutdown(connection.socket, SD_SEND);
+                closesocket(connection.socket);
+                g_connections.erase(handle);
+            }
         }
         static Clock::time_point lookedAt;
         if (Clock::now() - lookedAt > std::chrono::milliseconds(250))
@@ -362,6 +388,19 @@ STAND_IN const char* SteamAPI_ISteamFriends_GetFriendPersonaName(void*, uint64_t
     g_text = g_text.empty() ? "[unknown]" : g_text;
     return g_text.c_str();
 }
+STAND_IN bool SteamAPI_ISteamFriends_HasFriend(void*, uint64_t, int)
+{
+    return Setting("GHOST_STAND_IN_NO_FRIENDS", "0") != "1";
+}
+STAND_IN void* SteamAPI_SteamApps_v009() { return &g_interface; }
+STAND_IN int SteamAPI_ISteamApps_GetLaunchCommandLine(void*, char* outLine, int size)
+{
+    const std::string line = Setting("GHOST_STAND_IN_LAUNCH", "");
+    const int length = std::min(int(line.size()), size - 1);
+    std::memcpy(outLine, line.data(), size_t(length));
+    outLine[length] = '\0';
+    return length;
+}
 STAND_IN void SteamAPI_ISteamFriends_ActivateGameOverlayInviteDialog(void*, uint64_t lobby)
 {
     std::error_code error;
@@ -448,6 +487,8 @@ STAND_IN bool SteamAPI_ISteamNetworkingUtils_SetConnectionConfigValueInt32(void*
     if (value == ConfigSendRateMax && g_connections.count(handle) != 0)
     {
         g_connections[handle].rate = number;
+        // Kept, to see how the rate was found.
+        std::ofstream(g_folder / ("rates-" + std::to_string(g_user)), std::ios::app) << number / 1024 << " ";
     }
     return true;
 }
@@ -522,15 +563,24 @@ STAND_IN bool SteamAPI_ISteamNetworkingSockets_CloseConnection(void*, uint32_t h
     }
     if (isLingering)
     {
-        Drain(found->second, true);
+        // Flushed in its own time, and the other end told only after: it is
+        // left here until then, and goes with its listen socket meanwhile.
+        found->second.isLingering = true;
+        return true;
     }
     shutdown(found->second.socket, SD_SEND);
     closesocket(found->second.socket);
     g_connections.erase(found);
     return true;
 }
-STAND_IN bool SteamAPI_ISteamNetworkingSockets_CloseListenSocket(void*, uint32_t)
+STAND_IN bool SteamAPI_ISteamNetworkingSockets_CloseListenSocket(void*, uint32_t listenSocket)
 {
+    // Those it accepted go with it, unsaid: their sockets are kept, so that
+    // the other end is told nothing and has to find out by itself.
+    for (auto each = g_connections.begin(); each != g_connections.end();)
+    {
+        each = (each->second.listenSocket == listenSocket) ? g_connections.erase(each) : std::next(each);
+    }
     closesocket(g_listening);
     g_listening = INVALID_SOCKET;
     std::error_code error;
@@ -541,7 +591,7 @@ STAND_IN int32_t SteamAPI_ISteamNetworkingSockets_SendMessageToConnection(void*,
                                                                           uint32_t size, int, int64_t*)
 {
     const auto found = g_connections.find(handle);
-    if (found == g_connections.end() || found->second.state != StateConnected)
+    if (found == g_connections.end() || found->second.state != StateConnected || found->second.isLingering)
     {
         return 3;
     }
@@ -602,8 +652,9 @@ STAND_IN int32_t SteamAPI_ISteamNetworkingSockets_GetConnectionRealTimeStatus(vo
     std::memset(outStatus, 0, sizeof(*outStatus));
     outStatus->state = found->second.state;
     outStatus->ping = 1;
+    // Of what comes from there, whatever becomes of what goes: 1 always.
     outStatus->qualityHere = 1.0f;
-    outStatus->qualityThere = 1.0f;
+    outStatus->qualityThere = -1.0f;
     outStatus->sendRate = found->second.rate;
     outStatus->pendingReliable = int32_t(found->second.outgoing.size());
     return ResultOk;

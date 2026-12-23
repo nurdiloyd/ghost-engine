@@ -28,21 +28,33 @@ namespace
     // What is put on a connection at once, well under Steam's most.
     constexpr size_t kPieceBytes = 128 * 1024;
     static_assert(kPieceBytes < static_cast<size_t>(MostMessageBytes), "A piece is one of Steam's messages.");
-    // The longest message taken: what a damaged length cannot pass.
+    // The longest message taken: what a damaged length cannot pass. A host
+    // tells a world; what it is told is short, whoever tells it.
     constexpr uint32_t kLongestMessageBytes = 512u * 1024u * 1024u;
+    constexpr uint32_t kLongestToldAHost = 1024u * 1024u;
+    // How much may wait for one peer: far past the largest world, a peer that
+    // does not keep up, or asks for more than anyone needs.
+    constexpr size_t kMostWaitingBytes = size_t(256) * 1024 * 1024;
     // How much waits inside Steam before it asks for no more.
     constexpr int kSendBufferBytes = 1024 * 1024;
     // How fast a connection sends, in bytes a second: where it begins (Steam's
     // own is a half of it, two minutes for a world of thirty megabytes), and
-    // how far it is moved by how much of what it sends arrives.
+    // how far it is moved by how much of what it sends arrives: a share of it
+    // under the first is more than the line bears, over the second more might
+    // be.
     constexpr int kFirstRate = 512 * 1024;
     constexpr int kLeastRate = 96 * 1024;
     constexpr int kMostRate = 4 * 1024 * 1024;
     constexpr std::chrono::milliseconds kRateEvery(500);
+    constexpr double kTooFastShare = 0.7;
+    constexpr double kAllArrivesShare = 0.9;
     // How long a host waits to see in its lobby who is at its door, and how
     // long who joins waits for the host.
     constexpr std::chrono::seconds kMemberWait(6);
     constexpr std::chrono::seconds kHostWait(20);
+    // How long after a lobby was lost and another not made it is asked for
+    // again: Steam is away.
+    constexpr std::chrono::seconds kAskAgainAfter(10);
     // The lobby's word for who listens: its owner changes when it leaves.
     const char* const kHostKey = "host";
 
@@ -54,6 +66,9 @@ namespace
         InterfaceFunction matchmaking = nullptr;
         InterfaceFunction sockets = nullptr;
         InterfaceFunction networkingUtils = nullptr;
+        InterfaceFunction apps = nullptr;
+        LaunchCommandLineFunction launchCommandLine = nullptr;
+        HasFriendFunction hasFriend = nullptr;
         GetSteamIdFunction getSteamId = nullptr;
         PersonaNameFunction personaName = nullptr;
         FriendNameFunction friendName = nullptr;
@@ -100,6 +115,9 @@ namespace
         take("SteamAPI_SteamMatchmaking_v009", outFunctions.matchmaking);
         take("SteamAPI_SteamNetworkingSockets_SteamAPI_v013", outFunctions.sockets);
         take("SteamAPI_SteamNetworkingUtils_SteamAPI_v004", outFunctions.networkingUtils);
+        take("SteamAPI_SteamApps_v009", outFunctions.apps);
+        take("SteamAPI_ISteamApps_GetLaunchCommandLine", outFunctions.launchCommandLine);
+        take("SteamAPI_ISteamFriends_HasFriend", outFunctions.hasFriend);
         take("SteamAPI_ISteamUser_GetSteamID", outFunctions.getSteamId);
         take("SteamAPI_ISteamFriends_GetPersonaName", outFunctions.personaName);
         take("SteamAPI_ISteamFriends_GetFriendPersonaName", outFunctions.friendName);
@@ -130,16 +148,30 @@ namespace
         return outMissing.empty();
     }
 
-    // The room this game was started for: Steam puts "+connect_lobby <id>" on
-    // its command line when its user says yes to a friend's room with the game
-    // not running.
-    uint64_t RoomOnTheCommandLine()
+    uint64_t RoomNamedIn(const char* line)
     {
-#ifdef _WIN32
-        const char* line = GetCommandLineA();
         const char* const kWord = "+connect_lobby";
         const char* found = (line != nullptr) ? std::strstr(line, kWord) : nullptr;
         return (found != nullptr) ? std::strtoull(found + std::strlen(kWord), nullptr, 10) : 0;
+    }
+
+    // The room this game was started for: its user said yes to a friend's with
+    // the game not running. Steam puts "+connect_lobby <id>" on the command
+    // line, or, for an app set so in Steamworks, says it only when asked.
+    uint64_t RoomStartedFor(const Functions& functions)
+    {
+        void* apps = functions.apps();
+        char line[1024] = {};
+        if (apps != nullptr && functions.launchCommandLine(apps, line, static_cast<int>(sizeof(line)) - 1) > 0)
+        {
+            const uint64_t room = RoomNamedIn(line);
+            if (room != 0)
+            {
+                return room;
+            }
+        }
+#ifdef _WIN32
+        return RoomNamedIn(GetCommandLineA());
 #else
         return 0;
 #endif
@@ -162,7 +194,12 @@ namespace
                 functions.setGlobalConfig(networkingUtils, ConfigSendBufferSize, kSendBufferBytes);
                 functions.setGlobalConfig(networkingUtils, ConfigSendRateMin, kFirstRate);
                 functions.setGlobalConfig(networkingUtils, ConfigSendRateMax, kFirstRate);
-                askedInto = RoomOnTheCommandLine();
+                functions.setGlobalConfig(networkingUtils, ConfigTimeoutInitial,
+                                          static_cast<int32_t>(std::chrono::milliseconds(kHostWait).count()));
+                // Finding the relays takes a few seconds, which a first room
+                // would wait: asked for now, as Steam advises.
+                functions.initRelay(networkingUtils);
+                askedInto = RoomStartedFor(functions);
             }
         }
 
@@ -190,14 +227,9 @@ namespace
         void Host(int mostFriends) override
         {
             Leave();
-            functions.initRelay(networkingUtils);
-            hosting = StoreRooms::Hosting::Opening;
             // The host is one of the lobby's members.
-            waitedCall = functions.createLobby(matchmaking, LobbyFriendsOnly, mostFriends + 1);
-            if (waitedCall == 0)
-            {
-                HostingFailed("the lobby was not asked for");
-            }
+            mostMembers = mostFriends + 1;
+            AskForALobby();
         }
 
         StoreRooms::Hosting HostingState() override
@@ -225,7 +257,7 @@ namespace
         void Join(std::uint64_t room) override
         {
             Leave();
-            functions.initRelay(networkingUtils);
+            joiningRoom = room;
             Peer host;
             host.comesBy = Clock::now() + kHostWait;
             peers.push_back(host);
@@ -238,9 +270,12 @@ namespace
 
         void Leave() override
         {
+            // Not lingered over: each is told at once that the line is closed,
+            // before the listening ends and takes them with it unsaid. The
+            // last frame of a room that ends is nothing to anyone.
             for (Peer& peer : peers)
             {
-                LetGo(peer);
+                LetGo(peer, false);
             }
             peers.clear();
             for (const AtTheDoor& waiting : door)
@@ -264,6 +299,7 @@ namespace
             }
             hosting = StoreRooms::Hosting::None;
             waitedCall = 0;
+            joiningRoom = 0;
             events.clear();
         }
 
@@ -281,6 +317,10 @@ namespace
             }
             to->outgoing += bytes;
             Flush(*to);
+            if (to->outgoing.size() - to->sentTo > kMostWaitingBytes)
+            {
+                Lose(peer, "it did not keep up with what it was sent");
+            }
         }
 
         void Drop(int peer) override
@@ -290,7 +330,7 @@ namespace
             {
                 // What was said to it last goes first: why it is let go of.
                 Flush(*gone);
-                LetGo(*gone);
+                LetGo(*gone, true);
             }
         }
 
@@ -302,8 +342,9 @@ namespace
 
         void Poll(std::vector<StoreRooms::Event>& outEvents) override
         {
-            LetMembersIn();
             const Clock::time_point now = Clock::now();
+            KeepTheLobby(now);
+            LetMembersIn();
             for (int number = 0; number < static_cast<int>(peers.size()); number++)
             {
                 Peer& peer = peers[static_cast<size_t>(number)];
@@ -328,8 +369,10 @@ namespace
             {
                 LobbyJoinRequested requested;
                 std::memcpy(&requested, parameter, sizeof(requested));
-                // One this machine is in already is not gone into again.
-                askedInto = (requested.lobby != lobby) ? requested.lobby : askedInto;
+                // One this machine is in already, or on its way into (a second
+                // press), is not gone into again.
+                const bool isHere = requested.lobby == lobby || requested.lobby == joiningRoom;
+                askedInto = isHere ? askedInto : requested.lobby;
             }
             else if (callback == ConnectionStatusChanged::Id &&
                      size >= static_cast<int32_t>(sizeof(ConnectionStatusChanged)))
@@ -358,7 +401,7 @@ namespace
                 }
                 else if (isWaited)
                 {
-                    HostingFailed("Steam made no lobby (" + std::to_string(created.result) + ")");
+                    NoLobby("Steam made no lobby (" + std::to_string(created.result) + ")");
                 }
                 else if (isThere)
                 {
@@ -379,7 +422,7 @@ namespace
                 {
                     Lose(0, "Steam did not let it into the lobby (" + std::to_string(entered.response) + ")");
                 }
-                else if (isIn && entered.lobby != lobby)
+                else if (isIn && entered.lobby != lobby && entered.lobby != joiningRoom)
                 {
                     functions.leaveLobby(matchmaking, entered.lobby);
                 }
@@ -399,8 +442,16 @@ namespace
             // What waits to be put on the connection, from `sentTo` on.
             std::string outgoing;
             size_t sentTo = 0;
+            // What Steam was handed, and how much of it had arrived when that
+            // was last looked at, with more waiting than went.
+            int64_t handed = 0;
+            int64_t arrived = 0;
+            bool wasFull = false;
+            Clock::time_point lookedAt;
+            Clock::time_point lookAgainAt;
             int rate = kFirstRate;
-            Clock::time_point rateAt;
+            // The most the line was found to bear; none yet.
+            int bears = 0;
         };
 
         // A connection asked for, not taken yet: who asks is not seen in the
@@ -430,21 +481,50 @@ namespace
             return -1;
         }
 
-        void HostingFailed(const std::string& why)
+        void AskForALobby()
         {
-            hosting = StoreRooms::Hosting::Failed;
+            hosting = StoreRooms::Hosting::Opening;
+            waitedCall = functions.createLobby(matchmaking, LobbyFriendsOnly, mostMembers);
+            if (waitedCall == 0)
+            {
+                NoLobby("the lobby was not asked for");
+            }
+        }
+
+        // A room that was open stays so for those in it, and its lobby is asked
+        // for again; one that never was is not opened.
+        void NoLobby(const std::string& why)
+        {
             LogService::Log("[Steam] No room is open to friends: " + why + ".");
+            hosting = (listenSocket != 0) ? StoreRooms::Hosting::Opening : StoreRooms::Hosting::Failed;
+            askAgainAt = Clock::now() + kAskAgainAfter;
+        }
+
+        // Steam takes its user out of the lobby when it loses them for a
+        // moment: the room said it was open and nobody could come in.
+        void KeepTheLobby(const Clock::time_point& now)
+        {
+            if (hosting == StoreRooms::Hosting::Open && functions.lobbyMemberCount(matchmaking, lobby) == 0)
+            {
+                LogService::Log("[Steam] The room's lobby is gone, and another is asked for.");
+                lobby = 0;
+                AskForALobby();
+            }
+            else if (hosting == StoreRooms::Hosting::Opening && waitedCall == 0 && now >= askAgainAt)
+            {
+                AskForALobby();
+            }
         }
 
         void OpenLobby(uint64_t made)
         {
             lobby = made;
-            listenSocket = functions.listen(sockets, 0, 0, nullptr);
+            listenSocket = (listenSocket != 0) ? listenSocket : functions.listen(sockets, 0, 0, nullptr);
             if (listenSocket == 0)
             {
                 functions.leaveLobby(matchmaking, lobby);
                 lobby = 0;
-                HostingFailed("Steam opened no line to listen on");
+                NoLobby("Steam opened no line to listen on");
                 return;
             }
             functions.setLobbyData(matchmaking, lobby, kHostKey, std::to_string(ownId).c_str());
@@ -489,15 +569,17 @@ namespace
             return false;
         }
 
-        // Who stands at the door is taken once they are seen in the lobby, and
-        // turned away when they are not for a while.
+        // Who stands at the door is taken once they are seen in the lobby, or
+        // when they are a friend (come by a lobby Steam has lost since), and
+        // turned away when they are neither for a while.
         void LetMembersIn()
         {
             const Clock::time_point now = Clock::now();
             for (size_t index = 0; index < door.size();)
             {
                 const AtTheDoor waiting = door[index];
-                const bool isMember = IsInTheLobby(waiting.steamId);
+                const bool isMember = IsInTheLobby(waiting.steamId) ||
+                                      functions.hasFriend(friends, waiting.steamId, RegularFriend);
                 if (!isMember && now < waiting.until)
                 {
                     index++;
@@ -561,12 +643,13 @@ namespace
             }
         }
 
-        // The connection given back to Steam, what waits in it sent first.
-        void LetGo(Peer& peer)
+        // The connection given back to Steam, what waits in it sent first when
+        // it is lingered over.
+        void LetGo(Peer& peer, bool isLingering)
         {
             if (peer.connection != 0)
             {
-                functions.closeConnection(sockets, peer.connection, EndedByTheGame, "let go", true);
+                functions.closeConnection(sockets, peer.connection, EndedByTheGame, "let go", isLingering);
                 peer.connection = 0;
             }
             peer.isGone = true;
@@ -580,7 +663,7 @@ namespace
             {
                 return;
             }
-            LetGo(*peer);
+            LetGo(*peer, false);
             StoreRooms::Event left;
             left.kind = StoreRooms::Event::Kind::Left;
             left.peer = number;
@@ -619,7 +702,7 @@ namespace
                     length |= static_cast<uint32_t>(static_cast<unsigned char>(peer.incoming[at + static_cast<size_t>(index)]))
                               << (8 * index);
                 }
-                if (length > kLongestMessageBytes)
+                if (length > ((listenSocket != 0) ? kLongestToldAHost : kLongestMessageBytes))
                 {
                     Lose(number, "what it said could not be read");
                     return;
@@ -652,6 +735,7 @@ namespace
                     break;
                 }
                 peer.sentTo += piece;
+                peer.handed += static_cast<int64_t>(piece);
             }
             if (peer.sentTo >= peer.outgoing.size())
             {
@@ -665,37 +749,59 @@ namespace
             }
         }
 
-        // Faster while more waits than goes and all of it arrives, slower as
-        // soon as some of it does not: Steam sends at the rate it is given and
-        // does not find one itself.
+        // Faster while more waits than goes and it arrives as fast as it goes,
+        // slower, to what does arrive, when it does not: Steam sends at the rate
+        // it is given and finds none itself. Told by what the other end has
+        // acknowledged, over half a second in which there was always more to
+        // send; the quality Steam names is that of what comes from there.
         void MoveRate(Peer& peer, const Clock::time_point& now)
         {
-            if (!peer.isOnTheLine || now - peer.rateAt < kRateEvery)
+            if (!peer.isOnTheLine || now < peer.lookAgainAt)
             {
                 return;
             }
-            peer.rateAt = now;
             ConnectionStatus status;
             std::memset(&status, 0, sizeof(status));
             if (functions.connectionStatus(sockets, peer.connection, &status, 0, nullptr) != ResultOk)
             {
                 return;
             }
-            const float arrives = status.qualityHere;
-            int rate = peer.rate;
-            if (arrives >= 0.0f && arrives < 0.9f)
+            const int64_t arrived = peer.handed - status.pendingReliable - status.sentUnacknowledged;
+            const int64_t arrivedSince = arrived - peer.arrived;
+            const double seconds = std::chrono::duration<double>(now - peer.lookedAt).count();
+            const bool isFull = status.pendingReliable > peer.rate / 8;
+            const bool isTold = peer.wasFull && isFull;
+            peer.arrived = arrived;
+            peer.lookedAt = now;
+            peer.lookAgainAt = now + kRateEvery;
+            peer.wasFull = isFull;
+            if (!isTold)
             {
-                rate = std::max(rate / 10 * 7, kLeastRate);
+                return;
             }
-            else if (status.pendingReliable > rate / 8 && (arrives < 0.0f || arrives > 0.97f))
+            const double arrives = static_cast<double>(std::max<int64_t>(arrivedSince, 0)) / std::max(seconds, 0.001);
+            const double share = arrives / static_cast<double>(peer.rate);
+            int rate = peer.rate;
+            if (share < kTooFastShare)
             {
-                rate = std::min(rate / 2 * 3, kMostRate);
+                rate = std::clamp(static_cast<int>(arrives), kLeastRate, peer.rate);
+                peer.bears = rate;
+            }
+            else if (share > kAllArrivesShare)
+            {
+                // By steps of a half until the line was once found full, and by
+                // small ones from there.
+                const bool isNearFull = peer.bears != 0 && peer.rate / 2 * 3 > peer.bears;
+                rate = std::min(isNearFull ? peer.rate / 100 * 108 : peer.rate / 2 * 3, kMostRate);
             }
             if (rate != peer.rate)
             {
                 peer.rate = rate;
                 functions.setConnectionConfig(networkingUtils, peer.connection, ConfigSendRateMin, rate);
                 functions.setConnectionConfig(networkingUtils, peer.connection, ConfigSendRateMax, rate);
+                // What is on its way went at the rate before.
+                peer.wasFull = false;
+                peer.lookAgainAt = now + std::chrono::milliseconds(std::clamp(2 * status.ping, 50, 1000));
             }
         }
 
@@ -711,6 +817,10 @@ namespace
         // What Steam was asked last, a lobby made or entered.
         uint64_t waitedCall = 0;
         uint64_t lobby = 0;
+        // The room gone into, from the asking on.
+        uint64_t joiningRoom = 0;
+        int mostMembers = 0;
+        Clock::time_point askAgainAt;
         uint32_t listenSocket = 0;
         std::vector<Peer> peers;
         std::vector<AtTheDoor> door;
