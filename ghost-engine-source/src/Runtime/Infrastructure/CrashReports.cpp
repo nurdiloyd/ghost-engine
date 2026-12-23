@@ -1,9 +1,11 @@
 #include "Infrastructure/CrashReports.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <filesystem>
 #include <system_error>
 
@@ -26,10 +28,14 @@
 
 namespace
 {
+    // What a report's own run's log is kept as, beside it.
+    const char* const kKeptLogEnding = ".log.txt";
+
     bool IsReportText(const std::filesystem::path& path)
     {
         const std::string name = path.filename().string();
-        return name.rfind("crash-", 0) == 0 && path.extension() == ".txt";
+        return name.rfind("crash-", 0) == 0 && path.extension() == ".txt" &&
+               name.find(kKeptLogEnding) == std::string::npos;
     }
 
 #ifdef _WIN32
@@ -42,6 +48,13 @@ namespace
     char s_application[kWordsLength] = {};
     char s_version[kWordsLength] = {};
     char s_logPath[kPathLength] = {};
+    // NoteFact's lines, "name: value" each.
+    constexpr int kMostFacts = 16;
+    char s_factNames[kMostFacts][64] = {};
+    char s_facts[kMostFacts][kWordsLength] = {};
+    // Room left on the stack for the filter when what ended the process was
+    // the stack's end.
+    constexpr ULONG kStackForReport = 64 * 1024;
     // One report a process: a second fault while the first is written (in
     // another thread, or in the handler) goes straight to the system.
     volatile LONG s_isWriting = 0;
@@ -86,6 +99,30 @@ namespace
     {
         DWORD written = 0;
         WriteFile(file, text, static_cast<DWORD>(std::strlen(text)), &written, nullptr);
+    }
+
+    // Asked through a pointer the compiler cannot see through: called by name
+    // it is a C function, which the compiler takes to throw nothing, and the
+    // catch below would be left out.
+    using RaiseFunction = void(WINAPI*)(DWORD, DWORD, DWORD, const ULONG_PTR*);
+    RaiseFunction volatile s_raise = RaiseException;
+
+    // What a C++ exception nothing caught says of itself: raised again as it
+    // came, and caught here.
+    void WordsOfException(const EXCEPTION_RECORD& record, char* outWords, size_t length)
+    {
+        try
+        {
+            s_raise(record.ExceptionCode, record.ExceptionFlags, record.NumberParameters, record.ExceptionInformation);
+        }
+        catch (const std::exception& thrown)
+        {
+            _snprintf_s(outWords, length, _TRUNCATE, "it says: %s\r\n", thrown.what());
+        }
+        catch (...)
+        {
+            _snprintf_s(outWords, length, _TRUNCATE, "it is no std::exception, and says nothing\r\n");
+        }
     }
 
     LONG WINAPI WriteReport(EXCEPTION_POINTERS* exception)
@@ -143,10 +180,29 @@ namespace
                             static_cast<unsigned long long>(exception->ExceptionRecord->ExceptionInformation[1]));
                 WriteText(text, line);
             }
-            _snprintf_s(line, sizeof(line), _TRUNCATE, "The log: %s\r\nThe dump is beside this file (.dmp).\r\n",
+            for (int fact = 0; fact < kMostFacts; fact++)
+            {
+                if (s_factNames[fact][0] != '\0')
+                {
+                    _snprintf_s(line, sizeof(line), _TRUNCATE, "%s: %s\r\n", s_factNames[fact], s_facts[fact]);
+                    WriteText(text, line);
+                }
+            }
+            _snprintf_s(line, sizeof(line), _TRUNCATE,
+                        "The log: %s (kept beside this file as .log.txt once the game has started again)\r\n"
+                        "The dump is beside this file (.dmp).\r\n",
                         s_logPath);
             WriteText(text, line);
             FlushFileBuffers(text);
+            // Last, since it runs the exception's own code: whatever becomes
+            // of it, the words above are written.
+            if (code == 0xE06D7363)
+            {
+                char words[kWordsLength] = {};
+                WordsOfException(*exception->ExceptionRecord, words, sizeof(words));
+                WriteText(text, words);
+                FlushFileBuffers(text);
+            }
             CloseHandle(text);
         }
 
@@ -214,8 +270,11 @@ void CrashReports::Install(const std::string& folder, const std::string& applica
         std::filesystem::path text = std::filesystem::u8path(reports[index]);
         std::filesystem::path dump = text;
         dump.replace_extension(".dmp");
+        std::filesystem::path log = text;
+        log.replace_extension(kKeptLogEnding);
         std::filesystem::remove(text, error);
         std::filesystem::remove(dump, error);
+        std::filesystem::remove(log, error);
     }
 #ifdef _WIN32
     const std::wstring wideFolder = std::filesystem::u8path(folder).wstring();
@@ -223,6 +282,8 @@ void CrashReports::Install(const std::string& folder, const std::string& applica
     strncpy_s(s_application, kWordsLength, application.c_str(), _TRUNCATE);
     strncpy_s(s_version, kWordsLength, version.c_str(), _TRUNCATE);
     strncpy_s(s_logPath, kPathLength, logPath.c_str(), _TRUNCATE);
+    ULONG stackForReport = kStackForReport;
+    SetThreadStackGuarantee(&stackForReport);
     SetUnhandledExceptionFilter(WriteReport);
     // An abort (an uncaught C++ exception ends in one), a pure call and an
     // invalid parameter end the process without an exception: each raises
@@ -236,6 +297,58 @@ void CrashReports::Install(const std::string& folder, const std::string& applica
     (void)version;
     (void)logPath;
 #endif
+}
+
+void CrashReports::NoteFact(const std::string& name, const std::string& value)
+{
+#ifdef _WIN32
+    for (int fact = 0; fact < kMostFacts; fact++)
+    {
+        if (s_factNames[fact][0] == '\0' || name == s_factNames[fact])
+        {
+            strncpy_s(s_facts[fact], kWordsLength, value.c_str(), _TRUNCATE);
+            strncpy_s(s_factNames[fact], sizeof(s_factNames[fact]), name.c_str(), _TRUNCATE);
+            return;
+        }
+    }
+#else
+    (void)name;
+    (void)value;
+#endif
+}
+
+bool CrashReports::KeepLogOfLast(const std::string& folder, const std::string& previousLogPath)
+{
+    const std::vector<std::string> reports = List(folder);
+    if (reports.empty())
+    {
+        return false;
+    }
+    std::error_code error;
+    const std::filesystem::path report = std::filesystem::u8path(reports.front());
+    std::filesystem::path kept = report;
+    kept.replace_extension(kKeptLogEnding);
+    const std::filesystem::path log = std::filesystem::u8path(previousLogPath);
+    if (std::filesystem::exists(kept, error) || !std::filesystem::is_regular_file(log, error))
+    {
+        return false;
+    }
+    const std::filesystem::file_time_type reportTime = std::filesystem::last_write_time(report, error);
+    if (error)
+    {
+        return false;
+    }
+    const std::filesystem::file_time_type logTime = std::filesystem::last_write_time(log, error);
+    if (error)
+    {
+        return false;
+    }
+    const auto apart = (reportTime > logTime) ? reportTime - logTime : logTime - reportTime;
+    if (apart > std::chrono::minutes(10))
+    {
+        return false;
+    }
+    return std::filesystem::copy_file(log, kept, std::filesystem::copy_options::overwrite_existing, error) && !error;
 }
 
 std::vector<std::string> CrashReports::List(const std::string& folder)

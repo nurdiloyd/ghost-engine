@@ -1,0 +1,81 @@
+#include "Infrastructure/SystemDialog.h"
+
+#include "Contexts/Services/LogService.h"
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
+namespace
+{
+    std::string& DialogTitle()
+    {
+        static std::string title = "Ghost Engine";
+        return title;
+    }
+
+    bool g_isSilent = false;
+
+#ifdef _WIN32
+    std::wstring Wide(const std::string& text)
+    {
+        const int length = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, nullptr, 0);
+        if (length <= 1)
+        {
+            return std::wstring();
+        }
+        std::wstring wide(static_cast<size_t>(length), L'\0');
+        MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, wide.data(), length);
+        wide.resize(static_cast<size_t>(length) - 1);
+        return wide;
+    }
+
+    int Show(const std::string& text, UINT style)
+    {
+        return MessageBoxW(nullptr, Wide(text).c_str(), Wide(DialogTitle()).c_str(),
+                           style | MB_SETFOREGROUND | MB_TASKMODAL);
+    }
+#endif
+}
+
+void SystemDialog::UseTitle(const std::string& title)
+{
+    if (!title.empty())
+    {
+        DialogTitle() = title;
+    }
+}
+
+const std::string& SystemDialog::Title()
+{
+    return DialogTitle();
+}
+
+void SystemDialog::SayNothing()
+{
+    g_isSilent = true;
+}
+
+void SystemDialog::Tell(const std::string& text)
+{
+    LogService::Error("[SystemDialog] " + text);
+#ifdef _WIN32
+    if (!g_isSilent)
+    {
+        Show(text, MB_OK | MB_ICONERROR);
+    }
+#endif
+}
+
+bool SystemDialog::AskToRetry(const std::string& text)
+{
+    LogService::Error("[SystemDialog] " + text);
+#ifdef _WIN32
+    return !g_isSilent && Show(text, MB_RETRYCANCEL | MB_ICONWARNING) == IDRETRY;
+#else
+    return false;
+#endif
+}

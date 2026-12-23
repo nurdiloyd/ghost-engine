@@ -1,6 +1,7 @@
 #pragma once
 #include <glad/glad.h>
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -116,6 +117,14 @@ namespace GLProgram
     // Nothing is remembered before it is called, so a process that never
     // draws a scene (a window's shell) neither warms nor writes.
     void BeginWarmUp(const std::string& directory, IGLBridge* bridge);
+
+    // Called after every program linked (or stage compiled) here, with how
+    // long it took: a first start links a game's programs in one frame, some
+    // twenty of them for the better part of a minute, and what draws the
+    // window meanwhile (the player's splash) can show between two that it is
+    // alive. Main thread; it may draw, and puts back what it bound. Null
+    // for none.
+    void SetLinkListener(std::function<void(double milliseconds)> listener);
 
     // Whether the worker is still compiling. Does not wait; the renderer
     // stops waiting for it after 60 s, and it stops after the program it is

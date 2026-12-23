@@ -40,6 +40,7 @@ public:
     bool IsWindowFocused() const override;
     bool ReadGamepad(GamepadState& outState) const override;
     void SetClipboardString(const char* str) const override;
+    std::string GetClipboardString() const override;
     double GetTime() const override;
 
     void SetDisplayMode(DisplayMode mode, int windowWidth, int windowHeight) override;

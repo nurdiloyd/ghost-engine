@@ -29,8 +29,21 @@
 #include <fstream>
 #include <memory>
 
+#ifdef _WIN32
+// A laptop with two graphics cards starts a program on the weak one unless it
+// says otherwise, and these two words, read from the executable itself by
+// NVIDIA's driver and by AMD's, are how it does.
+extern "C"
+{
+    __declspec(dllexport) unsigned long NvOptimusEnablement = 1;
+    __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+}
+#endif
+
 extern "C" IGame* GhostCreateGame()
 {
+    // The module is what the export shipped: nobody builds another over it.
+    GameLoader::OpenModulesInPlace();
     std::error_code error;
     std::filesystem::path projectDirectory = std::filesystem::absolute(Constants::BundledProjectDir, error);
     // The project's images, encoded by the export (E87), lie beside it.

@@ -8,6 +8,7 @@
 #include "Infrastructure/BootTrace.h"
 #include "Infrastructure/GLStateShadow.h"
 #include "Infrastructure/Input.h"
+#include "Infrastructure/SystemDialog.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -90,13 +91,7 @@ namespace
     // the version asked for there is no window to draw an explanation in.
     void RefuseToStart(const std::string& reason)
     {
-        LogService::Error("[GLBridge] " + reason);
-#ifdef _WIN32
-        int length = MultiByteToWideChar(CP_UTF8, 0, reason.c_str(), -1, nullptr, 0);
-        std::wstring wideReason(static_cast<size_t>(length), L'\0');
-        MultiByteToWideChar(CP_UTF8, 0, reason.c_str(), -1, wideReason.data(), length);
-        MessageBoxW(nullptr, wideReason.c_str(), L"Ghost Engine", MB_OK | MB_ICONERROR);
-#endif
+        SystemDialog::Tell(reason);
     }
 
     struct WindowRect
@@ -233,9 +228,9 @@ bool GLBridge::Initialize(int width, int height, const char* title, bool isVisib
     m_window = glfwCreateWindow(width, height, title, nullptr, nullptr);
     if (!m_window)
     {
-        RefuseToStart(std::string("Could not create a window with OpenGL ") + kContextName +
-                      ". Ghost Engine needs a graphics driver with OpenGL " + kContextName +
-                      " or newer; over Remote Desktop or in a virtual machine there may be none.");
+        RefuseToStart(SystemDialog::Title() + " needs a graphics card and a driver with OpenGL " + kContextName +
+                      ", and this computer offered none. Installing the newest driver from the card's maker (NVIDIA, "
+                      "AMD or Intel) usually mends it; over Remote Desktop or in a virtual machine there may be none.");
         glfwTerminate();
         return false;
     }
@@ -267,9 +262,10 @@ bool GLBridge::Initialize(int width, int height, const char* title, bool isVisib
         contextMajor > kContextMajor || (contextMajor == kContextMajor && contextMinor >= kContextMinor);
     if (GLAD_GL_VERSION_3_3 == 0 || !isNewEnough)
     {
-        RefuseToStart(std::string("This graphics driver offers OpenGL ") +
-                      reinterpret_cast<const char*>(glGetString(GL_VERSION)) + "; Ghost Engine needs OpenGL " +
-                      kContextName + " or newer.");
+        RefuseToStart(std::string("This computer's graphics driver offers OpenGL ") +
+                      reinterpret_cast<const char*>(glGetString(GL_VERSION)) + "; " + SystemDialog::Title() +
+                      " needs OpenGL " + kContextName + " or newer. Installing the newest driver from the graphics "
+                      "card's maker (NVIDIA, AMD or Intel) usually mends it.");
         return false;
     }
     LogService::Log(std::string("[GLBridge] GL_VERSION ") + reinterpret_cast<const char*>(glGetString(GL_VERSION)));
@@ -336,8 +332,10 @@ bool GLBridge::Initialize(int width, int height, const char* title, bool isVisib
     glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &samplersAStage);
     if (samplersAStage < kLeastSamplersAStage)
     {
-        RefuseToStart("This graphics driver lets one stage of a program read " + std::to_string(samplersAStage) +
-                      " textures; Ghost Engine needs " + std::to_string(kLeastSamplersAStage) + ".");
+        RefuseToStart("This computer's graphics driver lets one stage of a program read " +
+                      std::to_string(samplersAStage) + " textures; " + SystemDialog::Title() + " needs " +
+                      std::to_string(kLeastSamplersAStage) + ". Installing the newest driver from the graphics card's "
+                      "maker may mend it.");
         return false;
     }
 #endif
@@ -890,6 +888,12 @@ bool GLBridge::ReadGamepad(GamepadState& outState) const
 void GLBridge::SetClipboardString(const char* str) const
 {
     if (m_window) glfwSetClipboardString(m_window, str);
+}
+
+std::string GLBridge::GetClipboardString() const
+{
+    const char* text = (m_window != nullptr) ? glfwGetClipboardString(m_window) : nullptr;
+    return (text != nullptr) ? std::string(text) : std::string();
 }
 
 double GLBridge::GetTime() const

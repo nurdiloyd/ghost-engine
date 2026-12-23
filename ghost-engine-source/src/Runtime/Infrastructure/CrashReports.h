@@ -15,9 +15,11 @@
 //                                         build's .pdb files;
 //     crash-<UTC date>-<time>-<pid>.txt   what it was in words: the
 //                                         application and its version, the
-//                                         exception's code and address, the
-//                                         module it was in and how far into
-//                                         it, and where the log is;
+//                                         exception's code and address (a C++
+//                                         exception's own words), the module
+//                                         it was in and how far into it, the
+//                                         machine (NoteFact), and where the
+//                                         log is;
 //
 // and the process then ends as it would have. Nothing is sent anywhere: the
 // files stay on the player's disk. Elsewhere this does nothing: macOS writes
@@ -30,6 +32,19 @@ namespace CrashReports
     // log is written to. Once, early, from the main thread.
     void Install(const std::string& folder, const std::string& application, const std::string& version,
                  const std::string& logPath);
+
+    // A line about the machine or the run that a report should have ("GPU",
+    // "NVIDIA GeForce RTX 5080, driver 610.42"), written into every report from
+    // here on; said again under the same name it is written over. Kept in room
+    // made beforehand, so that writing it takes nothing from a broken process.
+    void NoteFact(const std::string& name, const std::string& value);
+
+    // At a start: the log of the run that left the newest report, kept beside
+    // it as "<report>.log.txt", so the report and what led to it go together.
+    // `previousLogPath` is that run's log (LogService::PreviousFilePath); one
+    // whose last line is far from the report's time is another run's and is
+    // left. True when it was kept.
+    bool KeepLogOfLast(const std::string& folder, const std::string& previousLogPath);
 
     // The reports' .txt files in `folder`, the newest first.
     std::vector<std::string> List(const std::string& folder);

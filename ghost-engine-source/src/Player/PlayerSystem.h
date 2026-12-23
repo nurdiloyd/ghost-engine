@@ -1,0 +1,30 @@
+#pragma once
+
+#include <functional>
+#include <string>
+
+// What a shipped game asks of the system it runs on, besides its window:
+// Windows' own, each doing nothing elsewhere. Main thread only.
+namespace PlayerSystem
+{
+    // Said while the main thread is long at something and takes no events (a
+    // first start's programs): the system then does not grey the window and
+    // call it not responding. No event is taken or handed on.
+    void NoteResponsive();
+
+    // Called when the session ends under the game (the computer shut down or
+    // restarted, the user signed out), before the system ends the process: the
+    // last chance to write the game. `nativeWindow` is the bridge's.
+    void WatchSessionEnd(void* nativeWindow, std::function<void()> onSessionEnding);
+
+    // Keeps the display from sleeping while a game is played on a pad, which
+    // the system does not count as the user being there. Said each frame; it
+    // asks the system only when the answer changes.
+    void KeepDisplayAwake(bool isAwake);
+
+    // The machine in words, for a crash report: the system's version, the
+    // processor and its threads, the memory.
+    std::string SystemVersion();
+    std::string Processor();
+    std::string Memory();
+}

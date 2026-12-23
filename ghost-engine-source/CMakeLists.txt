@@ -342,7 +342,8 @@ endif()
 # project links this beside its own sources and gets an application; the
 # GhostCreateGame the module macro defined is resolved at link time here, because
 # a player has exactly one game and knows which.
-add_library(ghost-player-main STATIC src/Player/PlayerMain.cpp src/Player/PlayerSplash.cpp src/Player/SteamPlatform.cpp)
+add_library(ghost-player-main STATIC src/Player/PlayerMain.cpp src/Player/PlayerSplash.cpp src/Player/PlayerSystem.cpp
+            src/Player/SteamPlatform.cpp)
 target_link_libraries(ghost-player-main PUBLIC ghost-engine-runtime)
 
 if(NOT GHOST_ENGINE_BUILD_EDITOR)

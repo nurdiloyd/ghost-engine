@@ -13,7 +13,10 @@
 // asks no header of the SDK's: the four functions it calls are Steam's flat C
 // ones, found by name. A game that names no app, an export without the
 // library, a machine without Steam: the player runs as it always has, and the
-// log says why Steam is not there.
+// log says why Steam is not there. The achievements' four functions are asked
+// for apart: a library without them leaves the achievements out and nothing
+// else. An achievement is one published for the app in Steamworks under the id
+// the game says; one that is not is named in the log once.
 //
 // A shipping player started outside Steam asks Steam to start it instead and
 // ends (RestartThroughSteamIfNeeded), as Valve asks of a game sold on Steam. A
@@ -36,8 +39,10 @@ namespace SteamPlatform
     // cannot: no library, no Steam running, the user not owning the app.
     bool Start(uint32_t appId);
 
-    // Steam's callbacks, and what keeps its overlay and presence up to date:
-    // once a frame. Nothing before Start or after Shutdown.
+    // Steam's callbacks, and what keeps its overlay and presence up to date;
+    // and the achievements the game gave since (StoreAchievements), each set
+    // on the user's stats where they have it not and stored together: once a
+    // frame. Nothing before Start or after Shutdown.
     void RunCallbacks();
 
     // Lets go of Steam, after the game has saved. Safe when never started.

@@ -2,6 +2,7 @@
 
 #include "Contexts/Services/LogService.h"
 #include "Infrastructure/ExecutablePath.h"
+#include "Infrastructure/StoreAchievements.h"
 
 #include <cstdlib>
 #include <string>
@@ -24,6 +25,12 @@ namespace
     using RestartAppIfNecessaryFunction = bool (*)(uint32_t appId);
     using RunCallbacksFunction = void (*)();
     using ShutdownFunction = void (*)();
+    // The user's stats (isteamuserstats.h): the interface, then what is asked
+    // of it, its pointer first.
+    using UserStatsFunction = void* (*)();
+    using GetAchievementFunction = bool (*)(void* userStats, const char* name, bool* outIsAchieved);
+    using SetAchievementFunction = bool (*)(void* userStats, const char* name);
+    using StoreStatsFunction = bool (*)(void* userStats);
 
     constexpr size_t SteamErrorMessageLength = 1024;
 
@@ -33,6 +40,10 @@ namespace
     RestartAppIfNecessaryFunction g_restartAppIfNecessary = nullptr;
     RunCallbacksFunction g_runCallbacks = nullptr;
     ShutdownFunction g_shutdown = nullptr;
+    UserStatsFunction g_userStats = nullptr;
+    GetAchievementFunction g_getAchievement = nullptr;
+    SetAchievementFunction g_setAchievement = nullptr;
+    StoreStatsFunction g_storeStats = nullptr;
 #endif
     bool g_isRunning = false;
 
@@ -79,7 +90,51 @@ namespace
             g_library = nullptr;
             return false;
         }
+        g_userStats = reinterpret_cast<UserStatsFunction>(GetProcAddress(g_library, "SteamAPI_SteamUserStats_v013"));
+        g_getAchievement = reinterpret_cast<GetAchievementFunction>(
+            GetProcAddress(g_library, "SteamAPI_ISteamUserStats_GetAchievement"));
+        g_setAchievement = reinterpret_cast<SetAchievementFunction>(
+            GetProcAddress(g_library, "SteamAPI_ISteamUserStats_SetAchievement"));
+        g_storeStats =
+            reinterpret_cast<StoreStatsFunction>(GetProcAddress(g_library, "SteamAPI_ISteamUserStats_StoreStats"));
+        if (g_userStats == nullptr || g_getAchievement == nullptr || g_setAchievement == nullptr ||
+            g_storeStats == nullptr)
+        {
+            LogService::Log("[Steam] steam_api64.dll has no user stats of the kind this player asks for: no "
+                            "achievement is given on Steam.");
+            g_userStats = nullptr;
+        }
         return true;
+    }
+
+    // Each achievement the game gave, set where the user has it not yet, and
+    // all of them stored at once: the store is what shows it and keeps it.
+    void GiveAchievements()
+    {
+        void* userStats = (g_userStats != nullptr) ? g_userStats() : nullptr;
+        if (userStats == nullptr)
+        {
+            return;
+        }
+        bool isAnySet = false;
+        for (const std::string& id : StoreAchievements::TakeGiven())
+        {
+            bool isAchieved = false;
+            if (!g_getAchievement(userStats, id.c_str(), &isAchieved))
+            {
+                LogService::Log("[Steam] The app has no achievement published as " + id + ".");
+                continue;
+            }
+            if (!isAchieved)
+            {
+                isAnySet = g_setAchievement(userStats, id.c_str()) || isAnySet;
+                LogService::Log("[Steam] Achievement " + id + " given.");
+            }
+        }
+        if (isAnySet && !g_storeStats(userStats))
+        {
+            LogService::Log("[Steam] The achievements could not be stored; they are given again at the next start.");
+        }
     }
 
     std::string InitResultName(int result)
@@ -203,6 +258,7 @@ void SteamPlatform::RunCallbacks()
     if (g_isRunning)
     {
         g_runCallbacks();
+        GiveAchievements();
     }
 #endif
 }

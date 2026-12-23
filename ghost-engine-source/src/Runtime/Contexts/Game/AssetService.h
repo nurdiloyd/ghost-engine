@@ -116,7 +116,9 @@ public:
     // what to draw instead, and is told once per name rather than per frame.
     // While it is being read (above), a mesh with no vertices, no sections
     // and no box, so it draws nothing and is picked by its object's scale;
-    // IsMeshLoading tells it apart.
+    // IsMeshLoading tells it apart. The pictures its materials name are part
+    // of it: until they are in too it is still loading, or a model first
+    // seen in a run would stand white for a few frames, bare of them.
     const Mesh* MeshForName(const std::string& assetName);
     bool IsMeshLoading(const std::string& assetName) const;
 
@@ -179,7 +181,13 @@ private:
     {
         Mesh mesh;
         std::filesystem::file_time_type writeTime;
+        // Read, but its materials' pictures were not all in the last time it
+        // was asked for: it counts as loading until they are.
+        bool awaitsPictures = false;
     };
+    // Whether every picture the mesh's materials name is in (or cannot be),
+    // asking for those nobody has yet.
+    bool ArePicturesIn(const Mesh& mesh);
 
     struct LoadedTexture
     {
