@@ -390,8 +390,55 @@ namespace
         }
     }
 
+    // --- Compiled ahead (GLProgram::BeginCompileAhead) ---
+
+    // The main thread's, but for `program` while the worker runs, which is
+    // the worker's alone, and the atomics, which it writes.
+    struct CompileAhead
+    {
+        // The first of the warm-up's contexts, kept when it is done.
+        void* context = nullptr;
+        IGLBridge* bridge = nullptr;
+        std::thread worker;
+        RememberedProgram program;
+        std::atomic<bool> isFinished{false};
+        std::atomic<bool> isWhole{false};
+        std::chrono::steady_clock::time_point startedAt;
+    };
+
+    CompileAhead& TheCompileAhead()
+    {
+        static CompileAhead ahead;
+        return ahead;
+    }
+
+    void RunCompileAhead(CompileAhead* ahead)
+    {
+        ahead->bridge->MakeBackgroundContextCurrent(ahead->context);
+        ahead->isWhole = CompileOnWorker(ahead->program);
+        glFinish();
+        ahead->bridge->MakeBackgroundContextCurrent(nullptr);
+        ahead->isFinished = true;
+    }
+
+    // Joins the worker once it is done, or, with shouldWait, waits for it,
+    // and says how long it took.
+    void CollectCompileAhead(CompileAhead& ahead, bool shouldWait)
+    {
+        if (!ahead.worker.joinable() || (!shouldWait && !ahead.isFinished))
+        {
+            return;
+        }
+        ahead.worker.join();
+        LogService::Log("[GLProgram] " + ahead.program.debugLabel +
+                        (ahead.isWhole ? " compiled ahead in " : " refused by the driver, compiled ahead, after ") +
+                        std::to_string(MillisecondsSince(ahead.startedAt)) + " ms.");
+        ahead.program = RememberedProgram();
+    }
+
     // Joins the reader once the warm-up is done (it joins its compilers
-    // first) and lets go of the contexts; with shouldWait, waits for it
+    // first) and lets go of the contexts but the first, which what is
+    // compiled ahead uses from then on; with shouldWait, waits for it
     // (EndWarmUp).
     void CollectWorker(WarmUp& warmUp, bool shouldWait)
     {
@@ -402,6 +449,12 @@ namespace
         warmUp.reader.join();
         for (void* context : warmUp.contexts)
         {
+            if (TheCompileAhead().context == nullptr)
+            {
+                TheCompileAhead().context = context;
+                TheCompileAhead().bridge = warmUp.bridge;
+                continue;
+            }
             warmUp.bridge->DestroyBackgroundContext(context);
         }
         warmUp.contexts.clear();
@@ -816,6 +869,13 @@ namespace GLProgram
         warmUp.shouldStop = true;
         warmUp.isWaiting = false;
         CollectWorker(warmUp, true);
+        CompileAhead& ahead = TheCompileAhead();
+        CollectCompileAhead(ahead, true);
+        if (ahead.context != nullptr)
+        {
+            ahead.bridge->DestroyBackgroundContext(ahead.context);
+            ahead.context = nullptr;
+        }
 
         KeptPrograms& kept = TheKeptPrograms();
         for (const auto& [key, program] : kept.released)
@@ -826,6 +886,36 @@ namespace GLProgram
         kept.released.clear();
         kept.isClosed = true;
         GLKeep::LetGoOfAll();
+    }
+
+    bool CanCompileAhead()
+    {
+        return TheWarmUp().isAvailable;
+    }
+
+    bool BeginCompileAhead(const char* vertexShaderSource, const char* fragmentShaderSource, const char* debugLabel)
+    {
+        CollectWorker(TheWarmUp(), false);
+        CompileAhead& ahead = TheCompileAhead();
+        if (IsCompilingAhead() || ahead.context == nullptr)
+        {
+            return false;
+        }
+        ahead.program.debugLabel = debugLabel;
+        ahead.program.stages.emplace_back(GL_VERTEX_SHADER, vertexShaderSource);
+        ahead.program.stages.emplace_back(GL_FRAGMENT_SHADER, fragmentShaderSource);
+        ahead.isFinished = false;
+        ahead.isWhole = false;
+        ahead.startedAt = std::chrono::steady_clock::now();
+        ahead.worker = std::thread(RunCompileAhead, &ahead);
+        return true;
+    }
+
+    bool IsCompilingAhead()
+    {
+        CompileAhead& ahead = TheCompileAhead();
+        CollectCompileAhead(ahead, false);
+        return ahead.worker.joinable();
     }
 
     WarmUpState ReadWarmUp()

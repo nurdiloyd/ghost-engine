@@ -7555,6 +7555,12 @@ void SceneRenderer::EnsureResources()
     {
         LogService::Error("[SceneRenderer] The object program did not link: nothing of the scene is drawn right.");
     }
+    else
+    {
+        // Before any uniform is given to it, which the ground's own program
+        // is handed on.
+        groundProgram.Initialize(shaderProgram, objectVertexShader, objectFragmentShader);
+    }
     heightfieldLocations.Find(shaderProgram);
     {
         GLint current = 0;
@@ -9140,8 +9146,20 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
             heightfieldLocations.Use(ground.placed->heightfield->Spec(), heightfieldEye, ground.placed->detailChunks != 0,
                                      RasterDebug().heightfieldCubic, RasterDebug().heightfieldPixelNormals,
                                      !RasterDebug().heightfieldSmoothNormals, ground.placed->fine);
-            DrawHeightfieldNodes(*ground.placed, ground.placed->nodes, ground.placed->fineNodes, heightfieldLocations,
-                                 viewProjection);
+            // By its own program once that is in (GroundProgram.h), given
+            // what the object program was just given.
+            const HeightfieldGlsl::Locations* ownLocations =
+                RasterDebug().groundProgram ? groundProgram.Use(ground.placed->heightfield->HasFine()) : nullptr;
+            DrawHeightfieldNodes(*ground.placed, ground.placed->nodes, ground.placed->fineNodes,
+                                 (ownLocations != nullptr) ? *ownLocations : heightfieldLocations, viewProjection);
+            RasterObjectCounts& counts = LastRasterObjects();
+            counts.groundDraws++;
+            if (ownLocations != nullptr)
+            {
+                counts.groundDrawsByOwnProgram++;
+                glUseProgram(shaderProgram);
+            }
+            counts.groundPrograms = groundProgram.VariantCount();
             heightfieldLocations.Stop();
             if (isOnGroundLayer)
             {
@@ -14332,6 +14350,7 @@ SceneRenderer::~SceneRenderer()
     textMesh.Release();
     glyphAtlases.clear();
     meshLibrary.Shutdown();
+    groundProgram.Release();
     if (shaderProgram)
     {
         GLProgram::ReleaseProgram(shaderProgram);
