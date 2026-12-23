@@ -22,8 +22,26 @@
 
 #include <cmath>
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 namespace
 {
+    // The thread that draws goes a step before the others. It works a
+    // millisecond or two of a frame's eight, and a project's build runs a
+    // compiler on every core but one: beside fifteen of them it waited up to
+    // 60 ms for its turn, and a step ahead no more than 3, the build taking
+    // no longer. (The compilers put behind instead kept the frame as well,
+    // and left the user's build behind every other session's.) On a Mac the
+    // system does it for an application's main thread itself.
+    void DrawAheadOfOthers()
+    {
+#ifdef _WIN32
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+#endif
+    }
+
     // How long after the user last touched the window its frames still come
     // at full pace, for what the touch set moving to settle: a hover, a
     // scroll, a camera gliding to where it was sent, a panel opening.
@@ -94,6 +112,7 @@ void ApplicationContextController::Run()
         return;
     }
 
+    DrawAheadOfOthers();
     IGLBridge* bridge = winSvc->GetBridge();
     
     bridge->SetRefreshCallback([this, bridge]() 
@@ -135,7 +154,9 @@ double ApplicationContextController::SecondsToWait() const
     const char* workingReason = tabService->WorkingReason();
     if (workingReason != nullptr)
     {
-        tabService->NotePace(workingReason);
+        // A run no one can see is told apart: its frames step the game and
+        // leave its picture out (EditorUIProjectScene::DrawGamePanel).
+        tabService->NotePace(tabService->IsUnseen() ? "run unseen" : workingReason);
         return 0.0;
     }
     WindowService* windowService = Contexts::Get<WindowService>();

@@ -422,8 +422,11 @@ namespace
     // When the user last touched the window, by the steady clock's
     // nanoseconds; 0 never.
     std::atomic<long long> g_lastUserInputNanoseconds{0};
+    // The same of a touch that was more than the pointer moving.
+    std::atomic<long long> g_lastUserActNanoseconds{0};
     // A frame asked for by something drawn that moves, main thread only.
     bool g_isKeepDrawingAsked = false;
+    bool g_isKeepDrawingFrame = false;
     std::atomic<long long> g_touchCounts[static_cast<int>(WindowService::Touch::Count)] = {};
 
     long long SteadyNanosecondsNow()
@@ -432,11 +435,25 @@ namespace
                    std::chrono::steady_clock::now().time_since_epoch())
             .count();
     }
+
+    double SecondsSinceNanoseconds(long long last)
+    {
+        if (last == 0)
+        {
+            return std::numeric_limits<double>::infinity();
+        }
+        return static_cast<double>(SteadyNanosecondsNow() - last) / 1e9;
+    }
 }
 
 void WindowService::NoteUserInput(Touch touch)
 {
-    g_lastUserInputNanoseconds.store(SteadyNanosecondsNow(), std::memory_order_relaxed);
+    long long now = SteadyNanosecondsNow();
+    g_lastUserInputNanoseconds.store(now, std::memory_order_relaxed);
+    if (touch != Touch::Pointer && touch != Touch::PointerEnter && touch != Touch::LinkPointer)
+    {
+        g_lastUserActNanoseconds.store(now, std::memory_order_relaxed);
+    }
     g_touchCounts[static_cast<int>(touch)].fetch_add(1, std::memory_order_relaxed);
 }
 
@@ -471,6 +488,8 @@ const char* WindowService::TouchName(Touch touch)
             return "linkEvent";
         case Touch::LinkWindow:
             return "linkWindow";
+        case Touch::LinkPointer:
+            return "linkPointer";
         default:
             return "";
     }
@@ -478,12 +497,12 @@ const char* WindowService::TouchName(Touch touch)
 
 double WindowService::SecondsSinceUserInput()
 {
-    long long last = g_lastUserInputNanoseconds.load(std::memory_order_relaxed);
-    if (last == 0)
-    {
-        return std::numeric_limits<double>::infinity();
-    }
-    return static_cast<double>(SteadyNanosecondsNow() - last) / 1e9;
+    return SecondsSinceNanoseconds(g_lastUserInputNanoseconds.load(std::memory_order_relaxed));
+}
+
+double WindowService::SecondsSinceUserActed()
+{
+    return SecondsSinceNanoseconds(g_lastUserActNanoseconds.load(std::memory_order_relaxed));
 }
 
 void WindowService::KeepDrawing()
@@ -493,9 +512,14 @@ void WindowService::KeepDrawing()
 
 bool WindowService::TakeKeepDrawing()
 {
-    bool isAsked = g_isKeepDrawingAsked;
+    g_isKeepDrawingFrame = g_isKeepDrawingAsked;
     g_isKeepDrawingAsked = false;
-    return isAsked;
+    return g_isKeepDrawingFrame;
+}
+
+bool WindowService::IsKeepDrawingFrame()
+{
+    return g_isKeepDrawingFrame;
 }
 
 bool WindowService::IsWindowMinimized() const

@@ -1485,6 +1485,13 @@ void RegisterGameHostCommands(GameHost& gameHost)
                                            {"sendMicroseconds", objects.heightfieldFineSendMicroseconds},
                                            {"present", objects.heightfieldFinePresent},
                                            {"reachMetres", objects.heightfieldFineReachMetres}}}};
+        // The heightfields the last frame drew and how many of them by a
+        // program of their own (GroundProgram.h), the variants of it linked,
+        // and whether one is being compiled now.
+        game["render"]["groundProgram"] = {{"draws", objects.groundDraws},
+                                           {"byOwnProgram", objects.groundDrawsByOwnProgram},
+                                           {"variants", objects.groundPrograms},
+                                           {"compiling", GLProgram::IsCompilingAhead()}};
         // What a raster frame's setting up has cost the CPU, summed since
         // the process began (sands-engine.md E82): two reads price the
         // frames between them.
@@ -1625,7 +1632,9 @@ void RegisterGameHostCommands(GameHost& gameHost)
         "the vertices) or `heightfieldSmoothNormals` (lit where it has no detail from a cubic spline through its "
         "samples in twos, a slope with no step of the samples' lattice in it; off, from the samples half a sample "
         "either way, a brink's light a line that steps with the lattice), or `groundMarks` (a ground layer's marks; off, unmarked), or `groundLines` (a ground layer's lines and its outline; off, "
-        "none), or `groundContours` (a ground layer's contour lines; off, none), or `ambientOcclusion` (the "
+        "none), or `groundContours` (a ground layer's contour lines; off, none), or `groundProgram` (a heightfield "
+        "drawn by a program of its own with what its scene leaves out compiled out; off, by the object program, the "
+        "same picture), or `ambientOcclusion` (the "
         "scene's ambient occlusion; off, none), or `skinning` (an Animator's pose skinned and drawn; off, every rigged "
         "mesh in its rest pose), or `textureCompression` (a mesh's own maps block compressed as they load, a colour map BC1 or BC3, a metal-roughness map and a normal map BC5; off, every texture loaded from then on RGBA8, one already in kept as it is until the project is opened again); and on again. Each is optional; everything on is the picture a game ships. "
         "`checkSkinning` on reads the next pose skinned back from the GPU, logs its largest difference from the "
@@ -1710,6 +1719,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
           {"groundMarks", {{"type", "boolean"}}},
           {"groundLines", {{"type", "boolean"}}},
           {"groundContours", {{"type", "boolean"}}},
+          {"groundProgram", {{"type", "boolean"}}},
           {"ambientOcclusion", {{"type", "boolean"}}},
           {"ambientOcclusionOnly", {{"type", "boolean"}}},
           {"skinning", {{"type", "boolean"}}},
@@ -1789,6 +1799,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
         debug.groundMarks = args.value("groundMarks", debug.groundMarks);
         debug.groundLines = args.value("groundLines", debug.groundLines);
         debug.groundContours = args.value("groundContours", debug.groundContours);
+        debug.groundProgram = args.value("groundProgram", debug.groundProgram);
         debug.ambientOcclusion = args.value("ambientOcclusion", debug.ambientOcclusion);
         debug.ambientOcclusionOnly = args.value("ambientOcclusionOnly", debug.ambientOcclusionOnly);
         debug.skinning = args.value("skinning", debug.skinning);
@@ -1876,6 +1887,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
                                                         {"groundMarks", debug.groundMarks},
                                                         {"groundLines", debug.groundLines},
                                                         {"groundContours", debug.groundContours},
+                                                        {"groundProgram", debug.groundProgram},
                                                         {"ambientOcclusion", debug.ambientOcclusion},
                                                         {"ambientOcclusionOnly", debug.ambientOcclusionOnly},
                                                         {"skinning", debug.skinning},

@@ -106,9 +106,9 @@ AgentServer.h, PhysicsWorld.h, AudioService.h, PathTracer.h.
 - MAIN THREAD ONLY: the EnTT registry, behaviour modules and their instances,
   every OpenGL call, every Metal object of the path tracer, every call into a
   `PhysicsWorld` and every `AudioService` call.
-- The exceptions to it: `GLProgram`'s warm-up threads, on hidden contexts of their
-  own; the tracer's kernels and upscalers, made on Metal's own queues and
-  published through an atomic or under a mutex. A Metal command buffer's
+- The exceptions to it: `GLProgram`'s warm-up and compile-ahead threads, on
+  hidden contexts of their own; the tracer's kernels and upscalers, made on
+  Metal's own queues and published through an atomic or under a mutex. A Metal command buffer's
   completion handler sets only atomics in a block it holds by `shared_ptr`, never
   `this`.
 - Workers (`MeshReader`, `TextureDecoder`, `AtmosphereBuilder`, `FrameCapture`,
@@ -184,6 +184,8 @@ into new code.
   behaviour dispatch in SceneService)? Update every other sync point in the same
   commit. Changed the shape of anything in `GhostBehaviour.h`? Bump
   `GHOST_BEHAVIOUR_ABI_VERSION` too.
+- Added a part to the ground's shader? List the uniform that turns it off in
+  `GroundProgram.cpp`'s `kSwitches`, or every ground without it pays for it.
 - Changed `IGame`, `GameViewport`, `GameFrame` or a runtime service a game calls? Bump
   `GHOST_MODULE_ABI_VERSION` in the same commit.
 - End of session: `git status` clean, or one `wip(scope): ...` commit on the work's own

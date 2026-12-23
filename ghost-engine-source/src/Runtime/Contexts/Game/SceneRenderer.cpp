@@ -8,6 +8,7 @@
 #include "Contexts/Game/PictureCompleteness.h"
 #include "Contexts/Game/DefaultCamera.h"
 #include "Contexts/Game/FrameCapture.h"
+#include "Contexts/Game/PlayMode.h"
 #include "Contexts/Game/GroundLayer.h"
 #include "Contexts/Game/GroundLayerGlsl.h"
 #include "Contexts/Game/GroundLayerMarkPairs.h"
@@ -3758,118 +3759,6 @@ void main()
     vec3 objectPerPixelY = dFdy(vObjectPosition);
 )GLSL"
     // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
-    R"GLSL(    // The floor's relief (sands-engine.md E123): a ground layer's bare
-    // floor drawn with the height its metal-roughness map keeps in blue (0
-    // the bottom of a joint, 1 a stone's top; the floor has no metal), its
-    // top at the floor's level and its joints below it. The eye's ray is
-    // marched down through that height (parallax occlusion) and its images
-    // are read where the ray met it, so a stone's edge hides its joint.
-    // Near the camera, fading out toward its reach; the derivatives the
-    // images are read with stay the floor's own, so no seam shows.
-    // What the layer left on its floor (E125): how high it stands in the
-    // joints here, in drifts over the world.
-    float floorLeftLevel = 0.0;
-    float floorLeftDrift = 0.0;
-    if (u_hasGroundLayer == 1 && u_heightfield == 1 && u_hasMetallicRoughnessMap == 1 &&
-        (u_groundLayerFloorLeft.x > 0.0 || u_groundLayerFloorLeft.w > 0.0))
-    {
-        vec2 place = vWorldPosition.xz / max(u_groundLayerFloorLeft.z, 0.01);
-        floorLeftDrift = 0.65 * GroundLayerNoise(place) + 0.35 * GroundLayerNoise(place * 3.7 + vec2(31.0, 7.0));
-        float held = smoothstep(0.88 - u_groundLayerFloorLeft.x, 1.12 - u_groundLayerFloorLeft.x, floorLeftDrift);
-        floorLeftLevel = (u_groundLayerFloorLeft.x > 0.0) ? u_groundLayerFloorLeft.y * held : 0.0;
-    }
-    float floorReliefDepth = 0.0;
-    float floorReliefShare = 0.0;
-    float floorReliefMost = 0.0;
-    mat2 floorStPerMetre = mat2(0.0);
-    if (u_hasGroundLayer == 1 && u_heightfield == 1 && u_groundLayerFloorRelief.x > 0.0 &&
-        u_hasMetallicRoughnessMap == 1)
-    {
-        float fromCamera = length(vWorldPosition - u_cameraPosition);
-        floorReliefShare = 1.0 - smoothstep(0.6 * u_groundLayerFloorRelief.y, u_groundLayerFloorRelief.y, fromCamera);
-        // How the images' coordinates move a metre across the floor, from
-        // the two derivatives: the floor is level, so its x and z are enough.
-        mat2 metresPerPixel = mat2(positionPerPixelX.xz, positionPerPixelY.xz);
-        float metresDeterminant = determinant(metresPerPixel);
-        if (floorReliefShare > 0.0 && abs(metresDeterminant) > 1e-14)
-        {
-            floorStPerMetre = mat2(stPerPixelX, stPerPixelY) * inverse(metresPerPixel);
-            floorReliefMost = u_groundLayerFloorRelief.x * floorReliefShare;
-            vec3 ray = normalize(vWorldPosition - u_cameraPosition);
-            vec2 shiftPerDepth = floorStPerMetre * (ray.xz / max(-ray.y, 0.08));
-            // More steps the flatter the ray, as it crosses more of the height.
-            float steps = mix(32.0, 10.0, clamp(-ray.y, 0.0, 1.0));
-            float stepDepth = floorReliefMost / steps;
-            float gapBefore = floorReliefMost *
-                              (1.0 - GroundLayerFloorHeight(st, stPerPixelX, stPerPixelY, floorLeftLevel));
-            float depthBefore = 0.0;
-            float metDepth = 0.0;
-            if (gapBefore > 0.0)
-            {
-                metDepth = floorReliefMost;
-                for (int marchStep = 1; marchStep <= 32; marchStep++)
-                {
-                    if (float(marchStep) > steps)
-                    {
-                        break;
-                    }
-                    float depth = float(marchStep) * stepDepth;
-                    float surface = floorReliefMost * (1.0 - GroundLayerFloorHeight(st + shiftPerDepth * depth,
-                                                                                    stPerPixelX, stPerPixelY,
-                                                                                    floorLeftLevel));
-                    float gap = surface - depth;
-                    if (gap <= 0.0)
-                    {
-                        // Between the last two steps the crossing is halved
-                        // down five times, then met on the line between, so a
-                        // stone's edge is smooth and not a stair of steps.
-                        float above = depthBefore;
-                        float below = depth;
-                        float gapAbove = gapBefore;
-                        float gapBelow = gap;
-                        for (int halving = 0; halving < 5; halving++)
-                        {
-                            float middle = 0.5 * (above + below);
-                            float gapMiddle = floorReliefMost *
-                                              (1.0 - GroundLayerFloorHeight(st + shiftPerDepth * middle, stPerPixelX,
-                                                                            stPerPixelY, floorLeftLevel)) -
-                                              middle;
-                            if (gapMiddle > 0.0)
-                            {
-                                above = middle;
-                                gapAbove = gapMiddle;
-                            }
-                            else
-                            {
-                                below = middle;
-                                gapBelow = gapMiddle;
-                            }
-                        }
-                        metDepth = above + (below - above) * gapAbove / max(gapAbove - gapBelow, 1e-6);
-                        break;
-                    }
-                    gapBefore = gap;
-                    depthBefore = depth;
-                }
-            }
-            floorReliefDepth = metDepth;
-            st = st + shiftPerDepth * floorReliefDepth;
-        }
-    }
-    // Where the floor's images are read here, its special stones' among them
-    // (E125 c); the stone a point lies on is still told by st.
-    vec2 readSt = (u_hasGroundLayer == 1 && u_heightfield == 1) ? GroundLayerFloorRead(st) : st;
-    // Where the eye's ray met what the layer left, not a stone (E125).
-    float floorLeft = 0.0;
-    float floorStoneHeight = 1.0;
-    if (u_hasGroundLayer == 1 && u_heightfield == 1 && u_hasMetallicRoughnessMap == 1 &&
-        (floorLeftLevel > 0.0 || u_groundLayerFloorLeft.w > 0.0))
-    {
-        floorStoneHeight = GroundLayerFloorHeight(st, stPerPixelX, stPerPixelY, 0.0);
-        floorLeft = (floorLeftLevel > 0.0) ? smoothstep(-0.03, 0.05, floorLeftLevel - floorStoneHeight) : 0.0;
-    }
-)GLSL"
-    // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
     R"GLSL(    // A heightfield's fine window (E58). Past where a sample is a pixel wide
     // the pixel reads its spread: how much of it is drawn from the fine
     // samples and how much of that stands over the bank's foot, a mean over
@@ -4299,6 +4188,119 @@ void main()
     // its own images are not read (E18), and the picture is the same.
     float groundWhole = groundCover + groundSide;
     bool isUnderLayer = groundWhole >= 1.0;
+    // The floor's relief (sands-engine.md E123): a ground layer's bare
+    // floor drawn with the height its metal-roughness map keeps in blue (0
+    // the bottom of a joint, 1 a stone's top; the floor has no metal), its
+    // top at the floor's level and its joints below it. The eye's ray is
+    // marched down through that height (parallax occlusion) and its images
+    // are read where the ray met it, so a stone's edge hides its joint.
+    // Near the camera, fading out toward its reach; the derivatives the
+    // images are read with stay the floor's own, so no seam shows.
+    // None of it where the layer lies whole and nothing of the floor shows,
+    // so what is worked out here is read nowhere: a pixel of whole sand
+    // marched as many steps as one of bare floor.
+    // What the layer left on its floor (E125): how high it stands in the
+    // joints here, in drifts over the world.
+    float floorLeftLevel = 0.0;
+    float floorLeftDrift = 0.0;
+    if (!isUnderLayer && u_hasGroundLayer == 1 && u_heightfield == 1 && u_hasMetallicRoughnessMap == 1 &&
+        (u_groundLayerFloorLeft.x > 0.0 || u_groundLayerFloorLeft.w > 0.0))
+    {
+        vec2 place = vWorldPosition.xz / max(u_groundLayerFloorLeft.z, 0.01);
+        floorLeftDrift = 0.65 * GroundLayerNoise(place) + 0.35 * GroundLayerNoise(place * 3.7 + vec2(31.0, 7.0));
+        float held = smoothstep(0.88 - u_groundLayerFloorLeft.x, 1.12 - u_groundLayerFloorLeft.x, floorLeftDrift);
+        floorLeftLevel = (u_groundLayerFloorLeft.x > 0.0) ? u_groundLayerFloorLeft.y * held : 0.0;
+    }
+    float floorReliefDepth = 0.0;
+    float floorReliefShare = 0.0;
+    float floorReliefMost = 0.0;
+    mat2 floorStPerMetre = mat2(0.0);
+    if (!isUnderLayer && u_hasGroundLayer == 1 && u_heightfield == 1 && u_groundLayerFloorRelief.x > 0.0 &&
+        u_hasMetallicRoughnessMap == 1)
+    {
+        float fromCamera = length(vWorldPosition - u_cameraPosition);
+        floorReliefShare = 1.0 - smoothstep(0.6 * u_groundLayerFloorRelief.y, u_groundLayerFloorRelief.y, fromCamera);
+        // How the images' coordinates move a metre across the floor, from
+        // the two derivatives: the floor is level, so its x and z are enough.
+        mat2 metresPerPixel = mat2(positionPerPixelX.xz, positionPerPixelY.xz);
+        float metresDeterminant = determinant(metresPerPixel);
+        if (floorReliefShare > 0.0 && abs(metresDeterminant) > 1e-14)
+        {
+            floorStPerMetre = mat2(stPerPixelX, stPerPixelY) * inverse(metresPerPixel);
+            floorReliefMost = u_groundLayerFloorRelief.x * floorReliefShare;
+            vec3 ray = normalize(vWorldPosition - u_cameraPosition);
+            vec2 shiftPerDepth = floorStPerMetre * (ray.xz / max(-ray.y, 0.08));
+            // More steps the flatter the ray, as it crosses more of the height.
+            float steps = mix(32.0, 10.0, clamp(-ray.y, 0.0, 1.0));
+            float stepDepth = floorReliefMost / steps;
+            float gapBefore = floorReliefMost *
+                              (1.0 - GroundLayerFloorHeight(st, stPerPixelX, stPerPixelY, floorLeftLevel));
+            float depthBefore = 0.0;
+            float metDepth = 0.0;
+            if (gapBefore > 0.0)
+            {
+                metDepth = floorReliefMost;
+                for (int marchStep = 1; marchStep <= 32; marchStep++)
+                {
+                    if (float(marchStep) > steps)
+                    {
+                        break;
+                    }
+                    float depth = float(marchStep) * stepDepth;
+                    float surface = floorReliefMost * (1.0 - GroundLayerFloorHeight(st + shiftPerDepth * depth,
+                                                                                    stPerPixelX, stPerPixelY,
+                                                                                    floorLeftLevel));
+                    float gap = surface - depth;
+                    if (gap <= 0.0)
+                    {
+                        // Between the last two steps the crossing is halved
+                        // down five times, then met on the line between, so a
+                        // stone's edge is smooth and not a stair of steps.
+                        float above = depthBefore;
+                        float below = depth;
+                        float gapAbove = gapBefore;
+                        float gapBelow = gap;
+                        for (int halving = 0; halving < 5; halving++)
+                        {
+                            float middle = 0.5 * (above + below);
+                            float gapMiddle = floorReliefMost *
+                                              (1.0 - GroundLayerFloorHeight(st + shiftPerDepth * middle, stPerPixelX,
+                                                                            stPerPixelY, floorLeftLevel)) -
+                                              middle;
+                            if (gapMiddle > 0.0)
+                            {
+                                above = middle;
+                                gapAbove = gapMiddle;
+                            }
+                            else
+                            {
+                                below = middle;
+                                gapBelow = gapMiddle;
+                            }
+                        }
+                        metDepth = above + (below - above) * gapAbove / max(gapAbove - gapBelow, 1e-6);
+                        break;
+                    }
+                    gapBefore = gap;
+                    depthBefore = depth;
+                }
+            }
+            floorReliefDepth = metDepth;
+            st = st + shiftPerDepth * floorReliefDepth;
+        }
+    }
+    // Where the floor's images are read here, its special stones' among them
+    // (E125 c); the stone a point lies on is still told by st.
+    vec2 readSt = (u_hasGroundLayer == 1 && u_heightfield == 1) ? GroundLayerFloorRead(st) : st;
+    // Where the eye's ray met what the layer left, not a stone (E125).
+    float floorLeft = 0.0;
+    float floorStoneHeight = 1.0;
+    if (!isUnderLayer && u_hasGroundLayer == 1 && u_heightfield == 1 && u_hasMetallicRoughnessMap == 1 &&
+        (floorLeftLevel > 0.0 || u_groundLayerFloorLeft.w > 0.0))
+    {
+        floorStoneHeight = GroundLayerFloorHeight(st, stPerPixelX, stPerPixelY, 0.0);
+        floorLeft = (floorLeftLevel > 0.0) ? smoothstep(-0.03, 0.05, floorLeftLevel - floorStoneHeight) : 0.0;
+    }
     float roughness = u_roughness;
     float metallic = u_metallic;
     if (u_hasMetallicRoughnessMap == 1 && !isUnderLayer)
@@ -7555,6 +7557,12 @@ void SceneRenderer::EnsureResources()
     {
         LogService::Error("[SceneRenderer] The object program did not link: nothing of the scene is drawn right.");
     }
+    else
+    {
+        // Before any uniform is given to it, which the ground's own program
+        // is handed on.
+        groundProgram.Initialize(shaderProgram, objectVertexShader, objectFragmentShader);
+    }
     heightfieldLocations.Find(shaderProgram);
     {
         GLint current = 0;
@@ -9140,8 +9148,20 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
             heightfieldLocations.Use(ground.placed->heightfield->Spec(), heightfieldEye, ground.placed->detailChunks != 0,
                                      RasterDebug().heightfieldCubic, RasterDebug().heightfieldPixelNormals,
                                      !RasterDebug().heightfieldSmoothNormals, ground.placed->fine);
-            DrawHeightfieldNodes(*ground.placed, ground.placed->nodes, ground.placed->fineNodes, heightfieldLocations,
-                                 viewProjection);
+            // By its own program once that is in (GroundProgram.h), given
+            // what the object program was just given.
+            const HeightfieldGlsl::Locations* ownLocations =
+                RasterDebug().groundProgram ? groundProgram.Use(ground.placed->heightfield->HasFine()) : nullptr;
+            DrawHeightfieldNodes(*ground.placed, ground.placed->nodes, ground.placed->fineNodes,
+                                 (ownLocations != nullptr) ? *ownLocations : heightfieldLocations, viewProjection);
+            RasterObjectCounts& counts = LastRasterObjects();
+            counts.groundDraws++;
+            if (ownLocations != nullptr)
+            {
+                counts.groundDrawsByOwnProgram++;
+                glUseProgram(shaderProgram);
+            }
+            counts.groundPrograms = groundProgram.VariantCount();
             heightfieldLocations.Stop();
             if (isOnGroundLayer)
             {
@@ -9639,7 +9659,11 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                                   ? std::clamp(environment.cameraGrainSize, 0.5f, 8.0f)
                                   : 1.0f;
             post.grainPixels = std::max(grainSize * static_cast<float>(targetHeight) / 1080.0f, 1.0f);
-            post.grainFrame = ++postGrainFrames;
+            // New with every frame of a run. A stopped world's stands still:
+            // the editor draws one again only now and then (StillPicture),
+            // and a grain that jumped with it would flicker.
+            postGrainFrames += g_isPlaying.load() ? 1u : 0u;
+            post.grainFrame = postGrainFrames;
         }
         if (debug.ink && std::isfinite(environment.cameraInk) && environment.cameraInk > 0.0f)
         {
@@ -14358,6 +14382,7 @@ SceneRenderer::~SceneRenderer()
     textMesh.Release();
     glyphAtlases.clear();
     meshLibrary.Shutdown();
+    groundProgram.Release();
     if (shaderProgram)
     {
         GLProgram::ReleaseProgram(shaderProgram);

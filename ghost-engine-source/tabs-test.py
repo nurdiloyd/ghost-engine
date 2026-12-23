@@ -17,6 +17,10 @@ by input on the shell, it checks:
 - a tab behind works in full (play, step, a picture of its game) while the
   shell keeps the display's rate; an idle tab behind sleeps (under 5 % of
   a core, where one that does not sleep costs 12 to 16);
+- a run no one can see, in a tab behind and in a minimised window, goes on
+  at the clock's pace with its picture left out, and a held one sleeps;
+- a pointer passing over a stopped game's panels has its last picture shown
+  again, and an agent's change has it drawn;
 - the strip by input on the shell: a click on a tab, Ctrl+T, Ctrl+Tab,
   Ctrl+1, Ctrl+W, a tab's close, Home at its left end, which ends the tab
   in front and puts a tab on Home in its place (as go_home in a tab does),
@@ -98,10 +102,11 @@ def newest_build(debug=False):
     return max(candidates)[1] if candidates else None
 
 
-def call(port, path, body=None, timeout=60):
+def call(port, path, body=None, timeout=60, headers=None):
     data = None if body is None else json.dumps(body).encode("utf-8")
     request = urllib.request.Request("http://127.0.0.1:%d%s" % (port, path), data=data,
-                                     headers={"X-Ghost-Agent": AGENT, "Content-Type": "application/json"})
+                                     headers={"X-Ghost-Agent": AGENT, "Content-Type": "application/json",
+                                              **(headers or {})})
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return response.read()
 
@@ -161,6 +166,22 @@ def process_seconds(processId):
     kernel32.GetProcessTimes(handle, *[ctypes.byref(entry) for entry in times])
     kernel32.CloseHandle(handle)
     return sum((entry.dwHighDateTime << 32 | entry.dwLowDateTime) for entry in times[2:]) / 1.0e7
+
+
+def top_level_window_of(processId):
+    """The visible top-level window of a process, or 0."""
+    found = []
+
+    @ctypes.WINFUNCTYPE(ctypes.wintypes.BOOL, ctypes.wintypes.HWND, ctypes.wintypes.LPARAM)
+    def look(window, _):
+        owner = ctypes.wintypes.DWORD()
+        user32.GetWindowThreadProcessId(window, ctypes.byref(owner))
+        if owner.value == processId and user32.IsWindowVisible(window):
+            found.append(window)
+        return True
+
+    user32.EnumWindows(look, 0)
+    return found[0] if found else 0
 
 
 def dialogs_of(processId):
@@ -375,6 +396,71 @@ def main():
     time.sleep(10.0)
     idleShare = (process_seconds(tabA) - cpuBefore) / 10.0 * 100.0
     check("an idle tab behind sleeps", idleShare < 5.0, "%.2f %% of a core" % idleShare)
+
+    # A run no one can see is stepped and not drawn: the tab behind's, and the
+    # front's once the window is minimised. An agent's change keeps an editor
+    # drawing for five seconds, so nothing is asked of them for longer first.
+    def paces(port):
+        read = state(port)
+        return read["tabs"]["framesByPace"], read["game"].get("simulatedSeconds") or 0.0
+
+    def frames_since(before, after):
+        return {why: after[why] - before.get(why, 0) for why in after if after[why] != before.get(why, 0)}
+
+    shellWindow = top_level_window_of(shell["pid"])
+    command(portA, "resume")
+    command(portA, "play")
+    command(portB, "play")
+    user32.ShowWindow(shellWindow, 6)
+    time.sleep(6.0)
+    before = [paces(portA), paces(portB)]
+    time.sleep(3.0)
+    after = [paces(portA), paces(portB)]
+    user32.ShowWindow(shellWindow, 9)
+    for place, then, now in (("in a tab behind", before[0], after[0]), ("in a minimised window", before[1], after[1])):
+        frames = frames_since(then[0], now[0])
+        check("a run %s goes on at the clock's pace" % place, 2.5 < now[1] - then[1] < 4.0,
+              "%.2f s of game in 3 s" % (now[1] - then[1]))
+        check("and its picture is left out", frames.get("run unseen", 0) > 100 and frames.get("run", 0) == 0, frames)
+    command(portA, "pause")
+    command(portB, "pause")
+    time.sleep(6.0)
+    before = [paces(portA), paces(portB)]
+    time.sleep(3.0)
+    after = [paces(portA), paces(portB)]
+    for place, then, now in (("behind", before[0], after[0]), ("in front", before[1], after[1])):
+        frames = frames_since(then[0], now[0])
+        # A hand on the window wakes it for a second, whatever the run does.
+        ownFrames = sum(count for why, count in frames.items() if why != "touch")
+        check("a held run %s sleeps" % place, ownFrames < 40 and now[1] == then[1], frames)
+    command(portA, "stop")
+    command(portB, "stop")
+
+    # The pointer over the panels: the interface is drawn with every frame,
+    # the world that stands still under it four times a second.
+    def pictures_while_wandering(seconds):
+        counted = state(portB)["editor"]["gamePicture"]
+        endAt = time.time() + seconds
+        step = 0
+        while time.time() < endAt:
+            call(portB, "/input", {"type": "mouse", "x": 1200 - step % 40, "y": 300 + step % 90, "action": 0},
+                 headers={"X-Ghost-As-User": "1"})
+            step += 1
+            time.sleep(0.01)
+        now = state(portB)["editor"]["gamePicture"]
+        return now["drawn"] - counted["drawn"], now["shownAgain"] - counted["shownAgain"]
+
+    command(portB, "show_flow", {"shown": False})
+    command(portB, "set_view", {"view": "scene"})
+    command(shellPort, "select_tab", {"pid": tabB})
+    pictures_while_wandering(1.5)
+    drawn, shownAgain = pictures_while_wandering(2.0)
+    check("a pointer over the panels shows a still picture again", shownAgain > 100 and drawn < 0.2 * shownAgain,
+          "%d drawn, %d shown again" % (drawn, shownAgain))
+    command(portB, "set_scene_zoom", {"percentage": 150})
+    drawn, shownAgain = pictures_while_wandering(0.5)
+    check("and a change of an agent's has it drawn with every frame", drawn > 20 and shownAgain == 0,
+          "%d drawn, %d shown again" % (drawn, shownAgain))
 
     # --- The strip, by input on the shell ---
     command(shellPort, "select_tab", {"pid": pids[1]})

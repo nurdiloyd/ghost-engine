@@ -340,7 +340,10 @@ void AgentServer::Bind()
     server->set_pre_routing_handler([this](const httplib::Request& req, httplib::Response& res)
     {
         // A tab behind the window may be asleep between frames (editor-tabs.md
-        // D8): every request wakes it, so it answers at once.
+        // D8): every request wakes it, so it answers at once. Woken here, it
+        // may draw its frame and sleep again before the route has asked it
+        // for anything, so whatever waits for the frame wakes it once more
+        // when it has asked.
         WindowService::WakeMainLoop();
         // A development export's server answers only who read its token from
         // the endpoint file, which only this user can (drive-exports.md M3).
@@ -507,6 +510,7 @@ void AgentServer::Bind()
             std::lock_guard<std::mutex> lock(screenshotMutex);
             requested.store(true);
         }
+        WindowService::WakeMainLoop();
 
         std::unique_lock<std::mutex> waitLock(screenshotMutex);
         screenshotCV.wait(waitLock, [this, &requested]()
@@ -531,6 +535,7 @@ void AgentServer::Bind()
         // thread only, and this is the server's thread.
         std::unique_lock<std::mutex> waitLock(objectsMutex);
         objectsRequested = true;
+        WindowService::WakeMainLoop();
         objectsCV.wait(waitLock, [this]()
         {
             return !objectsRequested || stopping.load();
@@ -560,6 +565,7 @@ void AgentServer::Bind()
             std::lock_guard<std::mutex> lock(eventsMutex);
             events.push_back(event);
         }
+        WindowService::WakeMainLoop();
         res.set_content("{\"status\":\"ok\"}", "application/json");
     });
 
@@ -1163,6 +1169,22 @@ double AgentServer::SecondsSinceLastRequest() const
     return static_cast<double>(SteadyNowNanoseconds() - lastRequest) / 1.0e9;
 }
 
+double AgentServer::SecondsSinceLastChange() const
+{
+    long long lastChange = lastDrivingNanoseconds.load();
+    if (lastChange == 0)
+    {
+        return std::numeric_limits<double>::infinity();
+    }
+    return static_cast<double>(SteadyNowNanoseconds() - lastChange) / 1.0e9;
+}
+
+bool AgentServer::IsPictureAsked() const
+{
+    return screenshotRequested.load() || overlayScreenshotRequested.load() || viewScreenshotRequested.load() ||
+           frameRequested.load();
+}
+
 std::vector<AgentServer::AgentPresence> AgentServer::RecentAgents(double withinSeconds) const
 {
     long long now = SteadyNowNanoseconds();
@@ -1490,6 +1512,7 @@ bool AgentServer::AskFrame(const std::shared_ptr<FrameRequest>& request)
         event.request = request;
         events.push_back(event);
     }
+    WindowService::WakeMainLoop();
 
     std::unique_lock<std::mutex> waitLock(frameRequestMutex);
     frameRequestAnswered.wait(waitLock, [this, &request]()
@@ -1657,6 +1680,7 @@ void AgentServer::AnswerViewScreenshot(const std::string& wantedView, httplib::R
         std::lock_guard<std::mutex> lock(screenshotMutex);
         viewScreenshotRequested.store(true);
     }
+    WindowService::WakeMainLoop();
     std::unique_lock<std::mutex> waitLock(screenshotMutex);
     screenshotCV.wait(waitLock, [this]()
     {
@@ -1730,6 +1754,7 @@ void AgentServer::AnswerFrame(const httplib::Request& req, httplib::Response& re
         std::lock_guard<std::mutex> lock(screenshotMutex);
         frameRequested.store(true);
     }
+    WindowService::WakeMainLoop();
     std::vector<unsigned char> rgb;
     int width = 0;
     int height = 0;

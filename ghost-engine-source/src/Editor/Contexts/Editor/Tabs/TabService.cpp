@@ -43,9 +43,19 @@ namespace
     // A tab that finds no shell alive for this long closes itself, in order:
     // there is no window left to show it.
     constexpr double kShellLostSeconds = 3.0;
-    // How long a hidden tab still counts as working after an agent's last
-    // request (D8).
+    // How long an editor still counts as working after an agent's last
+    // change (D8): what it set moving is drawn as it goes, and the next one
+    // of an agent at work finds the editor awake.
     constexpr double kAgentWorkSeconds = 5.0;
+    // And after its last read, which the frame it woke has answered: a
+    // moment, so one that asks again at once is answered at the display's
+    // pace, and for as long as a picture asked for is not drawn yet. A read
+    // every few seconds, which is how an agent waits for something, once held
+    // an editor at full pace for as long as it waited.
+    constexpr double kAgentReadSeconds = 0.1;
+    // How long after its last request an agent is still said to be at a tab,
+    // in the strip and to a window that closes.
+    constexpr double kAgentAtTabSeconds = 3.0;
 
     std::string Environment(const char* name)
     {
@@ -562,10 +572,15 @@ void TabService::Update()
         }
     }
 
+    // Once a second, and at once when an agent comes to the tab or leaves it:
+    // a read wakes a tab for a frame or two, and the next may be two seconds
+    // off, by when a window that closes has not asked about its agent.
     auto now = std::chrono::steady_clock::now();
-    if (now - heartbeatAt >= std::chrono::seconds(1))
+    bool isAgentHere = IsAgentAtTab();
+    if (now - heartbeatAt >= std::chrono::seconds(1) || isAgentHere != wasAgentHere)
     {
         heartbeatAt = now;
+        wasAgentHere = isAgentHere;
         if (role == Role::Shell)
         {
             WriteShellRecord();
@@ -609,6 +624,25 @@ void TabService::Update()
 
 const char* TabService::WorkingReason() const
 {
+    const char* reason = WorkBesideTheRun();
+    if (reason != nullptr)
+    {
+        return reason;
+    }
+    // A held run stands still until it is stepped or let go: it is drawn
+    // like a stopped game, when something is touched.
+    GameHost* gameHost = Contexts::Get<GameHost>();
+    return (gameHost->IsRunning() && gameHost->WillUpdateGame()) ? "run" : nullptr;
+}
+
+bool TabService::IsUnseen() const
+{
+    bool isOutOfSight = IsBehind() || Contexts::Get<WindowService>()->IsWindowMinimized();
+    return isOutOfSight && WorkBesideTheRun() == nullptr;
+}
+
+const char* TabService::WorkBesideTheRun() const
+{
     if (isQuitting)
     {
         return "quitting";
@@ -626,13 +660,13 @@ const char* TabService::WorkingReason() const
         return "starting";
     }
     AgentServer* agentServer = Contexts::Get<AgentServer>();
-    if (agentServer->SecondsSinceLastRequest() < kAgentWorkSeconds || agentServer->IsLocked())
+    if (agentServer->SecondsSinceLastChange() < kAgentWorkSeconds || agentServer->IsLocked())
     {
         return "agent";
     }
-    if (Contexts::Get<GameHost>()->IsRunning())
+    if (agentServer->SecondsSinceLastRequest() < kAgentReadSeconds || agentServer->IsPictureAsked())
     {
-        return "run";
+        return "agent read";
     }
     // Asked for its load's next piece once a frame (IGame::ContinueLoading):
     // an idle frame in two seconds would make a load of seconds a minute's.
@@ -864,13 +898,19 @@ std::string TabService::OwnTitle() const
     return projectService->activeProjectTitle.empty() ? std::string("Project") : projectService->activeProjectTitle;
 }
 
+bool TabService::IsAgentAtTab() const
+{
+    AgentServer* agentServer = Contexts::Get<AgentServer>();
+    return agentServer->IsLocked() || agentServer->SecondsSinceLastRequest() < kAgentAtTabSeconds;
+}
+
 nlohmann::json TabService::OwnMarks() const
 {
     AgentServer* agentServer = Contexts::Get<AgentServer>();
     // Who is at the tab: its chat's title, else the agent's own name (the
     // lock holder, or whoever asked something a moment ago).
     std::string agent;
-    if (agentServer->IsLocked() || agentServer->SecondsSinceLastRequest() < 3.0)
+    if (IsAgentAtTab())
     {
         AgentServer::AgentPresence active = agentServer->ActiveAgent();
         if (!active.chat.empty())

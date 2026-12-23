@@ -1095,6 +1095,17 @@ longer compiles, linked anew where it is used) and `seconds` it took; the
 log says `[GLProgram] N of N program(s) warmed in ... ms`. A program new
 since the last run is still compiled where it is linked, and a file not
 linked for 30 days is removed. A shell (a window's tab strip) warms nothing.
+The ground's own program (`GroundProgram.h`) is made only once a scene is
+drawn, since its switches are the scene's, so it is compiled then, on a thread
+with the context the warm-up leaves (`GLProgram::BeginCompileAhead`), while
+the object program draws the same picture: 4 to 6.5 s the first time on this
+machine (2026-12-23), in which one frame waits about a quarter of a second for
+the driver's lock, and under 0.1 s from the driver's cache after. A player
+holds its splash for it. The log says `[GLProgram] SceneRenderer/ground
+compiled ahead in ... ms` and, when it is linked, `[GroundProgram] The ground
+has a program of its own`, with the switches that asked for one more variant;
+`game.render.groundProgram` counts the ground's draws, those by a program of
+its own, and the variants, and says whether one is being compiled.
 `game.render.passes` and `measure_render`'s `passes` give the frame pass by
 pass: each pass's draw calls and vertices, and its GPU time between two
 `GL_TIMESTAMP`s. With vsync on in a window, the wait for the display is

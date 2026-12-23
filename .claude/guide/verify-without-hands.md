@@ -158,7 +158,12 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   `ambientOcclusionOnly` draws alone, white where nothing crowds, and
   its haze and clouds, `haze` and `clouds`, E35, and its heat's mirage,
   `mirage`, E43, which `mirageAlone` draws as its parts, red the share
-  mirrored, green the graze against its `degrees`); and the
+  mirrored, green the graze against its `degrees`, and the ground's own
+  program, `groundProgram`: off, the object program draws the ground, the
+  same picture, so hold a frame and shoot it both ways after a change to its
+  shader, `game.render.groundProgram` saying which drew; and price a part of
+  that shader by taking it out of the program, since switched off by its
+  uniform it is paid for still); and the
   GPU's ray
   tracing, `rayTracing`:
   whether this machine traces (`available`, `reason`) and each stage's GPU
@@ -221,15 +226,31 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   aside for a build's compilers), and `framesWorkOver50Ms` counts them all. `GHOST_FRAME_TIMING=off` in an application's
   environment turns the sections, the counts and the GPU's stamps off (the
   frame's own four numbers stay), to price the instruments themselves.
-  An editor nobody touches draws a frame in two seconds, but for five seconds after any agent
-  request it draws every frame, so what an agent reads is the editor at
-  full pace; an untouched one is priced from outside
-  (`editor-performance.py`'s S14, which waits those five seconds out).
+  An editor nobody touches draws a frame in two seconds, but for five seconds after an agent
+  CHANGED something (an `/input`, a command that does not only read) it
+  draws every frame. A read (`/state`, `/screenshot`, `/objects`, a command
+  that only reads) is answered by the frame it wakes and keeps no pace of
+  its own, so the last second of an idle editor is a frame or two: price a
+  frame with `measure_frame` and a picture with `measure_render`, which draw
+  at full pace for as long as they measure. An untouched editor is priced from outside
+  (`editor-performance.py`'s S14, which waits those five seconds out). A run
+  HELD by `pause` is drawn as a stopped game is. A run no one can see, in a
+  tab behind or a minimised window, is stepped at full pace with its picture
+  left out, unless something but the run works there (an agent's change in
+  the last five seconds, a build, a recording, a command waiting) or a
+  picture is asked for, which always gets the game as it stands; its
+  `game.render` numbers are the last picture's.
+  The game's picture is not drawn anew for a frame that is the interface's
+  alone: `editor.gamePicture` counts the pictures `drawn` and those
+  `shownAgain` (architecture.md, `StillPicture`), and
+  `GHOST_STILL_PICTURE=off` in the editor's environment draws every one, to
+  compare. `/screenshot` always has it drawn, so an old picture on screen is
+  looked for with the system's own (`PrintWindow`).
   Why one keeps waking is in `get_state`: `window.touches` counts the
   user's touches by where they came from (pointer, button, key, focus,
   size, a tab's link …) and `window.secondsSinceTouch` says when the last
   was; `tabs.framesByPace` counts the frames by why each came (agent,
-  run, game loading, touch, moving, caret, idle, unseen …).
+  agent read, run, run unseen, game loading, touch, moving, caret, idle, unseen …).
   The project's map's facts are worked out again only when what they are
   read from changed, or after a second (a quarter while a node works, every
   frame while a map is drawn), and at once for a command or `get_state`,
@@ -300,7 +321,8 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   not count as driving. Wait it out, never work around it.
 - To test the user's path, send `/input` with the header
   `X-Ghost-As-User: 1` (Debug only): it takes the user's own path — no lock, no
-  activity — and its mouse stands in for the user's cursor for 5 s; two
+  activity — it counts as the user's touch (`window.touches`), and its mouse
+  stands in for the user's cursor for 5 s; two
   `key` 256 presses sent so while an agent drives take the app over.
 
 - `./ghost-engine-source/screenshot-debug.sh [out.png]` waits for the server and saves

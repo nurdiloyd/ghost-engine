@@ -157,13 +157,14 @@ void TabFrame::ReadLink()
                          read.pixelWidth != window.pixelWidth || read.pixelHeight != window.pixelHeight ||
                          read.contentScale != window.contentScale || read.isFront != window.isFront ||
                          read.isFocused != window.isFocused || read.isMinimized != window.isMinimized ||
-                         read.buttons != window.buttons || read.pointerX != window.pointerX ||
-                         read.pointerY != window.pointerY;
+                         read.buttons != window.buttons;
+        bool hasPointerMoved = read.pointerX != window.pointerX || read.pointerY != window.pointerY;
         window = read;
         hasShell = true;
-        if (isChanged)
+        if (isChanged || hasPointerMoved)
         {
-            WindowService::NoteUserInput(WindowService::Touch::LinkWindow);
+            WindowService::NoteUserInput(isChanged ? WindowService::Touch::LinkWindow
+                                                   : WindowService::Touch::LinkPointer);
         }
     }
 }

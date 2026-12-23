@@ -1013,19 +1013,33 @@ int main()
     // frame asks for the textures of the meshes the one before brought in
     // and draws nothing until the sky is in — for half a minute at most.
     // With no splash there is nothing to hold, and they arrive as the
-    // editor's do.
+    // editor's do. And until the ground's own program is compiled
+    // (GroundProgram.h): the picture is whole without it, but the driver
+    // compiles under a lock the window's swap waits on, so what a machine
+    // compiles once is behind the splash too.
     if (isSplashShown)
     {
         AssetService* assets = Contexts::Get<AssetService>();
         std::chrono::steady_clock::time_point holdStart = std::chrono::steady_clock::now();
         int wholeInARow = 0;
+        bool wasCompiling = false;
         while (!bridge->ShouldClose())
         {
             RenderFrame();
             wholeInARow = PictureCompleteness::WasLastFrameWhole() ? wholeInARow + 1 : 0;
-            if (wholeInARow >= 2 || std::chrono::steady_clock::now() - holdStart > std::chrono::seconds(30))
+            // One frame more once it is in, which links it.
+            const bool isCompiling = GLProgram::IsCompilingAhead();
+            const bool isProgramAwaited = isCompiling || wasCompiling;
+            wasCompiling = isCompiling;
+            if ((wholeInARow >= 2 && !isProgramAwaited) ||
+                std::chrono::steady_clock::now() - holdStart > std::chrono::seconds(30))
             {
                 break;
+            }
+            if (wholeInARow >= 2)
+            {
+                // Nothing left to read: only the compiler is waited for.
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
             }
             assets->LoadRequestedAssetsNow();
             PaintLoading(bridge);
