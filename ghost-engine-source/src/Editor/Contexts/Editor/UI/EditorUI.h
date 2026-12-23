@@ -38,6 +38,12 @@ public:
     EditorUIProjectScene& GetProjectScene() { return projectScene; }
     EditorUIHomeScene& GetHomeScene() { return homeScene; }
     EditorUIExportScene& GetExportScene() { return exportScene; }
+    // Whether the frame just drawn left the game's picture out
+    // (EditorUIProjectScene::IsGamePictureLeftOut).
+    bool IsGamePictureLeftOut() const
+    {
+        return activeSceneType == EditorScene::Project && projectScene.IsGamePictureLeftOut();
+    }
     void SetScene(EditorScene scene)
     { 
         activeSceneType = scene;

@@ -158,6 +158,9 @@ public:
     // `outScreenshot` and is no failure, since the file is saved.
     bool SaveGameScreenshot(const std::string& requestedPath, bool copiesToClipboard, GameScreenshot& outScreenshot,
                             std::string& outFailure);
+    // Whether the frame drawn last left the game's picture out, since no one
+    // could see it (TabService::IsUnseen): no picture is served from it.
+    bool IsGamePictureLeftOut() const { return isGamePictureLeftOut; }
     void DrawMainWorkspace(int offsetX, int width, int win_h, int topOffset);
     // The Scene view's right column, over the viewport: the Hierarchy above,
     // the Inspector below, each on a card with the scene around it. Drawn for
@@ -1708,6 +1711,8 @@ private:
             double playedSeconds = 0.0;
             size_t frames = 0;
             double slowestMilliseconds = 0.0;
+            // Whether the last frame was of a held run.
+            bool isHeld = false;
             // The project it began in, which a run ended by going Home is
             // kept for.
             std::string project;
@@ -1885,5 +1890,6 @@ private:
     // holds a running game (project-flow.md D28).
     bool wasGameViewportShown = false;
     bool isMuteButtonHovered = false;
+    bool isGamePictureLeftOut = false;
 
 };

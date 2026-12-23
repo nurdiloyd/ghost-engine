@@ -32,7 +32,11 @@ void UIService::Update() {
     }
 
     // After the frame is drawn, so an agent's screenshot is a picture of a
-    // finished frame.
+    // finished frame: one asked for while a frame without the game's picture
+    // was being drawn waits for the next, which has it (TabService::IsUnseen).
+    // Nothing records then, so nothing else is served below.
+    bool isWholeFrame = editorUI == nullptr || !editorUI->IsGamePictureLeftOut();
+    if (isWholeFrame)
     {
         FrameTiming::Section screenshotSection("editor: screenshots served");
         Contexts::Get<AgentServer>()->ServePendingScreenshot();
@@ -44,7 +48,10 @@ void UIService::Update() {
     if (editorUI) {
         editorUI->DrawOverlay();
     }
-    Contexts::Get<AgentServer>()->ServePendingScreenshot(true);
+    if (isWholeFrame)
+    {
+        Contexts::Get<AgentServer>()->ServePendingScreenshot(true);
+    }
 }
 
 void UIService::Shutdown() {

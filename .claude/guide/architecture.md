@@ -16,13 +16,20 @@ what this file says, change it here, in the same commit.
   ProjectBuilder, ExportRunner (run_export), Update (Sparkle) (ApplicationContextController.cpp). Game: GameHost,
   AssetService (GameContext.cpp); a SceneGame owns its SceneService and SceneRenderer.
 - The pace (`ApplicationContextController::SecondsToWait`): a frame comes at once while something works
-  (`TabService::IsWorking`: an agent's request in the last 5 s or its lock, a
-  run, an AI turn, a build, an export, a recording, an asset loading, a
+  (`TabService::IsWorking`: a change of an agent's in the last 5 s or its
+  lock, a read of its in the last tenth of one, a run that is stepped, a
+  build, an export, a recording, an asset loading, a
   command waiting on a later frame), for a second after the user's touch
   (`WindowService::NoteUserInput`), while a button is held and when something
   drawn moves (`WindowService::KeepDrawing`); otherwise the loop waits for an
   event up to 2 s, or to the caret's half-second beat while a text field
-  has it in a window with the keyboard. The agent server, the
+  has it in a window with the keyboard. A run held by Pause stands still, so
+  it is drawn as a stopped game is, and a frame no one can see (a tab behind,
+  a window minimised) with nothing at work but a run leaves the game's
+  picture out and steps the run (`TabService::IsUnseen`). On Windows the
+  thread that draws runs a step above the others
+  (`DrawAheadOfOthers`), so a build's compilers do not hold its frame.
+  The agent server, the
   tabs' channel and worker, and threads that finish work wake it
   (`WakeMainLoop`); the shell and a tab wake each other through `TabLink`.
 - Frame order: `AgentServer::ProcessEvents` → `BendGUI::BeginFrame` → editor scenes
