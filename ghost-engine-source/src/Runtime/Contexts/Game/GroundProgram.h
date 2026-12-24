@@ -39,6 +39,9 @@
 class GroundProgram
 {
 public:
+    // Every variant's (GLProgram's debugLabel).
+    static constexpr const char* Label = "SceneRenderer/ground";
+
     // The object program, just linked and given no uniform yet, and the
     // stages it was linked from. Called again for another one.
     void Initialize(GLuint objectProgram, const std::string& vertexShader, const std::string& fragmentShader);

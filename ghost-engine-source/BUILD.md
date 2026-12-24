@@ -387,6 +387,18 @@ Windows traps:
   alone (32 bytes, E118 b): Sands' models went from 461 MB to 72 MB, its
   export from 696 MB to 304 MB zipped. `"exportKeepsModelImages": true`
   keeps the images in them, for a game that reads them itself.
+- **An export's programs.** An export carries the shader programs the
+  editor drew the game with, a file each in `gl-programs` beside the bundled
+  project (Sands: 32 or so, 1.3 MB; `GLProgram::FilesOfProgramsInUse`), and
+  its player compiles them from its first second, behind its splash, several
+  at a time: on a machine that has never run the game a driver has all of
+  them to compile, and without them each was compiled where it was first
+  drawn, with the window held ("Verifying"'s driver paragraph, below). The
+  game is drawn under the export's screen until its picture has settled, a
+  minute at most, so an editor that has just opened a project ships them all;
+  one that is minimised draws nothing and ships what it has. The log says how
+  many (`[Build] The export carries N of the game's programs`), and whether
+  the ground's own is among them. A Windows export from a Mac carries none.
 - **What an export ships.** The Debug CRT (`VCRUNTIME140D.dll`,
   `MSVCP140D.dll`, `ucrtbased.dll`) is installed only by the Build Tools and
   may not be redistributed, so a PC without them cannot start the Debug
@@ -1070,6 +1082,24 @@ longer compiles, linked anew where it is used) and `seconds` it took; the
 log says `[GLProgram] N of N program(s) warmed in ... ms`. A program new
 since the last run is still compiled where it is linked, and a file not
 linked for 30 days is removed. A shell (a window's tab strip) warms nothing.
+To NVIDIA's driver a program's vertex stage is another one for each set of
+attributes its draws leave out, compiled where the first such draw is made
+(`GHOST_GL_DEBUG=1` says "recompiled based on GL state"), so the warm-up
+draws nothing once from each layout a scene is drawn from (`GLProgram.cpp`'s
+`kMeshLayout` and those after it), and `GLStateShadow` puts the program in
+use aside for a clear with no vertex array bound, which asked for one more.
+A player warms the programs its export carries as well (`gl-programs`, "An
+export's programs" above), on up to three threads, the longest first, and
+holds its splash until they are in. Sands' first start on a machine, to its
+first picture (RTX 5080, 2026-12-24): 28 to 29 s before, its window held for
+21 of them, and 13 to 14 s after, where a later one takes 7.6, 4.7 of them
+the opening. What a player linked under another
+export's set is forgotten as it starts (`shipped-set.txt` beside it). Its log
+says `[Player] The opening played in ... ms, its longest frame ... ms` and
+`[Player] The game's first picture is in, ... ms after the game was loaded`:
+to time a first start again, start a copy of the export from another folder
+under another program name, with an empty `GHOST_DATA_DIR`, since the driver
+keeps its cache by the program.
 The ground's own program (`GroundProgram.h`) is made only once a scene is
 drawn, since its switches are the scene's, so it is compiled then, on a thread
 with the context the warm-up leaves (`GLProgram::BeginCompileAhead`), while

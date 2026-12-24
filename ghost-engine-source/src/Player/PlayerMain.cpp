@@ -485,8 +485,18 @@ namespace
     {
         AgentServer* agentServer = Contexts::Get<AgentServer>();
         bool wasLeftDown = bridge->IsLeftMouseButtonDown();
+        // How long it played and how long a frame of what moves was held, for
+        // the log.
+        const std::chrono::steady_clock::time_point begun = std::chrono::steady_clock::now();
+        std::chrono::steady_clock::time_point lastFrame = begun;
+        double longestFrame = 0.0;
         while (!g_splash->IsIntroOver())
         {
+            const std::chrono::steady_clock::time_point frame = std::chrono::steady_clock::now();
+            const double sinceLast = std::chrono::duration<double, std::milli>(frame - lastFrame).count();
+            const bool isStill = g_splash->IsStill();
+            longestFrame = isStill ? longestFrame : std::max(longestFrame, sinceLast);
+            lastFrame = frame;
             if (g_isQuitAsked != 0)
             {
                 g_isQuitAsked = 0;
@@ -516,7 +526,9 @@ namespace
             g_drawnWindow.windowWidth = windowWidth;
             g_drawnWindow.windowHeight = windowHeight;
 
-            g_splash->Advance(Time::DeltaTime());
+            // By the clock once it stands still: Time holds a long frame's
+            // step down, and the driver holds some for a second or two.
+            g_splash->Advance(isStill ? static_cast<float>(sinceLast / 1000.0) : Time::DeltaTime());
             g_splash->Draw(windowWidth, windowHeight, framebufferWidth, framebufferHeight);
             Contexts::MasterUpdate();
 
@@ -527,6 +539,11 @@ namespace
             bridge->SwapBuffers();
             bridge->PollEvents();
         }
+        LogService::Log("[Player] The opening played in " +
+                        std::to_string(static_cast<int>(
+                            std::chrono::duration<double, std::milli>(lastFrame - begun).count())) +
+                        " ms, the longest frame of its first card " +
+                        std::to_string(static_cast<int>(longestFrame)) + " ms.");
         return true;
     }
 
@@ -664,9 +681,12 @@ int main()
     }
     windowService->UseWindowForGame(title.empty() ? std::string("Ghost Engine Game") : title,
                                     Constants::UserDataDir() + "/display.json");
-    // The programs this game's last run linked, compiled on a thread of
-    // their own behind the splash, which waits for the world (GLProgram.h).
-    GLProgram::BeginWarmUp(Constants::UserDataDir() + "/gl-programs", windowService->GetBridge());
+    // The programs the game came with and those its last run linked,
+    // compiled on threads of their own behind the splash, which waits for the
+    // world (GLProgram.h).
+    std::error_code shippedProgramsError;
+    GLProgram::BeginWarmUp(Constants::UserDataDir() + "/gl-programs", windowService->GetBridge(),
+                           std::filesystem::absolute(Constants::BundledGlProgramsDir, shippedProgramsError).string());
 
     IGLBridge* bridge = windowService->GetBridge();
     // The user's own keys and wheel, refused while an agent drives the game
@@ -807,27 +827,30 @@ int main()
     // editor's do. And until the ground's own program is compiled
     // (GroundProgram.h): the picture is whole without it, but the driver
     // compiles under a lock the window's swap waits on, so what a machine
-    // compiles once is behind the splash too.
+    // compiles once is behind the splash too. The half minute begins once the
+    // warm-up is over, which has a limit of its own (GLProgram::IsWarmingUp):
+    // no world is drawn before, and a slow machine's first start would show
+    // an empty window instead.
     if (isSplashShown)
     {
         AssetService* assets = Contexts::Get<AssetService>();
-        std::chrono::steady_clock::time_point holdStart = std::chrono::steady_clock::now();
-        int wholeInARow = 0;
-        bool wasCompiling = false;
+        const std::chrono::steady_clock::time_point splashOver = std::chrono::steady_clock::now();
+        std::chrono::steady_clock::time_point holdStart = splashOver;
+        PictureSettling settling;
         while (!bridge->ShouldClose())
         {
             RenderFrame();
-            wholeInARow = PictureCompleteness::WasLastFrameWhole() ? wholeInARow + 1 : 0;
-            // One frame more once it is in, which links it.
-            const bool isCompiling = GLProgram::IsCompilingAhead();
-            const bool isProgramAwaited = isCompiling || wasCompiling;
-            wasCompiling = isCompiling;
-            if ((wholeInARow >= 2 && !isProgramAwaited) ||
-                std::chrono::steady_clock::now() - holdStart > std::chrono::seconds(30))
+            const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+            const bool isWarmingUp = GLProgram::IsWarmingUp();
+            if (isWarmingUp)
+            {
+                holdStart = now;
+            }
+            if (settling.HasSettled() || now - holdStart > std::chrono::seconds(30))
             {
                 break;
             }
-            if (wholeInARow >= 2)
+            if (isWarmingUp || settling.IsOnlyCompiling())
             {
                 // Nothing left to read: only the compiler is waited for.
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -835,6 +858,11 @@ int main()
             assets->LoadRequestedAssetsNow();
             bridge->PollEvents();
         }
+        LogService::Log("[Player] The game's first picture is in, " +
+                        std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                           std::chrono::steady_clock::now() - splashOver)
+                                           .count()) +
+                        " ms after the game was loaded.");
     }
 
     g_interpolation = std::make_unique<FrameInterpolation>();

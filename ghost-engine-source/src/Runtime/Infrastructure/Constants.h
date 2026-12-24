@@ -155,6 +155,10 @@ public:
     // export (sands-engine.md E87), a file each as TextureCacheDir keeps
     // them, which the player reads before it encodes anything itself.
     inline static const std::string BundledTextureCacheDir = "texture-cache";
+    // And the programs the editor drew the game with, a file each as
+    // GLProgram remembers them, which the player's first start compiles
+    // behind its splash (GLProgram::BeginWarmUp).
+    inline static const std::string BundledGlProgramsDir = "gl-programs";
 
     // The headers a project's own module is compiled against
     // (every-project-native.md D3): what `ghost-engine-api` names in the

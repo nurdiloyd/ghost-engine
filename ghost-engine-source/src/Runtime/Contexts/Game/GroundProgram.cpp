@@ -11,8 +11,6 @@
 
 namespace
 {
-    const char* const kLabel = "SceneRenderer/ground";
-
     // The gate of a uniform that is a switch: a constant whatever its value.
     constexpr int kAlways = -1;
     // Of a heightfield's fine window's: a constant where it keeps none.
@@ -420,7 +418,7 @@ const HeightfieldGlsl::Locations* GroundProgram::Use(bool hasFineWindow)
         glUseProgram(objectProgram);
         return nullptr;
     }
-    if (GLProgram::BeginCompileAhead(vertexShader.c_str(), fragmentShader.c_str(), kLabel))
+    if (GLProgram::BeginCompileAhead(vertexShader.c_str(), fragmentShader.c_str(), Label))
     {
         compilingKey = key;
         compilingVertexShader = std::move(vertexShader);
@@ -595,7 +593,7 @@ void GroundProgram::Link(const std::string& key, const std::string& vertexShader
     Variant variant;
     variant.key = key;
     variant.lastUsed = std::chrono::steady_clock::now();
-    variant.program = GLProgram::LinkProgram(vertexShader.c_str(), fragmentShader.c_str(), kLabel);
+    variant.program = GLProgram::LinkProgram(vertexShader.c_str(), fragmentShader.c_str(), Label);
     GLint isLinked = 0;
     glGetProgramiv(variant.program, GL_LINK_STATUS, &isLinked);
     if (isLinked == 0)
