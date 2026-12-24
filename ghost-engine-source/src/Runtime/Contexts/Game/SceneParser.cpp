@@ -916,6 +916,9 @@ namespace
         ReadOptionalFloat(obj, "fieldOfView", edit.fieldOfView);
         ReadOptionalFloat(obj, "near", edit.nearPlane);
         ReadOptionalFloat(obj, "far", edit.farPlane);
+        ReadOptionalInt(obj, "feedWidth", edit.feedWidth);
+        ReadOptionalInt(obj, "feedHeight", edit.feedHeight);
+        ReadOptionalString(obj, "feedLook", edit.feedLook);
     }
 
     void ReadLightEdit(const json& obj, LightEditSpec& edit)
@@ -1155,6 +1158,9 @@ namespace
         MergeField(camera.fieldOfView, edit.fieldOfView);
         MergeField(camera.nearPlane, edit.nearPlane);
         MergeField(camera.farPlane, edit.farPlane);
+        MergeField(camera.feedWidth, edit.feedWidth);
+        MergeField(camera.feedHeight, edit.feedHeight);
+        MergeField(camera.feedLook, edit.feedLook);
     }
 
     void MergeLight(LightSpec& light, const LightEditSpec& edit)
@@ -1445,6 +1451,26 @@ namespace
             {
                 outEdit.camera = CameraEditSpec();
                 ReadCameraEdit(entry, outEdit.camera.value());
+                // A feed of a size that can be drawn, shown a way there is.
+                for (std::optional<int>* side : {&outEdit.camera->feedWidth, &outEdit.camera->feedHeight})
+                {
+                    if (side->has_value() && (side->value() < 0 || side->value() > World::MaximumCameraFeedSide))
+                    {
+                        Report(outProblems, "\"" + entityName + "\"'s Camera has a feed " +
+                                                std::to_string(side->value()) +
+                                                " pixels a side; it is 0 (none) to " +
+                                                std::to_string(World::MaximumCameraFeedSide) +
+                                                ", and is held to that.");
+                        *side = std::clamp(side->value(), 0, World::MaximumCameraFeedSide);
+                    }
+                }
+                const std::optional<std::string>& look = outEdit.camera->feedLook;
+                if (look.has_value() && !look.value().empty() && look.value() != "cctv")
+                {
+                    Report(outProblems, "\"" + entityName + "\"'s Camera has a \"feedLook\" of \"" + look.value() +
+                                            "\"; it is \"\" or \"cctv\", and is read as \"\".");
+                    outEdit.camera->feedLook = std::string();
+                }
             }
             else if (type == kLightType)
             {
@@ -2542,6 +2568,15 @@ std::string SceneParser::SerializeSpec(const SceneSpec& spec)
             if (camera.farPlane != World::CameraFar)
             {
                 cameraJson["far"] = camera.farPlane;
+            }
+            if (camera.feedWidth > 0 && camera.feedHeight > 0)
+            {
+                cameraJson["feedWidth"] = camera.feedWidth;
+                cameraJson["feedHeight"] = camera.feedHeight;
+                if (!camera.feedLook.empty())
+                {
+                    cameraJson["feedLook"] = camera.feedLook;
+                }
             }
             components.push_back(std::move(cameraJson));
         }

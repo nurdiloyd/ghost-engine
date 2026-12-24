@@ -1199,6 +1199,51 @@ private:
     };
     std::vector<WorldCubeGround> worldCubeGrounds;
     void MakeWorldCubeGround(const Heightfield& heightfield, WorldCubeGround& ground);
+
+    // A camera's feed (CameraSpec::feedWidth): the picture a Camera with a
+    // feed draws of its own, which a texture or a sprite shows by the name
+    // "camera:<its object's name>" (AssetService::SetLivePicture). Drawn once
+    // the objects are placed and the lamps gathered, by a program of its own
+    // into a target of its own: every opaque MeshRenderer as the picture
+    // placed it, lit by the sun, the fill and the kCameraFeedLamps lamps
+    // nearest the camera, with no shadow, glowing as its material glows, and
+    // hazed and tinted over distance as the picture is; then, for a feed with
+    // a look, through the look's program into the texture that is shown. Its
+    // rows are laid as a loaded image's are, the bottom one first, so a
+    // mesh's UVs and a sprite show it the way up they show a file. A feed whose
+    // camera is gone, or asks for none, is released by the first frame that
+    // does not draw it.
+    struct CameraFeed
+    {
+        // What the world is drawn into, and what is shown: the same texture
+        // for a feed shown as drawn, the look's target for one with a look.
+        GLuint worldTexture = 0;
+        GLuint worldFramebuffer = 0;
+        GLuint depth = 0;
+        GLuint texture = 0;
+        GLuint lookFramebuffer = 0;
+        int width = 0;
+        int height = 0;
+        bool hasLook = false;
+        bool isHeld = false;
+    };
+    std::unordered_map<std::string, CameraFeed> cameraFeeds;
+    GLuint cameraFeedProgram = 0;
+    GLuint cameraFeedLookProgram = 0;
+    GLuint cameraFeedVertexArray = 0;
+    // Counted a frame that draws a feed: what a look's noise moves by.
+    unsigned int cameraFeedFrame = 0;
+    // `background` is what shows where nothing is drawn, as it is written to
+    // the screen; `exposure` what the light is times before the feed's own
+    // tone curve.
+    void DrawCameraFeeds(const glm::vec3& sunDirection, const glm::vec3& sunLight, const glm::vec3& ambient,
+                         const glm::vec3& background, float exposure);
+    bool EnsureCameraFeedPrograms();
+    bool EnsureCameraFeed(CameraFeed& feed, int width, int height, bool hasLook);
+    // Its GL objects freed; and, released, its name taken back as well.
+    void FreeCameraFeed(CameraFeed& feed);
+    void ReleaseCameraFeed(const std::string& name, CameraFeed& feed);
+    void ReleaseCameraFeeds();
     int worldCubeNextFace = 0;
     // How many faces have been drawn since the cube was made: it is read
     // once all six have.

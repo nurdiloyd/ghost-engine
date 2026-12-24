@@ -37,6 +37,8 @@ namespace World
     constexpr float CameraFovDegrees = 50.0f;
     constexpr float CameraNear = 0.1f;
     constexpr float CameraFar = 1000.0f; // large so a big floor entity is not clipped
+    // The most pixels a side a camera's feed is drawn at (CameraSpec::feedWidth).
+    constexpr int MaximumCameraFeedSide = 2048;
     constexpr float CameraFrameCenterY = 1.5f; // stage center height above y = 0
     constexpr float CameraFrameRadius = 4.0f;  // bounding-sphere radius the view must contain
 

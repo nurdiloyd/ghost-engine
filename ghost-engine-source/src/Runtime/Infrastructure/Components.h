@@ -193,6 +193,13 @@ struct CameraComponent {
     float fieldOfView = World::CameraFovDegrees;
     float nearPlane = World::CameraNear;
     float farPlane = World::CameraFar;
+    // Its feed (CameraSpec::feedWidth): a picture of its own, that many
+    // pixels, drawn each frame whether or not the Game view is drawn through
+    // this camera; none while either is 0. And how it is shown: "" as drawn,
+    // "cctv" as a security camera's.
+    int feedWidth = 0;
+    int feedHeight = 0;
+    std::string feedLook = "";
 };
 
 // A lamp (graphics-quality.md M4; SceneSpec.h's LightSpec): from the object's

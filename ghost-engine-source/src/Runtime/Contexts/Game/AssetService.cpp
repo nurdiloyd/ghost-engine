@@ -864,9 +864,33 @@ bool AssetService::ReadMeshFile(const std::filesystem::path& filePath, const std
     return ::ReadMeshFile(filePath.string(), assetName, outImport);
 }
 
+bool AssetService::IsLivePictureName(const std::string& assetName)
+{
+    return assetName.rfind("camera:", 0) == 0;
+}
+
+void AssetService::SetLivePicture(const std::string& assetName, GLuint texture)
+{
+    if (texture == 0)
+    {
+        livePictures.erase(assetName);
+        return;
+    }
+    livePictures[assetName] = texture;
+}
+
 GLuint AssetService::TextureForName(const std::string& assetName)
 {
-    if (assetName.empty() || projectDirectory.empty())
+    if (assetName.empty())
+    {
+        return 0;
+    }
+    if (IsLivePictureName(assetName))
+    {
+        std::unordered_map<std::string, GLuint>::const_iterator live = livePictures.find(assetName);
+        return (live != livePictures.end()) ? live->second : 0;
+    }
+    if (projectDirectory.empty())
     {
         return 0;
     }

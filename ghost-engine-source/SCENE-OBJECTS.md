@@ -662,6 +662,41 @@ behaviour's through `entity.animator->reaches` and `->writes`; `reach_joint`,
 `write_joint` and `clear_joints` are their commands, `read_animator` lists them,
 and `game.render.animation` counts them.
 
+## Camera feeds
+
+A Camera with a `"feedWidth"` and a `"feedHeight"` above zero (pixels, each at
+most 2048, `World::MaximumCameraFeedSide`) draws a picture of its own every
+frame, apart from the Game view's, which is still the first Camera's of the
+scene file: a security camera's monitor, a mirror, a scope. The picture is a
+texture under the name `"camera:<the Camera's object's name>"`, and whatever
+names a picture shows it by that name: a SpriteRenderer's `"sprite"`, a
+MeshRenderer's `"texture"`. Its rows are laid as a loaded image's, so UVs and
+sprites show it the way up they show a file. Two feed cameras of one name are
+one feed, the first's. A name no camera feeds is no picture: a sprite of it is
+the flat square, a texture of it none.
+
+A feed is a plain picture, cheap enough for several at once, and not the Game
+view over again (`SceneRenderer::DrawCameraFeeds`): the opaque MeshRenderers as
+the frame placed them, posed skins and objects drawn together included, each
+part in its colour and base image, lit by the sun, the fill and the sixteen
+lamps nearest the camera on whichever side faces it, glowing as its material
+glows, hazed and tinted over distance, then exposed and written as an image is.
+It has no shadows, no sky (where nothing is drawn it is the sky's colour under
+the haze), no see-through or glass parts, no sprites, text, particles or
+heightfield ground, no normal or metallic maps and no post effects. A surface
+that shows a feed is drawn in its colour alone in that same feed, so a monitor
+in view of its own camera does not feed back. A traced frame draws none, and
+the feeds stay as they last were.
+
+`"feedLook": "cctv"` puts the picture through a security camera's signal before
+it is shown: grey with a shade of green, the blacks lifted, scan lines, noise,
+dark corners and a band of rows that slips sideways and wanders. `""`, the
+default, shows it as drawn. Any other value is reported and read as `""`.
+
+The feed is made, resized and let go by the renderer as the Camera's fields
+say (`AssetService::SetLivePicture` hands the name over and takes it back);
+either side at zero is no feed.
+
 ## UI objects
 
 A game's UI is objects as well (decided 2026-10-13): a
