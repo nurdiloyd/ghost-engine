@@ -76,9 +76,8 @@ number for a one-off export without touching the counter.
   `Xcode.app`, not `CommandLineTools`).
 - CMake 3.20+ (Jolt Physics' own CMake asks for it).
 
-On Windows (the port in progress): Windows 10
-1903 or newer, the Visual Studio 2022 Build Tools with the C++ toolset, the
-Windows 11 SDK and the CMake component (which brings cmake and ninja), a
+On Windows: 64-bit Windows 10 1903 or newer, a GPU with OpenGL 4.6, the Visual
+Studio 2022 Build Tools with the C++ toolset, the Windows 11 SDK and the CMake component (which brings cmake and ninja), a
 CPython 3.8+ as `python`, and long paths enabled. "Windows" below has the
 commands. The runtime is built for AVX2 and FMA, as Jolt Physics is, so the editor and every game it exports need a processor
 that has them (Intel since 2013, AMD since 2015): one started on an older
@@ -256,10 +255,10 @@ file came or went. `--reconfigure` is still the fix for a changed macOS SDK.
 
 ## Windows
 
-The port is in progress: the editor builds,
-opens, builds a project's game with MSVC and plays it, and answers the agent
-server; export and the standalone player are next. The toolchain is MSVC from the Visual
-Studio 2022 Build Tools, with Ninja; nothing is on PATH, `dev.py` finds it all
+The editor builds, opens, builds a project's game with MSVC, plays it, answers
+the agent server and exports it as a standalone player; what is the Mac's alone
+is path tracing, frame interpolation, updating itself and an export for a Mac.
+The toolchain is MSVC from the Visual Studio 2022 Build Tools, with Ninja; nothing is on PATH, `dev.py` finds it all
 through `vswhere.exe` (or `GHOST_VC_INSTALL_DIR`). Installing it, elevated:
 
 ```powershell
@@ -933,9 +932,9 @@ installed but the developer tools behaviours already need.
   `GhostPlayer.exe`, `ghost-engine-runtime.dll`, the module and `project.json`
   are there. A previous export whose player is still running cannot be
   replaced on Windows and is left whole: "Close the running game first". The
-  folder is then shown in Explorer. A Debug editor's export carries the Debug
-  C runtime (`MSVCP140D.dll`, `ucrtbased.dll`) and runs only where the Build
-  Tools are; packaging with the release runtime is not part of the port.
+  folder is then shown in Explorer. It carries the
+  release C++ runtime beside its player, so it runs where the Build Tools are
+  not ("What an export ships", under "Windows" above).
 
 ## Verifying a build without clicking
 

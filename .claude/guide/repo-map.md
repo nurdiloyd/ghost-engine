@@ -69,7 +69,7 @@ what this file says, change it here, in the same commit.
   (`GhostModuleToolchain`) differs from the runtime's is refused. Vendored:
   `src/Plugins/glad`, `src/Runtime/Plugins/` (httplib, stb_image_write, cgltf).
 - `bend-gui/` — a GIT SUBMODULE: the repository `github.com/nurdiloyd/bend-gui`
-  (private; `bend-gui` before), which Ghost Todo uses too at the same path. Its
+  (public, MIT; `project-gui` before), which Ghost Todo uses too at the same path. Its
   `bend-gui-source/` is BendGUI, the custom immediate-mode GUI, which the root
   CMakeLists adds. `export-debug.sh` and `dev.py build` fetch it when the folder is
   empty (a fresh clone, a new worktree); a clone takes `--recurse-submodules`.
