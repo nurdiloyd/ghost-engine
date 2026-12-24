@@ -126,6 +126,10 @@ struct MeshRendererComponent {
     std::vector<MeshLod> lods;
     float drawDistance = 0.0f;
     bool castsShadows = true;
+    // Whether a camera's feed draws it (scene-objects.md, Camera feeds): false
+    // is a thing the eye sees and a monitor does not. The Game view draws it
+    // either way.
+    bool showsInFeeds = true;
     // A mesh file its shadow is cast from, empty for none (sands-engine.md
     // E82): the sun's cascades and the lamps' maps draw it in place of the
     // object's own mesh, which the picture still draws. For a dense mesh

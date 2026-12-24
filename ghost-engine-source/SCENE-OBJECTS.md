@@ -688,6 +688,10 @@ that shows a feed is drawn in its colour alone in that same feed, so a monitor
 in view of its own camera does not feed back. A traced frame draws none, and
 the feeds stay as they last were.
 
+A MeshRenderer with `"showsInFeeds": false` is left out of every feed and drawn
+in the Game view as ever: a thing the eye sees and a monitor does not. The
+default is `true`, and only `false` is saved.
+
 `"feedLook": "cctv"` puts the picture through a security camera's signal before
 it is shown: grey with a shade of green, the blacks lifted, scan lines, noise,
 dark corners and a band of rows that slips sideways and wanders. `""`, the

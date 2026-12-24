@@ -6969,7 +6969,8 @@ void main()
             first.detail != second.detail || first.detailMillimetres != second.detailMillimetres ||
             first.detailStrength != second.detailStrength ||
             first.drawDistance != second.drawDistance || first.castsShadows != second.castsShadows ||
-            first.shadowMeshName != second.shadowMeshName || first.lods.size() != second.lods.size())
+            first.showsInFeeds != second.showsInFeeds || first.shadowMeshName != second.shadowMeshName ||
+            first.lods.size() != second.lods.size())
         {
             return false;
         }
@@ -17044,7 +17045,7 @@ void SceneRenderer::DrawCameraFeeds(const glm::vec3& sunDirection, const glm::ve
                     continue;
                 }
                 const MeshRendererComponent& render = objects.get<MeshRendererComponent>(entity);
-                if (render.opacity < 1.0f || render.transmission > 0.0f)
+                if (!render.showsInFeeds || render.opacity < 1.0f || render.transmission > 0.0f)
                 {
                     continue;
                 }
@@ -17073,7 +17074,7 @@ void SceneRenderer::DrawCameraFeeds(const glm::vec3& sunDirection, const glm::ve
                     continue;
                 }
                 const MeshRendererComponent& render = *group.meshRenderer;
-                if (render.opacity < 1.0f || render.transmission > 0.0f)
+                if (!render.showsInFeeds || render.opacity < 1.0f || render.transmission > 0.0f)
                 {
                     continue;
                 }

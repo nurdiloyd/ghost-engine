@@ -461,6 +461,7 @@ namespace
         }
         meshRenderer.drawDistance = std::isfinite(spec.drawDistance) ? std::max(spec.drawDistance, 0.0f) : 0.0f;
         meshRenderer.castsShadows = spec.castsShadows;
+        meshRenderer.showsInFeeds = spec.showsInFeeds;
         meshRenderer.shadowMeshName = spec.shadowMesh;
         return meshRenderer;
     }
@@ -497,6 +498,7 @@ namespace
         spec.lods = meshRenderer.lods;
         spec.drawDistance = meshRenderer.drawDistance;
         spec.castsShadows = meshRenderer.castsShadows;
+        spec.showsInFeeds = meshRenderer.showsInFeeds;
         spec.shadowMesh = meshRenderer.shadowMeshName;
         return spec;
     }

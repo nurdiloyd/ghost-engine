@@ -120,6 +120,8 @@ struct MeshRendererSpec
     std::vector<MeshLod> lods;
     float drawDistance = 0.0f;
     bool castsShadows = true;
+    // Whether a camera's feed draws it; the Game view does either way.
+    bool showsInFeeds = true;
     // A mesh of its own for the shadow passes, "" for none (sands-engine.md
     // E82): a file in the project's assets, or "cube.obj" or "sphere.obj",
     // that the sun's cascades and the lamps' shadow maps draw in place of
@@ -1458,6 +1460,7 @@ struct MeshRendererEditSpec
     std::optional<std::vector<MeshLod>> lods;
     std::optional<float> drawDistance;
     std::optional<bool> castsShadows;
+    std::optional<bool> showsInFeeds;
     std::optional<std::string> shadowMesh;
 };
 

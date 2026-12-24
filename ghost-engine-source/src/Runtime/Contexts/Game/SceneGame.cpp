@@ -482,6 +482,7 @@ namespace
         outFields.push_back(lodsField);
         outFields.push_back(NumberField("drawDistance", meshRenderer.drawDistance));
         outFields.push_back(ToggleField("castsShadows", meshRenderer.castsShadows));
+        outFields.push_back(ToggleField("showsInFeeds", meshRenderer.showsInFeeds));
         outFields.push_back(TextField("shadowMesh", meshRenderer.shadowMesh));
     }
 
@@ -631,6 +632,10 @@ namespace
         else if (field.name == "castsShadows")
         {
             meshRenderer.castsShadows = field.toggle;
+        }
+        else if (field.name == "showsInFeeds")
+        {
+            meshRenderer.showsInFeeds = field.toggle;
         }
         else if (field.name == "shadowMesh")
         {

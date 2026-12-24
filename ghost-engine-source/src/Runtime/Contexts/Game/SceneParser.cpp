@@ -799,6 +799,7 @@ namespace
         ReadOptionalLods(obj, edit.lods);
         ReadOptionalFloat(obj, "drawDistance", edit.drawDistance);
         ReadOptionalBool(obj, "castsShadows", edit.castsShadows);
+        ReadOptionalBool(obj, "showsInFeeds", edit.showsInFeeds);
         ReadOptionalString(obj, "shadowMesh", edit.shadowMesh);
     }
 
@@ -1104,6 +1105,7 @@ namespace
         MergeField(meshRenderer.lods, edit.lods);
         MergeField(meshRenderer.drawDistance, edit.drawDistance);
         MergeField(meshRenderer.castsShadows, edit.castsShadows);
+        MergeField(meshRenderer.showsInFeeds, edit.showsInFeeds);
         MergeField(meshRenderer.shadowMesh, edit.shadowMesh);
     }
 
@@ -1966,6 +1968,10 @@ namespace
         if (!meshRenderer.castsShadows)
         {
             outJson["castsShadows"] = false;
+        }
+        if (!meshRenderer.showsInFeeds)
+        {
+            outJson["showsInFeeds"] = false;
         }
         if (!meshRenderer.shadowMesh.empty())
         {
