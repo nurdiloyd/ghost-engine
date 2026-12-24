@@ -291,6 +291,13 @@ namespace
         }
     }
 
+    // GameLoader::OpenModulesInPlace.
+    bool& IsOpeningInPlace()
+    {
+        static bool isInPlace = false;
+        return isInPlace;
+    }
+
     // A copy of a module under a name no loaded library has, or empty when it
     // could not be made. On Windows its debug symbols go beside it.
     std::string CopyForLoading(const std::string& modulePath)
@@ -351,8 +358,11 @@ namespace
         // mapped DLL can be renamed but not overwritten or deleted, so the
         // asked-for file stays free for a relink in place, for the builder's
         // cache to replace and for Home's delete to move.
+        // Not in a player (OpenModulesInPlace), whose module nobody builds: a
+        // copy into the user's data was one more thing to fail at a start, on a
+        // full disk or under a virus guard that holds new libraries.
 #if defined(_WIN32)
-        const bool openFromCopy = true;
+        const bool openFromCopy = !IsOpeningInPlace();
 #else
         const bool openFromCopy = holdsPath;
 #endif
@@ -463,6 +473,11 @@ std::unique_ptr<IGame> GameLoader::CreateGame(const std::string& modulePath, con
     }
 
     return std::unique_ptr<IGame>(module->createGame());
+}
+
+void GameLoader::OpenModulesInPlace()
+{
+    IsOpeningInPlace() = true;
 }
 
 bool GameLoader::CanOpen(const std::string& modulePath)

@@ -1,10 +1,15 @@
 #include "SteamPlatform.h"
 
+#include "SteamRooms.h"
+#include "SteamShapes.h"
+
 #include "Contexts/Services/LogService.h"
 #include "Infrastructure/ExecutablePath.h"
+#include "Infrastructure/StoreAchievements.h"
 
 #include <cstdlib>
 #include <string>
+#include <vector>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -24,6 +29,12 @@ namespace
     using RestartAppIfNecessaryFunction = bool (*)(uint32_t appId);
     using RunCallbacksFunction = void (*)();
     using ShutdownFunction = void (*)();
+    // The user's stats (isteamuserstats.h): the interface, then what is asked
+    // of it, its pointer first.
+    using UserStatsFunction = void* (*)();
+    using GetAchievementFunction = bool (*)(void* userStats, const char* name, bool* outIsAchieved);
+    using SetAchievementFunction = bool (*)(void* userStats, const char* name);
+    using StoreStatsFunction = bool (*)(void* userStats);
 
     constexpr size_t SteamErrorMessageLength = 1024;
 
@@ -33,6 +44,21 @@ namespace
     RestartAppIfNecessaryFunction g_restartAppIfNecessary = nullptr;
     RunCallbacksFunction g_runCallbacks = nullptr;
     ShutdownFunction g_shutdown = nullptr;
+    UserStatsFunction g_userStats = nullptr;
+    GetAchievementFunction g_getAchievement = nullptr;
+    SetAchievementFunction g_setAchievement = nullptr;
+    StoreStatsFunction g_storeStats = nullptr;
+
+    // What Steam has to say taken one by one (steam_api.h's "manual
+    // dispatch"), in place of SteamAPI_RunCallbacks, which hands it to the
+    // SDK's own C++ classes: the rooms need it. Taken so only while they run.
+    SteamShapes::PipeFunction g_pipe = nullptr;
+    SteamShapes::DispatchInitFunction g_dispatchInit = nullptr;
+    SteamShapes::RunFrameFunction g_runFrame = nullptr;
+    SteamShapes::NextCallbackFunction g_nextCallback = nullptr;
+    SteamShapes::FreeLastCallbackFunction g_freeLastCallback = nullptr;
+    SteamShapes::CallResultFunction g_callResult = nullptr;
+    bool g_isDispatchedHere = false;
 #endif
     bool g_isRunning = false;
 
@@ -79,7 +105,108 @@ namespace
             g_library = nullptr;
             return false;
         }
+        g_userStats = reinterpret_cast<UserStatsFunction>(GetProcAddress(g_library, "SteamAPI_SteamUserStats_v013"));
+        g_getAchievement = reinterpret_cast<GetAchievementFunction>(
+            GetProcAddress(g_library, "SteamAPI_ISteamUserStats_GetAchievement"));
+        g_setAchievement = reinterpret_cast<SetAchievementFunction>(
+            GetProcAddress(g_library, "SteamAPI_ISteamUserStats_SetAchievement"));
+        g_storeStats =
+            reinterpret_cast<StoreStatsFunction>(GetProcAddress(g_library, "SteamAPI_ISteamUserStats_StoreStats"));
+        if (g_userStats == nullptr || g_getAchievement == nullptr || g_setAchievement == nullptr ||
+            g_storeStats == nullptr)
+        {
+            LogService::Log("[Steam] steam_api64.dll has no user stats of the kind this player asks for: no "
+                            "achievement is given on Steam.");
+            g_userStats = nullptr;
+        }
         return true;
+    }
+
+    // Each achievement the game gave, set where the user has it not yet, and
+    // all of them stored at once: the store is what shows it and keeps it.
+    void GiveAchievements()
+    {
+        void* userStats = (g_userStats != nullptr) ? g_userStats() : nullptr;
+        if (userStats == nullptr)
+        {
+            return;
+        }
+        bool isAnySet = false;
+        for (const std::string& id : StoreAchievements::TakeGiven())
+        {
+            bool isAchieved = false;
+            if (!g_getAchievement(userStats, id.c_str(), &isAchieved))
+            {
+                LogService::Log("[Steam] The app has no achievement published as " + id + ".");
+                continue;
+            }
+            if (!isAchieved)
+            {
+                isAnySet = g_setAchievement(userStats, id.c_str()) || isAnySet;
+                LogService::Log("[Steam] Achievement " + id + " given.");
+            }
+        }
+        if (isAnySet && !g_storeStats(userStats))
+        {
+            LogService::Log("[Steam] The achievements could not be stored; they are given again at the next start.");
+        }
+    }
+
+    void* FindInLibrary(const char* name)
+    {
+        return reinterpret_cast<void*>(GetProcAddress(g_library, name));
+    }
+
+    // The rooms, where the library has all they ask; else the callbacks go on
+    // being run as they were.
+    void StartRooms()
+    {
+        g_pipe = reinterpret_cast<SteamShapes::PipeFunction>(FindInLibrary("SteamAPI_GetHSteamPipe"));
+        g_dispatchInit =
+            reinterpret_cast<SteamShapes::DispatchInitFunction>(FindInLibrary("SteamAPI_ManualDispatch_Init"));
+        g_runFrame = reinterpret_cast<SteamShapes::RunFrameFunction>(FindInLibrary("SteamAPI_ManualDispatch_RunFrame"));
+        g_nextCallback = reinterpret_cast<SteamShapes::NextCallbackFunction>(
+            FindInLibrary("SteamAPI_ManualDispatch_GetNextCallback"));
+        g_freeLastCallback = reinterpret_cast<SteamShapes::FreeLastCallbackFunction>(
+            FindInLibrary("SteamAPI_ManualDispatch_FreeLastCallback"));
+        g_callResult = reinterpret_cast<SteamShapes::CallResultFunction>(
+            FindInLibrary("SteamAPI_ManualDispatch_GetAPICallResult"));
+        if (g_pipe == nullptr || g_dispatchInit == nullptr || g_runFrame == nullptr || g_nextCallback == nullptr ||
+            g_freeLastCallback == nullptr || g_callResult == nullptr || !SteamRooms::Start(&FindInLibrary))
+        {
+            return;
+        }
+        g_dispatchInit();
+        g_isDispatchedHere = true;
+    }
+
+    void DispatchCallbacks()
+    {
+        const int32_t pipe = g_pipe();
+        g_runFrame(pipe);
+        SteamShapes::CallbackMessage message = {};
+        while (g_nextCallback(pipe, &message))
+        {
+            if (message.callback == SteamShapes::CallCompleted::Id)
+            {
+                const SteamShapes::CallCompleted completed =
+                    *reinterpret_cast<const SteamShapes::CallCompleted*>(message.parameter);
+                // Whole eights, so that what is written there lies as it must.
+                std::vector<uint64_t> answer(completed.parameterSize / sizeof(uint64_t) + 1);
+                bool isFailed = false;
+                if (g_callResult(pipe, completed.call, answer.data(), static_cast<int>(completed.parameterSize),
+                                 completed.callback, &isFailed))
+                {
+                    SteamRooms::TakeAnswer(completed.call, completed.callback, answer.data(),
+                                           static_cast<int32_t>(completed.parameterSize), isFailed);
+                }
+            }
+            else
+            {
+                SteamRooms::TakeCallback(message.callback, message.parameter, message.parameterSize);
+            }
+            g_freeLastCallback(pipe);
+        }
     }
 
     std::string InitResultName(int result)
@@ -190,6 +317,7 @@ bool SteamPlatform::Start(uint32_t appId)
     }
     g_isRunning = true;
     LogService::Log("[Steam] Connected to Steam for app " + std::to_string(appId) + ".");
+    StartRooms();
     return true;
 #else
     (void)appId;
@@ -202,7 +330,15 @@ void SteamPlatform::RunCallbacks()
 #ifdef _WIN32
     if (g_isRunning)
     {
-        g_runCallbacks();
+        if (g_isDispatchedHere)
+        {
+            DispatchCallbacks();
+        }
+        else
+        {
+            g_runCallbacks();
+        }
+        GiveAchievements();
     }
 #endif
 }
@@ -212,6 +348,8 @@ void SteamPlatform::Shutdown()
 #ifdef _WIN32
     if (g_isRunning)
     {
+        SteamRooms::Stop();
+        g_isDispatchedHere = false;
         g_shutdown();
         g_isRunning = false;
         LogService::Log("[Steam] Let go of Steam.");

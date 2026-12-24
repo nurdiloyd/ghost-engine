@@ -33,9 +33,15 @@ what this file says, change it here, in the same commit.
   `"studioSplash"` names (a logo of the project's on a colour, with a sound
   of the project's where it names one), loads the
   game behind its last frame,
-  held still, until the game's first frame replaces it at once — a key or a click skips
+  three small dots taking turns on it (`PlayerSplash::DrawLoading`, drawn
+  between the game's loading steps, its modules and its shaders' links
+  included, `GLProgram::SetLinkListener`, so Windows never calls the window
+  hung), until the game's first frame replaces it at once — a key or a click skips
   it, and a player started with `GHOST_START_PAUSED=1` or
-  `GHOST_SKIP_SPLASH=1` has none — then it
+  `GHOST_SKIP_SPLASH=1` has none; a first start whose shaders take over three
+  seconds to link (nothing in the driver's cache) says so under the dots in
+  the manifest's own words, `"studioSplash"`'s `"firstStart": {"en", "tr"}` —
+  then it
   triggers the game's runtime itself with `GameHost::StartRun`, and gives its
   game the whole window at whatever aspect it is (`IGame::Shape` is the
   editor's question). The window is the game's: it

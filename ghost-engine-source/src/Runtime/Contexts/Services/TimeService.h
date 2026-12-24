@@ -12,7 +12,7 @@ public:
     void CalculateDeltaTime();
 
     float GetDeltaTime() const { return deltaTime; }
-    float GetTime() const { return time; }
+    float GetTime() const { return static_cast<float>(time); }
     unsigned int GetFrameCount() const { return frameCount; }
 
     // Every frame's delta exactly `seconds` for the next `frames` frames, this
@@ -35,9 +35,9 @@ public:
     bool ReadFrame(unsigned int swap, double& outWorkMilliseconds, double& outIntervalMilliseconds) const;
 
 private:
-    float lastTime = 0.0f;
+    double lastTime = 0.0;
     float deltaTime = 0.0f;
-    float time = 0.0f;
+    double time = 0.0;
     unsigned int frameCount = 0;
     // After the members a game module's inline accessors read, so their
     // places do not move.

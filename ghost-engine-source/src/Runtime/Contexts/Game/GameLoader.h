@@ -29,7 +29,8 @@ class IGame;
 // deleted, and the asked-for file must stay free for a relink in place, the
 // builder's cache and Home's delete. The copies are named after the process
 // that made them, and each process deletes, before it makes its first, those
-// whose process has ended.
+// whose process has ended. A player opens its own where it lies
+// (OpenModulesInPlace).
 class GameLoader
 {
 public:
@@ -43,6 +44,11 @@ public:
     // Whether a module can be opened at all — asked before a project is offered,
     // so a project whose game is missing says so instead of failing on the way in.
     static bool CanOpen(const std::string& modulePath);
+
+    // From here on a module is opened from the file asked for and not from a
+    // copy: a player's, whose module nobody rebuilds under it. Before the
+    // first is opened.
+    static void OpenModulesInPlace();
 
     // What the module at this path calls itself, for the log and for anywhere the
     // editor names the running game. Empty when it could not be opened.

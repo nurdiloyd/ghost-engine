@@ -96,6 +96,8 @@ public:
     // "engine_execution-<pid>.log" beside it (editor-tabs.md M1). Empty
     // before Bind.
     static std::string FilePath();
+    // The log of the run before this one, which Bind keeps under this name.
+    static std::string PreviousFilePath();
 private:
     std::ofstream logFile;
     TeeBuffer* teeBuf = nullptr;

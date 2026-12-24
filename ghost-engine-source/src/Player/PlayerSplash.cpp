@@ -52,6 +52,8 @@ namespace
     const int HitCount = (int)(sizeof(Hits) / sizeof(Hits[0]));
 
     const float LongestStep = 1.0f / 30.0f;
+    // A wait shorter than this after the intro shows no dots.
+    const float LoadingDotsAfter = 0.8f;
 
     // The ghost's picture, in its own pixels: 525 by 629, cut from the
     // 1024-pixel icon at (227, 190). The icon's centre, which the ghost is
@@ -148,6 +150,50 @@ void PlayerSplash::Draw(int windowWidth, int windowHeight, int framebufferWidth,
     else
     {
         DrawEngineCard((float)windowWidth, (float)windowHeight);
+    }
+    painter.End();
+}
+
+void PlayerSplash::DrawLoading(int windowWidth, int windowHeight, int framebufferWidth, int framebufferHeight,
+                               float seconds, const std::string& note, float noteShare)
+{
+    const float width = static_cast<float>(windowWidth);
+    const float height = static_cast<float>(windowHeight);
+    painter.Begin(windowWidth, windowHeight, framebufferWidth, framebufferHeight);
+    if (hasStudioCard)
+    {
+        DrawStudioCard(width, height);
+    }
+    else
+    {
+        DrawEngineCard(width, height);
+    }
+    // In white on a dark card, in black on a light one.
+    const glm::vec4 ground = hasStudioCard ? studioBackground : BackgroundColor;
+    const float lightness = 0.2126f * ground.r + 0.7152f * ground.g + 0.0722f * ground.b;
+    const glm::vec3 ink = (lightness > 0.5f) ? glm::vec3(0.0f) : glm::vec3(1.0f);
+    const float shorter = std::min(width, height);
+    const float unit = std::clamp(shorter / 900.0f, 0.6f, 2.0f);
+    const float appear = std::clamp((seconds - LoadingDotsAfter) / 0.4f, 0.0f, 1.0f);
+    const float dotsY = height - 64.0f * unit;
+    const float radius = 4.0f * unit;
+    for (int dot = 0; dot < 3 && appear > 0.0f; dot++)
+    {
+        const float turn = 0.5f + 0.5f * std::sin(6.2831853f * (seconds * 0.8f - static_cast<float>(dot) / 5.0f));
+        const float x = 0.5f * width + static_cast<float>(dot - 1) * 18.0f * unit;
+        painter.FillRect(x - radius, dotsY - radius, 2.0f * radius, 2.0f * radius,
+                         glm::vec4(ink, appear * (0.18f + 0.5f * turn)), radius);
+    }
+    if (!note.empty() && noteShare > 0.0f)
+    {
+        if (nameFont < 0)
+        {
+            nameFont = painter.LoadFont(NameFontPath);
+        }
+        const float size = 19.0f * unit;
+        const float textWidth = painter.TextWidth(nameFont, note, size);
+        painter.DrawTextLine(nameFont, note, 0.5f * (width - textWidth), dotsY - 26.0f * unit, size,
+                             glm::vec4(ink, 0.62f * noteShare));
     }
     painter.End();
 }

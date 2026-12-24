@@ -313,7 +313,35 @@ size_t AssetService::MeshIndicesLoaded() const
 
 bool AssetService::IsMeshLoading(const std::string& assetName) const
 {
-    return streaming->pendingMeshes.count(assetName) > 0;
+    if (streaming->pendingMeshes.count(assetName) > 0)
+    {
+        return true;
+    }
+    const std::unordered_map<std::string, LoadedMesh>::const_iterator loaded = loadedMeshes.find(assetName);
+    return loaded != loadedMeshes.end() && loaded->second.awaitsPictures;
+}
+
+bool AssetService::ArePicturesIn(const Mesh& mesh)
+{
+    bool areIn = true;
+    for (const MeshMaterial& material : mesh.materials)
+    {
+        for (const std::string* name : {&material.baseColorTexture, &material.normalTexture,
+                                        &material.metallicRoughnessTexture, &material.emissiveTexture,
+                                        &material.occlusionTexture})
+        {
+            if (!name->empty() && TextureForName(*name) == 0 && IsTextureLoading(*name))
+            {
+                areIn = false;
+            }
+        }
+    }
+    return areIn;
+}
+
+bool AssetService::IsTextureLoading(const std::string& assetName) const
+{
+    return streaming->pendingTextures.count(assetName) > 0;
 }
 
 void AssetService::LoadRequestedAssetsNow()
@@ -566,6 +594,7 @@ void AssetService::UploadReadMeshes(double budgetMilliseconds)
         KeepEmbeddedImages(result.import);
         loaded.mesh = UploadMesh(result.import);
         loaded.writeTime = entry.writeTime;
+        loaded.awaitsPictures = !loaded.mesh.materials.empty();
         loadedMeshes[result.label] = loaded;
         cpuMeshes[result.label] = {std::move(result.import.vertices), nextGeneration++};
         ++uploaded;
@@ -962,7 +991,11 @@ const Mesh* AssetService::MeshForName(const std::string& assetName)
     std::unordered_map<std::string, LoadedMesh>::iterator loaded = loadedMeshes.find(assetName);
     if (loaded != loadedMeshes.end())
     {
-        return &loaded->second.mesh;
+        if (loaded->second.awaitsPictures)
+        {
+            loaded->second.awaitsPictures = !ArePicturesIn(loaded->second.mesh);
+        }
+        return loaded->second.awaitsPictures ? LoadingMesh() : &loaded->second.mesh;
     }
 
     if (!IsMeshLoading(assetName))
@@ -993,7 +1026,13 @@ const Mesh* AssetService::MeshForName(const std::string& assetName)
     }
     UploadReadMeshes(-1.0);
     loaded = loadedMeshes.find(assetName);
-    return (loaded != loadedMeshes.end()) ? &loaded->second.mesh : nullptr;
+    if (loaded == loadedMeshes.end())
+    {
+        return nullptr;
+    }
+    // Its pictures too, each in before TextureForName returns.
+    loaded->second.awaitsPictures = !ArePicturesIn(loaded->second.mesh);
+    return &loaded->second.mesh;
 }
 
 const std::vector<MeshVertex>* AssetService::MeshVerticesForName(const std::string& assetName,
