@@ -372,6 +372,15 @@ Windows traps:
   stop this checkout's editor first (found by its folder in the checkout's archive/releases, other
   worktrees' left alone). An Explorer window or a debugger inside that folder,
   or a `GhostPlayer.exe` started by hand from `Resources/`, holds it the same way.
+- **The player's runtime follows the runtime, not the player.** The runtime
+  DLL is copied into `player/GhostPlayer/` by its own link step as well as by
+  the player's. `GhostPlayer.exe` links the import library, which the linker
+  leaves alone when the exports have not changed, so a build that changed
+  only the runtime's insides did not link the player again and its folder
+  kept the old DLL. An export then carried a runtime older than its module,
+  and a game whose module was built for a newer `GHOST_MODULE_ABI_VERSION`
+  stayed on its splash (its log: "Module was built against engine ABI").
+  Compare the two files' hashes when an export behaves like an older engine.
 - **One C runtime.** Every image uses the dynamic CRT
   (`CMAKE_MSVC_RUNTIME_LIBRARY`, `/MDd` in Debug), because strings, smart
   pointers and vtables cross between the editor, the runtime and a module.
