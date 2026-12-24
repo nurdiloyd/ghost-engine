@@ -28,13 +28,17 @@ for the scenes that ask to be path traced on Apple silicon.
 
 ## Getting started
 
-Needs macOS 26 or newer with Xcode installed and selected, and CMake 3.20+. The
-AI comes from outside: a Claude Code session opened in this repository gets the
-editor's commands as its own tools (`.mcp.json`).
+The AI comes from outside: a Claude Code session opened in this repository gets
+the editor's commands as its own tools (`.mcp.json`).
 
 ```bash
 git clone --recursive https://github.com/nurdiloyd/ghost-engine.git
 ```
+
+The first configure downloads the dependencies (EnTT, nlohmann_json, glm, GLFW,
+miniaudio, Jolt Physics and a few smaller ones); none of them has to be installed by hand.
+
+**On a Mac:** macOS 26 or newer with Xcode installed and selected, and CMake 3.20+.
 
 ```bash
 ./ghost-engine-source/export-debug.sh
@@ -44,48 +48,78 @@ git clone --recursive https://github.com/nurdiloyd/ghost-engine.git
 ./ghost-engine-source/run-debug.sh
 ```
 
-On Windows (10 1903 or newer; the port is in progress) the editor builds and
-opens with the Visual Studio 2022 Build Tools (the C++ workload, the Windows 11 SDK and
-the CMake component), a CPython 3.8+ and long paths enabled, through one Python tool:
-`python ghost-engine-source/dev.py doctor`, then `build` and `run`; the editor builds
-a project's game with the same Build Tools. [BUILD.md](ghost-engine-source/BUILD.md)
-has the install line.
+**On Windows:** 64-bit Windows 10 1903 or newer, a processor with AVX2 (Intel since
+2013, AMD since 2015) and a GPU with OpenGL 4.6; the Visual Studio 2022 Build Tools
+(the C++ workload, the Windows 11 SDK and the CMake component), a CPython 3.8+ and
+long paths enabled. [BUILD.md](ghost-engine-source/BUILD.md) "Windows" has the
+install line, and `doctor` says what is missing.
 
-The first configure downloads the dependencies (EnTT, nlohmann_json, glm, GLFW,
-miniaudio, Jolt Physics); nothing has to be installed by hand. To package a build you can hand
-to someone else:
+```bash
+python ghost-engine-source/dev.py doctor
+```
+
+```bash
+python ghost-engine-source/dev.py build
+```
+
+```bash
+python ghost-engine-source/dev.py run
+```
+
+To package an editor you can hand to someone else, on a Mac and on Windows:
 
 ```bash
 ./ghost-engine-source/export.sh
 ```
 
-Each bundle is named after the build number it took from
-`ghost-engine-source/version.txt`: the development build is `GE 7 - Dev.app`
-in the checkout's ghost-engine-workspace/export, and the export is `Ghost Engine 6.app` in `archive/releases/`. The export is signed ad hoc unless it is given a Developer
-ID to sign with and a notary profile to notarize with (BUILD.md "Signing for
-distribution"). [BUILD.md](ghost-engine-source/BUILD.md) covers the rest:
-what each step of the export is for, where the app keeps its data, and the traps
-worth knowing before they cost an afternoon.
+```bash
+python ghost-engine-source/dev.py release
+```
+
+Each build is named after the number it took from `ghost-engine-source/version.txt`:
+
+| | Development build | Packaged editor |
+| --- | --- | --- |
+| Mac | `ghost-engine-workspace/export/GE 7 - Dev.app` | `archive/releases/Ghost Engine 7.app` |
+| Windows | `archive/releases/GE 7 - Dev/` | `archive/releases/Ghost Engine 7/`, and `GhostEngine-7-Windows.zip` beside it |
+
+The Mac's is signed ad hoc unless it is given a Developer ID to sign with and a
+notary profile to notarize with (BUILD.md "Signing for distribution"); the Windows
+one is not signed, so SmartScreen asks before a downloaded copy runs.
+[BUILD.md](ghost-engine-source/BUILD.md) covers the rest: what each step of the
+export is for, where the app keeps its data, and the traps worth knowing before
+they cost an afternoon.
 
 ## Layout
 
 | Path | What it is |
 | --- | --- |
-| `ghost-engine-source/` | The engine and the editor: contexts and services, the scene pipeline, the behaviour compiler, the AI client, the scene player, and the build scripts. |
+| `ghost-engine-source/` | The engine and the editor: contexts and services, the scene pipeline, the project builder, the agent server and its MCP tools (`ghost-mcp.py`), the modelling pipeline (`tools/modelling/`), the player an exported game runs in, and the build scripts. |
 | `bend-gui/` | A git submodule ([nurdiloyd/bend-gui](https://github.com/nurdiloyd/bend-gui), MIT too), whose `bend-gui-source/` is BendGUI, the immediate mode GUI the editor draws itself with. It does not know the engine exists. |
-| `project-cities/` | Not part of this repository: Cities, a game built with the engine, in a private repository of its own. Clone it wherever you like (beside this repository as `../project-cities`, as Sands is `../project-sands`), and open it by path from the Home screen (hidden for now; one opened before stays listed). |
-| `ghost-engine-workspace/` | Not tracked: the development builds in `export/`, and on a Mac the development build's own projects under `projects/`, its log and builds under `work/`; on Windows those are in `%LOCALAPPDATA%\Ghost Engine Dev` (a worktree's `Ghost Engine Dev (<name>)`). |
+| `project-cities/` | Not part of this repository: Cities, a game built with the engine, in a private repository of its own. Clone it wherever you like (beside this repository as `../project-cities`, as Sands is `../project-sands`), and open it with Home's Open Project. |
+| `ghost-engine-workspace/` | Not tracked. On a Mac: the development builds in `export/`, the development build's own projects under `projects/`, its log and builds under `work/`. On Windows the projects, log and builds are in `%LOCALAPPDATA%\Ghost Engine Dev` (a worktree's `Ghost Engine Dev (<name>)`). |
+| `archive/releases/` | Not tracked: the packaged editors, and on Windows the development builds too. |
 | `CMakeLists.txt` | Dependencies and the two modules; each owns its own sources and assets. A game project adds this file to its own build to get the runtime without the editor. |
 
 ## How a game is made
+
+A project opens on its map, the project as a flow of three nodes: Modelling, Game
+and Export. Modelling walks each of the game's models through steps, from a brief
+and candidate looks to a drawn sheet, a build in Blender, a review and its place in the game,
+and the ones that are a matter of taste wait for your approval
+([the modelling pipeline](ghost-engine-source/tools/modelling/README.md)). Game holds
+a map of its own, the assets and the code into the build and the build into the
+scene, whose card opens the viewport. Export ships the game.
 
 An agent works on the project itself: it writes the scene into `scene.json` and
 each behaviour into a C++ file under `src/behaviours/`, asks the editor to build
 (the `build` command answers with the compiler's errors), and looks at and plays
 the result through the editor's commands. An object is built the way a Unity GameObject is: a
 Transform, plus the MeshRenderer, SpriteRenderer, TextRenderer, ParticleSystem, Animator, GroundLayer,
-Collider, Rigidbody, Camera, Light and Behaviour it has — one without a renderer is not drawn, one without a
-Collider touches nothing, one without a Rigidbody is never moved by physics, and the
+Collider, Rigidbody, Joint, CharacterController, Vehicle, Wheel, Camera, Light and Behaviour it has
+([SCENE-OBJECTS.md](ghost-engine-source/SCENE-OBJECTS.md) says what each does) — one without a renderer is not drawn, one without a
+Collider touches nothing, one without a Rigidbody is never moved by physics, one with a
+CharacterController walks, one with a Vehicle drives on its children's Wheels, and the
 Game view is seen through the first object with a Camera (a "Main Camera" every new
 scene starts with). A Transform may name a parent, as in Unity: the object is then
 placed in its parent's space and moves with it, and the Hierarchy draws it under
@@ -134,50 +168,55 @@ Only the main thread touches the registry, the behaviours or OpenGL.
 
 Every project is a game of its own: a directory with C++ that implements `IGame`
 and owns its world, its systems and its renderer, built into a module — a `.dylib`
-declaring itself with `GHOST_GAME_MODULE` — beside a `project.json` that names it.
+on a Mac, a `.dll` on Windows, declaring itself with `GHOST_GAME_MODULE` — beside a `project.json` that names it.
 The editor loads the module and hosts the game through `GameHost`: a window, a
 viewport and a clock, and it steps aside otherwise; a game's screens are objects
 of its own, and BendGUI is the editor's alone. The runtime links no game and
 names none, and no GUI. New Project writes a small one — `src/Game.cpp`, a
 `Game : SceneGame`, which is the engine's world of entities, physics and renderer
-read from `scene.json` — and the editor builds it with the machine's own clang
-(Xcode or the Command Line Tools) against headers it carries; nothing else needs
-installing. A project can also build itself with a command its manifest names.
+read from `scene.json` — and the editor builds it with the machine's own compiler
+(clang from Xcode or the Command Line Tools on a Mac, MSVC from the Build Tools on
+Windows) against headers it carries; nothing else needs installing. A project can also build itself with a command its manifest names.
 Cities, a port of a Unity city builder (not public), is a project like the ones New Project makes: a `SceneGame` whose roads
 and buildings are objects of its scene, built and edited by the editor.
 
 Each entity can carry a behaviour: a C++ file of the project's under
 `src/behaviours/`, a struct deriving from `ghost::Behaviour` with
 `Update(entity, deltaTime)` and, if it wants, `OnCollisionEnter`, `OnCollisionStay`
-and `OnCollisionExit(entity, collision)`,
+and `OnCollisionExit(entity, collision)`, `OnTriggerEnter` and
+`OnTriggerExit(entity, otherName)`,
 registered with `GHOST_BEHAVIOUR(Name)` and named by the entity's Behaviour
 component, which may also carry `fields` — the game's own data for that entity,
 edited in the inspector like any other field. An agent writes them, and a build's compile errors go back to it to fix. There is
 no sandbox: a project's code runs with your rights inside the editor, which is why
 code the editor did not write — a project from somewhere else, a file edited
-outside it — asks before it is built and run. The Export button asks
+outside it — asks before it is built and run. The map's Export node asks
 which platform to ship a project for, macOS or Windows, and then ships it: one
 whose manifest names a build command runs it, and one the editor builds is
-copied out as a standalone player carrying its built module and its data,
-signed, which needs no compiler to run and path traces as the editor does. A Mac
+copied out as a standalone player carrying its built module and its data
+(signed on a Mac), which needs no compiler to run and path traces as the editor does. A Mac
 exports for Windows once it has the tools for it (BUILD.md, "Windows exports from
-a Mac"); until then the popup shows Windows dimmed and says what is missing.
+a Mac"); until then the popup shows Windows dimmed and says what is missing. A Mac
+export is made on a Mac alone.
 
-There is also an agent protocol on `127.0.0.1:9090` (a port of its own in each git worktree,
-so several editors can run side by side) (`/commands`, `/command`, `/state`, `/screenshot`,
+There is also an agent protocol on `127.0.0.1:9090` (another port when that one is taken, which
+the editor writes to a file the tools find it by, so several editors can run side by side) (`/commands`, `/command`, `/state`, `/screenshot`,
 `/input`, `/objects`, `/release`) that drives the running editor, which is how an agent builds a
 game in it and how the app gets tested without a pair of hands on the keyboard. Every editor action is a named command an agent can
 run with arguments and read the answer of — select an object, frame it, undo, build — the same ones
-its keys and its command palette (Cmd+K) run, and that a Claude Code session opened here has as its own tools (`.mcp.json`,
+its keys and its command palette (Cmd+K, Ctrl+K on Windows) run, and that a Claude Code session opened here has as its own tools (`.mcp.json`,
 `ghost-engine-source/ghost-mcp.py`). An agent names itself in an `X-Ghost-Agent` header; the one driving the app by clicks
 and keys locks it: other agents may only look until it lets go. Commands never take that lock. While
-any agent is driving the app — it holds the lock, or sent a request in the last moment and a half,
-a command included — the user's input, the pointer's hover too, is ignored and the window's edges glow.
+any agent is driving the app — it holds the lock, or in the last second and a half sent input or a
+command that changes something — the user's input, the pointer's hover too, is ignored and the window's
+edges glow; only looking shuts nobody out. A double Escape gives the app back to the user, and agents may
+only look until the user has been idle for a minute.
 
 ## More
 
 - [Building and exporting](ghost-engine-source/BUILD.md)
 - [Editor scenes and how they flow](ghost-engine-source/SCENES.md)
+- [Scene objects and their components](ghost-engine-source/SCENE-OBJECTS.md)
 - [Engine architecture](ghost-engine-source/ARCHITECTURE.md)
-- [BendGUI architecture](bend-gui/bend-gui-source/ARCHITECTURE.md)
+- [BendGUI architecture](https://github.com/nurdiloyd/bend-gui/blob/master/bend-gui-source/ARCHITECTURE.md)
 - [Coding rules](rules.md)

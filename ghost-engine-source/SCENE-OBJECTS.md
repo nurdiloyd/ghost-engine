@@ -9,8 +9,9 @@ long form. Grep a symbol rather than trusting a name here.
 
 A scene object is a name and a `"components"` array, Unity-style: a
 Transform always, and a MeshRenderer, SpriteRenderer, TextRenderer,
-ParticleSystem, Animator, GroundLayer, Collider, Rigidbody, Camera, Light and Behaviour only
-when it has one, at most one of each (`SceneSpec.h` optionals; `ApplyScene` emplaces
+ParticleSystem, Animator, GroundLayer, Collider, Rigidbody, Joint,
+CharacterController, Vehicle, Wheel, Camera, Light and Behaviour only when it
+has one, at most one of each (`SceneSpec.h` optionals; `ApplyScene` emplaces
 only those). Absent is absent: no MeshRenderer is not drawn, no Collider touches
 nothing, no Rigidbody is never moved by the solver (decided
 2026-09-27).
