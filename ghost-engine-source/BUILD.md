@@ -446,7 +446,8 @@ Windows traps:
   and nothing once the session is ending.
 - **A shipped player on its machine** (`src/Player/PlayerSystem`) asks
   a laptop with two GPUs for the fast one (`NvOptimusEnablement`,
-  `AmdPowerXpressRequestHighPerformance`, exported by its `.exe`), keeps the
+  `AmdPowerXpressRequestHighPerformance`, exported by its `.exe`, as the
+  editor's own `.exe` exports them from `src/Editor/main.cpp`), keeps the
   display awake while its window is in front, draws thirty frames a second at
   most while it is minimised, and, when Windows ends the session, has its
   game saved (`GameHost::SaveActiveGame`) first. For trying one:
