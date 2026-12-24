@@ -10,33 +10,35 @@
 namespace
 {
     // Relative to the player's Resources, where it runs (Constants).
-    const std::string GhostPath = "ghost-engine-source/assets/splash/splash-ghost.png";
-    const std::string DotPath = "ghost-engine-source/assets/splash/splash-dot.png";
+    const std::string LinesPath = "ghost-engine-source/assets/splash/splash-lines.png";
+    const std::string NamePath = "ghost-engine-source/assets/splash/splash-name.png";
     // Made for it: one soft mallet hit (B4), played three times (Hits), and
     // the same hit left to ring for 2 s, for the ones that should not die at
     // once.
     const std::string SoundPath = "ghost-engine-source/assets/splash/splash-sound.wav";
     const std::string LongSoundPath = "ghost-engine-source/assets/splash/splash-sound-long.wav";
-    // The name's face: bold, beside the round ghost. The editor's own, which
+    // The face of the line said under a long load. The editor's own, which
     // the player's build copies beside the splash's pictures.
-    const std::string NameFontPath = "ghost-engine-source/assets/splash/Gabarito-Bold.ttf";
+    const std::string NoteFontPath = "ghost-engine-source/assets/splash/Gabarito-Bold.ttf";
 
     const glm::vec4 BackgroundColor(0.0f, 0.0f, 0.0f, 1.0f);
-    const glm::vec4 NameColor(1.0f, 1.0f, 1.0f, 1.0f);
-    const glm::vec4 GhostColor(1.0f, 1.0f, 1.0f, 1.0f);
+    const glm::vec4 LogoColor(1.0f, 1.0f, 1.0f, 1.0f);
 
-    // The timeline, in seconds from the start of the intro: everything is
-    // there from its first frame, and the ghost blinks once.
-    const float BlinkStart = 1.6f;
-    const float BlinkLength = 0.18f;
+    // The timeline, in seconds from the start of the intro: the thin lines
+    // and the name are there from its first frame. The lowest line begins to
+    // swell first and the topmost SwellRise later, each for SwellLength, so
+    // the person comes up through them.
+    const float SwellStart = 0.45f;
+    const float SwellRise = 0.45f;
+    const float SwellLength = 0.88f;
     const float EngineCardLength = 2.2f;
     // The studio's card, cut to after it, logo and all, then held.
     const float StudioCardLength = 2.4f;
 
-    // The sound's hits, rising through E major: one once the ghost has been
-    // there a moment, then two at the blink, as the eyes are shut and as they are
-    // open again. A pitch is the note's over the clip's B4. The first and
-    // the last ring on; the middle one, under the last, is short.
+    // The sound's hits, rising through E major: one as the person is half
+    // there, then two together as the last line has swollen. A pitch is the
+    // note's over the clip's B4. The first and the last ring on; the middle
+    // one, under the last, is short.
     struct Hit
     {
         float time;
@@ -45,9 +47,9 @@ namespace
         bool isLong;
     };
     const Hit Hits[] = {
-        {1.15f, 1.0f, 0.7f, true},                                   // B4
-        {BlinkStart + BlinkLength / 2.0f, 1.33484f, 0.82f, false},   // E5
-        {BlinkStart + BlinkLength, 1.68181f, 1.0f, true},            // G#5
+        {1.15f, 1.0f, 0.7f, true},                                                  // B4
+        {SwellStart + SwellRise + SwellLength - 0.09f, 1.33484f, 0.82f, false},     // E5
+        {SwellStart + SwellRise + SwellLength, 1.68181f, 1.0f, true},               // G#5
     };
     const int HitCount = (int)(sizeof(Hits) / sizeof(Hits[0]));
 
@@ -55,22 +57,29 @@ namespace
     // A wait shorter than this after the intro shows no dots.
     const float LoadingDotsAfter = 0.8f;
 
-    // The ghost's picture, in its own pixels: 525 by 629, cut from the
-    // 1024-pixel icon at (227, 190). The icon's centre, which the ghost is
-    // placed around as the icon places it, is (285, 322) in it, and its eyes
-    // are 64 by 69, centred on (274.3, 202.2) and (407.2, 202.3).
-    const float GhostWidth = 525.0f;
-    const float GhostHeight = 629.0f;
-    const float IconCentreX = 285.0f;
-    const float EyeWidth = 64.0f;
-    const float EyeHeight = 69.0f;
-    const float LeftEyeX = 274.3f;
-    const float RightEyeX = 407.2f;
-    const float EyeY = 202.25f;
+    // The logo, as shares of its lines' length: from one line's middle to the
+    // next's, and from the first line's upper edge to the name's top and to its
+    // foot. A line's thicknesses are shares of that step from line to line.
+    const int LineCount = 34;
+    const float LineStep = 0.028303f;
+    const float NameTop = 1.01426f;
+    const float NameHeight = 0.04908f;
+    const float ThinLine = 0.13565f;
+    const float ThickLine = 0.71045f;
+    // The name's picture: 1024 pixels of name across, and round it a few of
+    // what lies outside its outline.
+    const float NamePicturePixels = 1024.0f;
+    const float NamePicturePadding = 4.0f;
 
     float Progress(float time, float start, float length)
     {
         return std::clamp((time - start) / length, 0.0f, 1.0f);
+    }
+
+    // From 0 to 1 with neither a start nor a stop to be seen.
+    float Eased(float progress)
+    {
+        return progress * progress * progress * (progress * (progress * 6.0f - 15.0f) + 10.0f);
     }
 }
 
@@ -107,7 +116,7 @@ void PlayerSplash::Begin()
 void PlayerSplash::Advance(float seconds)
 {
     introTime = std::min(introTime + (IsStill() ? seconds : std::min(seconds, LongestStep)), IntroLength());
-    // On the intro's own clock, so a hit lands with the blink a slow frame held.
+    // On the intro's own clock, so a hit lands with what a slow frame held.
     while (hitsPlayed < HitCount && introTime >= Hits[hitsPlayed].time)
     {
         const Hit& hit = Hits[hitsPlayed];
@@ -154,7 +163,8 @@ void PlayerSplash::Draw(int windowWidth, int windowHeight, int framebufferWidth,
     }
     else
     {
-        DrawEngineCard((float)windowWidth, (float)windowHeight);
+        DrawEngineCard((float)windowWidth, (float)windowHeight,
+                       (float)framebufferHeight / (float)std::max(windowHeight, 1));
     }
     painter.End();
 }
@@ -171,7 +181,7 @@ void PlayerSplash::DrawLoading(int windowWidth, int windowHeight, int framebuffe
     }
     else
     {
-        DrawEngineCard(width, height);
+        DrawEngineCard(width, height, static_cast<float>(framebufferHeight) / std::max(height, 1.0f));
     }
     // In white on a dark card, in black on a light one.
     const glm::vec4 ground = hasStudioCard ? studioBackground : BackgroundColor;
@@ -191,61 +201,57 @@ void PlayerSplash::DrawLoading(int windowWidth, int windowHeight, int framebuffe
     }
     if (!note.empty() && noteShare > 0.0f)
     {
-        if (nameFont < 0)
+        if (noteFont < 0)
         {
-            nameFont = painter.LoadFont(NameFontPath);
+            noteFont = painter.LoadFont(NoteFontPath);
         }
         const float size = 19.0f * unit;
-        const float textWidth = painter.TextWidth(nameFont, note, size);
-        painter.DrawTextLine(nameFont, note, 0.5f * (width - textWidth), dotsY - 26.0f * unit, size,
+        const float textWidth = painter.TextWidth(noteFont, note, size);
+        painter.DrawTextLine(noteFont, note, 0.5f * (width - textWidth), dotsY - 26.0f * unit, size,
                              glm::vec4(ink, 0.62f * noteShare));
     }
     painter.End();
 }
 
-void PlayerSplash::DrawEngineCard(float windowWidth, float windowHeight)
+void PlayerSplash::DrawEngineCard(float windowWidth, float windowHeight, float pixelsPerPoint)
 {
     if (!hasEngineCardAssets)
     {
-        ghostImage = painter.LoadPicture(GhostPath);
-        dotImage = painter.LoadPicture(DotPath);
-        nameFont = painter.LoadFont(NameFontPath);
+        linesImage = painter.LoadPicture(LinesPath);
+        nameImage = painter.LoadPicture(NamePath);
         hasEngineCardAssets = true;
     }
 
     painter.FillRect(0.0f, 0.0f, windowWidth, windowHeight, BackgroundColor);
 
-    // The ghost's height, from the window's shorter side, and the
-    // whole of it — the ghost and the name under it — centred on the window.
-    float size = std::clamp(std::min(windowWidth, windowHeight) * 0.3f, 112.0f, 260.0f);
-    float centreX = windowWidth / 2.0f;
-    float ghostTop = windowHeight / 2.0f - size * 0.66f;
-    float centreY = ghostTop + size / 2.0f;
+    // The lines' length, from the window's shorter side, and the step from
+    // one to the next then made whole pixels, with every line's middle in the
+    // middle of one, so that all of them are as thin and as sharp.
+    const float pixels = std::max(pixelsPerPoint, 0.01f);
+    const float wanted = std::clamp(std::min(windowWidth, windowHeight) * 0.36f, 150.0f, 380.0f);
+    const float step = std::max(std::round(wanted * LineStep * pixels), 3.0f) / pixels;
+    const float length = step / LineStep;
+    // The whole of it, the name's foot its lowest, centred on the window.
+    const float left = std::round((windowWidth - length) / 2.0f * pixels) / pixels;
+    const float top = (windowHeight - length * (NameTop + NameHeight)) / 2.0f;
+    const float firstMiddle = (std::floor((top + step * ThinLine / 2.0f) * pixels) + 0.5f) / pixels;
 
-    float unit = size / GhostHeight;
-    float ghostX = centreX - IconCentreX * unit;
-    float ghostY = centreY - GhostHeight / 2.0f * unit;
-    painter.DrawTemplate(ghostImage, ghostX, ghostY, GhostWidth * unit, GhostHeight * unit, GhostColor);
-
-    // The blink: the eyes close to a tenth of their height and open again.
-    float blink = 1.0f - std::sin(Progress(introTime, BlinkStart, BlinkLength) * 3.14159265f) * 0.9f;
-    float eyeWidth = EyeWidth * unit;
-    float eyeHeight = EyeHeight * blink * unit;
-    for (float eyeX : {LeftEyeX, RightEyeX})
+    const float thin = step * ThinLine;
+    for (int line = 0; line < LineCount; line++)
     {
-        float eyeCentreX = ghostX + eyeX * unit;
-        float eyeCentreY = ghostY + EyeY * unit;
-        painter.DrawTemplate(dotImage, eyeCentreX - eyeWidth / 2.0f, eyeCentreY - eyeHeight / 2.0f, eyeWidth,
-                             eyeHeight, BackgroundColor);
+        const float fromBottom = 1.0f - static_cast<float>(line) / static_cast<float>(LineCount - 1);
+        const float swell = Eased(Progress(introTime, SwellStart + SwellRise * fromBottom, SwellLength));
+        const float thick = thin + (step * ThickLine - thin) * swell;
+        painter.DrawSwellingLine(linesImage, line, left, firstMiddle + step * static_cast<float>(line), length, thin,
+                                 thick, LogoColor);
     }
 
-    // The name, centred under the ghost, its ascent to its descent 0.17 of the
-    // ghost's height.
-    const std::string name = "Ghost Engine";
-    float ghostBottom = ghostTop + size;
-    float nameSize = size * 0.17f;
-    float nameWidth = painter.TextWidth(nameFont, name, nameSize);
-    painter.DrawTextLine(nameFont, name, centreX - nameWidth / 2.0f, ghostBottom + size * 0.32f, nameSize, NameColor);
+    // The name, as long as the lines.
+    const float namePixel = length / NamePicturePixels;
+    const float nameY = firstMiddle - thin / 2.0f + length * NameTop;
+    painter.DrawOutline(nameImage, left - NamePicturePadding * namePixel, nameY - NamePicturePadding * namePixel,
+                        static_cast<float>(nameImage.width) * namePixel,
+                        static_cast<float>(nameImage.height) * namePixel, LogoColor);
 }
 
 void PlayerSplash::DrawStudioCard(float windowWidth, float windowHeight)

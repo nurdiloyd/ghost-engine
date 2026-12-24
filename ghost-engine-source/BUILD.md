@@ -747,8 +747,9 @@ Each step of the script exists because of a trap that is easy to walk back into:
   the post-build step copies *into* the bundle and never deletes: a file left
   over from an earlier build would otherwise ship.
 - **Pruning.** The post-build copies only `assets/icons`, the engine assets the
-  app reads; `MyIcon.iconset` (a `.psd` plus the python venv that generated the
-  iconset) used to ride along and was three quarters of the download. The
+  app reads; `MyIcon.iconset` (the icon's PNGs, made from
+  `assets/logo/ghost-engine-icon.svg`, and the `.psd` of the ghost that was the
+  icon before it) used to ride along and was three quarters of the download. The
   script still removes it, which now finds nothing.
 - **Info.plist.** CMake gives the editor `com.nurdigames.ghostengine.dev`
   (AppKit makes no open panel, Home's Open Project, for an app with no

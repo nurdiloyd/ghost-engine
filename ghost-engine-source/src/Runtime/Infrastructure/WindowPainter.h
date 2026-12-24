@@ -80,6 +80,20 @@ public:
     void DrawPicture(const TextureLoader::Texture& image, float x, float y, float width, float height,
                    const glm::vec4& tint = glm::vec4(1.0f));
 
+    // A shape in a colour, its edge a pixel soft at any size: `distances` is a
+    // picture of how far each of its pixels is from the shape's outline, as a
+    // glyph's cell in the text's atlas is (GlyphAtlas::EdgeValue on the
+    // outline, more inside).
+    void DrawOutline(const TextureLoader::Texture& distances, float x, float y, float width, float height,
+                     const glm::vec4& color);
+
+    // A level line `width` points long whose thickness changes along it, as
+    // much above `middleY` as below: `thin` points where the row `line` of
+    // `profile` (0 its top row, one row a line) is black, `thick` where it is
+    // white. Thinner than a pixel, it is as much fainter.
+    void DrawSwellingLine(const TextureLoader::Texture& profile, int line, float x, float middleY, float width,
+                          float thin, float thick, const glm::vec4& color);
+
     // A font file read for text, as a handle for TextWidth and DrawTextLine; -1,
     // logged, when it will not read. Asking again for the same path answers
     // the same handle.
@@ -109,6 +123,7 @@ private:
         Image = 3,
         Glyph = 4,
         Stroke = 5,
+        Swell = 6,
     };
 
     struct LoadedFont;
