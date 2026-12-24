@@ -39,7 +39,8 @@ in vec2 vPoint;
 in vec2 vUv;
 out vec4 FragColor;
 // WindowPainter::Mode: 0 a fill, 1 an inner glow, 2 a template, 3 a picture,
-// 4 a glyph, 5 a stroke (u_glowWidth its thickness).
+// 4 a glyph, 5 a stroke (u_glowWidth its thickness), 6 a line that swells
+// (u_cornerRadius its least thickness, u_glowWidth its most).
 uniform int u_mode;
 uniform vec4 u_color;
 // The shape's own rectangle in window points, which its quad is grown past so
@@ -84,6 +85,21 @@ void main()
             discard;
         }
         FragColor = vec4(u_color.rgb, u_color.a * glyphCoverage);
+        return;
+    }
+    if (u_mode == 6)
+    {
+        // How much of the pixel's height the line covers, which holds for one
+        // thinner than the pixel too.
+        float halfThickness = 0.5 * mix(u_cornerRadius, u_glowWidth, texture(u_texture, vUv).r);
+        float away = abs(vPoint.y - (u_shapeRect.y + 0.5 * u_shapeRect.w));
+        float covered = min(away + 0.5 * u_pixelWidth, halfThickness) - max(away - 0.5 * u_pixelWidth, -halfThickness);
+        float lineCoverage = clamp(covered / u_pixelWidth, 0.0, 1.0);
+        if (lineCoverage <= 0.0)
+        {
+            discard;
+        }
+        FragColor = vec4(u_color.rgb, u_color.a * lineCoverage);
         return;
     }
 
@@ -259,6 +275,27 @@ void WindowPainter::DrawPicture(const TextureLoader::Texture& image, float x, fl
     DrawQuad(Mode::Image, x, y, width, height, 0.0f, tint, image.id, kPictureUvRect);
 }
 
+void WindowPainter::DrawOutline(const TextureLoader::Texture& distances, float x, float y, float width, float height,
+                                const glm::vec4& color)
+{
+    DrawQuad(Mode::Glyph, x, y, width, height, 0.0f, color, distances.id, kPictureUvRect);
+}
+
+void WindowPainter::DrawSwellingLine(const TextureLoader::Texture& profile, int line, float x, float middleY,
+                                     float width, float thin, float thick, const glm::vec4& color)
+{
+    if (profile.height <= 0)
+    {
+        return;
+    }
+    // The middle of the line's own row, so its neighbours' are never mixed in.
+    const float row = 1.0f - (static_cast<float>(line) + 0.5f) / static_cast<float>(profile.height);
+    // Tall enough for the soft edge, which a textured quad's margin is not.
+    const float height = std::max(thin, thick) + kEdgeMargin * 2.0f;
+    DrawQuad(Mode::Swell, x, middleY - height / 2.0f, width, height, 0.0f, color, profile.id,
+             glm::vec4(0.0f, row, 1.0f, row), thin, thick);
+}
+
 int WindowPainter::LoadFont(const std::string& path)
 {
     for (size_t index = 0; index < fonts.size(); ++index)
@@ -412,7 +449,7 @@ void WindowPainter::DrawQuad(Mode mode, float x, float y, float width, float hei
                              const glm::vec4& color, GLuint texture, const glm::vec4& uvRect, float cornerRadius,
                              float glowWidth)
 {
-    bool needsTexture = (mode == Mode::Template || mode == Mode::Image || mode == Mode::Glyph);
+    bool needsTexture = (mode == Mode::Template || mode == Mode::Image || mode == Mode::Glyph || mode == Mode::Swell);
     if (windowWidth <= 0 || windowHeight <= 0 || width <= 0.0f || height <= 0.0f || (needsTexture && texture == 0))
     {
         return;

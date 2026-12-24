@@ -7,22 +7,24 @@
 
 #include <string>
 
-// The opening a shipped game shows before itself: the engine's name, then
+// The opening a shipped game shows before itself: the engine's logo, then
 // the studio's card where the game's manifest names one. The engine's is the
-// app icon's ghost, white as in the icon, on black with "Ghost Engine" in
-// bold under it, all there from the first frame; the ghost blinks once. Then
+// logo in white on black: 34 level lines with "GHOST ENGINE" under them. The
+// lines are thin from the first frame, and then grow thicker where someone
+// stands behind them, from the shoulders up, until the person is there. Then
 // the player loads the game behind the last card, held still, and the game's
 // first frame takes its place at once (PlayerMain). A sound of its own plays
-// with it: three soft mallet hits rising, one once the ghost has been there
-// a moment and two at the blink, as its eyes are shut and as they open, the
-// first and the last left to ring, on the interface bus, rung out into the
-// game if the load is quick; a skipped intro plays none it had not reached.
+// with it: three soft mallet hits rising, one as the person is half there and
+// two as they are whole, the first and the last left to ring, on the
+// interface bus, rung out into the game if the load is quick; a skipped intro
+// plays none it had not reached.
 //
 // Drawn by the runtime's painter (WindowPainter, game-ui.md D8) over the whole
-// window, from the pictures in the player's assets/splash: the ghost, cut from
-// the icon (MyIcon.iconset/app-icon.icon/Assets/app-icon.png) with its eyes
-// filled, and a disc that draws the eyes back in the background's colour, so
-// they can blink; the name's face, Gabarito Bold, copied there from the
+// window, from the pictures in the player's assets/splash, both made from the
+// logo (assets/logo/ghost-engine-logo-white.svg): splash-lines.png, a row a
+// line, how thick each is along it, and splash-name.png, the lettering as
+// distances from its outline, so both are sharp at any size; the face of the
+// line said under a long load, Gabarito Bold, copied there from the
 // editor's fonts when the player is built; and splash-sound.wav and
 // splash-sound-long.wav. Main thread only.
 //
@@ -51,8 +53,8 @@ public:
     // Once a frame, before Draw: how far the animation moves, and each of the
     // sound's hits played as it is reached. A step is held to a frame's worth
     // while the engine's card moves, so a slow first frame does not skip the
-    // blink; the studio's card stands as long as it says, however few frames
-    // that is.
+    // person's coming; the studio's card stands as long as it says, however
+    // few frames that is.
     void Advance(float seconds);
 
     // A key or a click during the intro: it ends now, the studio's card
@@ -81,7 +83,9 @@ public:
 private:
     // The engine's card and the studio's after it, in seconds.
     float IntroLength() const;
-    void DrawEngineCard(float windowWidth, float windowHeight);
+    // `pixelsPerPoint` framebuffer pixels to a point: the logo's lines are
+    // laid on whole pixels.
+    void DrawEngineCard(float windowWidth, float windowHeight, float pixelsPerPoint);
     void DrawStudioCard(float windowWidth, float windowHeight);
 
     float introTime = 0.0f;
@@ -97,11 +101,11 @@ private:
 
     WindowPainter painter;
     bool hasEngineCardAssets = false;
-    TextureLoader::Texture ghostImage;
-    TextureLoader::Texture dotImage;
-    // The name's bold face, the painter's handle; -1 when it would not read,
-    // and the name is left out.
-    int nameFont = -1;
+    TextureLoader::Texture linesImage;
+    TextureLoader::Texture nameImage;
+    // The face of the line under a long load, the painter's handle; -1 until
+    // one is said, and when it would not read, and the line is left out.
+    int noteFont = -1;
     // AudioService's ClipIds for the short hit and the long one; -1, its
     // InvalidClip, until Begin.
     int soundClip = -1;

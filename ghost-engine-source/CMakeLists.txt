@@ -379,6 +379,9 @@ if(WIN32)
         set(GHOST_RC_DESCRIPTION "${description}")
         set(GHOST_RC_NAME "${description}")
         configure_file("${CMAKE_CURRENT_SOURCE_DIR}/GhostEngine.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/${target}.rc" @ONLY)
+        # The resource compiler does not tell Ninja what a .rc reads: without
+        # this a new icon stays out of every tree already built.
+        set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/${target}.rc" PROPERTIES OBJECT_DEPENDS "${GHOST_RC_ICON}")
         target_sources(${target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/${target}.rc"
                                          "${CMAKE_CURRENT_SOURCE_DIR}/GhostEngine.manifest")
         set_target_properties(${target} PROPERTIES WIN32_EXECUTABLE TRUE)
@@ -455,8 +458,11 @@ add_custom_command(TARGET GhostPlayer POST_BUILD
             ${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/icon-cursor-2-shadow.png
             $<TARGET_FILE_DIR:GhostPlayer>/${GHOST_RESOURCES_SUBDIR}/ghost-engine-source/assets/icons/
     # "Made with Ghost Engine", the opening every exported game shows
-    # (PlayerSplash), and the face its name is set in: the editor's Gabarito
-    # Bold, one file of the editor's fonts beside the splash's pictures.
+    # (PlayerSplash), and the face of what it says under a long load: the
+    # editor's Gabarito Bold, one file of the editor's fonts beside the splash's
+    # pictures. Emptied first, since an export would carry a picture the splash
+    # no longer has.
+    COMMAND ${CMAKE_COMMAND} -E rm -rf $<TARGET_FILE_DIR:GhostPlayer>/${GHOST_RESOURCES_SUBDIR}/ghost-engine-source/assets/splash
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/assets/splash
             $<TARGET_FILE_DIR:GhostPlayer>/${GHOST_RESOURCES_SUBDIR}/ghost-engine-source/assets/splash
     COMMAND ${CMAKE_COMMAND} -E copy ${BEND_GUI_ASSETS_DIR}/fonts/Gabarito-Bold.ttf
