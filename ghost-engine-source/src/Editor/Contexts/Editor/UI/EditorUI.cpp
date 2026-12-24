@@ -1515,7 +1515,8 @@ void EditorUI::DrawAgentStatus(int windowWidth, int windowHeight)
     {
         dotColor = Theme::StatusDown;
         headline = "Agent server is not running";
-        detail = "Port " + std::to_string(agentServer->Port()) + " is taken, likely by another editor";
+        // A taken port is no failure: the server listens on another then.
+        detail = "Could not listen on any port of 127.0.0.1";
     }
     else if (listenState == AgentServer::ListenState::Starting)
     {
