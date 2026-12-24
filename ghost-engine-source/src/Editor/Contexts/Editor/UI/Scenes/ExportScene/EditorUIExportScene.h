@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <mutex>
@@ -8,6 +9,7 @@
 #include <thread>
 
 #include "Contexts/Editor/Builder/ProjectBuilder.h"
+#include "Contexts/Game/PictureCompleteness.h"
 
 #include <nlohmann/json.hpp>
 
@@ -153,6 +155,20 @@ private:
     void StartModuleExport(const ProjectBuilder::Project& project, const std::string& title, bool revealWhenDone,
                            bool development,
                            ProjectBuilder::Target target);
+
+    // The programs the game is drawn with, for the export under way
+    // (GLProgram::FilesOfProgramsInUse, Constants::BundledGlProgramsDir). The
+    // export's screen stands where the game's picture did, so the game is
+    // drawn under it, in the view a player shows, until its picture has
+    // settled: one just opened has linked none of them yet. Once a frame, on
+    // the main thread; the export's thread waits for them where it puts them
+    // in (WaitForPrograms).
+    void GatherPrograms(int windowWidth, int windowHeight);
+
+    // The game drawn under this screen and since when, while its programs
+    // are gathered.
+    PictureSettling programsSettling;
+    std::chrono::steady_clock::time_point programsAskedAt;
 
     // Say why nothing is going to happen, on the screen the user was just sent
     // to, and let it go again. The Export button is drawn for every project, so

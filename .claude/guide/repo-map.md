@@ -38,10 +38,10 @@ what this file says, change it here, in the same commit.
   included, `GLProgram::SetLinkListener`, so Windows never calls the window
   hung), until the game's first frame replaces it at once — a key or a click skips
   it, and a player started with `GHOST_START_PAUSED=1` or
-  `GHOST_SKIP_SPLASH=1` has none; a first start whose shaders take over three
-  seconds to link (nothing in the driver's cache) says so under the dots in
-  the manifest's own words, `"studioSplash"`'s `"firstStart": {"en", "tr"}` —
-  then it
+  `GHOST_SKIP_SPLASH=1` has none; a first start on a machine compiles the
+  shaders its export carries behind the opening (`GLProgram::BeginWarmUp`) and
+  says so under the dots once that is long, in the manifest's own words,
+  `"studioSplash"`'s `"firstStart": {"en", "tr"}` — then it
   triggers the game's runtime itself with `GameHost::StartRun`, and gives its
   game the whole window at whatever aspect it is (`IGame::Shape` is the
   editor's question). The window is the game's: it

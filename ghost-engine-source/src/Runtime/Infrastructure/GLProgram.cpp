@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -39,13 +40,15 @@ namespace
         return kept;
     }
 
+    // A byte no GLSL source holds parts a key's label and stages.
+    constexpr char kKeySeparator = '\x01';
+
     std::string ProgramKey(const char* debugLabel, std::initializer_list<const char*> sources)
     {
         std::string key = debugLabel;
         for (const char* source : sources)
         {
-            // A byte no GLSL source holds parts the stages.
-            key += '\x01';
+            key += kKeySeparator;
             key += source;
         }
         return key;
@@ -83,12 +86,25 @@ namespace
         std::string debugLabel;
         bool isLinked = true;
         std::vector<std::pair<GLenum, std::string>> stages;
+
+        size_t Length() const
+        {
+            size_t length = 0;
+            for (const std::pair<GLenum, std::string>& stage : stages)
+            {
+                length += stage.second.size();
+            }
+            return length;
+        }
     };
 
     // The main thread's, but for the atomics, which the worker writes.
     struct WarmUp
     {
         std::string directory;
+        // What the application came with, read and never written; empty for
+        // none.
+        std::string shippedDirectory;
         bool isAvailable = false;
         // Whether the renderer still waits for it (IsWarmingUp).
         bool isWaiting = false;
@@ -100,6 +116,8 @@ namespace
         std::thread reader;
         std::vector<std::thread> compilers;
         std::vector<RememberedProgram> toCompile;
+        // How long each took, its compiler's to write.
+        std::vector<long long> milliseconds;
         std::atomic<int> nextProgram{0};
         std::atomic<int> compilersRunning{0};
         std::atomic<long long> finishedMilliseconds{0};
@@ -122,6 +140,9 @@ namespace
     }
 
     const char* const kRememberedExtension = ".glprogram";
+    // In a player's directory: which shipped set its programs were linked
+    // beside (ForgetAnotherSet).
+    const char* const kShippedSetFile = "shipped-set.txt";
     const char* const kRememberedHeader = "ghost gl program 1";
     constexpr int kForgetAfterDays = 30;
     constexpr double kGiveUpSeconds = 60.0;
@@ -131,6 +152,14 @@ namespace
     // 2.6 s doing it, where one held none for more than 0.8 s. One, then,
     // and the warm-up is the longer.
     constexpr int kMostCompilers = 1;
+    // Of a player with programs it came with, which draws only its splash
+    // meanwhile. Sands' 29 took 19 s from nothing on one thread, 14 to 15 on
+    // two and 12 on three (2026-12-24), its three large ones begun together:
+    // the driver ends each compile under that lock, 1.5 to 3 s of it with a
+    // large one, and begun one behind another they waited longer for it.
+    // Three seconds pass before the first of them comes to it, by when the
+    // splash's card that moves has played (PlayerSplash::IsStill).
+    constexpr int kMostCompilersBehindSplash = 3;
 
     // FNV-1a over everything that makes the program: the same on every run
     // and build, so a file is found again by its name.
@@ -242,6 +271,10 @@ namespace
         fs::path directory = fs::u8path(warmUp.directory);
         fs::path path = directory / name;
         std::error_code error;
+        if (!warmUp.shippedDirectory.empty() && fs::exists(fs::u8path(warmUp.shippedDirectory) / name, error))
+        {
+            return;
+        }
         if (fs::exists(path, error))
         {
             fs::last_write_time(path, fs::file_time_type::clock::now(), error);
@@ -263,6 +296,113 @@ namespace
         if (error)
         {
             fs::remove(temporary, error);
+        }
+    }
+
+    // The vertex arrays a scene is drawn from, a bit an attribute as
+    // MeshAttribute numbers them: a mesh's own, one drawn instanced, and a
+    // heightfield's patch with its node's two columns. A layout drawn from
+    // that is new is added here.
+    constexpr GLuint kMeshLayout = 0x007;
+    constexpr GLuint kInstancedLayout = 0x1F7;
+    constexpr GLuint kHeightfieldLayout = 0x031;
+
+    bool IsSamplerType(GLenum uniformType);
+
+    // NVIDIA's driver links a vertex stage as if every attribute it reads
+    // came from an array, and compiles it again, on the thread that draws,
+    // the first time one of them does not: 0.6 s for the shadow map's
+    // program and 0.9 s for the object program, each layout, 4.6 s of a
+    // game's first picture (2026-12-24; its debug output says "recompiled
+    // based on GL state"). So a program is drawn with once, on the worker,
+    // from each layout that leaves out some of what it reads: three vertices
+    // of nothing, which cover no pixel of the worker's hidden window.
+    void DrawFromEachLayout(GLuint program)
+    {
+        GLint attributeCount = 0;
+        glGetProgramiv(program, GL_ACTIVE_ATTRIBUTES, &attributeCount);
+        GLuint read = 0;
+        for (GLint index = 0; index < attributeCount; index++)
+        {
+            GLchar name[128] = {};
+            GLint size = 0;
+            GLenum type = 0;
+            glGetActiveAttrib(program, static_cast<GLuint>(index), static_cast<GLsizei>(sizeof(name)), nullptr, &size,
+                              &type, name);
+            const GLint location = glGetAttribLocation(program, name);
+            read |= (location >= 0 && location < 32) ? (1u << location) : 0u;
+        }
+        std::vector<GLuint> layouts;
+        // One that reads a node's columns and no more draws heightfields
+        // alone (GroundProgram).
+        if (read != kHeightfieldLayout)
+        {
+            for (GLuint layout : {kMeshLayout, kInstancedLayout, kHeightfieldLayout})
+            {
+                const GLuint given = layout & read;
+                if (given != read && std::find(layouts.begin(), layouts.end(), given) == layouts.end())
+                {
+                    layouts.push_back(given);
+                }
+            }
+        }
+        if (layouts.empty())
+        {
+            return;
+        }
+
+        // Two samplers of different types on one unit are an error to draw
+        // with, and every sampler of a new program is on the first.
+        glUseProgram(program);
+        std::unordered_map<GLenum, GLint> unitOfType;
+        GLint uniformCount = 0;
+        glGetProgramiv(program, GL_ACTIVE_UNIFORMS, &uniformCount);
+        for (GLint index = 0; index < uniformCount; index++)
+        {
+            GLchar name[128] = {};
+            GLint size = 0;
+            GLenum type = 0;
+            glGetActiveUniform(program, static_cast<GLuint>(index), static_cast<GLsizei>(sizeof(name)), nullptr, &size,
+                               &type, name);
+            if (!IsSamplerType(type))
+            {
+                continue;
+            }
+            const GLint unit = unitOfType.emplace(type, static_cast<GLint>(unitOfType.size())).first->second;
+            const std::vector<GLint> units(static_cast<size_t>(size), unit);
+            glUniform1iv(glGetUniformLocation(program, name), size, units.data());
+        }
+
+        GLuint buffer = 0;
+        glGenBuffers(1, &buffer);
+        glBindBuffer(GL_ARRAY_BUFFER, buffer);
+        const std::vector<float> nothing(3 * 4, 0.0f);
+        glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(nothing.size() * sizeof(float)), nothing.data(),
+                     GL_STATIC_DRAW);
+        for (GLuint layout : layouts)
+        {
+            GLuint vertexArray = 0;
+            glGenVertexArrays(1, &vertexArray);
+            glBindVertexArray(vertexArray);
+            for (GLuint location = 0; location < 32; location++)
+            {
+                if ((layout & (1u << location)) != 0)
+                {
+                    glVertexAttribPointer(location, 4, GL_FLOAT, GL_FALSE, 0, nullptr);
+                    glEnableVertexAttribArray(location);
+                }
+            }
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            glBindVertexArray(0);
+            glDeleteVertexArrays(1, &vertexArray);
+        }
+        glFinish();
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        glDeleteBuffers(1, &buffer);
+        glUseProgram(0);
+        // What a driver may refuse here is refused nowhere else.
+        while (glGetError() != GL_NO_ERROR)
+        {
         }
     }
 
@@ -296,6 +436,10 @@ namespace
             GLint isLinked = 0;
             glGetProgramiv(program, GL_LINK_STATUS, &isLinked);
             isWhole = isLinked != 0;
+            if (isWhole)
+            {
+                DrawFromEachLayout(program);
+            }
             glDeleteProgram(program);
         }
         for (GLuint shader : shaders)
@@ -323,7 +467,10 @@ namespace
             {
                 break;
             }
-            if (CompileOnWorker(warmUp->toCompile[static_cast<size_t>(index)]))
+            const std::chrono::steady_clock::time_point begun = std::chrono::steady_clock::now();
+            const bool isWhole = CompileOnWorker(warmUp->toCompile[static_cast<size_t>(index)]);
+            warmUp->milliseconds[static_cast<size_t>(index)] = MillisecondsSince(begun);
+            if (isWhole)
             {
                 warmUp->warmed++;
             }
@@ -341,18 +488,80 @@ namespace
         }
     }
 
-    // The reader: reads the directory, forgets what was not linked for
-    // kForgetAfterDays, and starts a compiler on each context. Touches no
-    // state but the atomics, toCompile and the compilers, which no other
-    // thread touches until it is joined, and never logs.
-    void RunReader(WarmUp* warmUp, std::string directory)
+    bool ReadRemembered(const fs::path& path, RememberedProgram& outProgram)
+    {
+        std::ifstream in(path, std::ios::binary);
+        std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        return Deserialize(bytes, outProgram);
+    }
+
+    // What a game linked under another set of shipped programs, taken out of
+    // its directory: another version's, which this one links none of but
+    // those it ships itself.
+    void ForgetAnotherSet(const fs::path& directory, const std::set<std::string>& shipped)
+    {
+        std::string set;
+        for (const std::string& name : shipped)
+        {
+            set += name + "\n";
+        }
+        std::ifstream in(directory / kShippedSetFile, std::ios::binary);
+        std::string setBefore((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        in.close();
+        if (set == setBefore)
+        {
+            return;
+        }
+        std::error_code error;
+        fs::create_directories(directory, error);
+        std::vector<fs::path> others;
+        for (const fs::directory_entry& entry : fs::directory_iterator(directory, error))
+        {
+            if (entry.path().extension() == kRememberedExtension)
+            {
+                others.push_back(entry.path());
+            }
+        }
+        for (const fs::path& other : others)
+        {
+            fs::remove(other, error);
+        }
+        std::ofstream out(directory / kShippedSetFile, std::ios::binary | std::ios::trunc);
+        out << set;
+    }
+
+    // The reader: reads what the application came with and the directory,
+    // forgets what was not linked for kForgetAfterDays, and starts a compiler
+    // on each context. Touches no state but the atomics, toCompile and the
+    // compilers, which no other thread touches until it is joined, and never
+    // logs.
+    void RunReader(WarmUp* warmUp, std::string directory, std::string shippedDirectory)
     {
         std::error_code error;
+        std::set<std::string> shipped;
+        if (!shippedDirectory.empty())
+        {
+            for (const fs::directory_entry& entry : fs::directory_iterator(fs::u8path(shippedDirectory), error))
+            {
+                RememberedProgram remembered;
+                if (entry.path().extension() == kRememberedExtension && ReadRemembered(entry.path(), remembered))
+                {
+                    shipped.insert(entry.path().filename().string());
+                    warmUp->toCompile.push_back(std::move(remembered));
+                }
+            }
+            error.clear();
+        }
+        if (!shipped.empty())
+        {
+            ForgetAnotherSet(fs::u8path(directory), shipped);
+        }
         const fs::file_time_type forgetBefore =
             fs::file_time_type::clock::now() - std::chrono::hours(24 * kForgetAfterDays);
         for (const fs::directory_entry& entry : fs::directory_iterator(fs::u8path(directory), error))
         {
-            if (entry.path().extension() != kRememberedExtension)
+            if (entry.path().extension() != kRememberedExtension ||
+                shipped.count(entry.path().filename().string()) > 0)
             {
                 continue;
             }
@@ -363,14 +572,20 @@ namespace
                 warmUp->forgotten++;
                 continue;
             }
-            std::ifstream in(entry.path(), std::ios::binary);
-            std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
             RememberedProgram remembered;
-            if (Deserialize(bytes, remembered))
+            if (ReadRemembered(entry.path(), remembered))
             {
                 warmUp->toCompile.push_back(std::move(remembered));
             }
         }
+        // The longest first, so the large ones are begun together and none
+        // is left to a compiler alone at the end.
+        std::stable_sort(warmUp->toCompile.begin(), warmUp->toCompile.end(),
+                         [](const RememberedProgram& first, const RememberedProgram& second)
+                         {
+                             return first.Length() > second.Length();
+                         });
+        warmUp->milliseconds.assign(warmUp->toCompile.size(), 0);
         warmUp->programs = static_cast<int>(warmUp->toCompile.size());
         int compilerCount = std::min(static_cast<int>(warmUp->contexts.size()), warmUp->programs.load());
         if (compilerCount == 0)
@@ -460,6 +675,7 @@ namespace
         warmUp.contexts.clear();
         warmUp.compilers.clear();
         warmUp.toCompile.clear();
+        warmUp.milliseconds.clear();
     }
 
     // --- Failures and samplers ---
@@ -835,7 +1051,7 @@ namespace GLProgram
         kept.released.emplace(found->second, program);
     }
 
-    void BeginWarmUp(const std::string& directory, IGLBridge* bridge)
+    void BeginWarmUp(const std::string& directory, IGLBridge* bridge, const std::string& shippedDirectory)
     {
         WarmUp& warmUp = TheWarmUp();
         if (!warmUp.directory.empty() || directory.empty() || bridge == nullptr)
@@ -843,9 +1059,15 @@ namespace GLProgram
             return;
         }
         warmUp.directory = directory;
+        std::error_code error;
+        if (!shippedDirectory.empty() && fs::is_directory(fs::u8path(shippedDirectory), error))
+        {
+            warmUp.shippedDirectory = shippedDirectory;
+        }
         warmUp.startedAt = std::chrono::steady_clock::now();
         warmUp.bridge = bridge;
-        int compilerCount = std::clamp(static_cast<int>(std::thread::hardware_concurrency()) / 2, 1, kMostCompilers);
+        const int mostCompilers = warmUp.shippedDirectory.empty() ? kMostCompilers : kMostCompilersBehindSplash;
+        int compilerCount = std::clamp(static_cast<int>(std::thread::hardware_concurrency()) / 2, 1, mostCompilers);
         for (int index = 0; index < compilerCount; index++)
         {
             void* context = bridge->CreateBackgroundContext();
@@ -864,12 +1086,80 @@ namespace GLProgram
         }
         warmUp.isAvailable = true;
         warmUp.isWaiting = true;
-        warmUp.reader = std::thread(RunReader, &warmUp, directory);
+        warmUp.reader = std::thread(RunReader, &warmUp, directory, warmUp.shippedDirectory);
+    }
+
+    std::vector<ProgramFile> FilesOfProgramsInUse()
+    {
+        const KeptPrograms& kept = TheKeptPrograms();
+        std::unordered_set<GLuint> released;
+        for (const auto& [key, program] : kept.released)
+        {
+            released.insert(program);
+        }
+        auto labelOf = [](const std::string& key)
+        {
+            return key.substr(0, key.find(kKeySeparator));
+        };
+        std::unordered_set<std::string> labelsInUse;
+        for (const auto& [program, key] : kept.keyOfProgram)
+        {
+            if (released.count(program) == 0)
+            {
+                labelsInUse.insert(labelOf(key));
+            }
+        }
+
+        std::vector<ProgramFile> files;
+        std::unordered_set<std::string> names;
+        for (const auto& [program, key] : kept.keyOfProgram)
+        {
+            RememberedProgram remembered;
+            remembered.debugLabel = labelOf(key);
+            if (released.count(program) > 0 && labelsInUse.count(remembered.debugLabel) > 0)
+            {
+                continue;
+            }
+            std::vector<std::string> sources;
+            for (size_t start = key.find(kKeySeparator); start != std::string::npos;)
+            {
+                size_t end = key.find(kKeySeparator, start + 1);
+                sources.push_back(key.substr(start + 1, (end == std::string::npos) ? end : end - start - 1));
+                start = end;
+            }
+            if (sources.size() == 1)
+            {
+                remembered.stages.emplace_back(GL_COMPUTE_SHADER, std::move(sources[0]));
+            }
+            else if (sources.size() == 2)
+            {
+                remembered.stages.emplace_back(GL_VERTEX_SHADER, std::move(sources[0]));
+                remembered.stages.emplace_back(GL_FRAGMENT_SHADER, std::move(sources[1]));
+            }
+            else
+            {
+                continue;
+            }
+            ProgramFile file{NameFor(remembered), remembered.debugLabel, Serialize(remembered)};
+            if (names.insert(file.name).second)
+            {
+                files.push_back(std::move(file));
+            }
+        }
+        return files;
     }
 
     bool IsWarmingUp()
     {
         WarmUp& warmUp = TheWarmUp();
+        std::string longest;
+        if (warmUp.isWaiting && warmUp.isFinished && !warmUp.milliseconds.empty())
+        {
+            const size_t index = static_cast<size_t>(
+                std::max_element(warmUp.milliseconds.begin(), warmUp.milliseconds.end()) - warmUp.milliseconds.begin());
+            longest = ", the longest " + warmUp.toCompile[index].debugLabel + "'s " +
+                      std::to_string(warmUp.milliseconds[index]) + " ms";
+        }
         CollectWorker(warmUp, false);
         if (!warmUp.isWaiting)
         {
@@ -898,7 +1188,7 @@ namespace GLProgram
                         std::to_string(warmUp.programs.load()) + " program(s)" +
                         (isGivingUp ? " warmed before giving up after " : " warmed in ") +
                         std::to_string(static_cast<int>(warmUp.seconds * 1000.0)) + " ms on " +
-                        std::to_string(warmUp.threadCount) + " thread(s)" +
+                        std::to_string(warmUp.threadCount) + " thread(s)" + longest +
                         (failed > 0 ? ", " + std::to_string(failed) + " refused" : std::string()) +
                         (forgotten > 0 ? ", " + std::to_string(forgotten) + " not linked for " +
                                              std::to_string(kForgetAfterDays) + " days forgotten"

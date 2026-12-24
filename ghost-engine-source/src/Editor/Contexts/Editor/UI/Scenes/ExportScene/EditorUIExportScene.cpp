@@ -16,8 +16,13 @@
 #include "Contexts/Editor/Services/ProjectService.h"
 #include "Contexts/Editor/UI/EditorUI.h"
 #include "Contexts/Editor/UI/Theme.h"
+#include "Contexts/Game/AssetService.h"
+#include "Contexts/Game/GameHost.h"
+#include "Contexts/Game/GroundProgram.h"
 #include "Contexts/Services/LogService.h"
+#include "Contexts/Services/WindowService.h"
 #include "Infrastructure/Constants.h"
+#include "Infrastructure/GLProgram.h"
 #include "Infrastructure/Process.h"
 #include "Infrastructure/SaveFiles.h"
 #include "Infrastructure/TextureCompression.h"
@@ -64,6 +69,61 @@ namespace
     };
     ExportStart g_exportStart;
     const size_t HistoryKept = 50;
+
+    // The game's programs for the export under way (GatherPrograms), and
+    // whether they are still waited for; guarded by g_exportMutex.
+    bool g_areProgramsAwaited = false;
+    std::vector<GLProgram::ProgramFile> g_exportPrograms;
+    // How long the game is drawn for them: a scene's programs and its first
+    // picture, compiled from nothing by a new build of the editor.
+    constexpr std::chrono::seconds kProgramsWait(60);
+
+    // What GatherPrograms gave, once it has, or nothing after the wait: a
+    // minimised editor draws no frame, and the export goes on without them.
+    std::vector<GLProgram::ProgramFile> WaitForPrograms()
+    {
+        const std::chrono::steady_clock::time_point asked = std::chrono::steady_clock::now();
+        while (true)
+        {
+            {
+                std::lock_guard<std::mutex> lock(g_exportMutex);
+                if (!g_areProgramsAwaited)
+                {
+                    return std::move(g_exportPrograms);
+                }
+                if (g_exportCancelled.load() ||
+                    std::chrono::steady_clock::now() - asked > kProgramsWait + std::chrono::seconds(5))
+                {
+                    g_areProgramsAwaited = false;
+                    return {};
+                }
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+    }
+
+    // The programs written into an export, a file each, which its player's
+    // first start compiles behind its splash.
+    void ShipPrograms(const std::filesystem::path& directory)
+    {
+        const std::vector<GLProgram::ProgramFile> programs = WaitForPrograms();
+        std::error_code error;
+        std::filesystem::create_directories(directory, error);
+        size_t bytes = 0;
+        bool hasGround = false;
+        for (const GLProgram::ProgramFile& program : programs)
+        {
+            std::ofstream out(directory / program.name, std::ios::binary | std::ios::trunc);
+            out << program.bytes;
+            bytes += program.bytes.size();
+            hasGround = hasGround || program.debugLabel == GroundProgram::Label;
+        }
+        LogService::Log("[Build] The export carries " + std::to_string(programs.size()) + " of the game's programs (" +
+                        std::to_string(bytes / 1024) + " KB), " +
+                        (hasGround ? "its ground's own among them" : "none of them a ground's own") +
+                        ": its first start on a machine compiles them behind its splash" +
+                        (programs.empty() ? ", and with none it compiles each where it is first drawn." : "."));
+    }
 
     long long NowMilliseconds()
     {
@@ -726,10 +786,50 @@ EditorUIExportScene::EditorUIExportScene(EditorUI& in_ui) : AEditorUIScene(in_ui
 {
 }
 
+void EditorUIExportScene::GatherPrograms(int windowWidth, int windowHeight)
+{
+    {
+        std::lock_guard<std::mutex> lock(g_exportMutex);
+        if (!g_areProgramsAwaited)
+        {
+            return;
+        }
+    }
+    GameHost* gameHost = Contexts::Get<GameHost>();
+    bool isOver = gameHost->ActiveGame() == nullptr ||
+                  std::chrono::steady_clock::now() - programsAskedAt > kProgramsWait;
+    if (!isOver)
+    {
+        int framebufferWidth = 0;
+        int framebufferHeight = 0;
+        Contexts::Get<WindowService>()->GetFramebufferSize(&framebufferWidth, &framebufferHeight);
+        GameViewport viewport;
+        viewport.framebufferWidth = framebufferWidth;
+        viewport.framebufferHeight = framebufferHeight;
+        viewport.panelWidth = static_cast<float>(windowWidth);
+        viewport.panelHeight = static_cast<float>(windowHeight);
+        const GameView view = gameHost->ActiveView();
+        gameHost->SetActiveView(GameView::Game);
+        gameHost->RenderProjectGame(viewport, Theme::Background);
+        gameHost->SetActiveView(view);
+        Contexts::Get<AssetService>()->LoadRequestedAssetsNow();
+        isOver = !gameHost->IsGameLoading() && !GLProgram::IsWarmingUp() && programsSettling.HasSettled();
+    }
+    if (isOver)
+    {
+        std::vector<GLProgram::ProgramFile> programs = GLProgram::FilesOfProgramsInUse();
+        std::lock_guard<std::mutex> lock(g_exportMutex);
+        g_exportPrograms = std::move(programs);
+        g_areProgramsAwaited = false;
+    }
+}
+
 void EditorUIExportScene::DrawScene(int win_w, int win_h)
 {
     if (g_isExporting.load()) 
     {
+        // Under the backdrop, which covers it.
+        GatherPrograms(win_w, win_h);
         BendGUI::DrawPanel(0, 0, win_w, win_h, Theme::Background); // Backdrop
         
         float panelW = 400.0f;
@@ -1292,6 +1392,15 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
     std::string moduleFile = shipsCarriedPlayer ? project.module + ".dll" : Constants::ModuleFileName(project.module);
 
     LogService::Log("[Build] Exporting the project to " + destination.string());
+    // Not for Windows from a Mac, whose programs are another platform's.
+    const bool shipsPrograms = !isWindowsCross;
+    programsSettling = PictureSettling();
+    programsAskedAt = std::chrono::steady_clock::now();
+    {
+        std::lock_guard<std::mutex> lock(g_exportMutex);
+        g_areProgramsAwaited = shipsPrograms;
+        g_exportPrograms.clear();
+    }
     g_isExporting.store(true);
     g_exportProgress.store(0.0f);
     SetStatus(isWindowsCross ? "Building the game for Windows..." : "Building the game...");
@@ -1299,7 +1408,8 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
     ProjectBuilder* builder = Contexts::Get<ProjectBuilder>();
     buildThread = std::thread([playerSource, destination, bundleName, modulesSubdir, resourcesSubdir, moduleFile,
                                project, builder, revealWhenDone, target, shipsCarriedPlayer, isWindowsCross,
-                               isForWindows, developmentRuntime, playerRuntimeSubpath, development, title]()
+                               isForWindows, developmentRuntime, playerRuntimeSubpath, development, title,
+                               shipsPrograms]()
     {
         // Whatever fails, no half-made application is left where a whole one
         // is expected — except one still running, which is not touched.
@@ -1582,6 +1692,23 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
                     LogService::Log("[Build] Kept the images of " + notRewritten);
                 }
             }
+            if (isCancelled())
+            {
+                return;
+            }
+        }
+
+        // The programs the game is drawn with, so the player's first start
+        // on a machine compiles them from its first second and not where
+        // each is first drawn (GLProgram::BeginWarmUp).
+        if (shipsPrograms)
+        {
+            if (isCancelled())
+            {
+                return;
+            }
+            SetStatus("Gathering the shaders...");
+            ShipPrograms(destination / resourcesSubdir / Constants::BundledGlProgramsDir);
             if (isCancelled())
             {
                 return;

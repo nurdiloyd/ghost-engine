@@ -49,13 +49,20 @@ public:
     void Begin();
 
     // Once a frame, before Draw: how far the animation moves, and each of the
-    // sound's hits played as it is reached. A step is held to a frame's worth, so
-    // a slow first frame does not skip the blink.
+    // sound's hits played as it is reached. A step is held to a frame's worth
+    // while the engine's card moves, so a slow first frame does not skip the
+    // blink; the studio's card stands as long as it says, however few frames
+    // that is.
     void Advance(float seconds);
 
     // A key or a click during the intro: it ends now, the studio's card
     // shown whole where there is one, and the game loads.
     void Skip();
+
+    // Whether what is left of the intro stands still: the engine's card,
+    // which moves, has played, and the studio's after it is one picture. A
+    // frame may be held then with nothing to see of it.
+    bool IsStill() const;
 
     // Whether the intro has played, so the game may be loaded behind it.
     bool IsIntroOver() const;

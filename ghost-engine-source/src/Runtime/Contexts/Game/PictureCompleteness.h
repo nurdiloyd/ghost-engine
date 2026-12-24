@@ -22,3 +22,22 @@ public:
     static bool WasLastFrameWhole();
     static unsigned long long FramesDrawn();
 };
+
+// Whether a game's first picture has settled: two frames in a row drawn whole,
+// since a frame asks for the textures of the meshes the one before brought in,
+// and none of its programs still being compiled ahead (GroundProgram, whose
+// variant the frame after links). A player holds its splash until then, and an
+// export takes the game's programs then. One of these for each wait, asked
+// once after every frame drawn. MAIN THREAD ONLY.
+class PictureSettling
+{
+public:
+    bool HasSettled();
+    // Whether the last frame was drawn whole and only a program is waited for.
+    bool IsOnlyCompiling() const { return wholeInARow >= kWholeFrames; }
+
+private:
+    static constexpr int kWholeFrames = 2;
+    int wholeInARow = 0;
+    bool wasCompiling = false;
+};

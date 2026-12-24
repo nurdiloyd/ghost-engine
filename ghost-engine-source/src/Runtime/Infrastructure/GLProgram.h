@@ -109,6 +109,19 @@ namespace GLProgram
     // is compiled where it is linked, as before, and remembered for the next.
     // A file not linked for 30 days is removed.
     //
+    // A game's first start on a machine has linked nothing yet, and it had
+    // every program to compile where it is linked: 21 s of the 29 s Sands'
+    // took to its first picture (2026-12-24, an RTX 5080), its window held
+    // all the while. So an export carries the programs the editor drew the
+    // game with (FilesOfProgramsInUse, Constants::BundledGlProgramsDir), and
+    // a player warms them too, `shippedDirectory`, which it only reads.
+    // Their sources are the engine's and the scene's, the same on every
+    // machine. A player has nothing to draw meanwhile but its splash, so it
+    // compiles several at once, the longest first. An update of a game is
+    // another program to the driver's cache, and ships another set: what the
+    // one before linked is forgotten then, rather than compiled anew for
+    // nothing.
+    //
     // GL_KHR_parallel_shader_compile was tried first and is not enough on
     // NVIDIA: it answers a program done and does the most of its link when
     // it is first asked, on the thread that asks.
@@ -116,7 +129,21 @@ namespace GLProgram
     // Started once a process, on the main thread, after the window is made.
     // Nothing is remembered before it is called, so a process that never
     // draws a scene (a window's shell) neither warms nor writes.
-    void BeginWarmUp(const std::string& directory, IGLBridge* bridge);
+    void BeginWarmUp(const std::string& directory, IGLBridge* bridge,
+                     const std::string& shippedDirectory = std::string());
+
+    // The programs linked here that their owners hold now, and those given
+    // back (ReleaseProgram) whose label no owner holds another of, as files
+    // of the warm-up's directory: what an export ships. A game just loaded
+    // again has given its own back and not linked them yet, and one whose
+    // shader has changed since holds the new one under the old one's label.
+    struct ProgramFile
+    {
+        std::string name;
+        std::string debugLabel;
+        std::string bytes;
+    };
+    std::vector<ProgramFile> FilesOfProgramsInUse();
 
     // Called after every program linked (or stage compiled) here, with how
     // long it took: a first start links a game's programs in one frame, some

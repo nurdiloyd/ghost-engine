@@ -73,6 +73,8 @@ namespace
         PFNGLVIEWPORTPROC viewport = nullptr;
         PFNGLSCISSORPROC scissor = nullptr;
         PFNGLCLEARCOLORPROC clearColor = nullptr;
+        PFNGLCLEARPROC clear = nullptr;
+        PFNGLCLEARBUFFERFVPROC clearBufferfv = nullptr;
         PFNGLDEPTHMASKPROC depthMask = nullptr;
         PFNGLCOLORMASKPROC colorMask = nullptr;
         PFNGLDEPTHFUNCPROC depthFunc = nullptr;
@@ -1128,6 +1130,47 @@ namespace
         }
     }
 
+    // A clear on the main thread, with the program in use put aside for it
+    // while no vertex array is bound. NVIDIA's driver readies the program for
+    // the next draw as it clears, and with no array to read from it compiles
+    // the vertex stage again for a draw nobody makes: 0.6 to 0.9 s of a
+    // game's first picture each for the shadow map's program and the object
+    // program (2026-12-24). Nothing else sees it: the program is in use again
+    // after.
+    template <typename Clear>
+    void ClearWithProgramAside(Clear clear)
+    {
+        const bool isAside = t_isShadowed && g_state.program.isKnown && g_state.program.values[0] != 0 &&
+                             g_state.vertexArray.isKnown && g_state.vertexArray.values[0] == 0;
+        if (isAside)
+        {
+            g_driver.useProgram(0);
+        }
+        clear();
+        if (isAside)
+        {
+            g_driver.useProgram(static_cast<GLuint>(g_state.program.values[0]));
+        }
+    }
+
+    void APIENTRY ShadowClear(GLbitfield mask)
+    {
+        ClearWithProgramAside(
+            [mask]()
+            {
+                g_driver.clear(mask);
+            });
+    }
+
+    void APIENTRY ShadowClearBufferfv(GLenum buffer, GLint drawBuffer, const GLfloat* value)
+    {
+        ClearWithProgramAside(
+            [buffer, drawBuffer, value]()
+            {
+                g_driver.clearBufferfv(buffer, drawBuffer, value);
+            });
+    }
+
     void APIENTRY ShadowClearColor(GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha)
     {
         g_driver.clearColor(red, green, blue, alpha);
@@ -1453,6 +1496,8 @@ void GLStateShadow::Install()
     Take(glad_glViewport, g_driver.viewport, &ShadowViewport);
     Take(glad_glScissor, g_driver.scissor, &ShadowScissor);
     Take(glad_glClearColor, g_driver.clearColor, &ShadowClearColor);
+    Take(glad_glClear, g_driver.clear, &ShadowClear);
+    Take(glad_glClearBufferfv, g_driver.clearBufferfv, &ShadowClearBufferfv);
     Take(glad_glDepthMask, g_driver.depthMask, &ShadowDepthMask);
     Take(glad_glColorMask, g_driver.colorMask, &ShadowColorMask);
     Take(glad_glDepthFunc, g_driver.depthFunc, &ShadowDepthFunc);

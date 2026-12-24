@@ -24,6 +24,10 @@ namespace MeshAttribute
     // M4).
     constexpr GLuint InstanceModel = 4;
     constexpr GLuint InstanceTint = 8;
+    // Which of them a draw gives is a layout, and each a scene is drawn from
+    // is listed in GLProgram.cpp (kMeshLayout and those after it), or its
+    // first draw holds a frame for up to a second where a driver has not
+    // drawn from it before.
 }
 
 // A GPU mesh built once and drawn by its indices (DrawMeshIndices): its

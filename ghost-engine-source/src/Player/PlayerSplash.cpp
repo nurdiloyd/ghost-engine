@@ -106,7 +106,7 @@ void PlayerSplash::Begin()
 
 void PlayerSplash::Advance(float seconds)
 {
-    introTime = std::min(introTime + std::min(seconds, LongestStep), IntroLength());
+    introTime = std::min(introTime + (IsStill() ? seconds : std::min(seconds, LongestStep)), IntroLength());
     // On the intro's own clock, so a hit lands with the blink a slow frame held.
     while (hitsPlayed < HitCount && introTime >= Hits[hitsPlayed].time)
     {
@@ -128,6 +128,11 @@ void PlayerSplash::Skip()
     // A skipped intro plays none of the sounds it had not reached.
     hitsPlayed = HitCount;
     isStudioSoundDone = true;
+}
+
+bool PlayerSplash::IsStill() const
+{
+    return introTime >= EngineCardLength;
 }
 
 bool PlayerSplash::IsIntroOver() const
