@@ -35,9 +35,9 @@
 // move.
 //
 // Its materials' emissive and occlusion maps, alpha mode (a cutout at its
-// cutoff, or blended with what is seen through), doubleSided and the base
-// colour's KHR_texture_transform, which every image of the part is laid on
-// by (graphics-quality.md M5).
+// cutoff, or blended with what is seen through, by its base colour's alpha
+// and its image's), doubleSided and the base colour's KHR_texture_transform,
+// which every image of the part is laid on by (graphics-quality.md M5).
 //
 // What a material is made of (materials.md M2): KHR_materials_clearcoat's
 // factors, the part's own coat in place of the scene's; KHR_materials_sheen's

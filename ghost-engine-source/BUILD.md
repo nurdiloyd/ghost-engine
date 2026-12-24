@@ -428,9 +428,32 @@ Windows traps:
   export lays the `.pdb` files of the player, its runtime and the module in
   `<export>-symbols/` beside itself, never inside: keep that folder with every
   version handed out. A game that crashes leaves `crashes/crash-*.dmp` and
-  `.txt` in its data folder (`CrashReports`), and `python
+  `.txt` in its data folder (`CrashReports`), the `.txt` with the machine in it
+  (`CrashReports::NoteFact`: the build, Windows, the processor, the GPU and its
+  driver, the memory) and a C++ exception's own words; the next start keeps
+  the log of the run that crashed beside them as `crash-*.log.txt`, and a game
+  may say so on its title (`CrashReports::ReportOfLastRun`,
+  `SystemDialog::OpenFolder`). `GHOST_CRASH_TEST=300` makes one on purpose
+  after 300 frames, `"300 throw"` by an exception nothing catches. A game that
+  draws no frame for fifteen seconds, and whose window answers nobody, leaves
+  the same two files as `hang-*` while it stands (`CrashReports::WatchFrames`;
+  `"300 hang"` stands still for thirty), named `-went-on` when it comes out of
+  it and ends as it should. `python
   ghost-engine-source/crash-address.py <image> <export>-symbols <offset>`
   turns the `.txt`'s module and offset into a function and a line.
+  What a player must say with no window or no game, it says in Windows' own
+  dialog (`SystemDialog`: no OpenGL 4.1 core, a module that is missing or of
+  another build, a save that could not be written), under the game's name,
+  and nothing once the session is ending.
+- **A shipped player on its machine** (`src/Player/PlayerSystem`) asks
+  a laptop with two GPUs for the fast one (`NvOptimusEnablement`,
+  `AmdPowerXpressRequestHighPerformance`, exported by its `.exe`), keeps the
+  display awake while its window is in front, draws thirty frames a second at
+  most while it is minimised, and, when Windows ends the session, has its
+  game saved (`GameHost::SaveActiveGame`) first. For trying one:
+  `GHOST_MUTED=1` plays nothing aloud, and `GHOST_SLOW_LINKS_MS=<n>` makes
+  every shader's link so much slower, as on a machine that has none of them
+  cached.
 - **Flags.** `/utf-8 /permissive- /EHsc /Zc:__cplusplus` on every C++ file,
   for cl.exe and for the clang-cl a Mac builds the Windows half with (both set
   `MSVC`); the list sits in a quoted generator expression, since unquoted CMake
@@ -489,6 +512,29 @@ shipping player started outside Steam asks Steam to start it and ends, a
 development one tells Steam its app by the environment and connects to the
 Steam client running on the machine. Without the library, or without Steam
 running, the game runs as before and its log says why (`[Steam]` lines).
+
+A game gives its achievements by name (`StoreAchievements::Give`, from the
+main thread, as often as it likes); the player hands them on to Steam once a
+frame, each set where the user has it not. The name is the achievement's id
+in Steamworks, and it must be published there: one that is not is named in
+the log once, and nothing else happens.
+
+A game opens a room to its player's friends by `StoreRooms`
+(`Infrastructure/StoreRooms.h`) and knows no Steam: the player makes a lobby
+of friends, shows Steam's own list to ask some of them in, and carries what
+the machines say over the line Steam finds between them, its relays for the
+most part (`src/Player/SteamRooms`), whole and in order. Who says yes to an invitation is told to the game, or starts it
+(`+connect_lobby`). To try a room with no Steam, on one machine:
+
+```bash
+python ghost-engine-source/tools/steam-stand-in/build.py
+```
+
+compares the player's shapes of Steam (`src/Player/SteamShapes.h`) with the
+SDK's headers and builds a stand-in for `steam_api64.dll`, which
+`steam_stand_in.cpp` says how to use. It is for trying: a room between two
+Steam accounts is still to be tried by hand. Run the check again when the SDK
+is a newer one.
 
 The library is the Steamworks SDK's, which may not go into the repository.
 On Windows the build copies `redistributable_bin/win64/steam_api64.dll` beside
@@ -1091,9 +1137,12 @@ use aside for a clear with no vertex array bound, which asked for one more.
 A player warms the programs its export carries as well (`gl-programs`, "An
 export's programs" above), on up to three threads, the longest first, and
 holds its splash until they are in. Sands' first start on a machine, to its
-first picture (RTX 5080, 2026-12-24): 28 to 29 s before, its window held for
-21 of them, and 13 to 14 s after, where a later one takes 7.6, 4.7 of them
-the opening. What a player linked under another
+first picture (RTX 5080, 2026-12-24): 28 to 29 s before, its window silent
+for 13.5 of them in a row, and 13 after, silent for 3.8 at most (a GL call of
+the game's load that waits for the driver's lock), where a later one takes
+7.6, 4.7 of them the opening. One closed meanwhile is gone from the screen at
+once, its process once each compiler has ended the program it is on. What a
+player linked under another
 export's set is forgotten as it starts (`shipped-set.txt` beside it). Its log
 says `[Player] The opening played in ... ms, its longest frame ... ms` and
 `[Player] The game's first picture is in, ... ms after the game was loaded`:

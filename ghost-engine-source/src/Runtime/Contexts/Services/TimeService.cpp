@@ -10,8 +10,11 @@ void TimeService::Bind()
 
 void TimeService::Update()
 {
-    float currentTime = Contexts::Get<WindowService>()->GetBridge()->GetTime();
-    deltaTime = currentTime - lastTime;
+    // In double: a float's seconds step by a sixteenth of a millisecond after
+    // a quarter of an hour and by a millisecond after three, which an evening's
+    // play would feel as a stutter.
+    const double currentTime = Contexts::Get<WindowService>()->GetBridge()->GetTime();
+    deltaTime = static_cast<float>(currentTime - lastTime);
     lastTime = currentTime;
 
     if (deltaTime > 0.1f)

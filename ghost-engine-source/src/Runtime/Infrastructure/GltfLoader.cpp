@@ -239,6 +239,10 @@ namespace
         else if (material.alpha_mode == cgltf_alpha_mode_blend)
         {
             converted.alphaMode = MeshMaterial::AlphaMode::Blend;
+            if (material.has_pbr_metallic_roughness)
+            {
+                converted.opacity = material.pbr_metallic_roughness.base_color_factor[3];
+            }
         }
         converted.isDoubleSided = material.double_sided;
         if (material.extras.data != nullptr)

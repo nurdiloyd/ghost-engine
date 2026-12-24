@@ -260,10 +260,11 @@ private:
     void UnbindInstanceCopies();
     // A batch's copies, whole, as a shadow cascade draws them.
     void DrawInstanceCasters(const InstanceDraw& draw);
-    // Whether a mesh has a part cut out by its image's alpha, and its parts
-    // drawn into the sun's map, each cutout by its image (graphics-quality.md
-    // M5).
-    bool HasCutoutPart(const Mesh& mesh) const;
+    // Whether a mesh is drawn into the sun's map a part at a time, having one
+    // cut out by its image's alpha or one that is clear, and its parts drawn
+    // into it: each cutout by its image (graphics-quality.md M5), a clear one
+    // not at all.
+    bool CastsByParts(const Mesh& mesh) const;
     void DrawCasterParts(const Mesh& mesh, const glm::mat4& model, bool isInstanced, GLsizei copies);
 
     // Objects (scene-objects.md M3). Each raster frame PlaceObjects places

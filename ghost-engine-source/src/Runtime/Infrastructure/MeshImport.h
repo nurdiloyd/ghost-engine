@@ -42,6 +42,9 @@ struct MeshMaterial
     };
     AlphaMode alphaMode = AlphaMode::Opaque;
     float alphaCutoff = 0.5f;
+    // A blended part's own alpha, its base colour's: how much of what is
+    // behind it it covers. 1 for one whose image alone says it.
+    float opacity = 1.0f;
     bool isDoubleSided = false;
     // A soft white light from above that the part is lit by in place of the
     // scene's own, the share x of it (sands-engine.md E113): how bright a face
@@ -81,7 +84,7 @@ struct MeshMaterial
                metallicRoughnessTexture == other.metallicRoughnessTexture && normalTexture == other.normalTexture &&
                emissiveTexture == other.emissiveTexture && occlusionTexture == other.occlusionTexture &&
                occlusionStrength == other.occlusionStrength && alphaMode == other.alphaMode &&
-               alphaCutoff == other.alphaCutoff && isDoubleSided == other.isDoubleSided &&
+               alphaCutoff == other.alphaCutoff && opacity == other.opacity && isDoubleSided == other.isDoubleSided &&
                softLight == other.softLight && hasOwnCoat == other.hasOwnCoat && coat == other.coat &&
                coatRoughness == other.coatRoughness && sheenColor == other.sheenColor &&
                sheenRoughness == other.sheenRoughness && detailKind == other.detailKind &&

@@ -71,6 +71,13 @@ public:
     // `framebufferWidth` by `framebufferHeight` pixels.
     void Draw(int windowWidth, int windowHeight, int framebufferWidth, int framebufferHeight);
 
+    // The last card held while the game is read behind it, `seconds` since
+    // the intro ended: three dots at the foot of the window that take turns
+    // to brighten, coming in once the wait is long enough to be one, and over
+    // them `note` while it is not empty, a line of why the wait is long.
+    void DrawLoading(int windowWidth, int windowHeight, int framebufferWidth, int framebufferHeight, float seconds,
+                     const std::string& note, float noteShare);
+
 private:
     // The engine's card and the studio's after it, in seconds.
     float IntroLength() const;

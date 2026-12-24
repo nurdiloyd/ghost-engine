@@ -854,6 +854,42 @@ namespace
         return infoLog;
     }
 
+    std::function<void(double)>& LinkListener()
+    {
+        static std::function<void(double)> listener;
+        return listener;
+    }
+
+    // Tells the listener as a program's making ends, whichever way it does.
+    // Not of one made while it is told: it draws with programs of its own.
+    class LinkNote
+    {
+    public:
+        LinkNote()
+            : startedAt(std::chrono::steady_clock::now())
+        {
+        }
+
+        ~LinkNote()
+        {
+            static bool s_isTelling = false;
+            if (s_isTelling || !LinkListener())
+            {
+                return;
+            }
+            s_isTelling = true;
+            LinkListener()(
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - startedAt).count());
+            s_isTelling = false;
+        }
+
+        LinkNote(const LinkNote&) = delete;
+        LinkNote& operator=(const LinkNote&) = delete;
+
+    private:
+        std::chrono::steady_clock::time_point startedAt;
+    };
+
     // CompileShader's work, without remembering the stage: LinkProgram
     // remembers its two as one program.
     GLuint CompileStage(GLenum shaderType, const char* shaderSource, const char* debugLabel)
@@ -875,8 +911,14 @@ namespace
 
 namespace GLProgram
 {
+    void SetLinkListener(std::function<void(double)> listener)
+    {
+        LinkListener() = std::move(listener);
+    }
+
     GLuint CompileShader(GLenum shaderType, const char* shaderSource, const char* debugLabel)
     {
+        LinkNote note;
         GLuint shader = CompileStage(shaderType, shaderSource, debugLabel);
         if (HasCompiled(shader))
         {
@@ -896,6 +938,7 @@ namespace GLProgram
         {
             return kept;
         }
+        LinkNote note;
         GLuint vertexShader = CompileStage(GL_VERTEX_SHADER, vertexShaderSource, debugLabel);
         GLuint fragmentShader = CompileStage(GL_FRAGMENT_SHADER, fragmentShaderSource, debugLabel);
         const bool haveStagesCompiled = HasCompiled(vertexShader) && HasCompiled(fragmentShader);
@@ -958,6 +1001,7 @@ namespace GLProgram
         {
             return kept;
         }
+        LinkNote note;
         GLuint computeShader = CompileStage(GL_COMPUTE_SHADER, computeShaderSource, debugLabel);
         if (!HasCompiled(computeShader))
         {

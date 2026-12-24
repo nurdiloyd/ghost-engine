@@ -214,8 +214,25 @@ std::string LogService::FilePath()
     return ChosenLogFile();
 }
 
+std::string LogService::PreviousFilePath()
+{
+    std::filesystem::path previous = std::filesystem::u8path(ChosenLogFile());
+    previous.replace_extension(".previous.txt");
+    return previous.u8string();
+}
+
 void LogService::Bind() {
     ChosenLogFile() = ChooseLogFile();
+    // The run's before this one, kept under another name: a crash report names
+    // the log, and the start after the crash used to write over it.
+    {
+        std::error_code keepError;
+        const std::filesystem::path log = std::filesystem::u8path(ChosenLogFile());
+        if (std::filesystem::is_regular_file(log, keepError))
+        {
+            std::filesystem::rename(log, std::filesystem::u8path(PreviousFilePath()), keepError);
+        }
+    }
     logFile.open(std::filesystem::u8path(ChosenLogFile()), std::ios::out | std::ios::trunc);
     if (logFile.is_open()) {
         // The collector first and the file second: TeeBuffer goes by its

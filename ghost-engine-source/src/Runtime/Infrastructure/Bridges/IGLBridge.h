@@ -65,6 +65,8 @@ public:
     // (sands-engine.md E1b). False, and the state at rest, with none.
     virtual bool ReadGamepad(GamepadState& outState) const = 0;
     virtual void SetClipboardString(const char* str) const = 0;
+    // The clipboard's text, empty where it holds none.
+    virtual std::string GetClipboardString() const = 0;
     virtual double GetTime() const = 0;
 
     // How the window is shown (sands-engine.md E10): over the whole display

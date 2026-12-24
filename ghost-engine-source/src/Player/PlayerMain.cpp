@@ -24,7 +24,9 @@
 #include "Contexts/Services/AgentServer.h"
 #include "Contexts/Services/CommandRegistry.h"
 #include "Contexts/Services/LogService.h"
+#include "Contexts/Services/PlatformService.h"
 #include "Contexts/Services/WindowService.h"
+#include "Infrastructure/Audio/AudioService.h"
 #include "Infrastructure/Bridges/IGLBridge.h"
 #include "Infrastructure/Constants.h"
 #include "Infrastructure/CpuCheck.h"
@@ -34,9 +36,11 @@
 #include "Infrastructure/HexColor.h"
 #include "Infrastructure/Input.h"
 #include "Infrastructure/PointerCapture.h"
+#include "Infrastructure/SystemDialog.h"
 #include "Infrastructure/Time.h"
 #include "Infrastructure/WindowPainter.h"
 #include "PlayerSplash.h"
+#include "PlayerSystem.h"
 #include "SteamPlatform.h"
 
 #include <nlohmann/json.hpp>
@@ -48,6 +52,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -476,6 +481,175 @@ namespace
         splash.UseStudioCard(logoPath.string(), background, soundPath);
     }
 
+    // The splash's last card while the game is read behind it. On a computer
+    // whose driver has seen none of the game's programs they are compiled
+    // for seconds on threads of their own (GLProgram::BeginWarmUp), and one
+    // the export did not carry is linked in the frame that first draws with
+    // it: the window is painted meanwhile, and again between two of those,
+    // and once the wait is long it says why it is.
+    struct Loading
+    {
+        bool isShown = false;
+        bool isPainting = false;
+        std::string note;
+        std::chrono::steady_clock::time_point begunAt;
+        std::chrono::steady_clock::time_point paintedAt;
+        // What linking has taken so far: a start whose programs the driver
+        // already has takes a few milliseconds each, and says nothing.
+        double linkingMilliseconds = 0.0;
+        std::chrono::steady_clock::time_point noteSince;
+        bool hasNote = false;
+    };
+    Loading g_loading;
+    constexpr double kLinkingIsLongMilliseconds = 700.0;
+    constexpr float kNoteAfterSeconds = 1.5f;
+
+    // What the game's manifest says of a long first start, in the system's
+    // language where it has it: "studioSplash": {"firstStart": {"en": "...",
+    // "tr": "..."}}, or one string for every language.
+    std::string FirstStartNote(const nlohmann::json& manifest)
+    {
+        const std::string fallback = "Preparing graphics. The first start on a computer takes the longest.";
+        if (!manifest.contains("studioSplash") || !manifest["studioSplash"].is_object() ||
+            !manifest["studioSplash"].contains("firstStart"))
+        {
+            return fallback;
+        }
+        const nlohmann::json& said = manifest["studioSplash"]["firstStart"];
+        if (said.is_string())
+        {
+            return said.get<std::string>();
+        }
+        if (!said.is_object())
+        {
+            return fallback;
+        }
+        const std::string language = PlatformService::PreferredLanguage().substr(0, 2);
+        for (const std::string& code : {language, std::string("en")})
+        {
+            if (said.contains(code) && said[code].is_string())
+            {
+                return said[code].get<std::string>();
+            }
+        }
+        return fallback;
+    }
+
+    // Paints it when it is time to, whatever the frame under way has bound,
+    // and puts that back.
+    void PaintLoading(IGLBridge* bridge)
+    {
+        if (!g_loading.isShown || g_loading.isPainting || g_splash == nullptr)
+        {
+            return;
+        }
+        const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+        if (now - g_loading.paintedAt < std::chrono::milliseconds(33))
+        {
+            return;
+        }
+        g_loading.isPainting = true;
+        g_loading.paintedAt = now;
+        const float seconds = std::chrono::duration<float>(now - g_loading.begunAt).count();
+        const bool isLong = g_loading.linkingMilliseconds > kLinkingIsLongMilliseconds || GLProgram::IsWarmingUp();
+        if (isLong && seconds > kNoteAfterSeconds && !g_loading.hasNote)
+        {
+            g_loading.hasNote = true;
+            g_loading.noteSince = now;
+        }
+        const float noteShare =
+            g_loading.hasNote
+                ? std::min(std::chrono::duration<float>(now - g_loading.noteSince).count() / 0.4f + 0.2f, 1.0f)
+                : 0.0f;
+
+        GLint drawFramebuffer = 0;
+        GLint readFramebuffer = 0;
+        GLint viewport[4] = {};
+        GLint program = 0;
+        GLint vertexArray = 0;
+        GLint arrayBuffer = 0;
+        GLint activeTexture = 0;
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFramebuffer);
+        glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFramebuffer);
+        glGetIntegerv(GL_VIEWPORT, viewport);
+        glGetIntegerv(GL_CURRENT_PROGRAM, &program);
+        glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &vertexArray);
+        glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &arrayBuffer);
+        glGetIntegerv(GL_ACTIVE_TEXTURE, &activeTexture);
+        glActiveTexture(GL_TEXTURE0);
+        GLint firstTexture = 0;
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &firstTexture);
+        const GLboolean isBlending = glIsEnabled(GL_BLEND);
+        const GLboolean isDepthTested = glIsEnabled(GL_DEPTH_TEST);
+        const GLboolean isScissored = glIsEnabled(GL_SCISSOR_TEST);
+        const GLboolean isCulled = glIsEnabled(GL_CULL_FACE);
+
+        int windowWidth = 0;
+        int windowHeight = 0;
+        int framebufferWidth = 0;
+        int framebufferHeight = 0;
+        bridge->GetWindowSize(&windowWidth, &windowHeight);
+        bridge->GetFramebufferSize(&framebufferWidth, &framebufferHeight);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDisable(GL_CULL_FACE);
+        g_splash->DrawLoading(windowWidth, windowHeight, framebufferWidth, framebufferHeight, seconds,
+                              g_loading.hasNote ? g_loading.note : std::string(), noteShare);
+        bridge->SwapBuffers();
+        PlayerSystem::NoteResponsive();
+
+        auto put = [](GLenum what, GLboolean isOn)
+        {
+            if (isOn != GL_FALSE)
+            {
+                glEnable(what);
+            }
+            else
+            {
+                glDisable(what);
+            }
+        };
+        put(GL_BLEND, isBlending);
+        put(GL_DEPTH_TEST, isDepthTested);
+        put(GL_SCISSOR_TEST, isScissored);
+        put(GL_CULL_FACE, isCulled);
+        glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(firstTexture));
+        glActiveTexture(static_cast<GLenum>(activeTexture));
+        glBindVertexArray(static_cast<GLuint>(vertexArray));
+        glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(arrayBuffer));
+        glUseProgram(static_cast<GLuint>(program));
+        glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(drawFramebuffer));
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(readFramebuffer));
+        g_loading.isPainting = false;
+    }
+
+    void BeginLoading(IGLBridge* bridge, const nlohmann::json& manifest)
+    {
+        g_loading.isShown = true;
+        g_loading.begunAt = std::chrono::steady_clock::now();
+        g_loading.note = FirstStartNote(manifest);
+        // GHOST_SLOW_LINKS_MS=<ms>: each program takes that much longer, for
+        // seeing a first start on a machine whose driver has them all.
+        const char* slowed = std::getenv("GHOST_SLOW_LINKS_MS");
+        const int slowMilliseconds = (slowed != nullptr) ? std::clamp(std::atoi(slowed), 0, 5000) : 0;
+        GLProgram::SetLinkListener([bridge, slowMilliseconds](double milliseconds)
+        {
+            if (slowMilliseconds > 0)
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(slowMilliseconds));
+            }
+            g_loading.linkingMilliseconds += milliseconds + slowMilliseconds;
+            PaintLoading(bridge);
+        });
+    }
+
+    void EndLoading()
+    {
+        GLProgram::SetLinkListener(nullptr);
+        g_loading.isShown = false;
+        g_splash.reset();
+    }
+
     // The splash's intro, played before the game is loaded: frames of its
     // own, with no game to draw yet, until it has played or a click skips it
     // (a key does, in the key callback). An agent's requests are answered as
@@ -624,15 +798,14 @@ int main()
     // system picks, never the editor's (drive-exports.md M1).
     AgentServer::UseIdentity("player", title.empty() ? std::string("Ghost Engine Game") : title,
                              manifest.value("id", std::string()));
-    // The window is the game's (sands-engine.md E10): hidden until it is
-    // shown the way the game's display settings say.
-    WindowService::OpenHidden();
-    Contexts::CreateContexts();
-    Contexts::ActivateContexts();
+    // What a box of the system's is headed, should the start fail.
+    SystemDialog::UseTitle(title);
 
     // A fault from here on leaves a report in the game's data folder
-    // (sands-engine.md E11): the log is open, so the report can say where
-    // it is.
+    // (sands-engine.md E11): before the window and the services are made,
+    // which is where a computer unlike the developer's fails.
+    const std::string crashFolder = Constants::UserDataDir() + "/crashes";
+    std::string crashVersion;
     {
         std::string version;
         if (manifest.contains("version"))
@@ -650,9 +823,37 @@ int main()
         const std::string runtimeKind = IsDevelopmentRuntime() ? "development" : "shipping";
         version += (version.empty() ? "(" : " (") +
                    (engineBuild.empty() ? std::string() : "Ghost Engine " + engineBuild + ", ") + runtimeKind + ")";
-        const std::string crashFolder = Constants::UserDataDir() + "/crashes";
+        crashVersion = version;
         CrashReports::Install(crashFolder, title.empty() ? std::string("Ghost Engine Game") : title, version,
+                              Constants::LogFile());
+        CrashReports::NoteFact("System", PlayerSystem::SystemVersion());
+        CrashReports::NoteFact("Processor", PlayerSystem::Processor());
+        CrashReports::NoteFact("Memory", PlayerSystem::Memory());
+    }
+
+    // The window is the game's (sands-engine.md E10): hidden until it is
+    // shown the way the game's display settings say.
+    WindowService::OpenHidden();
+    Contexts::CreateContexts();
+    Contexts::ActivateContexts();
+
+    // Now that the log is open and there is a graphics card to name.
+    {
+        CrashReports::Install(crashFolder, title.empty() ? std::string("Ghost Engine Game") : title, crashVersion,
                               LogService::FilePath());
+        if (CrashReports::KeepLogOfLast(crashFolder, LogService::PreviousFilePath()))
+        {
+            LogService::Log("[Player] The last run ended in a crash: its log is kept beside its report.");
+        }
+        if (Contexts::Get<WindowService>()->HasWindow())
+        {
+            auto said = [](GLenum name)
+            {
+                const GLubyte* words = glGetString(name);
+                return words != nullptr ? std::string(reinterpret_cast<const char*>(words)) : std::string();
+            };
+            CrashReports::NoteFact("Graphics", said(GL_RENDERER) + ", " + said(GL_VERSION));
+        }
         const size_t reports = CrashReports::List(crashFolder).size();
         if (reports > 0)
         {
@@ -681,6 +882,13 @@ int main()
     }
     windowService->UseWindowForGame(title.empty() ? std::string("Ghost Engine Game") : title,
                                     Constants::UserDataDir() + "/display.json");
+    // GHOST_MUTED=1: a run nobody listens to, from its first sound on (the
+    // splash's), as set_audio_muted mutes one that listens to an agent.
+    const char* muted = std::getenv("GHOST_MUTED");
+    if (muted != nullptr && std::string(muted) == "1")
+    {
+        Contexts::Get<AudioService>()->SetMuted(true);
+    }
     // The programs the game came with and those its last run linked,
     // compiled on threads of their own behind the splash, which waits for the
     // world (GLProgram.h).
@@ -777,16 +985,38 @@ int main()
             g_splash.reset();
             g_agentOverlay.Release();
             g_windowPainter.Release();
+            // Gone from the screen at once: a first start's compilers are
+            // waited for, each to the end of the program it is on, and what
+            // they have compiled the next start has.
+            windowService->SetWindowVisible(false);
             GLProgram::EndWarmUp();
             SteamPlatform::Shutdown();
             Contexts::DeactivateContexts();
             return 0;
         }
-        g_splash.reset();
+        BeginLoading(bridge, manifest);
     }
 
     GameHost* gameHost = Contexts::Get<GameHost>();
-    gameHost->Activate(std::unique_ptr<IGame>(GhostCreateGame()), PlayerProjectDirectory(), Constants::PlayerSavesDir());
+    std::unique_ptr<IGame> createdGame(GhostCreateGame());
+    if (createdGame == nullptr)
+    {
+        // Said, and over: a window that stayed open and blank told a player
+        // nothing.
+        EndLoading();
+        SystemDialog::Tell(SystemDialog::Title() +
+                           " could not open its own files. Have the store verify them (on Steam: right click the game, "
+                           "Properties, Installed Files, Verify integrity), or install it again. A virus guard that "
+                           "holds the game's folder can do this too.\n\nThe log: " +
+                           LogService::FilePath());
+        g_agentOverlay.Release();
+        g_windowPainter.Release();
+        GLProgram::EndWarmUp();
+        SteamPlatform::Shutdown();
+        Contexts::DeactivateContexts();
+        return 1;
+    }
+    gameHost->Activate(std::move(createdGame), PlayerProjectDirectory(), Constants::PlayerSavesDir());
 
     // The host opens in the Scene view because that is what an editor wants.
     // There is no editor here and no toggle to leave it with, so the player says
@@ -811,6 +1041,18 @@ int main()
         gameHost->Pause();
         LogService::Log("[Player] Started held (GHOST_START_PAUSED): step_frames steps it, resume lets it go.");
     }
+    // A game that loads over frames is given them here, the splash painted
+    // and the window answering between: StartRun would ask for the rest of
+    // the load in one go, 2 s of it for Sands, and longer beside the
+    // compilers of a first start.
+    while (isSplashShown && gameHost->IsGameLoading() && !bridge->ShouldClose())
+    {
+        RenderFrame();
+        Contexts::Get<AssetService>()->LoadRequestedAssetsNow();
+        PaintLoading(bridge);
+        bridge->PollEvents();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
     gameHost->StartRun();
 
     // Behind the splash's last frame, still on screen: frames drawn and not
@@ -834,8 +1076,7 @@ int main()
     if (isSplashShown)
     {
         AssetService* assets = Contexts::Get<AssetService>();
-        const std::chrono::steady_clock::time_point splashOver = std::chrono::steady_clock::now();
-        std::chrono::steady_clock::time_point holdStart = splashOver;
+        std::chrono::steady_clock::time_point holdStart = std::chrono::steady_clock::now();
         PictureSettling settling;
         while (!bridge->ShouldClose())
         {
@@ -856,13 +1097,15 @@ int main()
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
             }
             assets->LoadRequestedAssetsNow();
+            PaintLoading(bridge);
             bridge->PollEvents();
         }
         LogService::Log("[Player] The game's first picture is in, " +
                         std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(
-                                           std::chrono::steady_clock::now() - splashOver)
+                                           std::chrono::steady_clock::now() - g_loading.begunAt)
                                            .count()) +
-                        " ms after the game was loaded.");
+                        " ms after the opening.");
+        EndLoading();
     }
 
     g_interpolation = std::make_unique<FrameInterpolation>();
@@ -872,15 +1115,34 @@ int main()
     {
         RenderFrame();
         bridge->SwapBuffers();
+        CrashReports::NoteFrame();
     });
 
     // A fault made on purpose after so many frames (GHOST_CRASH_TEST), for
-    // checking that a crash leaves its report (CrashReports).
+    // checking that a crash leaves its report (CrashReports): "300" writes
+    // through a null pointer, "300 throw" throws what nothing catches, and
+    // "300 hang" stands still for half a minute and goes on.
     int framesUntilFault = 0;
+    bool isFaultThrown = false;
+    bool isFaultAHang = false;
     if (const char* asked = std::getenv("GHOST_CRASH_TEST"))
     {
         framesUntilFault = std::max(1, std::atoi(asked));
+        isFaultThrown = std::string(asked).find("throw") != std::string::npos;
+        isFaultAHang = std::string(asked).find("hang") != std::string::npos;
     }
+
+    // The computer shut down with the game open, or its user signed out: the
+    // game is written as going Home writes it, before the process ends.
+    PlayerSystem::WatchSessionEnd(bridge->GetNativeWindow(), [gameHost]()
+    {
+        SystemDialog::SayNothing();
+        gameHost->SaveActiveGame();
+    });
+
+    // A game that stands still leaves a report of where, as one that crashes.
+    constexpr int kHangSeconds = 15;
+    CrashReports::WatchFrames(bridge->GetNativeWindow(), kHangSeconds);
 
     while (!bridge->ShouldClose())
     {
@@ -890,10 +1152,30 @@ int main()
             LogService::Log("[Player] Asked to quit by the system (SIGTERM).");
             windowService->RequestQuit();
         }
+        // Minimised, there is nothing to show: the world goes on (a room's
+        // other players are in it) at thirty frames a second, and not as fast
+        // as the machine can turn over with no display to wait for.
+        int shownWidth = 0;
+        int shownHeight = 0;
+        bridge->GetFramebufferSize(&shownWidth, &shownHeight);
+        if (shownWidth <= 0 || shownHeight <= 0)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(33));
+        }
+        PlayerSystem::KeepDisplayAwake(shownWidth > 0 && bridge->IsWindowFocused());
         RenderFrame();
         if (framesUntilFault > 0 && --framesUntilFault == 0)
         {
             LogService::Log("[Player] Faulting on purpose (GHOST_CRASH_TEST).");
+            if (isFaultAHang)
+            {
+                std::this_thread::sleep_for(std::chrono::seconds(30));
+                continue;
+            }
+            if (isFaultThrown)
+            {
+                throw std::runtime_error("Thrown on purpose (GHOST_CRASH_TEST).");
+            }
             CrashReports::FaultForTest();
         }
         // How long the frame between holds this one back: from when it was
@@ -906,12 +1188,16 @@ int main()
         }
         bridge->SwapBuffers();
         bridge->PollEvents();
+        CrashReports::NoteFrame();
     }
+    CrashReports::StopWatching();
 
     // Saves the game before anything is torn down, the same way going Home does
     // in the editor — and while the GL context is still current, which the
     // service shutdown below has already taken the window away from by the time
     // GameHost's own shutdown would run.
+    PlayerSystem::WatchSessionEnd(nullptr, nullptr);
+    PlayerSystem::KeepDisplayAwake(false);
     g_interpolation->Release();
     gameHost->Clear();
     // After the game has saved: Steam Cloud, once there is one, takes the
@@ -919,6 +1205,8 @@ int main()
     SteamPlatform::Shutdown();
     g_agentOverlay.Release();
     g_windowPainter.Release();
+    // As above, for a game closed while its first start still compiled.
+    windowService->SetWindowVisible(false);
     GLProgram::EndWarmUp();
     Contexts::DeactivateContexts();
     return 0;
