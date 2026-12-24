@@ -4985,11 +4985,11 @@ void main()
         if (u_groundLayerFloorPatches.y > 0.0)
         {
             vec2 place = vWorldPosition.xz / max(u_groundLayerFloorPatches.x, 0.01);
-            float patch = 2.0 * (0.7 * GroundLayerNoise(place) +
-                                 0.3 * GroundLayerNoise(place * 2.9 + vec2(11.0, 47.0))) - 1.0;
+            float patchTone = 2.0 * (0.7 * GroundLayerNoise(place) +
+                                     0.3 * GroundLayerNoise(place * 2.9 + vec2(11.0, 47.0))) - 1.0;
             float patchGrey = dot(surface, vec3(0.2126, 0.7152, 0.0722));
-            surface = mix(vec3(patchGrey), surface, 1.0 - 0.5 * u_groundLayerFloorPatches.y * patch) *
-                      (1.0 + u_groundLayerFloorPatches.y * patch);
+            surface = mix(vec3(patchGrey), surface, 1.0 - 0.5 * u_groundLayerFloorPatches.y * patchTone) *
+                      (1.0 + u_groundLayerFloorPatches.y * patchTone);
         }
         vec3 leftColor = u_groundLayerFloorLeftColor * (0.94 + 0.12 * floorLeftDrift);
         if (u_groundLayerFloorLeft.w > 0.0)
