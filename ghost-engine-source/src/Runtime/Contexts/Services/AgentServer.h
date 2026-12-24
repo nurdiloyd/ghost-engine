@@ -24,14 +24,16 @@ namespace httplib {
 // GHOST_AGENT_PORT names, else the one its workspace names
 // (Constants::AgentPortFile), else its kind's default: 9090 for an editor, so
 // an editor built in each git worktree can run beside the others, and 0 for a
-// player, which the system picks (drive-exports.md D4). A named port is never
-// moved off: an agent must know which editor it is talking to, so a port that
-// is taken is logged and left, and that application runs without a server.
+// player, which the system picks (drive-exports.md D4). A port that is taken,
+// by another editor of the same data folder or another application, is left
+// to it: the system picks one then too, and the log says which
+// (editor-tabs.md M1). Only an application that gets no port at all runs
+// without a server.
 //
 // Once it listens it says so in Constants::AgentEndpointsDir()/<pid>.json —
 // its kind, name, pid, port and data folder — and removes the file when it
-// stops (drive-exports.md M1). That is how an agent finds a player whose
-// port the system chose, and tells an editor from a game.
+// stops (drive-exports.md M1). That is how an agent finds an application
+// whose port the system chose, and tells an editor from a game.
 //
 // It lives in the runtime rather than in the editor because a player needs it
 // just as much — a game with no editor around it is exactly the thing that
@@ -320,7 +322,8 @@ public:
     static constexpr double DrivingSeconds = 1.5;
 
     // Whether the server is up: not in this build at all, binding, listening
-    // on its port, or refused it (another editor of the checkout has it).
+    // on its port, or with none to listen on (the one asked for refused, and
+    // no other given).
     enum class ListenState
     {
         NotBuilt,
@@ -450,8 +453,9 @@ private:
 
     std::thread serverThread;
     httplib::Server* server = nullptr;
-    // The port asked for until the bind, then the one listened on: 0 becomes
-    // the port the system chose. Written by the server's thread.
+    // The port asked for until the bind, then the one listened on: the one the
+    // system chose when 0 was asked for or the port asked for was taken.
+    // Written by the server's thread.
     std::atomic<int> port{DefaultEditorPort};
 
     // Constants::AgentEndpointsDir()/<pid>.json, named at Bind, and whether
