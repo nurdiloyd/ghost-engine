@@ -126,6 +126,10 @@ struct MeshRendererComponent {
     std::vector<MeshLod> lods;
     float drawDistance = 0.0f;
     bool castsShadows = true;
+    // Whether a camera's feed draws it (scene-objects.md, Camera feeds): false
+    // is a thing the eye sees and a monitor does not. The Game view draws it
+    // either way.
+    bool showsInFeeds = true;
     // A mesh file its shadow is cast from, empty for none (sands-engine.md
     // E82): the sun's cascades and the lamps' maps draw it in place of the
     // object's own mesh, which the picture still draws. For a dense mesh
@@ -193,6 +197,13 @@ struct CameraComponent {
     float fieldOfView = World::CameraFovDegrees;
     float nearPlane = World::CameraNear;
     float farPlane = World::CameraFar;
+    // Its feed (CameraSpec::feedWidth): a picture of its own, that many
+    // pixels, drawn each frame whether or not the Game view is drawn through
+    // this camera; none while either is 0. And how it is shown: "" as drawn,
+    // "cctv" as a security camera's.
+    int feedWidth = 0;
+    int feedHeight = 0;
+    std::string feedLook = "";
 };
 
 // A lamp (graphics-quality.md M4; SceneSpec.h's LightSpec): from the object's

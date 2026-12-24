@@ -120,6 +120,8 @@ struct MeshRendererSpec
     std::vector<MeshLod> lods;
     float drawDistance = 0.0f;
     bool castsShadows = true;
+    // Whether a camera's feed draws it; the Game view does either way.
+    bool showsInFeeds = true;
     // A mesh of its own for the shadow passes, "" for none (sands-engine.md
     // E82): a file in the project's assets, or "cube.obj" or "sphere.obj",
     // that the sun's cascades and the lamps' shadow maps draw in place of
@@ -517,6 +519,22 @@ struct CameraSpec
     float fieldOfView = World::CameraFovDegrees;
     float nearPlane = World::CameraNear;
     float farPlane = World::CameraFar;
+    // The camera's feed: a picture of its own, `feedWidth` by `feedHeight`
+    // pixels (World::MaximumCameraFeedSide at most), drawn every frame from
+    // where the camera stands, whether or not the Game view is drawn through
+    // it; none while either is 0. A MeshRenderer's "texture" or a
+    // SpriteRenderer's "sprite" shows it by the name "camera:<the camera's
+    // object's name>" (AssetService::IsLivePictureName): a monitor, a mirror,
+    // a scope. It is drawn by a program of its own, not the picture's
+    // (SceneRenderer::DrawCameraFeeds): every opaque MeshRenderer, lit by the
+    // sun, the fill and the lamps nearest the camera, with no shadow, and
+    // hazed over distance; nothing that is seen through, no sprite, text,
+    // particle, heightfield or sky. `feedLook` is how it is shown: "" as
+    // drawn, "cctv" as a security camera's — grey, in scan lines, noisy, and
+    // torn across where its signal slips.
+    int feedWidth = 0;
+    int feedHeight = 0;
+    std::string feedLook = "";
 };
 
 // A lamp (graphics-quality.md M4): light from the object's place, the same to
@@ -1442,6 +1460,7 @@ struct MeshRendererEditSpec
     std::optional<std::vector<MeshLod>> lods;
     std::optional<float> drawDistance;
     std::optional<bool> castsShadows;
+    std::optional<bool> showsInFeeds;
     std::optional<std::string> shadowMesh;
 };
 
@@ -1489,6 +1508,9 @@ struct CameraEditSpec
     std::optional<float> fieldOfView;
     std::optional<float> nearPlane;
     std::optional<float> farPlane;
+    std::optional<int> feedWidth;
+    std::optional<int> feedHeight;
+    std::optional<std::string> feedLook;
 };
 
 struct LightEditSpec

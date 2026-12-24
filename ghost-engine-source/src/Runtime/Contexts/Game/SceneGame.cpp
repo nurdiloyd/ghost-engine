@@ -482,6 +482,7 @@ namespace
         outFields.push_back(lodsField);
         outFields.push_back(NumberField("drawDistance", meshRenderer.drawDistance));
         outFields.push_back(ToggleField("castsShadows", meshRenderer.castsShadows));
+        outFields.push_back(ToggleField("showsInFeeds", meshRenderer.showsInFeeds));
         outFields.push_back(TextField("shadowMesh", meshRenderer.shadowMesh));
     }
 
@@ -631,6 +632,10 @@ namespace
         else if (field.name == "castsShadows")
         {
             meshRenderer.castsShadows = field.toggle;
+        }
+        else if (field.name == "showsInFeeds")
+        {
+            meshRenderer.showsInFeeds = field.toggle;
         }
         else if (field.name == "shadowMesh")
         {
@@ -1879,6 +1884,9 @@ bool SceneGame::ReadComponents(const std::string& name, std::vector<ObjectCompon
         component.fields.push_back(NumberField("fieldOfView", camera.fieldOfView));
         component.fields.push_back(NumberField("near", camera.nearPlane));
         component.fields.push_back(NumberField("far", camera.farPlane));
+        component.fields.push_back(NumberField("feedWidth", static_cast<float>(camera.feedWidth)));
+        component.fields.push_back(NumberField("feedHeight", static_cast<float>(camera.feedHeight)));
+        component.fields.push_back(TextField("feedLook", camera.feedLook));
         // Which camera draws is the scene's order, not a field (D4): the first
         // one in it. The inspector says which, rather than leaving the user to
         // wonder why changing another changes nothing.
@@ -2614,6 +2622,17 @@ bool SceneGame::WriteComponent(const std::string& name, const ObjectComponent& c
             else if (field.name == "far" && std::isfinite(field.number) && field.number > camera.nearPlane)
             {
                 camera.farPlane = field.number;
+            }
+            else if ((field.name == "feedWidth" || field.name == "feedHeight") && std::isfinite(field.number))
+            {
+                // Whole pixels, none to the most a feed is drawn at.
+                int side = static_cast<int>(std::lround(
+                    std::clamp(field.number, 0.0f, static_cast<float>(World::MaximumCameraFeedSide))));
+                (field.name == "feedWidth" ? camera.feedWidth : camera.feedHeight) = side;
+            }
+            else if (field.name == "feedLook" && (field.text.empty() || field.text == "cctv"))
+            {
+                camera.feedLook = field.text;
             }
         }
     }

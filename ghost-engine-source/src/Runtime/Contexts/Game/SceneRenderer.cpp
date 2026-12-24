@@ -6969,7 +6969,8 @@ void main()
             first.detail != second.detail || first.detailMillimetres != second.detailMillimetres ||
             first.detailStrength != second.detailStrength ||
             first.drawDistance != second.drawDistance || first.castsShadows != second.castsShadows ||
-            first.shadowMeshName != second.shadowMeshName || first.lods.size() != second.lods.size())
+            first.showsInFeeds != second.showsInFeeds || first.shadowMeshName != second.shadowMeshName ||
+            first.lods.size() != second.lods.size())
         {
             return false;
         }
@@ -8772,6 +8773,17 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         {
             lamp.extra.y = -1.0f;
         }
+    }
+
+    // The feeds of the cameras that have one (CameraSpec::feedWidth), once
+    // the objects are placed and the lamps gathered. A traced frame places
+    // none, and its feeds stay as they were last drawn.
+    if (!isTraced)
+    {
+        RenderTiming::Pass cameraFeedPass("camera feeds");
+        glm::vec3 feedSunLight = (1.0f - LightingConstants::DefaultAmbient) * light.sunIntensity * light.sunColor;
+        DrawCameraFeeds(light.sunDirection, feedSunLight, light.ambient * style.fillStrength,
+                        light.hasSky ? light.skyColor : glm::vec3(0.0f), light.exposure);
     }
 
     glUseProgram(shaderProgram);
@@ -14457,6 +14469,7 @@ SceneRenderer::~SceneRenderer()
     cloudVolume.Release();
     ReleasePuffs();
     ReleasePost();
+    ReleaseCameraFeeds();
     EnsureScreenAlbedo(0, 0);
     shadowMap.Shutdown();
 }
@@ -16411,6 +16424,736 @@ void SceneRenderer::ReleaseLampClusters()
     lampBuffer = 0;
     clusterCountBuffer = 0;
     clusterLampBuffer = 0;
+}
+
+namespace
+{
+    // The most lamps a camera's feed is lit by: those nearest its camera.
+    constexpr int kCameraFeedLamps = 16;
+
+    // A camera's feed (CameraSpec::feedWidth): a surface in its colour and
+    // its image.
+    const char* kCameraFeedVertexShader = R"GLSL(
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec2 aUv;
+uniform mat4 u_viewProjection;
+uniform mat4 u_model;
+uniform mat3 u_normalMatrix;
+out vec3 vWorldPosition;
+out vec3 vNormal;
+out vec2 vUv;
+void main()
+{
+    vec4 world = u_model * vec4(aPos, 1.0);
+    vWorldPosition = world.xyz;
+    vNormal = u_normalMatrix * aNormal;
+    vUv = aUv;
+    gl_Position = u_viewProjection * world;
+}
+)GLSL";
+
+    // Lit by the sun, the fill and the lamps as the object program counts
+    // their light (AddLamp), on whichever side faces the camera and with no
+    // shadow; glowing as its material glows; hazed and tinted over distance
+    // as the world cube's faces are. Then the scene's exposure and a curve of
+    // its own, which leaves what is under its knee alone and rolls off what
+    // is brighter, and written as an image file is, sRGB-encoded.
+    const char* kCameraFeedFragmentShader = R"GLSL(
+in vec3 vWorldPosition;
+in vec3 vNormal;
+in vec2 vUv;
+out vec4 FragColor;
+uniform vec4 u_color;
+uniform int u_hasTexture;
+uniform sampler2D u_texture;
+uniform vec2 u_tiling;
+uniform vec2 u_uvOffset;
+uniform vec3 u_emissive;
+uniform vec3 u_sunDirection;
+uniform vec3 u_sunLight;
+uniform vec3 u_ambient;
+uniform vec3 u_eye;
+uniform float u_exposure;
+uniform int u_lampCount;
+uniform vec4 u_lampPlaceRange[16];
+uniform vec3 u_lampColor[16];
+uniform vec4 u_lampDirectionCone[16];
+uniform float u_lampInner[16];
+uniform int u_hasHaze;
+uniform vec3 u_hazeRadiance;
+uniform float u_hazeAmount;
+uniform float u_hazeStart;
+uniform float u_hazeDistance;
+uniform int u_hasDistanceTint;
+uniform vec3 u_distanceTint;
+uniform float u_distanceTintAmount;
+uniform float u_distanceTintStart;
+uniform float u_distanceTintDistance;
+vec3 DecodeSrgb(vec3 encoded)
+{
+    vec3 toe = encoded / 12.92;
+    vec3 curve = pow((encoded + 0.055) / 1.055, vec3(2.4));
+    return mix(curve, toe, vec3(lessThanEqual(encoded, vec3(0.04045))));
+}
+vec3 EncodeSrgb(vec3 linear)
+{
+    vec3 toe = linear * 12.92;
+    vec3 curve = 1.055 * pow(max(linear, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055;
+    return mix(curve, toe, vec3(lessThanEqual(linear, vec3(0.0031308))));
+}
+vec3 FeedTone(vec3 shown)
+{
+    const float kKnee = 0.75;
+    vec3 over = max(shown - kKnee, vec3(0.0));
+    vec3 rolled = kKnee + (1.0 - kKnee) * (1.0 - exp(-over / (1.0 - kKnee)));
+    return mix(shown, rolled, vec3(greaterThan(shown, vec3(kKnee))));
+}
+void main()
+{
+    vec3 normal = normalize(vNormal);
+    vec3 toEye = u_eye - vWorldPosition;
+    if (dot(normal, toEye) < 0.0)
+    {
+        normal = -normal;
+    }
+    vec3 surface = DecodeSrgb(u_color.rgb);
+    if (u_hasTexture == 1)
+    {
+        surface = surface * DecodeSrgb(texture(u_texture, vUv * u_tiling + u_uvOffset).rgb);
+    }
+    vec3 light = u_ambient + u_sunLight * max(dot(normal, u_sunDirection), 0.0);
+    for (int which = 0; which < u_lampCount; ++which)
+    {
+        vec4 placeRange = u_lampPlaceRange[which];
+        vec4 directionCone = u_lampDirectionCone[which];
+        vec3 toLamp = placeRange.xyz - vWorldPosition;
+        float squared = max(dot(toLamp, toLamp), 0.01);
+        float metres = sqrt(squared);
+        float through = metres / max(placeRange.w, 0.01);
+        float reach = clamp(1.0 - through * through * through * through, 0.0, 1.0);
+        vec3 toward = toLamp / metres;
+        float cone = 1.0;
+        if (directionCone.w > -1.5)
+        {
+            cone = smoothstep(directionCone.w, max(u_lampInner[which], directionCone.w + 1e-4),
+                              dot(-toward, directionCone.xyz));
+        }
+        float facing = max(dot(normal, toward), 0.0);
+        light += u_lampColor[which] * (reach * reach * cone * facing / squared);
+    }
+    vec3 seen = surface * light + u_emissive;
+    float metresAway = length(toEye);
+    if (u_hasDistanceTint == 1)
+    {
+        float past = max(metresAway - u_distanceTintStart, 0.0);
+        float tinted = u_distanceTintAmount * (1.0 - exp(-past / u_distanceTintDistance));
+        seen = seen * mix(vec3(1.0), u_distanceTint, tinted);
+    }
+    if (u_hasHaze == 1)
+    {
+        float past = max(metresAway - u_hazeStart, 0.0);
+        seen = mix(seen, u_hazeRadiance, u_hazeAmount * (1.0 - exp(-past / u_hazeDistance)));
+    }
+    FragColor = vec4(EncodeSrgb(clamp(FeedTone(seen * u_exposure), 0.0, 1.0)), 1.0);
+}
+)GLSL";
+
+    // One triangle over the target; the corners are the vertex's number.
+    const char* kCameraFeedLookVertexShader = R"GLSL(
+void main()
+{
+    vec2 corners[3] = vec2[](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+    gl_Position = vec4(corners[gl_VertexID], 0.0, 1.0);
+}
+)GLSL";
+
+    // A security camera's picture of the feed (CameraSpec::feedLook "cctv"):
+    // its signal's brightness alone, its blacks lifted as a cheap sensor's
+    // gain lifts them, every other row dimmer, noise that changes every
+    // other frame, darker toward the corners, each row slid a hair sideways
+    // and a band of rows slid further where the signal slips, wandering
+    // across the picture; a shade of green over the grey.
+    const char* kCameraFeedLookFragmentShader = R"GLSL(
+out vec4 FragColor;
+uniform sampler2D u_world;
+uniform vec2 u_size;
+uniform float u_frame;
+float FeedNoise(vec2 seed)
+{
+    vec3 folded = fract(vec3(seed.xyx) * 0.1031);
+    folded += dot(folded, folded.yzx + 33.33);
+    return fract((folded.x + folded.y) * folded.z);
+}
+void main()
+{
+    vec2 pixel = gl_FragCoord.xy;
+    float row = floor(pixel.y);
+    float tick = floor(u_frame * 0.5);
+    float tearRow = fract(u_frame * 0.0031) * (u_size.y + 60.0) - 30.0;
+    float inTear = 1.0 - smoothstep(0.0, 5.0, abs(pixel.y - tearRow));
+    float slide = inTear * (FeedNoise(vec2(row, tick)) - 0.5) * 0.08 * u_size.x;
+    slide += (FeedNoise(vec2(row * 1.7 + 3.0, tick * 0.37)) - 0.5) * 0.8;
+    vec2 place = vec2((pixel.x + slide) / u_size.x, pixel.y / u_size.y);
+    vec3 signal = texture(u_world, place).rgb;
+    float grey = dot(signal, vec3(0.299, 0.587, 0.114)) * 1.12 + 0.035;
+    grey *= 1.0 - 0.16 * step(1.0, mod(pixel.y, 2.0));
+    grey += (FeedNoise(pixel + vec2(tick * 13.0, tick * 7.0)) - 0.5) * 0.10;
+    vec2 fromCentre = place - 0.5;
+    grey *= 1.0 - 0.7 * dot(fromCentre, fromCentre);
+    FragColor = vec4(clamp(vec3(grey) * vec3(0.88, 1.0, 0.92), 0.0, 1.0), 1.0);
+}
+)GLSL";
+
+    // The feed's curve and encoding on the CPU, for what it clears to.
+    glm::vec3 CameraFeedShown(const glm::vec3& light)
+    {
+        const float kKnee = 0.75f;
+        glm::vec3 shown = glm::max(light, glm::vec3(0.0f));
+        for (int channel = 0; channel < 3; ++channel)
+        {
+            if (shown[channel] > kKnee)
+            {
+                shown[channel] = kKnee + (1.0f - kKnee) * (1.0f - std::exp(-(shown[channel] - kKnee) / (1.0f - kKnee)));
+            }
+        }
+        return EncodeSrgb(glm::clamp(shown, glm::vec3(0.0f), glm::vec3(1.0f)));
+    }
+}
+
+bool SceneRenderer::EnsureCameraFeedPrograms()
+{
+    if (cameraFeedProgram != 0 && cameraFeedLookProgram != 0 && cameraFeedVertexArray != 0)
+    {
+        return true;
+    }
+    GLint previousProgram = 0;
+    glGetIntegerv(GL_CURRENT_PROGRAM, &previousProgram);
+    if (cameraFeedProgram == 0)
+    {
+        std::string vertexShader = std::string(kGlslVersion) + kCameraFeedVertexShader;
+        std::string fragmentShader = std::string(kGlslVersion) + kCameraFeedFragmentShader;
+        cameraFeedProgram =
+            GLProgram::LinkProgram(vertexShader.c_str(), fragmentShader.c_str(), "SceneRenderer/cameraFeed");
+        if (cameraFeedProgram != 0)
+        {
+            glUseProgram(cameraFeedProgram);
+            glUniform1i(glGetUniformLocation(cameraFeedProgram, "u_texture"), 0);
+        }
+    }
+    if (cameraFeedLookProgram == 0)
+    {
+        std::string vertexShader = std::string(kGlslVersion) + kCameraFeedLookVertexShader;
+        std::string fragmentShader = std::string(kGlslVersion) + kCameraFeedLookFragmentShader;
+        cameraFeedLookProgram =
+            GLProgram::LinkProgram(vertexShader.c_str(), fragmentShader.c_str(), "SceneRenderer/cameraFeedLook");
+        if (cameraFeedLookProgram != 0)
+        {
+            glUseProgram(cameraFeedLookProgram);
+            glUniform1i(glGetUniformLocation(cameraFeedLookProgram, "u_world"), 0);
+        }
+    }
+    if (cameraFeedVertexArray == 0)
+    {
+        glGenVertexArrays(1, &cameraFeedVertexArray);
+    }
+    glUseProgram(static_cast<GLuint>(previousProgram));
+    return cameraFeedProgram != 0 && cameraFeedLookProgram != 0;
+}
+
+bool SceneRenderer::EnsureCameraFeed(CameraFeed& feed, int width, int height, bool hasLook)
+{
+    if (feed.worldTexture != 0 && feed.width == width && feed.height == height && feed.hasLook == hasLook)
+    {
+        return true;
+    }
+    // Made again at its new size, or with or without its look's target.
+    FreeCameraFeed(feed);
+
+    auto makeTexture = [width, height]()
+    {
+        GLuint texture = 0;
+        glGenTextures(1, &texture);
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        return texture;
+    };
+    feed.worldTexture = makeTexture();
+    glGenRenderbuffers(1, &feed.depth);
+    glBindRenderbuffer(GL_RENDERBUFFER, feed.depth);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, width, height);
+    glBindRenderbuffer(GL_RENDERBUFFER, 0);
+    glGenFramebuffers(1, &feed.worldFramebuffer);
+    glBindFramebuffer(GL_FRAMEBUFFER, feed.worldFramebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, feed.worldTexture, 0);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, feed.depth);
+    bool isComplete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    feed.texture = feed.worldTexture;
+    if (hasLook)
+    {
+        feed.texture = makeTexture();
+        glGenFramebuffers(1, &feed.lookFramebuffer);
+        glBindFramebuffer(GL_FRAMEBUFFER, feed.lookFramebuffer);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, feed.texture, 0);
+        isComplete = isComplete && glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    }
+    glBindTexture(GL_TEXTURE_2D, 0);
+    feed.width = width;
+    feed.height = height;
+    feed.hasLook = hasLook;
+    return isComplete;
+}
+
+void SceneRenderer::ReleaseCameraFeed(const std::string& name, CameraFeed& feed)
+{
+    AssetService* assets = Contexts::Get<AssetService>();
+    if (assets != nullptr)
+    {
+        assets->SetLivePicture(name, 0);
+    }
+    FreeCameraFeed(feed);
+}
+
+void SceneRenderer::FreeCameraFeed(CameraFeed& feed)
+{
+    if (feed.texture != 0 && feed.texture != feed.worldTexture)
+    {
+        glDeleteTextures(1, &feed.texture);
+    }
+    if (feed.worldTexture != 0)
+    {
+        glDeleteTextures(1, &feed.worldTexture);
+    }
+    if (feed.depth != 0)
+    {
+        glDeleteRenderbuffers(1, &feed.depth);
+    }
+    if (feed.worldFramebuffer != 0)
+    {
+        glDeleteFramebuffers(1, &feed.worldFramebuffer);
+    }
+    if (feed.lookFramebuffer != 0)
+    {
+        glDeleteFramebuffers(1, &feed.lookFramebuffer);
+    }
+    feed = CameraFeed();
+}
+
+void SceneRenderer::ReleaseCameraFeeds()
+{
+    for (std::pair<const std::string, CameraFeed>& entry : cameraFeeds)
+    {
+        ReleaseCameraFeed(entry.first, entry.second);
+    }
+    cameraFeeds.clear();
+    for (GLuint* program : {&cameraFeedProgram, &cameraFeedLookProgram})
+    {
+        if (*program != 0)
+        {
+            GLProgram::ReleaseProgram(*program);
+            *program = 0;
+        }
+    }
+    if (cameraFeedVertexArray != 0)
+    {
+        glDeleteVertexArrays(1, &cameraFeedVertexArray);
+        cameraFeedVertexArray = 0;
+    }
+}
+
+void SceneRenderer::DrawCameraFeeds(const glm::vec3& sunDirection, const glm::vec3& sunLight,
+                                    const glm::vec3& ambient, const glm::vec3& background, float exposure)
+{
+    entt::registry& registry = scene.GetRegistry();
+    AssetService* assets = Contexts::Get<AssetService>();
+    for (std::pair<const std::string, CameraFeed>& entry : cameraFeeds)
+    {
+        entry.second.isHeld = false;
+    }
+
+    // The cameras that ask for a feed, each under its object's name: the
+    // first of a name is the one that name shows.
+    struct FeedCamera
+    {
+        entt::entity entity;
+        std::string name;
+        int width;
+        int height;
+    };
+    std::vector<FeedCamera> feedCameras;
+    auto cameras = registry.view<TransformComponent, CameraComponent, NameComponent>();
+    for (entt::entity entity : cameras)
+    {
+        const CameraComponent& camera = cameras.get<CameraComponent>(entity);
+        int width = std::min(camera.feedWidth, World::MaximumCameraFeedSide);
+        int height = std::min(camera.feedHeight, World::MaximumCameraFeedSide);
+        if (width <= 0 || height <= 0)
+        {
+            continue;
+        }
+        std::string name = "camera:" + cameras.get<NameComponent>(entity).name;
+        bool isNamedAlready = false;
+        for (const FeedCamera& other : feedCameras)
+        {
+            isNamedAlready = isNamedAlready || other.name == name;
+        }
+        if (!isNamedAlready)
+        {
+            feedCameras.push_back({entity, name, width, height});
+        }
+    }
+
+    if (!feedCameras.empty() && assets != nullptr && EnsureCameraFeedPrograms())
+    {
+        GLint drawFramebuffer = 0;
+        GLint readFramebuffer = 0;
+        GLint previousProgram = 0;
+        GLint viewport[4] = {0, 0, 0, 0};
+        GLfloat clearColor[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFramebuffer);
+        glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFramebuffer);
+        glGetIntegerv(GL_CURRENT_PROGRAM, &previousProgram);
+        glGetIntegerv(GL_VIEWPORT, viewport);
+        glGetFloatv(GL_COLOR_CLEAR_VALUE, clearColor);
+        GLboolean wasBlending = glIsEnabled(GL_BLEND);
+        GLboolean wasScissoring = glIsEnabled(GL_SCISSOR_TEST);
+        GLboolean wasDepthTesting = glIsEnabled(GL_DEPTH_TEST);
+        GLboolean wasCulling = glIsEnabled(GL_CULL_FACE);
+        GLboolean depthWrites = GL_TRUE;
+        glGetBooleanv(GL_DEPTH_WRITEMASK, &depthWrites);
+        bool wasPictureDepth = DepthRange::IsReversed();
+        // A lens of its own, and the GL's own depth range for it, the
+        // picture's put back after.
+        DepthRange::UseStandard();
+        glDisable(GL_BLEND);
+        glDisable(GL_SCISSOR_TEST);
+        glDisable(GL_CULL_FACE);
+        glActiveTexture(GL_TEXTURE0);
+        cameraFeedFrame++;
+
+        const HazeAndClouds& air = frameHazeAndClouds;
+        glm::vec3 shownBackground = background;
+        if (air.hasHaze)
+        {
+            shownBackground = glm::mix(background, CameraFeedShown(air.hazeRadiance * exposure),
+                                       std::clamp(air.hazeAmount, 0.0f, 1.0f));
+        }
+
+        auto locationOf = [this](const char* name)
+        {
+            return glGetUniformLocation(cameraFeedProgram, name);
+        };
+        glUseProgram(cameraFeedProgram);
+        const GLint viewProjectionLocation = locationOf("u_viewProjection");
+        const GLint modelLocation = locationOf("u_model");
+        const GLint normalMatrixLocation = locationOf("u_normalMatrix");
+        const GLint colorLocation = locationOf("u_color");
+        const GLint hasTextureLocation = locationOf("u_hasTexture");
+        const GLint tilingLocation = locationOf("u_tiling");
+        const GLint uvOffsetLocation = locationOf("u_uvOffset");
+        const GLint emissiveLocation = locationOf("u_emissive");
+        glUniform3fv(locationOf("u_sunDirection"), 1, glm::value_ptr(sunDirection));
+        glUniform3fv(locationOf("u_sunLight"), 1, glm::value_ptr(sunLight));
+        glUniform3fv(locationOf("u_ambient"), 1, glm::value_ptr(ambient));
+        glUniform1f(locationOf("u_exposure"), exposure);
+        glUniform1i(locationOf("u_hasHaze"), air.hasHaze ? 1 : 0);
+        glUniform3fv(locationOf("u_hazeRadiance"), 1, glm::value_ptr(air.hazeRadiance));
+        glUniform1f(locationOf("u_hazeAmount"), air.hazeAmount);
+        glUniform1f(locationOf("u_hazeStart"), air.hazeStart);
+        glUniform1f(locationOf("u_hazeDistance"), std::max(air.hazeDistance, 1e-3f));
+        glUniform1i(locationOf("u_hasDistanceTint"), air.hasDistanceTint ? 1 : 0);
+        glUniform3fv(locationOf("u_distanceTint"), 1, glm::value_ptr(air.distanceTint));
+        glUniform1f(locationOf("u_distanceTintAmount"), air.distanceTintAmount);
+        glUniform1f(locationOf("u_distanceTintStart"), air.distanceTintStart);
+        glUniform1f(locationOf("u_distanceTintDistance"), std::max(air.distanceTintDistance, 1e-3f));
+
+        for (const FeedCamera& feedCamera : feedCameras)
+        {
+            const TransformComponent& transform = cameras.get<TransformComponent>(feedCamera.entity);
+            const CameraComponent& camera = cameras.get<CameraComponent>(feedCamera.entity);
+            CameraFeed& feed = cameraFeeds[feedCamera.name];
+            bool hasLook = camera.feedLook == "cctv";
+            if (!EnsureCameraFeed(feed, feedCamera.width, feedCamera.height, hasLook))
+            {
+                continue;
+            }
+            feed.isHeld = true;
+
+            // Where its Transform puts it, down its own -Z with its own +Y
+            // up, as the Game view's camera looks. The target's first row is
+            // the picture's bottom one, as a loaded image's is.
+            glm::quat turn = RotationMath::ToQuat(transform.rotation);
+            glm::vec3 eye(transform.x, transform.y, transform.z);
+            float fieldOfView = glm::radians(std::clamp(camera.fieldOfView, 1.0f, 179.0f));
+            float nearPlane = std::max(camera.nearPlane, 1e-3f);
+            float farPlane = std::max(camera.farPlane, nearPlane * 2.0f);
+            glm::mat4 lens = glm::perspective(
+                fieldOfView, static_cast<float>(feedCamera.width) / static_cast<float>(feedCamera.height), nearPlane,
+                farPlane);
+            glm::mat4 viewProjection =
+                lens * glm::lookAt(eye, eye + turn * glm::vec3(0.0f, 0.0f, -1.0f), turn * glm::vec3(0.0f, 1.0f, 0.0f));
+
+            // The lamps nearest it, by how far off the edge of each one's
+            // reach is.
+            std::vector<int> nearest(frameLamps.size());
+            for (size_t index = 0; index < nearest.size(); ++index)
+            {
+                nearest[index] = static_cast<int>(index);
+            }
+            auto edgeDistance = [this, &eye](int index)
+            {
+                const glm::vec4& placeRange = frameLamps[static_cast<size_t>(index)].placeRange;
+                return glm::length(glm::vec3(placeRange) - eye) - placeRange.w;
+            };
+            std::sort(nearest.begin(), nearest.end(),
+                      [&edgeDistance](int first, int second)
+                      {
+                          return edgeDistance(first) < edgeDistance(second);
+                      });
+            int lampCount = std::min(static_cast<int>(nearest.size()), kCameraFeedLamps);
+            glm::vec4 lampPlaces[kCameraFeedLamps];
+            glm::vec3 lampColors[kCameraFeedLamps];
+            glm::vec4 lampCones[kCameraFeedLamps];
+            float lampInners[kCameraFeedLamps];
+            for (int which = 0; which < lampCount; ++which)
+            {
+                const LampGpu& lamp = frameLamps[static_cast<size_t>(nearest[static_cast<size_t>(which)])];
+                lampPlaces[which] = lamp.placeRange;
+                lampColors[which] = glm::vec3(lamp.color);
+                lampCones[which] = lamp.directionCone;
+                lampInners[which] = lamp.extra.x;
+            }
+
+            glUseProgram(cameraFeedProgram);
+            glBindFramebuffer(GL_FRAMEBUFFER, feed.worldFramebuffer);
+            glViewport(0, 0, feed.width, feed.height);
+            glEnable(GL_DEPTH_TEST);
+            glDepthMask(GL_TRUE);
+            glClearColor(shownBackground.r, shownBackground.g, shownBackground.b, 1.0f);
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            glUniformMatrix4fv(viewProjectionLocation, 1, GL_FALSE, glm::value_ptr(viewProjection));
+            glUniform3fv(locationOf("u_eye"), 1, glm::value_ptr(eye));
+            glUniform1i(locationOf("u_lampCount"), lampCount);
+            if (lampCount > 0)
+            {
+                glUniform4fv(locationOf("u_lampPlaceRange"), lampCount, glm::value_ptr(lampPlaces[0]));
+                glUniform3fv(locationOf("u_lampColor"), lampCount, glm::value_ptr(lampColors[0]));
+                glUniform4fv(locationOf("u_lampDirectionCone"), lampCount, glm::value_ptr(lampCones[0]));
+                glUniform1fv(locationOf("u_lampInner"), lampCount, lampInners);
+            }
+
+            // A part in its colour, its image and its glow. A feed's own
+            // texture is not read while it is drawn into: a screen that
+            // shows this feed is drawn in its colour alone.
+            auto usePart = [&](const glm::vec4& color, GLuint texture, const EntityMaterial& material)
+            {
+                if (texture == feed.worldTexture || texture == feed.texture)
+                {
+                    texture = 0;
+                }
+                glUniform4fv(colorLocation, 1, glm::value_ptr(color));
+                glUniform1i(hasTextureLocation, (texture != 0) ? 1 : 0);
+                glBindTexture(GL_TEXTURE_2D, texture);
+                if (texture != 0)
+                {
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+                }
+                glUniform2fv(tilingLocation, 1, glm::value_ptr(material.tiling));
+                glUniform2fv(uvOffsetLocation, 1, glm::value_ptr(material.uvOffset));
+                glUniform3fv(emissiveLocation, 1, glm::value_ptr(material.emissive));
+            };
+            // A mesh, a library's or a generated one's, at `model`, each of
+            // its parts as itself.
+            auto drawObject = [&](const Mesh* mesh, const DynamicMesh* uploaded, const GeneratedMesh* made,
+                                  const glm::mat4& model, const glm::vec4& color, GLuint texture,
+                                  const EntityMaterial& material)
+            {
+                glm::mat3 normalMatrix = NormalMatrix(model);
+                glUniformMatrix4fv(modelLocation, 1, GL_FALSE, glm::value_ptr(model));
+                glUniformMatrix3fv(normalMatrixLocation, 1, GL_FALSE, glm::value_ptr(normalMatrix));
+                if (mesh != nullptr)
+                {
+                    glBindVertexArray(mesh->vao);
+                    if (mesh->sections.empty())
+                    {
+                        usePart(color, texture, material);
+                        DrawMeshIndices(0, mesh->indexCount);
+                        return;
+                    }
+                    for (const MeshSection& section : mesh->sections)
+                    {
+                        if (section.materialIndex < 0 ||
+                            section.materialIndex >= static_cast<int>(mesh->materials.size()))
+                        {
+                            usePart(color, texture, material);
+                        }
+                        else
+                        {
+                            const MeshMaterial& own = mesh->materials[section.materialIndex];
+                            if (IsSeenThrough(own))
+                            {
+                                continue;
+                            }
+                            usePart(PartColor(color, own), assets->TextureForName(own.baseColorTexture),
+                                    PartMaterial(material, own, *assets));
+                        }
+                        DrawMeshIndices(static_cast<GLsizei>(section.firstVertex),
+                                        static_cast<GLsizei>(section.vertexCount));
+                    }
+                    return;
+                }
+                if (uploaded == nullptr || made == nullptr || !uploaded->Bind())
+                {
+                    return;
+                }
+                if (made->sections.empty())
+                {
+                    usePart(color, texture, material);
+                    uploaded->DrawBoundRange(0, uploaded->IndexCount());
+                    return;
+                }
+                for (const GeneratedMeshSection& section : made->sections)
+                {
+                    if (section.materialIndex >= 0 && section.materialIndex < static_cast<int>(made->materials.size()))
+                    {
+                        const MeshMaterial& own = made->materials[section.materialIndex];
+                        usePart(PartColor(color, own), assets->TextureForName(own.baseColorTexture),
+                                SectionMaterial(material, own, *assets));
+                    }
+                    else
+                    {
+                        usePart(SectionColor(color, section.color), texture, material);
+                    }
+                    uploaded->DrawBoundRange(static_cast<GLsizei>(section.firstIndex),
+                                             static_cast<GLsizei>(section.indexCount));
+                }
+            };
+
+            // The objects drawn alone, then those drawn together, each as
+            // the picture placed it.
+            auto objects = registry.view<TransformComponent, MeshRendererComponent>();
+            for (entt::entity entity : objects)
+            {
+                const PlacedObject* placed = PlacedObjectAt(static_cast<unsigned int>(entt::to_entity(entity)));
+                if (placed == nullptr || placed->way != PlacedObject::Way::Alone)
+                {
+                    continue;
+                }
+                const MeshRendererComponent& render = objects.get<MeshRendererComponent>(entity);
+                if (!render.showsInFeeds || render.opacity < 1.0f || render.transmission > 0.0f)
+                {
+                    continue;
+                }
+                glm::mat4 model = EntityModel(objects.get<TransformComponent>(entity));
+                if (IsMeshOutsideView(placed->mesh, placed->generated, viewProjection * model))
+                {
+                    continue;
+                }
+                const DynamicMesh* uploaded =
+                    (placed->generated != nullptr) ? &GeneratedMeshFor(*placed->generated) : nullptr;
+                const GeneratedMesh* made = (placed->generated != nullptr) ? placed->generated->mesh.get() : nullptr;
+                drawObject(placed->mesh, uploaded, made, model, HexToColor(render.colorHex),
+                           assets->TextureForName(render.textureName), MaterialOf(render));
+            }
+            for (const ObjectCopy& copy : objectCopies)
+            {
+                const PlacedObject* placed = PlacedObjectAt(copy.slot);
+                if (placed == nullptr || placed->way != PlacedObject::Way::Instanced || copy.group < 0 ||
+                    copy.group >= static_cast<int>(objectGroups.size()))
+                {
+                    continue;
+                }
+                const ObjectGroup& group = objectGroups[static_cast<size_t>(copy.group)];
+                if (!group.isDrawable || group.levelCount <= 0 || group.meshRenderer == nullptr)
+                {
+                    continue;
+                }
+                const MeshRendererComponent& render = *group.meshRenderer;
+                if (!render.showsInFeeds || render.opacity < 1.0f || render.transmission > 0.0f)
+                {
+                    continue;
+                }
+                const InstanceMesh& level = group.meshes[std::clamp(copy.copy.level, 0, group.levelCount - 1)];
+                if (IsMeshOutsideView(level.mesh, nullptr, viewProjection * copy.copy.model))
+                {
+                    continue;
+                }
+                drawObject(level.mesh, level.generatedMesh, level.made, copy.copy.model,
+                           glm::vec4(copy.copy.tint, 1.0f), assets->TextureForName(render.textureName),
+                           MaterialOf(render));
+            }
+            glBindVertexArray(0);
+            glBindTexture(GL_TEXTURE_2D, 0);
+
+            // Its look, from what was drawn into what is shown.
+            if (feed.hasLook)
+            {
+                glBindFramebuffer(GL_FRAMEBUFFER, feed.lookFramebuffer);
+                glDisable(GL_DEPTH_TEST);
+                glDepthMask(GL_FALSE);
+                glUseProgram(cameraFeedLookProgram);
+                glUniform2f(glGetUniformLocation(cameraFeedLookProgram, "u_size"), static_cast<float>(feed.width),
+                            static_cast<float>(feed.height));
+                glUniform1f(glGetUniformLocation(cameraFeedLookProgram, "u_frame"),
+                            static_cast<float>(cameraFeedFrame % 100000u));
+                glBindTexture(GL_TEXTURE_2D, feed.worldTexture);
+                glBindVertexArray(cameraFeedVertexArray);
+                glDrawArrays(GL_TRIANGLES, 0, 3);
+                glBindVertexArray(0);
+                glBindTexture(GL_TEXTURE_2D, 0);
+            }
+            assets->SetLivePicture(feedCamera.name, feed.texture);
+        }
+
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(drawFramebuffer));
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(readFramebuffer));
+        glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+        glUseProgram(static_cast<GLuint>(previousProgram));
+        glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+        glDepthMask(depthWrites);
+        if (wasBlending)
+        {
+            glEnable(GL_BLEND);
+        }
+        if (wasScissoring)
+        {
+            glEnable(GL_SCISSOR_TEST);
+        }
+        if (wasDepthTesting)
+        {
+            glEnable(GL_DEPTH_TEST);
+        }
+        else
+        {
+            glDisable(GL_DEPTH_TEST);
+        }
+        if (wasCulling)
+        {
+            glEnable(GL_CULL_FACE);
+        }
+        if (wasPictureDepth)
+        {
+            DepthRange::UsePicture();
+        }
+    }
+
+    // A feed no camera drew this frame goes, and its name with it.
+    for (std::unordered_map<std::string, CameraFeed>::iterator entry = cameraFeeds.begin();
+         entry != cameraFeeds.end();)
+    {
+        if (entry->second.isHeld)
+        {
+            ++entry;
+            continue;
+        }
+        ReleaseCameraFeed(entry->first, entry->second);
+        entry = cameraFeeds.erase(entry);
+    }
 }
 
 void SceneRenderer::ReleaseSkyCube()

@@ -139,6 +139,14 @@ public:
     // draw nothing for those frames, never a flat box in their picture's place.
     bool IsTextureLoading(const std::string& assetName) const;
 
+    // A picture made while the game runs, under a name no file has: a
+    // camera's feed, "camera:<its object's name>" (CameraSpec::feedWidth).
+    // Whoever draws it hands its texture here and goes on owning it; zero
+    // takes the name back. TextureForName answers it for that name, and zero
+    // for a live name nobody has set, without looking for a file.
+    static bool IsLivePictureName(const std::string& assetName);
+    void SetLivePicture(const std::string& assetName, GLuint texture);
+
     // Meshes and textures asked for and not yet in, and those that are.
     size_t MeshesLoading() const;
     size_t MeshesLoaded() const;
@@ -227,6 +235,8 @@ private:
     std::vector<std::string> textureNames;
     std::unordered_map<std::string, LoadedMesh> loadedMeshes;
     std::unordered_map<std::string, LoadedTexture> loadedTextures;
+    // The pictures made while the game runs (SetLivePicture), by name.
+    std::unordered_map<std::string, GLuint> livePictures;
     // Names already complained about, so a missing mesh drawn every frame says
     // so once.
     std::set<std::string> reportedMissing;
