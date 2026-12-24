@@ -12,11 +12,10 @@ namespace
     // Relative to the player's Resources, where it runs (Constants).
     const std::string LinesPath = "ghost-engine-source/assets/splash/splash-lines.png";
     const std::string NamePath = "ghost-engine-source/assets/splash/splash-name.png";
-    // Made for it: one soft mallet hit (B4), played three times (Hits), and
-    // the same hit left to ring for 2 s, for the ones that should not die at
-    // once.
+    // Made for it: a low, shaking weight (E and F, their octaves, a little
+    // dust) that comes down for a third of a second, stops dead at 0.35 s and
+    // leaves a short room behind it.
     const std::string SoundPath = "ghost-engine-source/assets/splash/splash-sound.wav";
-    const std::string LongSoundPath = "ghost-engine-source/assets/splash/splash-sound-long.wav";
     // The face of the line said under a long load. The editor's own, which
     // the player's build copies beside the splash's pictures.
     const std::string NoteFontPath = "ghost-engine-source/assets/splash/Gabarito-Bold.ttf";
@@ -24,34 +23,19 @@ namespace
     const glm::vec4 BackgroundColor(0.0f, 0.0f, 0.0f, 1.0f);
     const glm::vec4 LogoColor(1.0f, 1.0f, 1.0f, 1.0f);
 
-    // The timeline, in seconds from the start of the intro: the thin lines
-    // and the name are there from its first frame. The lowest line begins to
-    // swell first and the topmost SwellRise later, each for SwellLength, so
-    // the person comes up through them.
-    const float SwellStart = 0.45f;
-    const float SwellRise = 0.45f;
-    const float SwellLength = 0.88f;
-    const float EngineCardLength = 2.2f;
+    // The timeline, in seconds from the intro's first frame on screen, which
+    // is also when the sound begins: the thin lines and the name are there
+    // from that frame. The lowest line begins to swell first and the topmost
+    // SwellRise later, each for SwellLength, so the person comes up through
+    // them and is whole at 0.55 s. The sound runs ahead of them, as the user
+    // chose by ear: it stops while the last lines still grow, and the logo
+    // then stands in silence.
+    const float SwellStart = 0.04f;
+    const float SwellRise = 0.17f;
+    const float SwellLength = 0.34f;
+    const float EngineCardLength = 1.4f;
     // The studio's card, cut to after it, logo and all, then held.
     const float StudioCardLength = 2.4f;
-
-    // The sound's hits, rising through E major: one as the person is half
-    // there, then two together as the last line has swollen. A pitch is the
-    // note's over the clip's B4. The first and the last ring on; the middle
-    // one, under the last, is short.
-    struct Hit
-    {
-        float time;
-        float pitch;
-        float volume;
-        bool isLong;
-    };
-    const Hit Hits[] = {
-        {1.15f, 1.0f, 0.7f, true},                                                  // B4
-        {SwellStart + SwellRise + SwellLength - 0.09f, 1.33484f, 0.82f, false},     // E5
-        {SwellStart + SwellRise + SwellLength, 1.68181f, 1.0f, true},               // G#5
-    };
-    const int HitCount = (int)(sizeof(Hits) / sizeof(Hits[0]));
 
     const float LongestStep = 1.0f / 30.0f;
     // A wait shorter than this after the intro shows no dots.
@@ -89,7 +73,6 @@ PlayerSplash::~PlayerSplash()
     // after the game is in.
     AudioService* audioService = Contexts::Get<AudioService>();
     audioService->ReleaseClip(soundClip);
-    audioService->ReleaseClip(longSoundClip);
     audioService->ReleaseClip(studioSoundClip);
     painter.Release();
 }
@@ -106,7 +89,6 @@ void PlayerSplash::Begin()
 {
     AudioService* audioService = Contexts::Get<AudioService>();
     soundClip = audioService->LoadClip(SoundPath);
-    longSoundClip = audioService->LoadClip(LongSoundPath);
     if (!studioSoundPath.empty())
     {
         studioSoundClip = audioService->LoadClip(studioSoundPath);
@@ -115,15 +97,18 @@ void PlayerSplash::Begin()
 
 void PlayerSplash::Advance(float seconds)
 {
-    introTime = std::min(introTime + (IsStill() ? seconds : std::min(seconds, LongestStep)), IntroLength());
-    // On the intro's own clock, so a hit lands with what a slow frame held.
-    while (hitsPlayed < HitCount && introTime >= Hits[hitsPlayed].time)
+    // Reading the pictures makes the first frame a long one: the clock and
+    // the sound wait until it is on screen, or the sound would run ahead.
+    if (!hasEngineCardAssets)
     {
-        const Hit& hit = Hits[hitsPlayed];
-        Contexts::Get<AudioService>()->Play(hit.isLong ? longSoundClip : soundClip, AudioBus::Interface, hit.volume,
-                                            hit.pitch);
-        hitsPlayed++;
+        return;
     }
+    if (!isSoundDone)
+    {
+        Contexts::Get<AudioService>()->Play(soundClip, AudioBus::Interface, 1.0f);
+        isSoundDone = true;
+    }
+    introTime = std::min(introTime + (IsStill() ? seconds : std::min(seconds, LongestStep)), IntroLength());
     if (hasStudioCard && !isStudioSoundDone && introTime >= EngineCardLength)
     {
         Contexts::Get<AudioService>()->Play(studioSoundClip, AudioBus::Interface, 1.0f);
@@ -135,7 +120,7 @@ void PlayerSplash::Skip()
 {
     introTime = IntroLength();
     // A skipped intro plays none of the sounds it had not reached.
-    hitsPlayed = HitCount;
+    isSoundDone = true;
     isStudioSoundDone = true;
 }
 

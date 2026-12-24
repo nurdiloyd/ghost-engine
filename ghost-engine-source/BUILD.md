@@ -1160,7 +1160,7 @@ holds its splash until they are in. Sands' first start on a machine, to its
 first picture (RTX 5080, 2026-12-24): 28 to 29 s before, its window silent
 for 13.5 of them in a row, and 13 after, silent for 3.8 at most (a GL call of
 the game's load that waits for the driver's lock), where a later one takes
-7.6, 4.7 of them the opening. One closed meanwhile is gone from the screen at
+7.6, 4.7 of them the opening (3.8 since 2026-12-25). One closed meanwhile is gone from the screen at
 once, its process once each compiler has ended the program it is on. What a
 player linked under another
 export's set is forgotten as it starts (`shipped-set.txt` beside it). Its log

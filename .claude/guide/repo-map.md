@@ -29,7 +29,8 @@ what this file says, change it here, in the same commit.
   plays its "Ghost Engine" opening (`PlayerSplash`: the logo's thin lines,
   which swell until the person behind them is there, and its name, from
   `assets/splash/`, drawn by the runtime's `WindowPainter`; both made from the
-  logo's vectors in `assets/logo/`, as the app icon is), then the studio's card its manifest's
+  logo's vectors in `assets/logo/`, as the app icon is; one low sound with it,
+  from its first frame on screen), then the studio's card its manifest's
   `"studioSplash"` names (a logo of the project's on a colour, with a sound
   of the project's where it names one), loads the
   game behind its last frame,
