@@ -406,8 +406,25 @@ set_target_properties(GhostPlayer PROPERTIES
 if(WIN32)
     # A folder of its own, the Windows counterpart of GhostPlayer.app, which the
     # editor's build copies whole.
-    set_target_properties(GhostPlayer PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/player/GhostPlayer")
+    set(GHOST_PLAYER_FOLDER "${CMAKE_CURRENT_BINARY_DIR}/player/GhostPlayer")
+    set_target_properties(GhostPlayer PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${GHOST_PLAYER_FOLDER}")
     ghost_windows_executable(GhostPlayer "Ghost Player")
+
+    # The runtime beside it, copied whenever the runtime itself is linked. The
+    # player's own post-build copy below runs only when GhostPlayer.exe is
+    # linked, and on Windows that is not every time the runtime changes: the
+    # player links the import library, which a change that leaves the exports
+    # as they were does not rewrite. The folder then kept the runtime of an
+    # earlier build, and an export copied it beside a module built for the
+    # newer one: where the two differed in GHOST_MODULE_ABI_VERSION the game
+    # never left its splash. The folder is named outright, since
+    # $<TARGET_FILE_DIR:GhostPlayer> here would make the runtime depend on the
+    # player that depends on it.
+    add_custom_command(TARGET ${GHOST_PLAYER_RUNTIME} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${GHOST_PLAYER_FOLDER}"
+        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:${GHOST_PLAYER_RUNTIME}> "${GHOST_PLAYER_FOLDER}/"
+        VERBATIM
+    )
 endif()
 
 # A development export's own MCP server (project-skills.md M3, D3): a console
