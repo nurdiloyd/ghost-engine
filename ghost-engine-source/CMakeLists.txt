@@ -484,8 +484,10 @@ if(WIN32)
     # (SteamPlatform) and an export keeps only for such a game. It is the
     # Steamworks SDK's, which is not in the repository (Valve's agreement):
     # GHOST_STEAMWORKS_SDK names the SDK's sdk/ folder, else the environment's
-    # STEAMWORKS_SDK, else the newest C:/tools/steamworks_sdk_*/sdk. Without
-    # one, the player has no Steam and says so in its log.
+    # STEAMWORKS_SDK, else the newest C:/tools/steamworks_sdk_*/sdk. Named and
+    # empty, none is looked for: the shipping editor, handed to anyone, goes
+    # without it (dev.py release). Without one, the player has no Steam and
+    # says so in its log.
     if(NOT DEFINED GHOST_STEAMWORKS_SDK)
         if(DEFINED ENV{STEAMWORKS_SDK})
             file(TO_CMAKE_PATH "$ENV{STEAMWORKS_SDK}" GHOST_STEAMWORKS_SDK)
@@ -845,6 +847,13 @@ if(GHOST_WINDOWS_KIT_WANTED AND GHOST_WINDOWS_TOOLS_FOUND AND NOT GHOST_WINDOWS_
     include(ExternalProject)
     cmake_host_system_information(RESULT GHOST_HOST_CORES QUERY NUMBER_OF_LOGICAL_CORES)
     set(GHOST_WINDOWS_BUILD_DIR "${CMAKE_BINARY_DIR}/windows-x64")
+    # The carried player has Steam's library from the SDK this build has, or
+    # none when this one was told to have none: not told, it looks for an SDK
+    # itself, and the player every export ships would carry it all the same.
+    set(GHOST_WINDOWS_KIT_STEAM_ARGS "")
+    if(DEFINED GHOST_STEAMWORKS_SDK)
+        set(GHOST_WINDOWS_KIT_STEAM_ARGS "-DGHOST_STEAMWORKS_SDK=${GHOST_STEAMWORKS_SDK}")
+    endif()
     # Every build asks it to build, so a changed runtime source is
     # compiled for Windows too; with nothing changed that is a second or
     # two. The fetched libraries are this build's own copies. Its editor
@@ -855,6 +864,7 @@ if(GHOST_WINDOWS_KIT_WANTED AND GHOST_WINDOWS_TOOLS_FOUND AND NOT GHOST_WINDOWS_
         BINARY_DIR "${GHOST_WINDOWS_BUILD_DIR}"
         CMAKE_ARGS
             ${GHOST_WINDOWS_KIT_ARGS}
+            ${GHOST_WINDOWS_KIT_STEAM_ARGS}
             -DCMAKE_BUILD_TYPE=Release
             -DCMAKE_POLICY_VERSION_MINIMUM=3.5
             # A shipped game draws no physics lines and has no agent server:

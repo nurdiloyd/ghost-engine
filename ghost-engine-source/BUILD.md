@@ -540,9 +540,13 @@ On Windows the build copies `redistributable_bin/win64/steam_api64.dll` beside
 the player from the SDK's `sdk/` folder that `-DGHOST_STEAMWORKS_SDK=<dir>`
 names, else the environment's `STEAMWORKS_SDK`, else the newest
 `C:/tools/steamworks_sdk_*/sdk`; configure says which (`Carrying Steam's
-library beside the player`). An export keeps it only for a project whose
+library beside the player`), and the carried player's own build is given the
+same one. Named and empty (`-DGHOST_STEAMWORKS_SDK=`), none is looked for: so
+`dev.py release` builds the shipping editor, which never has it ("Windows
+release"). An export keeps it only for a project whose
 manifest names a Steam app, and refuses to export such a project from an
-editor built without it. `GHOST_STEAM_RESTART=0` keeps a shipping player
+editor built without it: a game for Steam is exported from the development
+editor (`dev.py build`). `GHOST_STEAM_RESTART=0` keeps a shipping player
 from asking Steam to restart it, to try one outside Steam.
 
 ## Export
@@ -691,7 +695,7 @@ a game the release exports copies its player's folder, and so runs where
 the Build Tools are not) or in which any image names the Debug C runtime
 (`dumpbin /dependents`), or whose editor's runtime has no agent server or
 no test hooks, or whose carried player's has either (`X-Ghost-Agent`,
-`X-Ghost-As-User` in the DLL), copies the folder to
+`X-Ghost-As-User` in the DLL), or that holds Steam's library, copies the folder to
 `archive/releases/Ghost Engine <n>` with the editor's own `.pdb` files
 moved beside it into `Ghost Engine <n>-symbols` (kept with every version
 handed out, for `crash-address.py`) and those under `Resources\` kept, which
@@ -700,6 +704,12 @@ every export it makes lays beside the game as the development editor's do
 which unzips to `Ghost Engine\Ghost Engine.exe`. Like a Mac export, it
 needs what a project's build needs on the user's PC: the Build Tools
 ("Windows" above).
+
+It goes out without Steam's library, whatever SDK the PC that builds it has:
+`steam_api64.dll` is Valve's, and `THIRD_PARTY_NOTICES.txt` (16) covers it in
+a game exported for Steam only, not in an editor anyone may download.
+So a downloaded editor refuses to export a project whose manifest names a
+Steam app, which its release notes say.
 
 It is unsigned, so SmartScreen asks before a downloaded copy runs, and it
 does not update itself (Sparkle is the Mac's). It is published by hand as release `b<n>` of `nurdiloyd/ghost-engine`,

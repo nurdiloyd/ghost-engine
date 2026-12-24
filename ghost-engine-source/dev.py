@@ -1417,6 +1417,29 @@ AGENT_SERVER_MARKER = b"X-Ghost-Agent"
 TEST_HOOKS_MARKER = b"X-Ghost-As-User"
 
 
+# The shipping editor is handed to anyone, so it goes without Steam's library,
+# which is Valve's and which THIRD_PARTY_NOTICES.txt (16) covers in a game
+# exported for Steam only. Named and empty, the SDK is not looked for, in this
+# build or in the carried player's own (the engine's CMakeLists).
+WITHOUT_STEAM_ARGUMENT = "-DGHOST_STEAMWORKS_SDK="
+
+
+def is_configured_without_steam(cacheFile):
+    """Whether that CMakeCache.txt is of a tree configured with
+    WITHOUT_STEAM_ARGUMENT. One from before it, or no tree yet, is not."""
+    if not os.path.isfile(cacheFile):
+        return False
+    with open(cacheFile, "r", encoding="utf-8", errors="replace") as cache:
+        return re.search(r"^GHOST_STEAMWORKS_SDK:\w+=$", cache.read(), re.MULTILINE) is not None
+
+
+def steam_libraries(folder):
+    """Every copy of Steam's library in the folder, each by its path in it."""
+    return [os.path.relpath(os.path.join(directory, fileName), folder)
+            for directory, _, fileNames in os.walk(folder)
+            for fileName in fileNames if re.match(r"^steam_api\w*\.dll$", fileName, re.IGNORECASE)]
+
+
 def has_agent_server(runtimeFile, marker=AGENT_SERVER_MARKER):
     """Whether that runtime DLL was built with the agent server, or with
     whatever else the marker names."""
@@ -1427,8 +1450,9 @@ def has_agent_server(runtimeFile, marker=AGENT_SERVER_MARKER):
 def command_release(arguments):
     """Builds the shipping editor for Windows and packages it (auto-update.md
     D8): Release with the agent server and the test hooks (drive-exports.md D5),
-    carrying the Windows player its exports ship, which has neither, configured
-    on first use or with --reconfigure in a tree of its own, its folder
+    carrying the Windows player its exports ship, which has neither, and never
+    Steam's library, whatever SDK this PC has; configured on first use or with
+    --reconfigure in a tree of its own, its folder
     "Ghost Engine <n>" (no " - Dev", so it keeps its data in
     %LOCALAPPDATA%\\Ghost Engine). The folder goes to archive/releases with
     the editor's own .pdb files moved out beside it, "Ghost Engine
@@ -1456,11 +1480,12 @@ def command_release(arguments):
     print("Building Ghost Engine " + version + " for Windows with " + tools["cl"])
 
     cacheFile = os.path.join(RELEASE_BUILD_DIRECTORY, "CMakeCache.txt")
-    if arguments.reconfigure or not os.path.isfile(cacheFile):
+    if arguments.reconfigure or not is_configured_without_steam(cacheFile):
         print("Configuring the release build...")
         configure = subprocess.run([tools["cmake"], "-S", REPOSITORY_ROOT, "-B", RELEASE_BUILD_DIRECTORY, "-G", "Ninja",
                                     "-DCMAKE_BUILD_TYPE=Release",
                                     "-DGHOST_OPTIMIZED_EDITOR=OFF",
+                                    WITHOUT_STEAM_ARGUMENT,
                                     "-DGHOST_ENGINE_OUTPUT_DIR=" + RELEASE_STAGE_DIRECTORY.replace("\\", "/"),
                                     "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
                                     "-DCMAKE_MAKE_PROGRAM=" + tools["ninja"].replace("\\", "/"),
@@ -1510,6 +1535,13 @@ def command_release(arguments):
         return 1
     if has_agent_server(shippedRuntime) or has_agent_server(shippedRuntime, TEST_HOOKS_MARKER):
         print("dev.py release: the player its exports ship has the agent server or its hooks: " + shippedRuntime)
+        return 1
+    steamLibraries = steam_libraries(stagedFolder)
+    if steamLibraries:
+        print("dev.py release: Steam's library may not go out with the editor:")
+        for path in steamLibraries:
+            print("  " + path)
+        print("  delete " + RELEASE_BUILD_DIRECTORY + " and run release again")
         return 1
     debugDependents = debug_runtime_dependents(environment, stagedFolder)
     if debugDependents:
