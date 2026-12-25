@@ -19,6 +19,8 @@ struct AudioService::Voice
     ma_sound sound;
     bool isUsed = false;
     bool isLooping = false;
+    // Its handle is a caller's (StartLoop, StartOnce).
+    bool isKept = false;
     bool isStream = false;
     bool isPlaced = false;
     unsigned int generation = 0;
@@ -330,7 +332,7 @@ void AudioService::DropStaleSounds()
 {
     for (Voice& voice : engineHolder->voices)
     {
-        if (voice.isUsed && !voice.isLooping)
+        if (voice.isUsed && !voice.isLooping && !voice.isKept)
         {
             FreeVoice(voice);
         }
@@ -408,6 +410,18 @@ AudioService::ClipId AudioService::CreateClip(std::vector<float> monoSamples, un
     return static_cast<ClipId>(clips.size() - 1);
 }
 
+AudioService::ClipId AudioService::CreateStereoClip(std::vector<float> interleavedSamples, unsigned int sampleRate)
+{
+    // A last frame with one side alone is no frame.
+    interleavedSamples.resize(interleavedSamples.size() / 2 * 2);
+    const ClipId clip = CreateClip(std::move(interleavedSamples), sampleRate);
+    if (clip != InvalidClip)
+    {
+        clips.back().channels = 2;
+    }
+    return clip;
+}
+
 AudioService::ClipId AudioService::LoadClip(const std::string& path)
 {
     ma_decoder_config decoderConfig = ma_decoder_config_init(ma_format_f32, 1, SampleRate);
@@ -435,7 +449,8 @@ void AudioService::ReleaseClip(ClipId clip)
     }
 }
 
-AudioService::Voice* AudioService::StartVoice(ClipId clip, AudioBus bus, float volume, float pitch, bool isLooping)
+AudioService::Voice* AudioService::StartVoice(ClipId clip, AudioBus bus, float volume, float pitch, bool isLooping,
+                                              bool isKept)
 {
     if (!isRunning || clip < 0 || clip >= static_cast<ClipId>(clips.size()))
     {
@@ -452,8 +467,8 @@ AudioService::Voice* AudioService::StartVoice(ClipId clip, AudioBus bus, float v
         {
             continue;
         }
-        if (ma_audio_buffer_ref_init(ma_format_f32, 1, stored.samples.data(), stored.samples.size(), &voice.source) !=
-            MA_SUCCESS)
+        if (ma_audio_buffer_ref_init(ma_format_f32, stored.channels, stored.samples.data(),
+                                     stored.samples.size() / stored.channels, &voice.source) != MA_SUCCESS)
         {
             return nullptr;
         }
@@ -467,7 +482,7 @@ AudioService::Voice* AudioService::StartVoice(ClipId clip, AudioBus bus, float v
         ma_sound_config config = ma_sound_config_init_2(&engineHolder->engine);
         config.pDataSource = &voice.source;
         config.pInitialAttachment = &engineHolder->buses[static_cast<int>(bus)];
-        config.volumeSmoothTimeInPCMFrames = isLooping ? ma_engine_get_sample_rate(&engineHolder->engine) / 100 : 0;
+        config.volumeSmoothTimeInPCMFrames = isKept ? ma_engine_get_sample_rate(&engineHolder->engine) / 100 : 0;
         if (ma_sound_init_ex(&engineHolder->engine, &config, &voice.sound) != MA_SUCCESS)
         {
             ma_audio_buffer_ref_uninit(&voice.source);
@@ -475,6 +490,7 @@ AudioService::Voice* AudioService::StartVoice(ClipId clip, AudioBus bus, float v
         }
         voice.isUsed = true;
         voice.isLooping = isLooping;
+        voice.isKept = isKept;
         voice.isStream = false;
         voice.isPlaced = false;
         voice.clip = clip;
@@ -506,9 +522,18 @@ void AudioService::FreeVoice(Voice& voice)
     }
     voice.isUsed = false;
     voice.isLooping = false;
+    voice.isKept = false;
     voice.isStream = false;
     voice.isPlaced = false;
     voice.clip = InvalidClip;
+}
+
+AudioService::SoundHandle AudioService::HandleOf(const Voice& voice) const
+{
+    SoundHandle handle;
+    handle.index = static_cast<int>(&voice - engineHolder->voices);
+    handle.generation = voice.generation;
+    return handle;
 }
 
 AudioService::Voice* AudioService::VoiceOf(SoundHandle sound) const
@@ -528,7 +553,7 @@ bool AudioService::Play(ClipId clip, float volume)
 
 bool AudioService::Play(ClipId clip, AudioBus bus, float volume, float pitch)
 {
-    Voice* voice = StartVoice(clip, bus, volume, pitch, false);
+    Voice* voice = StartVoice(clip, bus, volume, pitch, false, false);
     if (voice == nullptr)
     {
         return false;
@@ -539,7 +564,7 @@ bool AudioService::Play(ClipId clip, AudioBus bus, float volume, float pitch)
 
 bool AudioService::PlayAt(ClipId clip, AudioBus bus, const glm::vec3& position, float volume, float pitch)
 {
-    Voice* voice = StartVoice(clip, bus, volume, pitch, false);
+    Voice* voice = StartVoice(clip, bus, volume, pitch, false, false);
     if (voice == nullptr)
     {
         return false;
@@ -553,16 +578,24 @@ bool AudioService::PlayAt(ClipId clip, AudioBus bus, const glm::vec3& position, 
 
 AudioService::SoundHandle AudioService::StartLoop(ClipId clip, AudioBus bus, float volume, float pitch)
 {
-    Voice* voice = StartVoice(clip, bus, volume, pitch, true);
+    Voice* voice = StartVoice(clip, bus, volume, pitch, true, true);
     if (voice == nullptr)
     {
         return SoundHandle();
     }
     ma_sound_start(&voice->sound);
-    SoundHandle handle;
-    handle.index = static_cast<int>(voice - engineHolder->voices);
-    handle.generation = voice->generation;
-    return handle;
+    return HandleOf(*voice);
+}
+
+AudioService::SoundHandle AudioService::StartOnce(ClipId clip, AudioBus bus, float volume, float pitch)
+{
+    Voice* voice = StartVoice(clip, bus, volume, pitch, false, true);
+    if (voice == nullptr)
+    {
+        return SoundHandle();
+    }
+    ma_sound_start(&voice->sound);
+    return HandleOf(*voice);
 }
 
 void AudioService::SetVolume(SoundHandle sound, float volume)
@@ -627,6 +660,7 @@ AudioService::SoundHandle AudioService::StartMusic(const std::string& path, floa
         }
         voice.isUsed = true;
         voice.isLooping = true;
+        voice.isKept = true;
         voice.isStream = true;
         voice.isPlaced = false;
         voice.clip = InvalidClip;
@@ -634,10 +668,7 @@ AudioService::SoundHandle AudioService::StartMusic(const std::string& path, floa
         ma_sound_set_looping(&voice.sound, MA_TRUE);
         ma_sound_set_volume(&voice.sound, std::max(0.0f, volume));
         ma_sound_start(&voice.sound);
-        SoundHandle handle;
-        handle.index = static_cast<int>(&voice - engineHolder->voices);
-        handle.generation = voice.generation;
-        return handle;
+        return HandleOf(voice);
     }
     return SoundHandle();
 }

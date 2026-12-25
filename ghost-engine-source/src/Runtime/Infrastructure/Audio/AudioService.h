@@ -91,6 +91,9 @@ public:
     // strikes as a float array exactly like this. A clip at another rate is
     // resampled as it plays.
     ClipId CreateClip(std::vector<float> monoSamples, unsigned int sampleRate = SampleRate);
+    // The same in stereo, each frame's left sample and then its right: music.
+    // Placed in the world it is heard as one point, as any sound is.
+    ClipId CreateStereoClip(std::vector<float> interleavedSamples, unsigned int sampleRate = SampleRate);
 
     // Decodes a file (wav, flac, mp3, vorbis) to the same shape. Paths are
     // relative to the bundle's Resources directory, as Constants explains.
@@ -111,6 +114,9 @@ public:
 
     // A loop, playing until stopped; an invalid handle when every voice is busy.
     SoundHandle StartLoop(ClipId clip, AudioBus bus, float volume = 1.0f, float pitch = 1.0f);
+    // Heard once through and kept meanwhile, as a loop is, to be turned down
+    // or stopped: a piece of music. Once it has ended IsPlaying says so.
+    SoundHandle StartOnce(ClipId clip, AudioBus bus, float volume = 1.0f, float pitch = 1.0f);
     void SetVolume(SoundHandle sound, float volume);
     void SetPitch(SoundHandle sound, float pitch);
     // Heard from there from now on, or, with `isPlaced` false, from nowhere
@@ -178,12 +184,16 @@ private:
     {
         std::vector<float> samples;
         unsigned int sampleRate = SampleRate;
+        // 1, or 2 with each frame's samples side by side.
+        unsigned int channels = 1;
         bool isReleased = false;
     };
     struct Voice;
     Voice* VoiceOf(SoundHandle sound) const;
-    // A free voice set up to play `clip` on `bus`, or null.
-    Voice* StartVoice(ClipId clip, AudioBus bus, float volume, float pitch, bool isLooping);
+    // A free voice set up to play `clip` on `bus`, or null; `isKept` for one
+    // whose handle is handed out, so its volume glides when it is set.
+    Voice* StartVoice(ClipId clip, AudioBus bus, float volume, float pitch, bool isLooping, bool isKept);
+    SoundHandle HandleOf(const Voice& voice) const;
     void FreeVoice(Voice& voice);
 
     // Once a few seconds: a device that stopped is started again, one that is
