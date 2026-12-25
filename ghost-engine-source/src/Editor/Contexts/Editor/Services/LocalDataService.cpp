@@ -6,6 +6,7 @@
 #include <cwctype>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <mutex>
 #include <set>
 #include <sstream>
@@ -180,11 +181,48 @@ std::string LocalDataService::MakeProjectDirectory(const std::string& title)
     return "";
 }
 
-void LocalDataService::SaveProjectToDisk(const SavedProject& project)
+LocalDataService::GameDetails LocalDataService::ReadGameDetails(const std::string& projectDirectory)
+{
+    GameDetails details;
+    std::ifstream manifestIn(fs::path(projectDirectory) / kManifestFileName);
+    if (!manifestIn.is_open())
+    {
+        return details;
+    }
+    const nlohmann::json manifest = nlohmann::json::parse(manifestIn, nullptr, false);
+    if (!manifest.is_object())
+    {
+        return details;
+    }
+    if (manifest.contains("version") && manifest["version"].is_number_integer())
+    {
+        const long long version = manifest["version"].get<long long>();
+        details.version = version >= 1 && version <= (std::numeric_limits<int>::max)() ? static_cast<int>(version) : 0;
+    }
+    if (manifest.contains("company") && manifest["company"].is_string())
+    {
+        details.company = manifest["company"].get<std::string>();
+    }
+    if (manifest.contains("icon") && manifest["icon"].is_string())
+    {
+        details.icon = manifest["icon"].get<std::string>();
+    }
+    return details;
+}
+
+bool LocalDataService::SaveProjectToDisk(const SavedProject& project)
+{
+    std::string reason;
+    return SaveProjectToDisk(project, nullptr, reason);
+}
+
+bool LocalDataService::SaveProjectToDisk(const SavedProject& project, const GameDetails* details,
+                                         std::string& outReason)
 {
     if (project.directory.empty())
     {
-        return;
+        outReason = "the project has no folder";
+        return false;
     }
 
     fs::path projectDir(project.directory);
@@ -250,15 +288,35 @@ void LocalDataService::SaveProjectToDisk(const SavedProject& project)
     // the fifth (the project's own number, which names its export), only its
     // player the fourth, and only the project's map the third (its own nodes,
     // project-flow.md M4 d). The sixth, the game's Steam app, is its player's
-    // and its export's (sands-engine.md E12). The seventh, the game's icon, is
-    // its export's.
+    // and its export's (sands-engine.md E12). The last two, whose game it is
+    // and its icon, are its export's (GameDetails).
     for (const char* key :
          {"exportLeavesOut", "shippingLeavesOut", "nodes", "studioSplash", "version", "steamAppId",
-          "icon"})
+          "company", "icon"})
     {
         if (existing.is_object() && existing.contains(key))
         {
             manifest[key] = existing[key];
+        }
+    }
+
+    if (details != nullptr)
+    {
+        // One without a value has no key, as a manifest never given one.
+        manifest.erase("version");
+        manifest.erase("company");
+        manifest.erase("icon");
+        if (details->version > 0)
+        {
+            manifest["version"] = details->version;
+        }
+        if (!details->company.empty())
+        {
+            manifest["company"] = details->company;
+        }
+        if (!details->icon.empty())
+        {
+            manifest["icon"] = details->icon;
         }
     }
 
@@ -283,8 +341,7 @@ void LocalDataService::SaveProjectToDisk(const SavedProject& project)
     // Not logged: a worker may save through here, and a worker never logs
     // (CLAUDE.md, "Threading contract"). A failed write leaves the file
     // as it was, which is what the stream it replaced did.
-    std::string writeError;
-    SaveFiles::WriteAtomically((projectDir / kManifestFileName).u8string(), manifestText, 0, writeError);
+    return SaveFiles::WriteAtomically((projectDir / kManifestFileName).u8string(), manifestText, 0, outReason);
 }
 
 bool LocalDataService::LoadProject(const std::string& projectDirectory, SavedProject& outProject)

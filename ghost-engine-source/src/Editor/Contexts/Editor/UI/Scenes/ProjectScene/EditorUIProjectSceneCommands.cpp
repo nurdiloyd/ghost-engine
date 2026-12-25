@@ -348,6 +348,7 @@ void EditorUIProjectScene::RegisterCommands()
 
     // The modelling pipeline's, beside the rest (EditorUIProjectSceneModelling.cpp).
     RegisterModellingCommands(add);
+    RegisterProjectSettingsCommands(add);
 
     // --- Selection and the Scene camera ---
 
@@ -4241,6 +4242,7 @@ void EditorUIProjectScene::RegisterCommands()
         bool isHomeSettingsOpen = ui.activeSceneType == EditorScene::Home && ui.GetHomeScene().IsSettingsOpen();
         editor["popup"] = isAdjustPopupOpen ? "adjust"
                         : isExportPopupOpen ? "export"
+                        : projectSettings.isOpen ? "project-settings"
                         : isHomeSettingsOpen ? "settings"
                         : (ui.commandPalette.IsOpen() ? "palette" : "none");
         // The system's folder picker Open Project shows, a window of its own.
@@ -4255,6 +4257,12 @@ void EditorUIProjectScene::RegisterCommands()
         if (isExportPopupOpen)
         {
             editor["exportPlatforms"] = exportPlatforms();
+        }
+
+        // What the Project Settings popup holds while it is up.
+        if (projectSettings.isOpen)
+        {
+            editor["projectSettings"] = ProjectSettingsState();
         }
 
         // The active project is written under projectMutex.

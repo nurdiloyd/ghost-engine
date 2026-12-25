@@ -22,6 +22,8 @@ public:
         int version = 0;
         // <title>.exe, as the export named it.
         std::string fileName;
+        // Whose game it is, empty for a project that does not say.
+        std::string company;
     };
 
     // Puts the icons of `iconFile`, a .ico, into `executable`, every icon it
@@ -36,8 +38,9 @@ public:
     static bool SetIcon(const std::filesystem::path& executable, const std::filesystem::path& iconFile,
                         std::string& problem);
 
-    // Writes the version block anew from `details`, naming no company: the
-    // engine's maker need not be the game's. False as SetIcon is.
+    // Writes the version block anew from `details`. No company is named for a
+    // game that names none: the engine's maker need not be the game's. False
+    // as SetIcon is.
     static bool SetDetails(const std::filesystem::path& executable, const Details& details, std::string& problem);
 };
 

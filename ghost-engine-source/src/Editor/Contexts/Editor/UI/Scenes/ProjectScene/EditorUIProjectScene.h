@@ -2,8 +2,10 @@
 #include "Contexts/Editor/Builder/ProjectBuilder.h"
 #include "Contexts/Editor/Services/ProjectNodes.h"
 
+#include "Contexts/Editor/Services/ProjectService.h"
 #include "Contexts/Editor/UI/ColorField.h"
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <functional>
@@ -211,16 +213,6 @@ public:
     // shown. Only in the Scene view, where it is drawn, and only in a build
     // with Jolt's debug renderer; returns the X where it starts, or endX.
     float DrawPhysicsDebugToggle(float endX, float buttonY, float buttonWidth, float buttonHeight);
-    // The editable project name, drawn in the top bar. Gives up and draws nothing
-    // when maxWidth leaves it no room, rather than colliding with the Play button.
-    // The project's title, a field it is renamed in, its text's middle at
-    // `centreY` (the bar's middle when below zero) and `fieldWidth` wide at
-    // most: on the map's heading since project-flow.md M2 a.
-    void DrawProjectTitle(float startX, float maxWidth, float centreY = -1.0f, float textScale = kTopBarTextScale,
-                          float fieldHeight = 0.0f, float fieldWidth = 220.0f);
-    // Writes the title being typed as the project's, unless it is empty (the
-    // field gets `currentTitle` back) or already the title.
-    void CommitTitleEdit(const std::string& currentTitle);
     // What the project's code is waiting on, in the top bar: "Building..."
     // while its module is being built, and why a build failed. The question a
     // project asks before code it has not been trusted with is built is never
@@ -365,6 +357,9 @@ private:
     // own `add`, so they leave with the rest.
     using AddCommand = std::function<void(const CommandSpec&, CommandRegistry::Handler, CommandRegistry::Availability)>;
     void RegisterModellingCommands(const AddCommand& add);
+    // show_project_settings and set_project_settings, the popup's
+    // (EditorUIProjectSceneSettings.cpp).
+    void RegisterProjectSettingsCommands(const AddCommand& add);
     // The bindings below, and each command's shortcut label from them. A
     // binding to a command nobody registered stops a Debug build at boot.
     void BindKeys();
@@ -1470,11 +1465,6 @@ private:
     float detailsScroll = 0.0f;
     float detailsContentHeight = 0.0f;
 
-    bool isRenamingTitle = false;
-    std::string titleEditBuffer = "";
-
-    bool isTitleHovered = false;
-
     bool isAdjustPopupOpen = false;
 
     // BendGUI's curve test card (project-flow.md M1 a, show_curve_test):
@@ -1861,7 +1851,8 @@ private:
     float DrawFlowBarCrumb(float startX, float buttonY, float buttonHeight, float maxRight);
     // The project's map's own crumb (combined-modelling.md D54): the map's
     // glyph and the project's title, where the path starts, nothing to go
-    // back to. Returns where it ends.
+    // back to, then the gear that opens the project's settings. Returns where
+    // it ends.
     float DrawMapBarCrumb(float startX, float buttonY, float buttonHeight, float maxRight);
     // Whether the pointer is over a button of the bar's flow, so a press
     // there does not drag the window.
@@ -1887,6 +1878,50 @@ private:
     std::string macExportWhyNot;
     std::string windowsExportWhyNot;
     bool isExportByOwnBuild = false;
+
+    // THE PROJECT SETTINGS POPUP (EditorUIProjectSceneSettings.cpp): the
+    // game's name, version, company and icon as they are typed and chosen,
+    // written into the manifest by Save alone.
+    struct ProjectSettingsPopup
+    {
+        struct IconPicture
+        {
+            unsigned int texture = 0;
+            int width = 0;
+            int height = 0;
+        };
+
+        bool isOpen = false;
+        std::string savedTitle;
+        std::string title;
+        std::string version;
+        std::string company;
+        // As the manifest has it, or the whole path of a file just chosen.
+        std::string icon;
+        std::vector<IconPicture> pictures;
+        // Why the icon named cannot be shown or worn, and why Save, or a file
+        // chosen, was refused.
+        std::string iconProblem;
+        std::string problem;
+        bool isChoosingIcon = false;
+        // Where its fields and buttons were drawn last, by name.
+        std::map<std::string, std::array<float, 4>> areas;
+    };
+    ProjectSettingsPopup projectSettings;
+    void OpenProjectSettings();
+    // What Save and set_project_settings do: false with the reason, a
+    // sentence, when nothing was written.
+    bool ChangeProjectSettings(const ProjectService::GameSettings& settings, std::string& outReason);
+    // Closes it with nothing written, and its file picker with it.
+    void CloseProjectSettings();
+    // What Save does: true when it was written, and the popup is closed.
+    bool SaveProjectSettings();
+    // The icon's pictures read again from the file it names: false, with why
+    // in iconProblem, when that gives no icon.
+    bool ReadSettingsIcon();
+    void DropSettingsPictures();
+    void DrawProjectSettings(int win_w, int win_h);
+    nlohmann::json ProjectSettingsState() const;
 
     bool isHomeBtnHovered = false;
     bool isAdjustButtonHovered = false;

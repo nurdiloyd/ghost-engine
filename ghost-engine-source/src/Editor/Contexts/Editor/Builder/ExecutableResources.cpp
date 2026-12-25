@@ -2,6 +2,8 @@
 
 #ifdef _WIN32
 
+#include "Contexts/Editor/Builder/IconFile.h"
+
 #include <windows.h>
 
 #include <chrono>
@@ -16,16 +18,11 @@
 
 namespace
 {
-    // An .ico file is a header, an entry for each picture and the pictures. In
-    // an executable the header and the entries are one resource, the group,
-    // and each picture is a resource of its own: an entry there ends in the
-    // picture's number (2 bytes) where the file's ends in its offset (4).
-    constexpr size_t kHeaderSize = 6;
-    constexpr size_t kFileEntrySize = 16;
-    constexpr size_t kGroupEntrySize = 14;
+    // In an executable an icon file's header and its list of pictures are one
+    // resource, the group, and each picture is a resource of its own: an entry
+    // of the list keeps its first twelve bytes there and ends in the picture's
+    // number, where the file's ends in its offset.
     constexpr size_t kSharedEntrySize = 12;
-    constexpr size_t kLengthInEntry = 8;
-    constexpr size_t kOffsetInEntry = 12;
 
     const wchar_t* const kGroupName = L"GLFW_ICON";
 
@@ -68,14 +65,6 @@ namespace
         }
     };
 
-    template <typename Value>
-    Value ReadValue(const std::vector<uint8_t>& bytes, size_t offset)
-    {
-        Value value = 0;
-        std::memcpy(&value, bytes.data() + offset, sizeof(value));
-        return value;
-    }
-
     std::string LastErrorText(const std::string& what)
     {
         return what + " (Windows error " + std::to_string(GetLastError()) + ")";
@@ -90,33 +79,23 @@ namespace
             return false;
         }
         const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
-        const bool isIcon = bytes.size() >= kHeaderSize && ReadValue<uint16_t>(bytes, 0) == 0 &&
-                            ReadValue<uint16_t>(bytes, 2) == 1;
-        const size_t count = isIcon ? ReadValue<uint16_t>(bytes, 4) : 0;
-        if (count == 0 || bytes.size() < kHeaderSize + count * kFileEntrySize)
+        std::vector<IconFile::Entry> entries;
+        if (!IconFile::ReadEntries(bytes, entries, problem))
         {
-            problem = "the file is not a Windows icon (.ico)";
             return false;
         }
 
-        icon.group.assign(bytes.begin(), bytes.begin() + kHeaderSize);
-        for (size_t index = 0; index < count; index++)
+        icon.group.assign(bytes.begin(), bytes.begin() + IconFile::HeaderSize);
+        for (const IconFile::Entry& entry : entries)
         {
-            const size_t entry = kHeaderSize + index * kFileEntrySize;
-            const size_t length = ReadValue<uint32_t>(bytes, entry + kLengthInEntry);
-            const size_t offset = ReadValue<uint32_t>(bytes, entry + kOffsetInEntry);
-            if (length == 0 || offset > bytes.size() || length > bytes.size() - offset)
-            {
-                problem = "the icon file is cut short";
-                return false;
-            }
-            const uint16_t number = static_cast<uint16_t>(index + 1);
-            icon.group.insert(icon.group.end(), bytes.begin() + entry, bytes.begin() + entry + kSharedEntrySize);
+            const auto shared = bytes.begin() + entry.entryOffset;
+            const auto picture = bytes.begin() + entry.offset;
+            icon.group.insert(icon.group.end(), shared, shared + kSharedEntrySize);
+            icon.pictures.emplace_back(picture, picture + entry.length);
+            const size_t number = icon.pictures.size();
             icon.group.push_back(static_cast<uint8_t>(number & 0xFF));
             icon.group.push_back(static_cast<uint8_t>(number >> 8));
-            icon.pictures.emplace_back(bytes.begin() + offset, bytes.begin() + offset + length);
         }
-        static_assert(kGroupEntrySize == kSharedEntrySize + sizeof(uint16_t), "an entry is what it shares and a number");
         return true;
     }
 
@@ -321,12 +300,16 @@ bool ExecutableResources::SetDetails(const std::filesystem::path& executable, co
     // The version is written for a project without one too, as 0: .NET's
     // reader takes a table that has no FileVersion for an empty one.
     const std::wstring version = std::to_wstring(details.version);
-    const std::vector<std::vector<uint8_t>> texts = {VersionText(L"FileDescription", title),
-                                                     VersionText(L"FileVersion", version),
-                                                     VersionText(L"InternalName", title),
-                                                     VersionText(L"OriginalFilename", Wide(details.fileName)),
-                                                     VersionText(L"ProductName", title),
-                                                     VersionText(L"ProductVersion", version)};
+    std::vector<std::vector<uint8_t>> texts = {VersionText(L"FileDescription", title),
+                                               VersionText(L"FileVersion", version),
+                                               VersionText(L"InternalName", title),
+                                               VersionText(L"OriginalFilename", Wide(details.fileName)),
+                                               VersionText(L"ProductName", title),
+                                               VersionText(L"ProductVersion", version)};
+    if (!details.company.empty())
+    {
+        texts.insert(texts.begin(), VersionText(L"CompanyName", Wide(details.company)));
+    }
 
     VS_FIXEDFILEINFO fixed = {};
     fixed.dwSignature = VS_FFI_SIGNATURE;

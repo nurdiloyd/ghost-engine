@@ -973,7 +973,9 @@ installed but the developer tools behaviours already need.
   and spaces dropped, a device name such as `CON` prefixed with `_`).
   `<title>.exe` is given the game's title and the project's `"version"` in place
   of the player's (`Builder/ExecutableResources`), which is what the Task Manager
-  and the taskbar's menu call it; it names no company. A game whose manifest names
+  and the taskbar's menu call it, and its `"company"`, none when it has none. The
+  editor changes all four in its Project Settings popup (`show_project_settings`,
+  `set_project_settings`). A game whose manifest names
   an icon of its own, `"icon": "<path>.ico"` in the project, wears it in place of
   the engine's in Explorer, its window and the taskbar: every size the file holds
   goes in as it was drawn, and an icon that is named and cannot be used stops the

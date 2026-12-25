@@ -115,6 +115,12 @@ std::vector<CommandPalette::Entry> CommandPalette::Entries() const
         nlohmann::json required = schema.value("required", nlohmann::json::array());
         std::string unavailableReason = command["unavailableReason"].get<std::string>();
 
+        // One that asks for some argument without saying which: run with none
+        // it would do nothing.
+        if (required.empty() && schema.value("minProperties", 0) > 0)
+        {
+            continue;
+        }
         if (required.empty())
         {
             nlohmann::json arguments = nlohmann::json::object();

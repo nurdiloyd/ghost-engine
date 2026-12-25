@@ -138,7 +138,7 @@ namespace
         return narrow;
     }
 
-    void ChooseFolderOnItsThread(HWND owner, std::wstring prompt)
+    void ChooseFolderOnItsThread(HWND owner, std::wstring prompt, LocalDataService::Choosing choosing)
     {
         g_folderThreadId = GetCurrentThreadId();
         std::string folder;
@@ -151,7 +151,18 @@ namespace
             {
                 DWORD options = 0;
                 dialog->GetOptions(&options);
-                dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+                options |= FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST;
+                if (choosing == LocalDataService::Choosing::Folder)
+                {
+                    options |= FOS_PICKFOLDERS;
+                }
+                else
+                {
+                    const COMDLG_FILTERSPEC iconFiles[] = {{L"Icons and pictures", L"*.ico;*.png;*.jpg;*.jpeg"}};
+                    dialog->SetFileTypes(1, iconFiles);
+                    options |= FOS_FILEMUSTEXIST;
+                }
+                dialog->SetOptions(options);
                 dialog->SetTitle(prompt.c_str());
                 dialog->SetOkButtonLabel(L"Open");
                 if (SUCCEEDED(dialog->Show(owner)))
@@ -198,7 +209,7 @@ namespace
     }
 }
 
-bool LocalDataService::BeginChoosingFolder(const std::string& prompt, std::string& outReason)
+bool LocalDataService::BeginChoosingFolder(const std::string& prompt, std::string& outReason, Choosing choosing)
 {
     JoinFinishedFolderThread();
     if (g_folderThread.joinable())
@@ -216,7 +227,7 @@ bool LocalDataService::BeginChoosingFolder(const std::string& prompt, std::strin
     g_isChoosingFolder = true;
     // The editor's window, while it is the active one: the dialog's owner.
     HWND owner = GetActiveWindow();
-    g_folderThread = std::thread(ChooseFolderOnItsThread, owner, WideFromUtf8(prompt));
+    g_folderThread = std::thread(ChooseFolderOnItsThread, owner, WideFromUtf8(prompt), choosing);
     return true;
 }
 

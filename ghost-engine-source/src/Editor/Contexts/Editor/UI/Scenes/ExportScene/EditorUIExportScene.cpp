@@ -34,7 +34,6 @@
 #include <cstdio>
 #include <functional>
 #include <iterator>
-#include <limits>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -426,25 +425,6 @@ namespace
         return manifest.is_object() && manifest.contains("steamAppId") && !manifest["steamAppId"].is_null();
     }
 
-    // The game's own icon: its manifest's "icon", a .ico in the project. The
-    // path is kept as it was written, one that leaves the project included,
-    // for the export to name when it refuses it. Empty for a project that
-    // names none, whose export wears the engine's.
-    std::string ReadIconPath(const std::filesystem::path& projectDirectory)
-    {
-        std::ifstream manifestIn(projectDirectory / "project.json");
-        if (!manifestIn.is_open())
-        {
-            return "";
-        }
-        nlohmann::json manifest = nlohmann::json::parse(manifestIn, nullptr, false);
-        if (!manifest.is_object() || !manifest.contains("icon") || !manifest["icon"].is_string())
-        {
-            return "";
-        }
-        return manifest["icon"].get<std::string>();
-    }
-
     // Whether an export's models keep the images it encoded (sands-engine.md
     // E118 b): they do not, unless the manifest's "exportKeepsModelImages"
     // is true, for a project whose game reads a model's images itself. A
@@ -769,22 +749,7 @@ namespace
     // export. Anything else, or none, is no version (0).
     int ReadProjectVersion(const std::filesystem::path& projectDirectory)
     {
-        std::ifstream manifestIn(projectDirectory / "project.json");
-        if (!manifestIn.is_open())
-        {
-            return 0;
-        }
-        nlohmann::json manifest = nlohmann::json::parse(manifestIn, nullptr, false);
-        if (!manifest.is_object() || !manifest.contains("version") || !manifest["version"].is_number_integer())
-        {
-            return 0;
-        }
-        long long version = manifest["version"].get<long long>();
-        if (version < 1 || version > (std::numeric_limits<int>::max)())
-        {
-            return 0;
-        }
-        return static_cast<int>(version);
+        return LocalDataService::ReadGameDetails(projectDirectory.string()).version;
     }
 
     // An export's name before " - Dev" and the bundle's extension: the title
@@ -1616,13 +1581,13 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
         // nothing reads it once the executable carries it. One that is named
         // and cannot be used stops the export, since a game handed out under
         // the engine's icon is not noticed until a player sees it.
-        const std::string iconName = ReadIconPath(project.directory);
+        const LocalDataService::GameDetails details = LocalDataService::ReadGameDetails(project.directory);
+        const std::string& iconName = details.icon;
 #ifdef _WIN32
         std::string detailsProblem;
         if (!ExecutableResources::SetDetails(playerExecutable,
-                                             {title.empty() ? bundleName : title,
-                                              ReadProjectVersion(project.directory),
-                                              playerExecutable.filename().u8string()},
+                                             {title.empty() ? bundleName : title, details.version,
+                                              playerExecutable.filename().u8string(), details.company},
                                              detailsProblem))
         {
             fail("Could not write the game's name into " + playerExecutable.filename().string() + ": " +

@@ -106,13 +106,15 @@ void EditorUIProjectScene::DrawScene(int win_w, int win_h)
     // popup: the Build and Game cards say it (parallel-project-builds.md D6).
     bool isAdjustPopupShown = isAdjustPopupOpen;
     bool isExportPopupShown = isExportPopupOpen && !isAdjustPopupShown;
-    bool isPaletteShown = ui.commandPalette.IsOpen() && !isAdjustPopupShown && !isExportPopupShown;
+    bool isSettingsPopupShown = projectSettings.isOpen && !isAdjustPopupShown && !isExportPopupShown;
+    bool isPaletteShown = ui.commandPalette.IsOpen() && !isAdjustPopupShown && !isExportPopupShown &&
+                          !isSettingsPopupShown;
 
     // Behind the popup the editor is drawn as it is but answers to nothing: no
     // widget — each popup is drawn in a layer covering the window, at the end
     // of this function — and no shortcut either, since a W typed at the popup
     // is not the gizmo's.
-    if (isAdjustPopupShown || isExportPopupShown || isPaletteShown)
+    if (isAdjustPopupShown || isExportPopupShown || isSettingsPopupShown || isPaletteShown)
     {
         ReadEditorShortcuts(false);
     }
@@ -298,6 +300,13 @@ void EditorUIProjectScene::DrawScene(int win_w, int win_h)
         DrawExportPopup(win_w, win_h);
         BendGUI::EndLayer();
     }
+    else if (isSettingsPopupShown)
+    {
+        BendGUI::BeginLayer("editor.project-settings");
+        BendGUI::OccupyRect(0.0f, 0.0f, (float)win_w, (float)win_h);
+        DrawProjectSettings(win_w, win_h);
+        BendGUI::EndLayer();
+    }
     else if (isPaletteShown)
     {
         ui.commandPalette.Draw(win_w, win_h);
@@ -310,7 +319,7 @@ void EditorUIProjectScene::DrawScene(int win_w, int win_h)
 
 bool EditorUIProjectScene::IsModalOpen() const
 {
-    return isAdjustPopupOpen || isExportPopupOpen || ui.commandPalette.IsOpen();
+    return isAdjustPopupOpen || isExportPopupOpen || projectSettings.isOpen || ui.commandPalette.IsOpen();
 }
 
 int EditorUIProjectScene::GamePanelWidth(int win_w) const
@@ -392,13 +401,13 @@ bool EditorUIProjectScene::CanDragWindow(int win_w)
 {
     // A popup starts below the top bar, and what it dims there takes no press,
     // so the whole bar drags the window while one is up.
-    if (isAdjustPopupOpen || isExportPopupOpen)
+    if (isAdjustPopupOpen || isExportPopupOpen || projectSettings.isOpen)
     {
         return true;
     }
 
     return !(isHomeBtnHovered || isAdjustButtonHovered || isViewToggleHovered ||
-             isGizmosToggleHovered || isPhysicsToggleHovered || isModellingButtonHovered || isPlayBtnHovered || isPauseBtnHovered || isMuteButtonHovered || isTitleHovered ||
+             isGizmosToggleHovered || isPhysicsToggleHovered || isModellingButtonHovered || isPlayBtnHovered || isPauseBtnHovered || isMuteButtonHovered ||
              isFlowBarHovered);
 }
 
@@ -3093,102 +3102,6 @@ void EditorUIProjectScene::CollectProjectBuild()
     }
 }
 
-void EditorUIProjectScene::DrawProjectTitle(float startX, float maxWidth, float centreY, float textScale,
-                                            float fieldHeight, float fieldWidth)
-{
-    // A window narrow enough to squeeze the title against Play is better off
-    // showing no title than a two-character one.
-    const float minimumWidth = 120.0f;
-    if (maxWidth < minimumWidth)
-    {
-        isTitleHovered = false;
-        return;
-    }
-
-    // The active project is written under projectMutex, so the title and id
-    // are copied out under it and the BendGUI calls below run without it.
-    ProjectService& projectSvc = *Contexts::Get<ProjectService>();
-    std::string fullTitle;
-    std::string projectId;
-    {
-        std::lock_guard<std::mutex> lock(projectSvc.projectMutex);
-        fullTitle = projectSvc.activeProjectTitle;
-        projectId = projectSvc.activeProjectId;
-        if (fullTitle.empty())
-        {
-            fullTitle = "New Project";
-        }
-    }
-
-    static std::string lastProjectId = "UNINITIALIZED_MAGIC_STRING";
-    if (projectId != lastProjectId)
-    {
-        lastProjectId = projectId;
-        titleEditBuffer = fullTitle;
-        if (titleEditBuffer.empty())
-        {
-            titleEditBuffer = "New Project";
-        }
-    }
-
-    // As tall as the top bar's other controls, unless told.
-    float inputHeight = fieldHeight > 0.0f ? fieldHeight : Theme::HeightButtonSmall;
-    float inputY = (centreY >= 0.0f ? centreY : TopBarCentre()) - inputHeight / 2.0f;
-    // One width whatever the title says, so typing never moves the field's edge.
-    float inputWidth = std::min(fieldWidth, maxWidth);
-
-    // Clicking the title must edit it, not drag the window, so the top bar's
-    // drag check has to know the pointer is over the field.
-    isTitleHovered = BendGUI::IsPointerOver(startX, inputY, inputWidth, inputHeight);
-
-    // As the Inspector's name: the field is drawn only while it is being typed
-    // in, and the title stands where its text will be until then.
-    bool isEditing = BendGUI::IsInputActive(titleEditBuffer);
-    glm::vec4 fieldColor = isEditing ? glm::vec4(Theme::Button) : glm::vec4(0.0f);
-    float fieldStroke = isEditing ? Theme::StrokeRegular : 0.0f;
-    BendGUI::LimitInputCharacters(titleEditBuffer, static_cast<int>(ProjectService::MaxTitleCharacters));
-    bool submit = BendGUI::DrawInput(startX, inputY, inputWidth, inputHeight, titleEditBuffer,
-                                     fieldColor, Theme::TextLightGray, Theme::RadiusButtonSmall, fieldStroke,
-                                     Theme::Border, "Project Title", textScale);
-
-    // The pointer the frame already resolved, agent or hand alike: the
-    // editor's, since the game's reads nothing while the game is stopped.
-    bool leftDown = Input::Editor::IsMouseDown(MouseButton::Left);
-    static bool wasLeftDown = false;
-    bool clickedOutside = (leftDown && !wasLeftDown && !isTitleHovered);
-    wasLeftDown = leftDown;
-
-    if (submit || clickedOutside)
-    {
-        CommitTitleEdit(fullTitle);
-    }
-}
-
-void EditorUIProjectScene::CommitTitleEdit(const std::string& currentTitle)
-{
-    while (!titleEditBuffer.empty() && std::isspace((unsigned char)titleEditBuffer.back()))
-    {
-        titleEditBuffer.pop_back();
-    }
-
-    if (titleEditBuffer.empty())
-    {
-        // An emptied field gives the title back rather than naming nothing.
-        titleEditBuffer = currentTitle;
-        return;
-    }
-
-    if (titleEditBuffer != currentTitle)
-    {
-        // SaveCurrentProject assumes the lock; without it this save could
-        // interleave with another thread's and write a torn project.
-        ProjectService& projectSvc = *Contexts::Get<ProjectService>();
-        std::lock_guard<std::mutex> lock(projectSvc.projectMutex);
-        projectSvc.activeProjectTitle = titleEditBuffer;
-        projectSvc.SaveCurrentProject();
-    }
-}
-
 void EditorUIProjectScene::DrawSeperators(int win_w, int win_h, int topPanelHeight, float gamePanelWidth)
 {
     glm::vec4 color = Theme::Border;
@@ -3301,7 +3214,6 @@ void EditorUIProjectScene::DrawTopToolbar(int win_w)
     // mutes. Game alone keeps them.
     bool isModellingWorkspace = !isMapShown && flow.workspace == "modelling";
     float playX = (win_w - btnW) / 2.0f;
-    isTitleHovered = isMapShown && isTitleHovered;
     isViewToggleHovered = false;
     isPlayBtnHovered = false;
     isPauseBtnHovered = false;
@@ -3637,20 +3549,6 @@ void EditorUIProjectScene::GoHome()
         CloseEditSession();
     }
 
-    // So is a title still being typed: the Home button is drawn before the
-    // title, so the click that leaves never reaches the field's own commit.
-    if (BendGUI::IsInputActive(titleEditBuffer))
-    {
-        std::string currentTitle;
-        {
-            ProjectService& projectSvc = *Contexts::Get<ProjectService>();
-            std::lock_guard<std::mutex> lock(projectSvc.projectMutex);
-            currentTitle = projectSvc.activeProjectTitle;
-        }
-        CommitTitleEdit(currentTitle);
-        BendGUI::ClearInputFocus();
-    }
-
     // Before the history is dropped, because stopping puts back the history
     // Play found.
     StopPlayMode();
@@ -3668,6 +3566,7 @@ void EditorUIProjectScene::GoHome()
     Contexts::Get<ProjectBuilder>()->ForgetProject();
     Contexts::Get<ProjectService>()->StashActiveProject();
     isExportPopupOpen = false;
+    CloseProjectSettings();
     ui.SetScene(EditorScene::Home);
 }
 
@@ -4083,6 +3982,7 @@ int EditorUIProjectScene::StartExport(bool revealWhenDone, ProjectBuilder::Targe
     // popup that asked for it, or one export_project found up, has had its
     // answer.
     isExportPopupOpen = false;
+    CloseProjectSettings();
     ui.SetScene(EditorScene::Export);
     return ui.GetExportScene().StartProjectBuild(revealWhenDone, target, development);
 }
@@ -4248,6 +4148,14 @@ void EditorUIProjectScene::DrawExportPopup(int win_w, int win_h)
                                                      Theme::TextLightGray, cancelScale, Theme::RadiusButton,
                                                      Theme::StrokeRegular, Theme::Border);
 
+    // What the export will call itself and wear, changed before it is made.
+    const char* settingsLabel = "Project Settings";
+    float settingsWidth = BendGUI::GetTextWidth(settingsLabel, cancelScale) + 32.0f;
+    bool clickedSettings = BendGUI::DrawButtonWithText(popupX + padding, popupY + cancelOffset, settingsWidth,
+                                                       cancelHeight, settingsLabel, Theme::Button,
+                                                       Theme::ButtonHover, Theme::TextLightGray, cancelScale,
+                                                       Theme::RadiusButton, Theme::StrokeRegular, Theme::Border);
+
     // A choice is export_project's export. Shown in Finder when it is done
     // only for a hand: while an agent drives, the click was the agent's, since
     // the user's pointer is kept off everything then.
@@ -4256,6 +4164,13 @@ void EditorUIProjectScene::DrawExportPopup(int win_w, int win_h)
         LogService::Log("[Action] Export popup: " + chosenPlatform + ".");
         StartExport(!Contexts::Get<AgentServer>()->IsDriving(), EditorUIExportScene::PlatformTarget(chosenPlatform),
                     EditorUIExportScene::IsDevelopmentDefault());
+        return;
+    }
+    if (clickedSettings)
+    {
+        LogService::Log("[Action] Export popup: Project Settings.");
+        isExportPopupOpen = false;
+        OpenProjectSettings();
         return;
     }
     if (clickedCancel || pressedEscape || (clickedDim && !isPointerInPopup))
