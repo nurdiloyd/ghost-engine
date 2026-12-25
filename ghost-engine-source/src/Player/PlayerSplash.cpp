@@ -256,7 +256,7 @@ void PlayerSplash::DrawStudioCard(float windowWidth, float windowHeight)
 
     // The logo fits a box from the window's shorter side, at its own aspect,
     // centred on the window.
-    float box = std::clamp(std::min(windowWidth, windowHeight) * 0.3f, 120.0f, 340.0f);
+    float box = std::clamp(std::min(windowWidth, windowHeight) * 0.27f, 108.0f, 306.0f);
     float unit = box / (float)std::max(studioLogo.width, studioLogo.height);
     float logoWidth = (float)studioLogo.width * unit;
     float logoHeight = (float)studioLogo.height * unit;
