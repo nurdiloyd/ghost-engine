@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <thread>
 #include <unordered_set>
 
 namespace
@@ -348,6 +349,23 @@ void AssetService::LoadRequestedAssetsNow()
 {
     UploadReadMeshes(-1.0);
     UploadDecodedTextures(-1.0);
+}
+
+void AssetService::LoadRequestedAssetsFor(double milliseconds)
+{
+    const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+    while (!streaming->pendingMeshes.empty() || !streaming->pendingTextures.empty())
+    {
+        const double left = milliseconds - MillisecondsSince(started);
+        if (left <= 0.0)
+        {
+            return;
+        }
+        UploadReadMeshes(left);
+        UploadDecodedTextures(std::max(0.0, milliseconds - MillisecondsSince(started)));
+        // What is left is with the workers.
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
 }
 
 void AssetService::AnswerWhenAssetsLoaded(const CommandReply& reply)

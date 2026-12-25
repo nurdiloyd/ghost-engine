@@ -164,6 +164,9 @@ public:
     // to be whole when it is shown (a player's first frame, behind its
     // splash). A mesh brings its images in to be asked for by the next draw.
     void LoadRequestedAssetsNow();
+    // As much of it as is in within this long, the frame's own share of the
+    // wait: for a picture that must go on being drawn meanwhile.
+    void LoadRequestedAssetsFor(double milliseconds);
 
     // Answers `reply` once nothing is loading and a game picture has been
     // drawn whole since (PictureCompleteness, wait_for_assets), or fails it

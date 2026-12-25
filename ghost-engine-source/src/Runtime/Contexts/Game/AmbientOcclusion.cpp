@@ -931,12 +931,13 @@ bool AmbientOcclusion::EnsurePrograms()
                applyProgram != 0;
     }
     programsTried = true;
-    linearProgram = GLProgram::LinkProgram(kVertexShader, kLinearFragmentShader, "AmbientOcclusion/linear");
+    linearProgram = GLProgram::LinkProgramOrNone(kVertexShader, kLinearFragmentShader, "AmbientOcclusion/linear");
     occlusionProgram =
-        GLProgram::LinkProgram(kGatheringVertexShader, kOcclusionFragmentShader, "AmbientOcclusion/occlusion");
-    blurProgram = GLProgram::LinkProgram(kVertexShader, kBlurFragmentShader, "AmbientOcclusion/blur");
-    leastProgram = GLProgram::LinkProgram(kGatheringVertexShader, kLeastFragmentShader, "AmbientOcclusion/least");
-    applyProgram = GLProgram::LinkProgram(kApplyVertexShader, kApplyFragmentShader, "AmbientOcclusion/apply");
+        GLProgram::LinkProgramOrNone(kGatheringVertexShader, kOcclusionFragmentShader, "AmbientOcclusion/occlusion");
+    blurProgram = GLProgram::LinkProgramOrNone(kVertexShader, kBlurFragmentShader, "AmbientOcclusion/blur");
+    leastProgram =
+        GLProgram::LinkProgramOrNone(kGatheringVertexShader, kLeastFragmentShader, "AmbientOcclusion/least");
+    applyProgram = GLProgram::LinkProgramOrNone(kApplyVertexShader, kApplyFragmentShader, "AmbientOcclusion/apply");
     if (linearProgram == 0 || occlusionProgram == 0 || blurProgram == 0 || leastProgram == 0 || applyProgram == 0)
     {
         LogService::Log("[AmbientOcclusion] Its programs could not be made; the scene is drawn without it.");

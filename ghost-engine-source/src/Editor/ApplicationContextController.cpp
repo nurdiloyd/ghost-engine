@@ -199,11 +199,8 @@ bool ApplicationContextController::RenderFrame()
 
 ApplicationContextController::~ApplicationContextController()
 {
-    // The game goes first, while the window it drew into is still here.
-    // DeactivateContexts shuts the app's services down before the game's, and
-    // the window is one of them, so a game left for GameHost's own shutdown
-    // releases its GL objects against a context that is already gone. A player
-    // clears its game here for the same reason.
+    // The game goes first, while every service it may still ask is here, as a
+    // player clears its own.
     //
     // This is also the quit that matches Stop: Clear ends the run, so quitting
     // mid-run saves the world as it was authored rather than as it was played,

@@ -361,8 +361,10 @@ namespace
             agentServer->PublishGamepad(deviceGamepad);
         }
         // The only view a player has is the game's, and it has been playing since
-        // boot, so the facade hands the game everything from the first frame.
-        Input::PublishGameViewActive(gameHost->ActiveView() == GameView::Game);
+        // boot, so the facade hands the game everything from the first frame it
+        // is seen in: behind the splash it draws its title already, and what is
+        // pressed then is pressed at the splash.
+        Input::PublishGameViewActive(gameHost->ActiveView() == GameView::Game && g_splash == nullptr);
 
         int windowWidth = 0;
         int windowHeight = 0;
@@ -527,6 +529,9 @@ namespace
         bool hasNote = false;
     };
     Loading g_loading;
+    // How long a frame behind the splash waits for the game's files before the
+    // splash is painted again and the window answers.
+    constexpr double kLoadingShareMilliseconds = 40.0;
     constexpr double kLinkingIsLongMilliseconds = 700.0;
     constexpr float kNoteAfterSeconds = 1.5f;
 
@@ -857,6 +862,16 @@ int main()
         CrashReports::NoteFact("Memory", PlayerSystem::Memory());
     }
 
+    // Steam, where the manifest names the game's app (sands-engine.md E12): a
+    // shipping player started outside Steam is started again by Steam and
+    // ends here. Before the log is opened and the window made: the run Steam
+    // starts is the one that finds the last run's log, and its crash.
+    const uint32_t steamAppId = SteamPlatform::ReadAppId(manifest);
+    if (SteamPlatform::RestartThroughSteamIfNeeded(steamAppId))
+    {
+        return 0;
+    }
+
     // The window is the game's (sands-engine.md E10): hidden until it is
     // shown the way the game's display settings say.
     WindowService::OpenHidden();
@@ -888,16 +903,7 @@ int main()
         }
     }
 
-    // Steam, where the manifest names the game's app (sands-engine.md E12):
-    // a shipping player started outside Steam is started again by Steam and
-    // ends here, before its window is shown; otherwise it connects, and a
-    // player that cannot runs without Steam.
-    const uint32_t steamAppId = SteamPlatform::ReadAppId(manifest);
-    if (SteamPlatform::RestartThroughSteamIfNeeded(steamAppId))
-    {
-        Contexts::DeactivateContexts();
-        return 0;
-    }
+    // A player that cannot connect runs without Steam.
     SteamPlatform::Start(steamAppId);
 
     WindowService* windowService = Contexts::Get<WindowService>();
@@ -948,11 +954,14 @@ int main()
             return;
         }
         agentServer->KeepUserHold();
-        // A key pressed during the splash's intro skips it, and is not the
-        // game's: there is no game yet.
-        if (action == 1 /* GLFW_PRESS */ && g_splash != nullptr && !g_splash->IsIntroOver())
+        // A key pressed at the splash is not the game's: during its intro it
+        // skips it, and after that the game is still being read.
+        if (action == 1 /* GLFW_PRESS */ && g_splash != nullptr)
         {
-            g_splash->Skip();
+            if (!g_splash->IsIntroOver())
+            {
+                g_splash->Skip();
+            }
             return;
         }
         Input::RecordKey(key, action);
@@ -1074,7 +1083,7 @@ int main()
     while (isSplashShown && gameHost->IsGameLoading() && !bridge->ShouldClose())
     {
         RenderFrame();
-        Contexts::Get<AssetService>()->LoadRequestedAssetsNow();
+        Contexts::Get<AssetService>()->LoadRequestedAssetsFor(kLoadingShareMilliseconds);
         PaintLoading(bridge);
         bridge->PollEvents();
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -1122,7 +1131,7 @@ int main()
                 // Nothing left to read: only the compiler is waited for.
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
             }
-            assets->LoadRequestedAssetsNow();
+            assets->LoadRequestedAssetsFor(kLoadingShareMilliseconds);
             PaintLoading(bridge);
             bridge->PollEvents();
         }
@@ -1168,7 +1177,7 @@ int main()
 
     // A game that stands still leaves a report of where, as one that crashes.
     constexpr int kHangSeconds = 15;
-    CrashReports::WatchFrames(bridge->GetNativeWindow(), kHangSeconds);
+    CrashReports::WatchFrames(windowService->GetSystemWindowHandle(), kHangSeconds);
 
     while (!bridge->ShouldClose())
     {

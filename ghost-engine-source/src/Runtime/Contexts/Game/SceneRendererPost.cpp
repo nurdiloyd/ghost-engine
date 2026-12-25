@@ -1458,11 +1458,12 @@ bool SceneRenderer::EnsurePostResources(int targetWidth, int targetHeight)
             std::string("#version 330 core\n") + ToneCurveGlsl::Srgb() + ToneCurveGlsl::ToneMap();
         const std::string downShader = toneCurve + kPostDownShader;
         const std::string compositeShader = toneCurve + kPostCompositeShader;
-        postDownProgram = GLProgram::LinkProgram(kPostVertexShader, downShader.c_str(), "SceneRenderer/post-down");
-        postUpProgram = GLProgram::LinkProgram(kPostVertexShader, kPostUpShader, "SceneRenderer/post-up");
+        postDownProgram =
+            GLProgram::LinkProgramOrNone(kPostVertexShader, downShader.c_str(), "SceneRenderer/post-down");
+        postUpProgram = GLProgram::LinkProgramOrNone(kPostVertexShader, kPostUpShader, "SceneRenderer/post-up");
         postCompositeProgram =
-            GLProgram::LinkProgram(kPostVertexShader, compositeShader.c_str(), "SceneRenderer/post-composite");
-        postBlurProgram = GLProgram::LinkProgram(kPostVertexShader, kPostBlurShader, "SceneRenderer/post-blur");
+            GLProgram::LinkProgramOrNone(kPostVertexShader, compositeShader.c_str(), "SceneRenderer/post-composite");
+        postBlurProgram = GLProgram::LinkProgramOrNone(kPostVertexShader, kPostBlurShader, "SceneRenderer/post-blur");
         if (postDownProgram == 0 || postUpProgram == 0 || postCompositeProgram == 0 || postBlurProgram == 0)
         {
             hasPostProgramsFailed = true;
@@ -2028,7 +2029,7 @@ void SceneRenderer::DrawMirage(int targetWidth, int targetHeight, const MirageFr
     }
     if (mirageProgram == 0)
     {
-        mirageProgram = GLProgram::LinkProgram(kPostVertexShader, kMirageShader, "SceneRenderer/mirage");
+        mirageProgram = GLProgram::LinkProgramOrNone(kPostVertexShader, kMirageShader, "SceneRenderer/mirage");
         if (mirageProgram == 0)
         {
             hasMirageProgramFailed = true;
@@ -2328,7 +2329,7 @@ void SceneRenderer::DrawSea(int targetWidth, int targetHeight, const SeaFrame& f
         // The air's sums (E89) after its #version line.
         std::string source = kSeaShader;
         source.insert(source.find('\n') + 1, AirGlsl());
-        seaProgram = GLProgram::LinkProgram(kPostVertexShader, source.c_str(), "SceneRenderer/sea");
+        seaProgram = GLProgram::LinkProgramOrNone(kPostVertexShader, source.c_str(), "SceneRenderer/sea");
         if (seaProgram == 0)
         {
             hasSeaProgramFailed = true;

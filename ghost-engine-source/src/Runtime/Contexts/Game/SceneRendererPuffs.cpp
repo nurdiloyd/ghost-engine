@@ -674,7 +674,7 @@ bool SceneRenderer::EnsurePuffProgram()
     std::string fragmentShader = version + ClusteredLampsHeader() + kPuffFragmentShaderHead + ToneCurveGlsl::Srgb() +
                                  ToneCurveGlsl::ToneMap() + AerialPerspectiveGlsl::Source() + kPuffLampGlsl +
                                  kPuffFragmentShaderMain;
-    puffProgram = GLProgram::LinkProgram(vertexShader.c_str(), fragmentShader.c_str(), "SceneRenderer/puffs");
+    puffProgram = GLProgram::LinkProgramOrNone(vertexShader.c_str(), fragmentShader.c_str(), "SceneRenderer/puffs");
     if (puffProgram == 0)
     {
         hasPuffProgramFailed = true;

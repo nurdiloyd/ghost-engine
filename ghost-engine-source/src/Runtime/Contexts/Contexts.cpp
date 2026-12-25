@@ -36,8 +36,10 @@ void Contexts::MasterUpdate() {
 }
 
 void Contexts::DeactivateContexts() {
-    _APP->Deactivate();
+    // The game's first: what it holds on the GPU is let go of while the
+    // window, which is the application's, still has its context.
     _GAME->Deactivate();
-    delete _APP;
+    _APP->Deactivate();
     delete _GAME;
+    delete _APP;
 }

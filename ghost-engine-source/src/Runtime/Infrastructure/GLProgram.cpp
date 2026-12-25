@@ -994,6 +994,20 @@ namespace GLProgram
         return program;
     }
 
+    GLuint LinkProgramOrNone(const char* vertexShaderSource, const char* fragmentShaderSource,
+                             const char* debugLabel)
+    {
+        const GLuint program = LinkProgram(vertexShaderSource, fragmentShaderSource, debugLabel);
+        GLint linkSucceeded = 0;
+        glGetProgramiv(program, GL_LINK_STATUS, &linkSucceeded);
+        if (!linkSucceeded)
+        {
+            ReleaseProgram(program);
+            return 0;
+        }
+        return program;
+    }
+
     GLuint LinkComputeProgram(const char* computeShaderSource, const char* debugLabel)
     {
         std::string key = ProgramKey(debugLabel, {computeShaderSource});

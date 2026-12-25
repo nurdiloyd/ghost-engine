@@ -14686,8 +14686,13 @@ bool SceneRenderer::UpdateSky(const AtmosphereParameters& parameters, const glm:
     skySunLongestBuild = std::max(skySunLongestBuild, milliseconds);
     if (!isMoving && atmosphere.SunDirection() == skyRequestedSun)
     {
-        LogService::Log("[SceneRenderer] The sky followed the sun in " + std::to_string(skySunBuilds) +
-                        " builds of at most " + std::to_string(static_cast<int>(skySunLongestBuild)) + " ms.");
+        // A sun taken across the sky is worth a line; a game's clock moves it
+        // a step at a time all day, a build a step.
+        if (skySunBuilds > 2)
+        {
+            LogService::Log("[SceneRenderer] The sky followed the sun in " + std::to_string(skySunBuilds) +
+                            " builds of at most " + std::to_string(static_cast<int>(skySunLongestBuild)) + " ms.");
+        }
         skySunBuilds = 0;
         skySunLongestBuild = 0.0f;
     }
@@ -15264,7 +15269,7 @@ void SceneRenderer::UpdateWorldCube(const glm::vec3& cameraEye, const glm::vec3&
                                     const glm::vec3& sunLight, const glm::vec3& ambient, float fillStrength,
                                     bool hasTerrainShadow)
 {
-    if (skyCubeTexture == 0)
+    if (skyCubeTexture == 0 || hasWorldCubeProgramFailed)
     {
         return;
     }
@@ -15274,9 +15279,11 @@ void SceneRenderer::UpdateWorldCube(const glm::vec3& cameraEye, const glm::vec3&
         std::string fragmentShader =
             std::string(kGlslVersion) + TerrainShadow::ReceiverGlsl() + kAirGlsl + kWorldCubeFragmentShader;
         worldCubeProgram =
-            GLProgram::LinkProgram(vertexShader.c_str(), fragmentShader.c_str(), "SceneRenderer/worldCube");
+            GLProgram::LinkProgramOrNone(vertexShader.c_str(), fragmentShader.c_str(), "SceneRenderer/worldCube");
         if (worldCubeProgram == 0)
         {
+            hasWorldCubeProgramFailed = true;
+            LogService::Log("[SceneRenderer] The world cube's program did not link; the sky alone is mirrored.");
             return;
         }
         glUseProgram(worldCubeProgram);
@@ -15882,6 +15889,7 @@ void SceneRenderer::ClusterLamps(const glm::mat4& view, const glm::mat4& project
         if (clusterProgram == 0)
         {
             areLampsClustered = false;
+            LogService::Log("[SceneRenderer] The lamps' program did not link; no lamp lights the scene.");
             return;
         }
         glGenBuffers(1, &lampBuffer);
