@@ -363,6 +363,13 @@ STAND_IN bool SteamAPI_ManualDispatch_GetAPICallResult(int32_t, uint64_t call, v
 }
 
 STAND_IN void* SteamAPI_SteamUserStats_v013() { return &g_interface; }
+STAND_IN void* SteamAPI_SteamApps_v009() { return &g_interface; }
+// The language GHOST_STAND_IN_LANGUAGE names, in Steam's names; English else.
+STAND_IN const char* SteamAPI_ISteamApps_GetCurrentGameLanguage(void*)
+{
+    const char* language = std::getenv("GHOST_STAND_IN_LANGUAGE");
+    return (language != nullptr) ? language : "english";
+}
 STAND_IN bool SteamAPI_ISteamUserStats_GetAchievement(void*, const char* name, bool* outIsAchieved)
 {
     std::error_code error;

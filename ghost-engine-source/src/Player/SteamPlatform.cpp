@@ -4,6 +4,7 @@
 #include "SteamShapes.h"
 
 #include "Contexts/Services/LogService.h"
+#include "Contexts/Services/PlatformService.h"
 #include "Infrastructure/ExecutablePath.h"
 #include "Infrastructure/StoreAchievements.h"
 
@@ -35,6 +36,9 @@ namespace
     using GetAchievementFunction = bool (*)(void* userStats, const char* name, bool* outIsAchieved);
     using SetAchievementFunction = bool (*)(void* userStats, const char* name);
     using StoreStatsFunction = bool (*)(void* userStats);
+    // The app itself (isteamapps.h).
+    using AppsFunction = void* (*)();
+    using GameLanguageFunction = const char* (*)(void* apps);
 
     constexpr size_t SteamErrorMessageLength = 1024;
 
@@ -48,6 +52,8 @@ namespace
     GetAchievementFunction g_getAchievement = nullptr;
     SetAchievementFunction g_setAchievement = nullptr;
     StoreStatsFunction g_storeStats = nullptr;
+    AppsFunction g_apps = nullptr;
+    GameLanguageFunction g_gameLanguage = nullptr;
 
     // What Steam has to say taken one by one (steam_api.h's "manual
     // dispatch"), in place of SteamAPI_RunCallbacks, which hands it to the
@@ -119,7 +125,45 @@ namespace
                             "achievement is given on Steam.");
             g_userStats = nullptr;
         }
+        g_apps = reinterpret_cast<AppsFunction>(GetProcAddress(g_library, "SteamAPI_SteamApps_v009"));
+        g_gameLanguage = reinterpret_cast<GameLanguageFunction>(
+            GetProcAddress(g_library, "SteamAPI_ISteamApps_GetCurrentGameLanguage"));
         return true;
+    }
+
+    // The language the user chose for this game in Steam, or Steam's own
+    // where they chose none, told to the runtime as the tag it is known by
+    // elsewhere: Steam has names of its own ("koreana", "brazilian"). One not
+    // named here is left to the system.
+    void TellLanguage()
+    {
+        struct NamedLanguage
+        {
+            const char* steamName;
+            const char* tag;
+        };
+        static const NamedLanguage kLanguages[] = {
+            {"english", "en"},      {"arabic", "ar"},      {"bulgarian", "bg"},  {"schinese", "zh-CN"},
+            {"tchinese", "zh-TW"},  {"czech", "cs"},       {"danish", "da"},     {"dutch", "nl"},
+            {"finnish", "fi"},      {"french", "fr"},      {"german", "de"},     {"greek", "el"},
+            {"hungarian", "hu"},    {"indonesian", "id"},  {"italian", "it"},    {"japanese", "ja"},
+            {"koreana", "ko"},      {"norwegian", "no"},   {"polish", "pl"},     {"portuguese", "pt-PT"},
+            {"brazilian", "pt-BR"}, {"romanian", "ro"},    {"russian", "ru"},    {"spanish", "es-ES"},
+            {"latam", "es-419"},    {"swedish", "sv"},     {"thai", "th"},       {"turkish", "tr"},
+            {"ukrainian", "uk"},    {"vietnamese", "vi"}};
+        void* apps = (g_apps != nullptr) ? g_apps() : nullptr;
+        const char* said = (apps != nullptr && g_gameLanguage != nullptr) ? g_gameLanguage(apps) : nullptr;
+        const std::string name = (said != nullptr) ? said : "";
+        for (const NamedLanguage& language : kLanguages)
+        {
+            if (name == language.steamName)
+            {
+                PlatformService::SetStoreLanguage(language.tag);
+                LogService::Log("[Steam] The game's language there: " + name + " (" + language.tag + ").");
+                return;
+            }
+        }
+        LogService::Log("[Steam] No language of the game's known there (\"" + name + "\"): the system's is used.");
     }
 
     // Each achievement the game gave, set where the user has it not yet, and
@@ -317,6 +361,7 @@ bool SteamPlatform::Start(uint32_t appId)
     }
     g_isRunning = true;
     LogService::Log("[Steam] Connected to Steam for app " + std::to_string(appId) + ".");
+    TellLanguage();
     StartRooms();
     return true;
 #else
