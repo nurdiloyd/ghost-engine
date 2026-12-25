@@ -970,7 +970,13 @@ installed but the developer tools behaviours already need.
   module in `PlugIns/`, the project in `Resources/project/` (every module
   artefact and hidden-by-attribute file left out). The title becomes a legal
   NTFS name (`\ / : * ? " < > |` and control characters replaced, trailing dots
-  and spaces dropped, a device name such as `CON` prefixed with `_`). Nothing
+  and spaces dropped, a device name such as `CON` prefixed with `_`). A game
+  whose manifest names an icon of its own, `"icon": "<path>.ico"` in the project,
+  wears it in place of the engine's in Explorer, its window and the taskbar: every
+  size the file holds goes into `<title>.exe` as it was drawn
+  (`Builder/ExecutableIcon`), and an icon that is named and cannot be used stops
+  the export. An export made on a Mac, for either system, is without it and says
+  so in the log. Nothing
   is signed — Windows loads an unsigned program, and SmartScreen asks only about
   a copy that arrived by download (one carrying `Zone.Identifier`, which the
   export removes from its own `GhostPlayer.exe`) — so the check is that

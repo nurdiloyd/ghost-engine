@@ -250,9 +250,11 @@ void LocalDataService::SaveProjectToDisk(const SavedProject& project)
     // the fifth (the project's own number, which names its export), only its
     // player the fourth, and only the project's map the third (its own nodes,
     // project-flow.md M4 d). The sixth, the game's Steam app, is its player's
-    // and its export's (sands-engine.md E12).
+    // and its export's (sands-engine.md E12). The seventh, the game's icon, is
+    // its export's.
     for (const char* key :
-         {"exportLeavesOut", "shippingLeavesOut", "nodes", "studioSplash", "version", "steamAppId"})
+         {"exportLeavesOut", "shippingLeavesOut", "nodes", "studioSplash", "version", "steamAppId",
+          "icon"})
     {
         if (existing.is_object() && existing.contains(key))
         {

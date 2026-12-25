@@ -11,6 +11,7 @@
 #include "BendGUI.h"
 #include "Contexts/Contexts.h"
 #include "Contexts/Editor/Builder/DeveloperTools.h"
+#include "Contexts/Editor/Builder/ExecutableIcon.h"
 #include "Contexts/Editor/Builder/ProjectBuilder.h"
 #include "Contexts/Editor/Builder/TextureBake.h"
 #include "Contexts/Editor/Services/ProjectService.h"
@@ -423,6 +424,25 @@ namespace
         }
         nlohmann::json manifest = nlohmann::json::parse(manifestIn, nullptr, false);
         return manifest.is_object() && manifest.contains("steamAppId") && !manifest["steamAppId"].is_null();
+    }
+
+    // The game's own icon: its manifest's "icon", a .ico in the project. The
+    // path is kept as it was written, one that leaves the project included,
+    // for the export to name when it refuses it. Empty for a project that
+    // names none, whose export wears the engine's.
+    std::string ReadIconPath(const std::filesystem::path& projectDirectory)
+    {
+        std::ifstream manifestIn(projectDirectory / "project.json");
+        if (!manifestIn.is_open())
+        {
+            return "";
+        }
+        nlohmann::json manifest = nlohmann::json::parse(manifestIn, nullptr, false);
+        if (!manifest.is_object() || !manifest.contains("icon") || !manifest["icon"].is_string())
+        {
+            return "";
+        }
+        return manifest["icon"].get<std::string>();
     }
 
     // Whether an export's models keep the images it encoded (sands-engine.md
@@ -1588,6 +1608,34 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
                 fail("Could not name the player " + playerExecutable.filename().string() + ": " + error.message());
                 return;
             }
+        }
+
+        // The game's icon in place of the engine's. Read from the project and
+        // not from the export, so it may sit among what "exportLeavesOut"
+        // names: nothing reads it once the executable carries it. One that is
+        // named and cannot be used stops the export, since a game handed out
+        // under the engine's icon is not noticed until a player sees it.
+        const std::string iconName = ReadIconPath(project.directory);
+        if (!iconName.empty())
+        {
+#ifdef _WIN32
+            const std::filesystem::path iconPath = std::filesystem::u8path(iconName).lexically_normal();
+            std::string problem = "it is not in the project";
+            const bool isInProject = !iconPath.is_absolute() && !iconPath.has_root_name() &&
+                                     !iconPath.has_root_directory() && *iconPath.begin() != "..";
+            if (!isInProject || !ExecutableIcon::Replace(playerExecutable,
+                                                         std::filesystem::path(project.directory) / iconPath, problem))
+            {
+                fail("The game's icon, " + iconName + ", could not be used: " + problem + ".");
+                return;
+            }
+            LogService::Log("[Build] " + playerExecutable.filename().string() + " wears the game's icon, " +
+                            iconName + ".");
+#else
+            // Windows alone writes a program's resources (UpdateResource).
+            LogService::Log("[Build] The game's icon, " + iconName +
+                            ", goes only into an export made on Windows; this one is without it.");
+#endif
         }
 
         if (isCancelled())
