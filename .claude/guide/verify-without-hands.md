@@ -438,7 +438,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   `Resources/development-runtime/` for a development export) — with the module (built or cached) in
   `Contents/PlugIns/` and the project's manifest and data (everything but `src/`,
   `export/`, `build/`, the old chat (`project_log.txt`), hidden files and what the manifest's
-  `"exportLeavesOut"` names) in `Contents/Resources/project/`,
+  `"exportLeavesOut"` names, and in a shipping export its `"shippingLeavesOut"`) in `Contents/Resources/project/`,
   signed ad hoc (`codesign --verify --deep --strict` must pass). On Windows it is a
   `GhostPlayer` folder copied to `<project>/export/<title>/` (the title made a legal
   NTFS name), the player renamed `<title>.exe`, `PlugIns/` and `Resources/project/`

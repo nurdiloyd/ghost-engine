@@ -1014,9 +1014,9 @@ ProjectBuilder::Result ProjectBuilder::Build(const Job& job)
     return BuildTrusted(job, sourceHash);
 }
 
-ProjectBuilder::Result ProjectBuilder::BuildNow(const Project& project, Target target)
+ProjectBuilder::Result ProjectBuilder::BuildNow(const Project& project, Target target, Kind kind)
 {
-    Job job{project, 0, target};
+    Job job{project, 0, target, kind};
     try
     {
         return BuildTrusted(job, SourceTreeHash(project));
@@ -1282,6 +1282,30 @@ ProjectBuilder::Result ProjectBuilder::BuildWithEditor(const Job& job, const std
         };
         linkFlags.insert(linkFlags.end(), moduleFlags.begin(), moduleFlags.end());
 #endif
+    }
+
+    // A development module says so to its own code, and a shipping one is
+    // linked without what nothing in it calls (Kind): with /DEBUG the linker
+    // keeps every function there is unless told, and what only the tools left
+    // out called would stay in the file. Functions that came out alike are not
+    // folded into one, so a crash's address still names the one it was in.
+#ifdef _WIN32
+    bool isMicrosoftStyle = true;
+#else
+    bool isMicrosoftStyle = isWindowsCross;
+#endif
+    if (job.kind == Kind::Development)
+    {
+        compileFlags.push_back(isMicrosoftStyle ? "/DGHOST_DEVELOPMENT_GAME" : "-DGHOST_DEVELOPMENT_GAME");
+    }
+    else if (isMicrosoftStyle)
+    {
+        linkerFlags.push_back("/OPT:REF");
+        linkerFlags.push_back("/OPT:NOICF");
+    }
+    else
+    {
+        linkFlags.push_back("-Wl,-dead_strip");
     }
 
     // Everything the module is made from, and nothing else — not where the

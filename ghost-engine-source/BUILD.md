@@ -891,7 +891,8 @@ installed but the developer tools behaviours already need.
   /Zc:__cplusplus /O1 /Z7 /X /diagnostics:column`, the editor's own C runtime
   (`/MDd /D_DEBUG` or `/MD`) and `_ITERATOR_DEBUG_LEVEL`, `/DNOMINMAX
   /DWIN32_LEAN_AND_MEAN /D_WIN32_WINNT=0x0A00 /D_USE_MATH_DEFINES
-  /DGLAD_GLAPI_EXPORT`, `/I` the SDK, `src` and every toolset and Windows SDK
+  /DGLAD_GLAPI_EXPORT`, `/DGHOST_DEVELOPMENT_GAME` for any but a shipping
+  export's ("Export." below), `/I` the SDK, `src` and every toolset and Windows SDK
   include directory, `/Fo` into the build directory; the link names the C runtime
   again with `/LD`, the objects, `/Fe` into the build directory, then
   `/link /DLL /DEBUG /INCREMENTAL:NO /LIBPATH:<sdk>/lib ghost-engine-runtime.lib`
@@ -941,14 +942,20 @@ installed but the developer tools behaviours already need.
   city's save) is not code and never asks.
 - **Export.** `EditorUIExportScene::StartModuleExport`: the code must be
   trusted; the module is built (`ProjectBuilder::BuildNow`, a cache hit when
-  nothing changed); `GhostPlayer.app` is copied to
+  nothing changed), a development export's as the editor plays it, with
+  `GHOST_DEVELOPMENT_GAME` defined, and a shipping export's compiled apart
+  without it and linked with nothing uncalled (`ProjectBuilder::Kind`), so what
+  a game keeps for its developers between `#ifdef GHOST_DEVELOPMENT_GAME` and its
+  `#endif` is not in what players are handed (a project built by its own
+  command has the one module that makes); `GhostPlayer.app` is copied to
   `<project>/export/<title>.app` (`<title> <version>.app` when the manifest
   has a `"version"`, a whole number from 1; `- Dev` after either for a
   development export), the module into its `Contents/PlugIns/`, and
   the project's manifest and data — every top-level entry but `src/`,
   `export/`, `build/`, `cache/`, `project_log.txt`, hidden files and `*.dylib`,
   less the paths the manifest's `"exportLeavesOut"` names (a project's tests,
-  tools and notes, relative to it, at any depth) —
+  tools and notes, relative to it, at any depth) and, in a shipping export,
+  those its `"shippingLeavesOut"` names (what only a development build reads) —
   into `Contents/Resources/project/`; then `xattr -cr`, `codesign --force --deep
   --sign -` (no hardened runtime, so library validation does not refuse the ad
   hoc module) and `codesign --verify --deep --strict`. The player opens the

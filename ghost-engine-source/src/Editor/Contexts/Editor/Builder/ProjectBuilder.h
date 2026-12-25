@@ -79,6 +79,20 @@ public:
         WindowsX64
     };
 
+    // Whom a module is built for. A development one, what the editor plays and
+    // a development export carries, is compiled with GHOST_DEVELOPMENT_GAME
+    // defined: what a game keeps for its own developers (an admin screen, a
+    // test level, a free camera) goes between `#ifdef GHOST_DEVELOPMENT_GAME`
+    // and its #endif, and is not in what players are handed at all. A shipping
+    // one, a shipping export's, is compiled without it and linked with nothing
+    // that nothing calls. It is the development one that is marked, so a build
+    // that forgot to say leaves the tools out rather than hands them out.
+    enum class Kind
+    {
+        Development,
+        Shipping
+    };
+
     enum class Outcome
     {
         // The editor's compiler or the project's own build ran just now.
@@ -145,8 +159,10 @@ public:
     // for its own target (every-project-native.md M3). Safe from any thread; a module
     // it builds is what a later Request finds in the cache. For a `target`
     // other than the host only a project the editor builds can be built; its
-    // module is kept in the same cache, under a hash of its own.
-    Result BuildNow(const Project& project, Target target = Target::Host);
+    // module is kept in the same cache, under a hash of its own, and so is a
+    // shipping one beside the development one of the same code. A project
+    // built by its own command makes the one module it makes, whatever `kind`.
+    Result BuildNow(const Project& project, Target target = Target::Host, Kind kind = Kind::Development);
 
     // Queues a build of the project, and returns at once. Only the newest
     // request waiting is kept; a result for one since superseded is logged and
@@ -234,6 +250,7 @@ private:
         Project project;
         std::uint64_t generation = 0;
         Target target = Target::Host;
+        Kind kind = Kind::Development;
     };
 
     // One source file's compile: its argv, and what came of it.
