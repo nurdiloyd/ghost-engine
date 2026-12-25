@@ -11,9 +11,12 @@
 #include "Infrastructure/SystemDialog.h"
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -846,6 +849,69 @@ bool GLBridge::IsWindowFocused() const
     return m_window != nullptr && glfwGetWindowAttrib(m_window, GLFW_FOCUSED) == GLFW_TRUE;
 }
 
+namespace
+{
+    constexpr unsigned int kSony = 0x054c;
+    constexpr unsigned int kNintendo = 0x057e;
+
+    // The maker of the pad Steam stands in for with one of its own, which
+    // every game sees as Xbox's: Steam names it in a file whose path it hands
+    // the games it starts ("VID=0x054c"). 0 for none. Read again every few
+    // seconds, since a pad may be changed for another.
+    unsigned int MakerBehindSteam()
+    {
+        static unsigned int s_maker = 0;
+        static bool s_isRead = false;
+        static std::chrono::steady_clock::time_point s_readAt;
+        const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+        if (s_isRead && now - s_readAt < std::chrono::seconds(3))
+        {
+            return s_maker;
+        }
+        s_isRead = true;
+        s_readAt = now;
+        s_maker = 0;
+        const char* path = std::getenv("SteamVirtualGamepadInfo");
+        if (path == nullptr || path[0] == '\0')
+        {
+            return s_maker;
+        }
+        std::ifstream file(std::filesystem::u8path(path));
+        std::string line;
+        while (s_maker == 0 && std::getline(file, line))
+        {
+            if (line.rfind("VID=", 0) == 0)
+            {
+                s_maker = static_cast<unsigned int>(std::strtoul(line.c_str() + 4, nullptr, 0));
+            }
+        }
+        return s_maker;
+    }
+
+    GamepadKind KindOfGamepad(int joystick)
+    {
+        // "030000004c050000c405000000000000": the maker's number is the third
+        // and fourth pair, its low byte first; one read through XInput says
+        // "xinput" in their place.
+        const char* guid = glfwGetJoystickGUID(joystick);
+        const std::string name = (guid != nullptr) ? guid : "";
+        unsigned int maker = 0;
+        if (name.rfind("78696e707574", 0) == 0)
+        {
+            maker = MakerBehindSteam();
+        }
+        else if (name.size() >= 12)
+        {
+            const std::string low = name.substr(8, 2);
+            const std::string high = name.substr(10, 2);
+            maker = static_cast<unsigned int>(std::strtoul((high + low).c_str(), nullptr, 16));
+        }
+        return (maker == kSony)       ? GamepadKind::PlayStation
+               : (maker == kNintendo) ? GamepadKind::Nintendo
+                                      : GamepadKind::Xbox;
+    }
+}
+
 bool GLBridge::ReadGamepad(GamepadState& outState) const
 {
     outState = GamepadState();
@@ -865,6 +931,7 @@ bool GLBridge::ReadGamepad(GamepadState& outState) const
             continue;
         }
         outState.isConnected = true;
+        outState.kind = KindOfGamepad(joystick);
         // GLFW's buttons and axes are in the facade's order (Input.h).
         for (int button = 0; button < static_cast<int>(GamepadButton::Count) && button <= GLFW_GAMEPAD_BUTTON_LAST;
              ++button)

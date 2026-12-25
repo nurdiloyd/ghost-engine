@@ -424,7 +424,8 @@ void CommandRegistry::Bind()
         "settings (display.json in its data folder), so the game opens that way next time: `mode` borderless (a "
         "window with no frame over the whole display, the menu bar and Dock hidden while it is in front: the "
         "default), fullscreen (macOS's own, a Space of its own) or windowed; `windowSize` [width, height] in points "
-        "for windowed, 320 to 16384 each; `vsync`; `renderScale` 0.5 to 1, how many of the window's pixels the "
+        "for windowed, 320 to 16384 each; `vsync`; `frameLimit`, the most frames a second, 20 to 1000, or 0 for "
+        "none; `renderScale` 0.5 to 1, how many of the window's pixels the "
         "game's 3D is drawn at before it is stretched to them, or 0 for auto (no more pixels than 1920 by 1080). "
         "What is left out stays. In the editor they are kept and change nothing, since the editor's window is its "
         "own. Answers with get_state's display.";
@@ -435,6 +436,7 @@ void CommandRegistry::Bind()
          {{"mode", {{"type", "string"}, {"enum", {"borderless", "fullscreen", "windowed"}}}},
           {"windowSize", {{"type", "array"}, {"description", "The windowed window's [width, height], in points."}}},
           {"vsync", {{"type", "boolean"}}},
+          {"frameLimit", {{"type", "integer"}, {"minimum", 0}, {"maximum", 1000}}},
           {"renderScale",
            {{"type", "number"}, {"minimum", 0}, {"maximum", 1}, {"description", "0.5 to 1, or 0 for auto."}}},
           {"quality",
@@ -468,6 +470,10 @@ void CommandRegistry::Bind()
         {
             wanted.isVsyncOn = args["vsync"].get<bool>();
         }
+        if (args.contains("frameLimit"))
+        {
+            wanted.frameLimit = args["frameLimit"].get<int>();
+        }
         if (args.contains("renderScale"))
         {
             wanted.renderScale = args["renderScale"].get<float>();
@@ -496,6 +502,7 @@ void CommandRegistry::Bind()
                                   {"mode", DisplayModeName(settings.mode)},
                                   {"windowSize", {settings.windowWidth, settings.windowHeight}},
                                   {"vsync", settings.isVsyncOn},
+                                  {"frameLimit", settings.frameLimit},
                                   {"quality", QualityJson(settings.quality)},
                                   {"settingsFile", windowService->SettingsPath()}};
         if (settings.renderScale > 0.0f)

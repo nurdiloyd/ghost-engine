@@ -11,6 +11,9 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
+#endif
 #define GLFW_EXPOSE_NATIVE_WIN32
 #include <GLFW/glfw3.h>
 #include <GLFW/glfw3native.h>
@@ -79,6 +82,33 @@ void PlayerSystem::WatchSessionEnd(void* nativeWindow, std::function<void()> onS
 #else
     (void)nativeWindow;
 #endif
+}
+
+void PlayerSystem::WaitUntil(std::chrono::steady_clock::time_point when)
+{
+    using Clock = std::chrono::steady_clock;
+    const Clock::duration asleep = when - Clock::now() - std::chrono::microseconds(500);
+    if (asleep > Clock::duration::zero())
+    {
+#ifdef _WIN32
+        // An ordinary sleep of Windows' may last fifteen milliseconds longer
+        // than it was asked for.
+        static const HANDLE s_timer =
+            CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+        LARGE_INTEGER due;
+        due.QuadPart = -std::chrono::duration_cast<std::chrono::duration<LONGLONG, std::ratio<1, 10000000>>>(asleep).count();
+        if (s_timer != nullptr && SetWaitableTimerEx(s_timer, &due, 0, nullptr, nullptr, nullptr, 0) != 0)
+        {
+            WaitForSingleObject(s_timer, 200);
+        }
+#else
+        std::this_thread::sleep_for(asleep);
+#endif
+    }
+    while (Clock::now() < when)
+    {
+        std::this_thread::yield();
+    }
 }
 
 void PlayerSystem::KeepDisplayAwake(bool isAwake)

@@ -372,7 +372,11 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   `Input::RequestPointerCapture`, while it is played in the Game view; a mouse
   move does not turn its view, a look does; a user
   hands their own cursor over with a click on the Game view and takes it back
-  with Escape; `get_state`'s `game.pointerCaptured`). A chord
+  with Escape; `get_state`'s `game.pointerCaptured`),
+  `{"type":"gamepad","kind":"playstation","buttons":{"a":true},"axes":{"leftX":0.5}}`
+  (a pad held until given again or `"release":true`; `kind` is `xbox`,
+  `playstation` or `nintendo`; `get_state`'s `game.gamepad` has it, with what
+  the game asks of its motors, which turn for no agent). A chord
   is the modifier down, the letter down and up, the modifier up; the editor's chord
   key is Command (343) on macOS and Control (341) on Windows, so Cmd+B there is
   Ctrl+B here, and Ctrl+Y is redo too.

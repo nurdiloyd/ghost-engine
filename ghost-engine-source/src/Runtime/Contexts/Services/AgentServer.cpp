@@ -1067,6 +1067,10 @@ void AgentServer::ProcessEvents()
                 // Held as given until given again: a pad an agent holds is
                 // connected for as long as the lock is its (PublishGamepad).
                 agentGamepad.isConnected = true;
+                if (event.padKind >= 0)
+                {
+                    agentGamepad.kind = static_cast<GamepadKind>(event.padKind);
+                }
                 for (const std::pair<int, bool>& button : event.padButtons)
                 {
                     agentGamepad.buttons[button.first] = button.second;
@@ -1127,6 +1131,7 @@ void AgentServer::PublishGamepad(const GamepadState& device)
     {
         merged = GamepadState();
         merged.isConnected = device.isConnected;
+        merged.kind = device.kind;
     }
     if (!IsLocked())
     {
@@ -1135,6 +1140,7 @@ void AgentServer::PublishGamepad(const GamepadState& device)
     else if (agentGamepad.isConnected)
     {
         merged.isConnected = true;
+        merged.kind = agentGamepad.kind;
         for (int button = 0; button < static_cast<int>(GamepadButton::Count); ++button)
         {
             merged.buttons[button] = merged.buttons[button] || agentGamepad.buttons[button];
@@ -1450,6 +1456,20 @@ bool AgentServer::ParseInputEvent(const std::string& body, AgentEvent& outEvent)
         // By the names Input gives them; a name it has none for is refused
         // whole, so that a misspelt button is not a press that never comes.
         outEvent.isPadReleased = inputData.value("release", false);
+        if (inputData.contains("kind"))
+        {
+            for (int kind = 0; kind < static_cast<int>(GamepadKind::Count); ++kind)
+            {
+                if (inputData["kind"] == Input::GamepadKindName(static_cast<GamepadKind>(kind)))
+                {
+                    outEvent.padKind = kind;
+                }
+            }
+            if (outEvent.padKind < 0)
+            {
+                return false;
+            }
+        }
         if (inputData.contains("buttons"))
         {
             if (!inputData["buttons"].is_object())

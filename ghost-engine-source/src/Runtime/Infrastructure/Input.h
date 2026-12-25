@@ -56,12 +56,23 @@ enum class GamepadAxis
     Count
 };
 
+// Whose names a pad's buttons go by. The four on its face are the same four
+// places on every one of them: A here is the nearest, whatever is written on it.
+enum class GamepadKind
+{
+    Xbox = 0,
+    PlayStation,
+    Nintendo,
+    Count
+};
+
 // One gamepad as a frame finds it. A stick's axis runs from -1 to 1, right
 // and down positive, as the pad reports it: no dead zone is taken off here,
 // that is the game's to choose. A trigger runs from 0, let go, to 1.
 struct GamepadState
 {
     bool isConnected = false;
+    GamepadKind kind = GamepadKind::Xbox;
     bool buttons[static_cast<int>(GamepadButton::Count)] = {};
     float axes[static_cast<int>(GamepadAxis::Count)] = {};
 };
@@ -208,10 +219,32 @@ public:
     static bool WasGamepadButtonReleased(GamepadButton button);
     static float GamepadAxisValue(GamepadAxis axis);
 
-    // "a", "leftBumper", "dpadUp"; "leftX", "rightTrigger": the names /input
-    // and get_state use for a button and an axis. Empty past the last.
+    // The kind of the pad last connected, kept when it goes: what a prompt
+    // names its buttons by.
+    static GamepadKind LastGamepadKind();
+
+    // "a", "leftBumper", "dpadUp"; "leftX", "rightTrigger"; "playstation": the
+    // names /input and get_state use for a button, an axis and a kind. Empty
+    // past the last.
     static const char* GamepadButtonName(GamepadButton button);
     static const char* GamepadAxisName(GamepadAxis axis);
+    static const char* GamepadKindName(GamepadKind kind);
+
+    // The pad's motors, the low, heavy one and the high, light one, 0 to 1. A
+    // game asks from its Update, every frame it wants them, as it asks for the
+    // pointer: the strongest asked for in a frame is what is felt, and with
+    // nothing asked they are still, so none is left turning by a game that was
+    // paused, stopped or left behind.
+    static void RumbleGamepad(float low, float high);
+    // The host's side, once per frame after the game phase: what was asked,
+    // which it forgets; nothing while the game is not being played.
+    static void TakeGamepadRumble(float& outLow, float& outHigh);
+    static void ReadGamepadRumble(float& outLow, float& outHigh);
+
+    // Whether the window is in front, published once per frame by the host: a
+    // game may fall silent while its player is somewhere else.
+    static void PublishWindowFocus(bool isFocused);
+    static bool IsWindowFocused();
 
     // True only while the game is being played: the Game view is up, Play is
     // on and no text field is focused. A player has all three from boot. A

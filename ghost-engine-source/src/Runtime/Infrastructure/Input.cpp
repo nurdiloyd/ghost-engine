@@ -1,5 +1,6 @@
 #include "Infrastructure/Input.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 
@@ -48,6 +49,11 @@ namespace
     // True until something says otherwise, so a host that never publishes it —
     // a test, a tool — is not silently deaf.
     bool s_gameViewActive = true;
+    bool s_isWindowFocused = true;
+    float s_rumbleLow = 0.0f;
+    float s_rumbleHigh = 0.0f;
+    float s_lastRumbleLow = 0.0f;
+    float s_lastRumbleHigh = 0.0f;
 
     // Pointer state, republished whole every frame by the editor. Unlike the
     // keyboard there is nothing to latch across frames: the publish is once per
@@ -340,6 +346,50 @@ void Input::PublishGamepadState(const GamepadState& state)
         s_gamepad.axes[index] = state.isConnected ? state.axes[index] : 0.0f;
     }
     s_gamepad.isConnected = state.isConnected;
+    if (state.isConnected)
+    {
+        s_gamepad.kind = state.kind;
+    }
+}
+
+GamepadKind Input::LastGamepadKind()
+{
+    return s_gamepad.kind;
+}
+
+void Input::RumbleGamepad(float low, float high)
+{
+    if (IsGameInputAllowed())
+    {
+        s_rumbleLow = std::max(s_rumbleLow, low);
+        s_rumbleHigh = std::max(s_rumbleHigh, high);
+    }
+}
+
+void Input::TakeGamepadRumble(float& outLow, float& outHigh)
+{
+    outLow = std::clamp(s_rumbleLow, 0.0f, 1.0f);
+    outHigh = std::clamp(s_rumbleHigh, 0.0f, 1.0f);
+    s_lastRumbleLow = outLow;
+    s_lastRumbleHigh = outHigh;
+    s_rumbleLow = 0.0f;
+    s_rumbleHigh = 0.0f;
+}
+
+void Input::ReadGamepadRumble(float& outLow, float& outHigh)
+{
+    outLow = s_lastRumbleLow;
+    outHigh = s_lastRumbleHigh;
+}
+
+void Input::PublishWindowFocus(bool isFocused)
+{
+    s_isWindowFocused = isFocused;
+}
+
+bool Input::IsWindowFocused()
+{
+    return s_isWindowFocused;
 }
 
 bool Input::IsGamepadConnected()
@@ -378,6 +428,13 @@ const char* Input::GamepadButtonName(GamepadButton button)
         "a",          "b",           "x",      "y",         "leftBumper", "rightBumper", "back", "start",
         "guide",      "leftThumb",   "rightThumb", "dpadUp", "dpadRight", "dpadDown",    "dpadLeft"};
     return IsGamepadButtonInRange(button) ? kNames[static_cast<int>(button)] : "";
+}
+
+const char* Input::GamepadKindName(GamepadKind kind)
+{
+    static const char* const kNames[static_cast<int>(GamepadKind::Count)] = {"xbox", "playstation", "nintendo"};
+    const int index = static_cast<int>(kind);
+    return (index >= 0 && index < static_cast<int>(GamepadKind::Count)) ? kNames[index] : "";
 }
 
 const char* Input::GamepadAxisName(GamepadAxis axis)

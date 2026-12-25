@@ -33,6 +33,7 @@
 #include "Infrastructure/CrashReports.h"
 #include "Infrastructure/ExecutablePath.h"
 #include "Infrastructure/GLProgram.h"
+#include "Infrastructure/GamepadMotors.h"
 #include "Infrastructure/HexColor.h"
 #include "Infrastructure/Input.h"
 #include "Infrastructure/PointerCapture.h"
@@ -378,7 +379,15 @@ namespace
                    [gameHost, &viewport]() { gameHost->RenderActiveGame(viewport, WindowBackground); });
 
         // The game phase, after the frame it is about to be drawn from.
+        Input::PublishWindowFocus(bridge->IsWindowFocused());
         Contexts::MasterUpdate();
+        // What the game asked the pad's motors for in it: felt by who holds
+        // the pad, with the window in front and no agent playing.
+        float rumbleLow = 0.0f;
+        float rumbleHigh = 0.0f;
+        Input::TakeGamepadRumble(rumbleLow, rumbleHigh);
+        const bool isRumbleFelt = bridge->IsWindowFocused() && !agentServer->IsDriving();
+        GamepadMotors::Turn(isRumbleFelt ? rumbleLow : 0.0f, isRumbleFelt ? rumbleHigh : 0.0f);
 
         // A finished frame is what a screenshot should be a picture of; the
         // overlay comes after it, in no agent's picture but one that asks.
@@ -434,6 +443,23 @@ namespace
         bridge->SwapBuffers();
         DrawWindowAround([target, destinationX, destinationY]() { target->CopyResolved(destinationX, destinationY); });
         return true;
+    }
+
+    // The display settings' frame limit: a frame is not begun before its share
+    // of the second is over. One that took longer than that owes nothing, so
+    // the next is not hurried after it.
+    void KeepFrameLimit(int framesPerSecond)
+    {
+        using Clock = std::chrono::steady_clock;
+        static Clock::time_point s_due;
+        if (framesPerSecond <= 0)
+        {
+            return;
+        }
+        s_due = std::max(s_due + std::chrono::duration_cast<Clock::duration>(
+                                     std::chrono::duration<double>(1.0 / static_cast<double>(framesPerSecond))),
+                         Clock::now());
+        PlayerSystem::WaitUntil(s_due);
     }
 
     // The studio's card the manifest names, played after the engine's:
@@ -1187,10 +1213,14 @@ int main()
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - drawn).count());
         }
         bridge->SwapBuffers();
+        // Before the keys are read, so that what is drawn next is as new as
+        // it can be.
+        KeepFrameLimit(windowService->Display().frameLimit);
         bridge->PollEvents();
         CrashReports::NoteFrame();
     }
     CrashReports::StopWatching();
+    GamepadMotors::Turn(0.0f, 0.0f);
 
     // Saves the game before anything is torn down, the same way going Home does
     // in the editor — and while the GL context is still current, which the

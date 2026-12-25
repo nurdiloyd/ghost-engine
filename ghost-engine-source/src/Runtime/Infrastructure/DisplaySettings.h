@@ -65,6 +65,8 @@ struct DisplaySettings
     int windowWidth = 1280;
     int windowHeight = 720;
     bool isVsyncOn = true;
+    // The most frames a second, over or under the display's own: 0 is none.
+    int frameLimit = 0;
     // How many of the window's pixels the game's 3D is drawn at, across and
     // down, before it is stretched to the window: 0.5 to 1. Zero is "auto":
     // the target kept to no more pixels than AutoRenderPixels.
@@ -77,6 +79,8 @@ struct DisplaySettings
     // The pixels down the editor's Game view is drawn at, whatever the
     // panel's size: 1920 x 1080 in a panel of sixteen to nine.
     static constexpr int EditorGameViewHeight = 1080;
+    static constexpr int MinimumFrameLimit = 20;
+    static constexpr int MaximumFrameLimit = 1000;
     static constexpr int MinimumWindowSide = 320;
     static constexpr int MaximumWindowSide = 16384;
 };

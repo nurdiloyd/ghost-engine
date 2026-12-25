@@ -47,7 +47,8 @@ what this file says, change it here, in the same commit.
   game the whole window at whatever aspect it is (`IGame::Shape` is the
   editor's question). The window is the game's: it
   opens borderless over its display, the menu bar and Dock hidden while it
-  is in front, or in macOS's own full screen or a framed window, with vsync
+  is in front, or in macOS's own full screen or a framed window, with vsync,
+  a frame limit
   and a render scale (the 3D drawn at that share of the window's pixels and
   made larger by an edge-keeping, sharpening upscale, `auto` keeping it to
   1920 × 1080's), and a quality block (`QualitySettings`: the textures'

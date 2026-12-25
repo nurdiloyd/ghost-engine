@@ -19,13 +19,14 @@ namespace
     bool g_isOpeningHidden = false;
 
     // The settings as display.json has them: {"mode": "borderless",
-    // "windowSize": [1280, 720], "vsync": true, "renderScale": "auto" or a
-    // number, "quality": {...}}.
+    // "windowSize": [1280, 720], "vsync": true, "frameLimit": 0,
+    // "renderScale": "auto" or a number, "quality": {...}}.
     nlohmann::json SettingsJson(const DisplaySettings& settings)
     {
         nlohmann::json json = {{"mode", DisplayModeName(settings.mode)},
                                {"windowSize", {settings.windowWidth, settings.windowHeight}},
                                {"vsync", settings.isVsyncOn},
+                               {"frameLimit", settings.frameLimit},
                                {"quality", QualityJson(settings.quality)}};
         if (settings.renderScale > 0.0f)
         {
@@ -64,6 +65,10 @@ namespace
         {
             settings.isVsyncOn = json["vsync"].get<bool>();
         }
+        if (json.contains("frameLimit") && json["frameLimit"].is_number_integer())
+        {
+            settings.frameLimit = json["frameLimit"].get<int>();
+        }
         if (json.contains("renderScale"))
         {
             if (json["renderScale"].is_number())
@@ -92,6 +97,12 @@ namespace
                                              settings.renderScale > DisplaySettings::MaximumRenderScale))
         {
             return "The render scale is 0 for auto, or 0.5 to 1.";
+        }
+        if (settings.frameLimit != 0 && (settings.frameLimit < DisplaySettings::MinimumFrameLimit ||
+                                         settings.frameLimit > DisplaySettings::MaximumFrameLimit))
+        {
+            return "The frame limit is 0 for none, or " + std::to_string(DisplaySettings::MinimumFrameLimit) + " to " +
+                   std::to_string(DisplaySettings::MaximumFrameLimit) + ".";
         }
         const QualitySettings& quality = settings.quality;
         if (quality.textureLargestSide != 0 && (quality.textureLargestSide < QualitySettings::MinimumTextureSide ||
