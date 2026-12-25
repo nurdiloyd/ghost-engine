@@ -13,6 +13,11 @@
 #include <windows.h>
 #endif
 
+namespace
+{
+    std::string g_storeLanguage;
+}
+
 PlatformService::PlatformService() {
     SetupWorkingDirectory();
 }
@@ -61,8 +66,17 @@ void PlatformService::SetupWorkingDirectory() {
 #endif
 }
 
+void PlatformService::SetStoreLanguage(const std::string& language)
+{
+    g_storeLanguage = language;
+}
+
 std::string PlatformService::PreferredLanguage()
 {
+    if (!g_storeLanguage.empty())
+    {
+        return g_storeLanguage;
+    }
 #ifdef __APPLE__
     // The first of the languages in System Settings' order.
     std::string language;

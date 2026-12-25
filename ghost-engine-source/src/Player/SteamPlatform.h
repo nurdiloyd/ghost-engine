@@ -15,7 +15,9 @@
 // library, a machine without Steam: the player runs as it always has, and the
 // log says why Steam is not there. The achievements' four functions are asked
 // for apart: a library without them leaves the achievements out and nothing
-// else. An achievement is one published for the app in Steamworks under the id
+// else. The language the user chose for the game in Steam is asked once, as it
+// starts, and told to the runtime (PlatformService::SetStoreLanguage). An
+// achievement is one published for the app in Steamworks under the id
 // the game says; one that is not is named in the log once. The rooms a game
 // opens to its player's friends (StoreRooms) are SteamRooms', by another few
 // dozen, with the same care.

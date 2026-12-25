@@ -523,6 +523,9 @@ shipping player started outside Steam asks Steam to start it and ends, a
 development one tells Steam its app by the environment and connects to the
 Steam client running on the machine. Without the library, or without Steam
 running, the game runs as before and its log says why (`[Steam]` lines).
+The language the user chose for the game in Steam comes before the system's in
+`PlatformService::PreferredLanguage`, which a game's first start and the
+splash's first words follow.
 
 A game gives its achievements by name (`StoreAchievements::Give`, from the
 main thread, as often as it likes); the player hands them on to Steam once a
