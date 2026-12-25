@@ -11,7 +11,7 @@
 #include "BendGUI.h"
 #include "Contexts/Contexts.h"
 #include "Contexts/Editor/Builder/DeveloperTools.h"
-#include "Contexts/Editor/Builder/ExecutableIcon.h"
+#include "Contexts/Editor/Builder/ExecutableResources.h"
 #include "Contexts/Editor/Builder/ProjectBuilder.h"
 #include "Contexts/Editor/Builder/TextureBake.h"
 #include "Contexts/Editor/Services/ProjectService.h"
@@ -1610,33 +1610,54 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
             }
         }
 
-        // The game's icon in place of the engine's. Read from the project and
-        // not from the export, so it may sit among what "exportLeavesOut"
-        // names: nothing reads it once the executable carries it. One that is
-        // named and cannot be used stops the export, since a game handed out
-        // under the engine's icon is not noticed until a player sees it.
+        // What Windows calls the program and shows for it: the game's own in
+        // place of the engine's. The icon is read from the project and not
+        // from the export, so it may sit among what "exportLeavesOut" names:
+        // nothing reads it once the executable carries it. One that is named
+        // and cannot be used stops the export, since a game handed out under
+        // the engine's icon is not noticed until a player sees it.
         const std::string iconName = ReadIconPath(project.directory);
+#ifdef _WIN32
+        std::string detailsProblem;
+        if (!ExecutableResources::SetDetails(playerExecutable,
+                                             {title.empty() ? bundleName : title,
+                                              ReadProjectVersion(project.directory),
+                                              playerExecutable.filename().u8string()},
+                                             detailsProblem))
+        {
+            fail("Could not write the game's name into " + playerExecutable.filename().string() + ": " +
+                 detailsProblem + ".");
+            return;
+        }
         if (!iconName.empty())
         {
-#ifdef _WIN32
             const std::filesystem::path iconPath = std::filesystem::u8path(iconName).lexically_normal();
             std::string problem = "it is not in the project";
             const bool isInProject = !iconPath.is_absolute() && !iconPath.has_root_name() &&
                                      !iconPath.has_root_directory() && *iconPath.begin() != "..";
-            if (!isInProject || !ExecutableIcon::Replace(playerExecutable,
-                                                         std::filesystem::path(project.directory) / iconPath, problem))
+            if (!isInProject ||
+                !ExecutableResources::SetIcon(playerExecutable, std::filesystem::path(project.directory) / iconPath,
+                                              problem))
             {
                 fail("The game's icon, " + iconName + ", could not be used: " + problem + ".");
                 return;
             }
             LogService::Log("[Build] " + playerExecutable.filename().string() + " wears the game's icon, " +
                             iconName + ".");
+        }
 #else
-            // Windows alone writes a program's resources (UpdateResource).
+        // Windows alone writes a program's resources (UpdateResource).
+        if (isForWindows)
+        {
+            LogService::Log("[Build] An export made on a Mac: " + playerExecutable.filename().string() +
+                            " is called Ghost Player in Windows' lists and wears the engine's icon.");
+        }
+        else if (!iconName.empty())
+        {
             LogService::Log("[Build] The game's icon, " + iconName +
                             ", goes only into an export made on Windows; this one is without it.");
-#endif
         }
+#endif
 
         if (isCancelled())
         {
