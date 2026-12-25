@@ -14,6 +14,8 @@
 //     GHOST_STAND_IN_RATE    bytes a second a connection carries at most
 //     GHOST_STAND_IN_ANSWERS milliseconds an answer to a call takes (30)
 //     GHOST_STAND_IN_NO_FRIENDS 1 where nobody at the door is a friend
+//     GHOST_STAND_IN_LANGUAGE the language chosen for the game, in Steam's
+//                            names ("koreana"); English when it is not set
 //     GHOST_STAND_IN_LAUNCH  what Steam says the game was started with
 //
 // Asking friends in asks every other user of the folder. A lobby's files
@@ -363,8 +365,6 @@ STAND_IN bool SteamAPI_ManualDispatch_GetAPICallResult(int32_t, uint64_t call, v
 }
 
 STAND_IN void* SteamAPI_SteamUserStats_v013() { return &g_interface; }
-STAND_IN void* SteamAPI_SteamApps_v009() { return &g_interface; }
-// The language GHOST_STAND_IN_LANGUAGE names, in Steam's names; English else.
 STAND_IN const char* SteamAPI_ISteamApps_GetCurrentGameLanguage(void*)
 {
     const char* language = std::getenv("GHOST_STAND_IN_LANGUAGE");

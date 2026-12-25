@@ -1,6 +1,9 @@
 #include "Text/GlyphAtlas.h"
 
 #include <algorithm>
+#include <atomic>
+#include <thread>
+#include <unordered_set>
 
 namespace GhostText
 {
@@ -16,6 +19,13 @@ namespace GhostText
         // the smallest a text is drawn; four leave room for a text seen from
         // far away, where the atlas is sampled coarsely.
         constexpr int kPadding = 4;
+        // A face with glyphs of many strokes is baked this many times as large,
+        // its padding with it, so the field reaches the same share of a line
+        // and the shader draws both by the same numbers.
+        constexpr int kDenseScale = 2;
+        // From this many new glyphs of such a face on, they are shared out
+        // among threads: under it a thread costs more than it saves.
+        constexpr size_t kFewestShared = 6;
         // The outline is mid-grey, and the field reaches 0 (outside) or 255
         // (inside) at the padding's distance: the whole byte spent on the four
         // pixels that matter.
@@ -27,6 +37,13 @@ namespace GhostText
 
         constexpr int kStartingSize = 1024;
         constexpr int kLargestSize = 4096;
+
+        // Whether a face has the glyphs of many strokes: a Chinese character
+        // (one, U+4E00) or a Korean syllable (ga, U+AC00).
+        bool IsDense(const Font& font)
+        {
+            return font.GlyphIndex(U'\u4E00') != 0 || font.GlyphIndex(U'\uAC00') != 0;
+        }
     }
 
     GlyphAtlas::GlyphAtlas(const Font& font) : font(font)
@@ -87,20 +104,32 @@ namespace GhostText
         if (texture == 0)
         {
             size = kStartingSize;
+            const int scale = IsDense(font) ? kDenseScale : 1;
+            linePixels = kLinePixels * scale;
+            padding = kPadding * scale;
             Allocate();
         }
 
-        float pixelsPerUnit = static_cast<float>(kLinePixels) / font.LineUnits();
+        std::vector<int> missing;
+        std::unordered_set<int> named;
         for (int glyph : glyphs)
         {
-            if (cells.count(glyph) > 0)
+            if (cells.count(glyph) == 0 && named.insert(glyph).second)
             {
-                continue;
+                missing.push_back(glyph);
             }
-
+        }
+        if (missing.empty())
+        {
+            return;
+        }
+        std::vector<GlyphBitmap> bitmaps = Rasterize(missing);
+        for (size_t index = 0; index < missing.size(); index++)
+        {
+            const int glyph = missing[index];
             BakedGlyph glyphToBake;
             glyphToBake.glyph = glyph;
-            font.RasterizeSdf(glyph, pixelsPerUnit, kPadding, kEdgeValue, kDistanceScale, glyphToBake.bitmap);
+            glyphToBake.bitmap = std::move(bitmaps[index]);
 
             // A glyph with nothing to draw takes no room, and still has a
             // cell, so it is not rasterised again.
@@ -128,6 +157,39 @@ namespace GhostText
             Upload(baked.back());
             UpdateCell(baked.back());
         }
+    }
+
+    std::vector<GlyphBitmap> GlyphAtlas::Rasterize(const std::vector<int>& glyphs) const
+    {
+        const float pixelsPerUnit = static_cast<float>(linePixels) / font.LineUnits();
+        const float distanceScale = static_cast<float>(kEdgeValue) / static_cast<float>(padding);
+        std::vector<GlyphBitmap> bitmaps(glyphs.size());
+        std::atomic<size_t> next{0};
+        // Each takes the next glyph until there is none: the font is only read,
+        // and a bitmap is one thread's.
+        auto work = [&]()
+        {
+            for (size_t index = next.fetch_add(1); index < glyphs.size(); index = next.fetch_add(1))
+            {
+                font.RasterizeSdf(glyphs[index], pixelsPerUnit, padding, kEdgeValue, distanceScale, bitmaps[index]);
+            }
+        };
+        std::vector<std::thread> threads;
+        if (linePixels > kLinePixels && glyphs.size() >= kFewestShared)
+        {
+            const size_t cores = std::max<size_t>(1, std::thread::hardware_concurrency());
+            const size_t helpers = std::min(cores, glyphs.size()) - 1;
+            for (size_t helper = 0; helper < helpers; helper++)
+            {
+                threads.emplace_back(work);
+            }
+        }
+        work();
+        for (std::thread& thread : threads)
+        {
+            thread.join();
+        }
+        return bitmaps;
     }
 
     bool GlyphAtlas::Place(int width, int height, int& outX, int& outY)
@@ -199,15 +261,15 @@ namespace GhostText
         // runs down from the baseline, the line's runs up. The bitmap's top
         // row was uploaded first, at the texture's lower v.
         const GlyphBitmap& bitmap = glyph.bitmap;
-        float linePixels = static_cast<float>(kLinePixels);
+        const float bakedLine = static_cast<float>(linePixels);
         float atlasSize = static_cast<float>(size);
 
         GlyphCell cell;
         cell.isEmpty = false;
-        cell.left = static_cast<float>(bitmap.offsetX) / linePixels;
-        cell.right = static_cast<float>(bitmap.offsetX + bitmap.width) / linePixels;
-        cell.top = -static_cast<float>(bitmap.offsetY) / linePixels;
-        cell.bottom = -static_cast<float>(bitmap.offsetY + bitmap.height) / linePixels;
+        cell.left = static_cast<float>(bitmap.offsetX) / bakedLine;
+        cell.right = static_cast<float>(bitmap.offsetX + bitmap.width) / bakedLine;
+        cell.top = -static_cast<float>(bitmap.offsetY) / bakedLine;
+        cell.bottom = -static_cast<float>(bitmap.offsetY + bitmap.height) / bakedLine;
         cell.uLeft = static_cast<float>(glyph.atlasX) / atlasSize;
         cell.uRight = static_cast<float>(glyph.atlasX + bitmap.width) / atlasSize;
         cell.vTop = static_cast<float>(glyph.atlasY) / atlasSize;

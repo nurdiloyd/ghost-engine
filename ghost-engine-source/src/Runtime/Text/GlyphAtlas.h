@@ -17,6 +17,12 @@ namespace GhostText
     // below; when a glyph no longer fits it doubles, up to 4096, and every
     // glyph is packed again from the bitmaps it keeps.
     //
+    // A face with Chinese characters or Korean syllables in it is baked at
+    // twice the size, a dozen strokes in one glyph being more than the small
+    // bake can tell apart: some 200 glyphs to 1024, 3,300 to 4096. Such a glyph
+    // takes milliseconds, so a text's worth of new ones is rasterised on as
+    // many threads as there are cores, joined before EnsureCells returns.
+    //
     // MAIN THREAD ONLY: it is a GL texture. Growing moves every cell, so a
     // caller asks for all the cells of a text before it reads any of them
     // (EnsureCells), and draws before it asks for another text's.
@@ -77,7 +83,14 @@ namespace GhostText
         // Doubles the atlas and packs every glyph again. False at the largest.
         bool Grow();
 
+        // Rasterises glyphs not baked yet, several at once when there are many.
+        std::vector<GlyphBitmap> Rasterize(const std::vector<int>& glyphs) const;
+
         const Font& font;
+        // The bake's line, in pixels, and the pixels of field round an outline:
+        // the font's (IsDense), settled when the texture is made.
+        int linePixels = 0;
+        int padding = 0;
         GLuint texture = 0;
         int size = 0;
         int shelfX = 0;
