@@ -441,7 +441,6 @@ void EditorUIProjectScene::DrawProjectFlow(int win_w, int win_h)
     // is the bar's, its first crumb (project-flow.md D19: the user's
     // "sol üstteki Desert Sweepers başlığını kaldıralım").
     float headingTop = top + 18.0f;
-    isTitleHovered = false;
     glm::vec4 summaryColor = StateColor(flow.waiting > 0 ? "waiting" : flow.failed > 0 ? "failed" : "ready");
     for (const ProjectFlow::Node& node : flow.nodes)
     {
@@ -1475,14 +1474,34 @@ float EditorUIProjectScene::DrawMapBarCrumb(float startX, float buttonY, float b
     {
         title = "Project";
     }
-    float titleRoom = std::max(maxRight - startX - padding * 2.0f - glyphSize - glyphGap, 48.0f);
+    float titleRoom = std::max(maxRight - startX - padding * 3.0f - glyphSize - glyphGap - buttonHeight, 48.0f);
     std::string shownTitle = Fitted(title, titleRoom, scale);
     flow.barName = title;
     DrawFlowGlyph(startX + padding, centreY - glyphSize * 0.5f, Theme::TextLightGray);
     float textX = startX + padding + glyphSize + glyphGap;
     BendGUI::DrawText(shownTitle, textX, BendGUI::GetCenteredTextBaseline(centreY, scale), scale,
                       Theme::TextLightGray);
-    return textX + BendGUI::GetTextWidth(shownTitle, scale) + padding;
+    float endX = textX + BendGUI::GetTextWidth(shownTitle, scale) + padding;
+
+    // The project's settings, beside its name.
+    static unsigned int settingsIcon = 0;
+    if (settingsIcon == 0)
+    {
+        settingsIcon = BendGUI::LoadIcon(Constants::IconSettings);
+    }
+    const float iconSize = 16.0f;
+    bool isHovered = false;
+    bool isClicked = BendGUI::DrawButton(endX, buttonY, buttonHeight, buttonHeight, Theme::Background, Theme::Button,
+                                         Theme::RadiusButton, 0.0f, Theme::Border, &isHovered);
+    BendGUI::DrawIcon(settingsIcon, endX + (buttonHeight - iconSize) * 0.5f, centreY - iconSize * 0.5f, iconSize,
+                      iconSize, isHovered ? glm::vec4(Theme::TextLightGray) : glm::vec4(Theme::TextGray));
+    flow.barButtons["settings"] = {endX, buttonY, buttonHeight, buttonHeight};
+    isFlowBarHovered = isFlowBarHovered || isHovered;
+    if (isClicked)
+    {
+        Contexts::Get<CommandRegistry>()->Execute("show_project_settings", nlohmann::json::object(), "click");
+    }
+    return endX + buttonHeight + padding;
 }
 
 float EditorUIProjectScene::DrawFlowBarCrumb(float startX, float buttonY, float buttonHeight, float maxRight)

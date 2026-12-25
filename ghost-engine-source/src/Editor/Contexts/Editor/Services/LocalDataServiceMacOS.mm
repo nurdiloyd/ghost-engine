@@ -41,7 +41,7 @@ namespace
     std::string g_chosenFolder;
 }
 
-bool LocalDataService::BeginChoosingFolder(const std::string& prompt, std::string& outReason)
+bool LocalDataService::BeginChoosingFolder(const std::string& prompt, std::string& outReason, Choosing choosing)
 {
     if (g_folderPanel != nil)
     {
@@ -58,8 +58,11 @@ bool LocalDataService::BeginChoosingFolder(const std::string& prompt, std::strin
             return false;
         }
 
-        [panel setCanChooseDirectories:YES];
-        [panel setCanChooseFiles:NO];
+        // Any file may be chosen for an icon: one that gives none is refused
+        // where it is read (IconFile::ReadOrMake), with the reason.
+        const bool isFolder = choosing == Choosing::Folder;
+        [panel setCanChooseDirectories:isFolder ? YES : NO];
+        [panel setCanChooseFiles:isFolder ? NO : YES];
         [panel setAllowsMultipleSelection:NO];
         [panel setCanCreateDirectories:NO];
         [panel setPrompt:@"Open"];

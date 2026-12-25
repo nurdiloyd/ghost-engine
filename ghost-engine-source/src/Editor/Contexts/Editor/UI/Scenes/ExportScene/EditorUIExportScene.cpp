@@ -11,6 +11,7 @@
 #include "BendGUI.h"
 #include "Contexts/Contexts.h"
 #include "Contexts/Editor/Builder/DeveloperTools.h"
+#include "Contexts/Editor/Builder/ExecutableResources.h"
 #include "Contexts/Editor/Builder/ProjectBuilder.h"
 #include "Contexts/Editor/Builder/TextureBake.h"
 #include "Contexts/Editor/Services/ProjectService.h"
@@ -33,7 +34,6 @@
 #include <cstdio>
 #include <functional>
 #include <iterator>
-#include <limits>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -749,22 +749,7 @@ namespace
     // export. Anything else, or none, is no version (0).
     int ReadProjectVersion(const std::filesystem::path& projectDirectory)
     {
-        std::ifstream manifestIn(projectDirectory / "project.json");
-        if (!manifestIn.is_open())
-        {
-            return 0;
-        }
-        nlohmann::json manifest = nlohmann::json::parse(manifestIn, nullptr, false);
-        if (!manifest.is_object() || !manifest.contains("version") || !manifest["version"].is_number_integer())
-        {
-            return 0;
-        }
-        long long version = manifest["version"].get<long long>();
-        if (version < 1 || version > (std::numeric_limits<int>::max)())
-        {
-            return 0;
-        }
-        return static_cast<int>(version);
+        return LocalDataService::ReadGameDetails(projectDirectory.string()).version;
     }
 
     // An export's name before " - Dev" and the bundle's extension: the title
@@ -1589,6 +1574,55 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
                 return;
             }
         }
+
+        // What Windows calls the program and shows for it: the game's own in
+        // place of the engine's. The icon is read from the project and not
+        // from the export, so it may sit among what "exportLeavesOut" names:
+        // nothing reads it once the executable carries it. One that is named
+        // and cannot be used stops the export, since a game handed out under
+        // the engine's icon is not noticed until a player sees it.
+        const LocalDataService::GameDetails details = LocalDataService::ReadGameDetails(project.directory);
+        const std::string& iconName = details.icon;
+#ifdef _WIN32
+        std::string detailsProblem;
+        if (!ExecutableResources::SetDetails(playerExecutable,
+                                             {title.empty() ? bundleName : title, details.version,
+                                              playerExecutable.filename().u8string(), details.company},
+                                             detailsProblem))
+        {
+            fail("Could not write the game's name into " + playerExecutable.filename().string() + ": " +
+                 detailsProblem + ".");
+            return;
+        }
+        if (!iconName.empty())
+        {
+            const std::filesystem::path iconPath = std::filesystem::u8path(iconName).lexically_normal();
+            std::string problem = "it is not in the project";
+            const bool isInProject = !iconPath.is_absolute() && !iconPath.has_root_name() &&
+                                     !iconPath.has_root_directory() && *iconPath.begin() != "..";
+            if (!isInProject ||
+                !ExecutableResources::SetIcon(playerExecutable, std::filesystem::path(project.directory) / iconPath,
+                                              problem))
+            {
+                fail("The game's icon, " + iconName + ", could not be used: " + problem + ".");
+                return;
+            }
+            LogService::Log("[Build] " + playerExecutable.filename().string() + " wears the game's icon, " +
+                            iconName + ".");
+        }
+#else
+        // Windows alone writes a program's resources (UpdateResource).
+        if (isForWindows)
+        {
+            LogService::Log("[Build] An export made on a Mac: " + playerExecutable.filename().string() +
+                            " is called Ghost Player in Windows' lists and wears the engine's icon.");
+        }
+        else if (!iconName.empty())
+        {
+            LogService::Log("[Build] The game's icon, " + iconName +
+                            ", goes only into an export made on Windows; this one is without it.");
+        }
+#endif
 
         if (isCancelled())
         {

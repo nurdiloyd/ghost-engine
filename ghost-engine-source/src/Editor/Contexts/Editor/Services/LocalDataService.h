@@ -43,9 +43,23 @@ public:
     // not be made.
     static std::string MakeProjectDirectory(const std::string& title);
 
-    // Writes the project into its directory. Does nothing for a project with
-    // no directory, which is no project.
-    static void SaveProjectToDisk(const SavedProject& project);
+    // What the manifest says of the game itself beside its title, which only
+    // an export reads: the project's own number (0 for none), whose game it
+    // is, and its icon, a .ico's path in the project with forward slashes
+    // (empty for none).
+    struct GameDetails {
+        int version = 0;
+        std::string company;
+        std::string icon;
+    };
+    static GameDetails ReadGameDetails(const std::string& projectDirectory);
+
+    // Writes the project into its directory, its game's details as they were
+    // on disk or, when given, `details`. False with the reason when the
+    // manifest could not be written, which leaves it as it was, or for a
+    // project with no directory, which is no project.
+    static bool SaveProjectToDisk(const SavedProject& project);
+    static bool SaveProjectToDisk(const SavedProject& project, const GameDetails* details, std::string& outReason);
 
     // One project, by its own directory. False when there is nothing there to
     // read, which is what a remembered path pointing at a deleted folder gives.
@@ -97,9 +111,17 @@ public:
         Chosen,
         Cancelled
     };
+    // The same picker chooses a file for a game's icon: a .ico, or a picture
+    // to make one of. Its answer is then the file's path.
+    enum class Choosing
+    {
+        Folder,
+        IconFile
+    };
     // Shows it, its prompt saying what to choose. False, with the reason,
     // when one is already up or the system would not show it.
-    static bool BeginChoosingFolder(const std::string& prompt, std::string& outReason);
+    static bool BeginChoosingFolder(const std::string& prompt, std::string& outReason,
+                                    Choosing choosing = Choosing::Folder);
     static bool IsChoosingFolder();
     // The answer once there is one, and only once: Chosen with the folder's
     // path, or Cancelled. None while the picker is still up.

@@ -1,4 +1,5 @@
 #include "ProjectService.h"
+#include "Contexts/Editor/Builder/IconFile.h"
 #include "Contexts/Editor/Builder/ProjectFiles.h"
 #include "Contexts/Game/GameLoader.h"
 #include "Contexts/Game/SceneParser.h"
@@ -452,6 +453,163 @@ void ProjectService::SaveCurrentProject()
     {
         LocalDataService::SaveProjectToDisk(ActiveProjectLocked(title));
     }
+}
+
+namespace
+{
+    std::string TrimmedText(const std::string& text)
+    {
+        const char* const blanks = " \t\r\n";
+        const size_t first = text.find_first_not_of(blanks);
+        return first == std::string::npos ? std::string()
+                                          : text.substr(first, text.find_last_not_of(blanks) - first + 1);
+    }
+
+    bool HasControlCharacter(const std::string& text)
+    {
+        return std::any_of(text.begin(), text.end(),
+                           [](char character)
+                           {
+                               const unsigned char byte = static_cast<unsigned char>(character);
+                               return byte < 0x20 || byte == 0x7F;
+                           });
+    }
+
+    // UTF-8 characters, as LimitTitle counts them.
+    std::size_t CharacterCount(const std::string& text)
+    {
+        return static_cast<std::size_t>(
+            std::count_if(text.begin(), text.end(),
+                          [](char character) { return (static_cast<unsigned char>(character) & 0xC0) != 0x80; }));
+    }
+
+    // `file`'s path in `directory`, with forward slashes; empty for one that
+    // is not in it.
+    std::string PathInProject(const std::filesystem::path& directory, const std::filesystem::path& file)
+    {
+        std::error_code error;
+        const std::filesystem::path relative =
+            std::filesystem::relative(std::filesystem::weakly_canonical(file, error),
+                                      std::filesystem::weakly_canonical(directory, error), error);
+        const bool isInside = !error && !relative.empty() && !relative.is_absolute() && *relative.begin() != "..";
+        return isInside ? relative.generic_u8string() : std::string();
+    }
+
+    // The file at `chosen` as the project's icon: where it is when it is an
+    // icon in the project, else written into it. `current` is the icon the
+    // project has: a new assets/icon.ico takes its place, and no other file's.
+    bool BringIconIn(const std::filesystem::path& directory, const std::string& chosen, const std::string& current,
+                     std::string& outIcon, std::string& outReason)
+    {
+        const std::filesystem::path given = std::filesystem::u8path(chosen);
+        const std::filesystem::path file = given.is_absolute() ? given : directory / given;
+        std::vector<uint8_t> icon;
+        bool isMade = false;
+        std::string reason;
+        if (!IconFile::ReadOrMake(file.u8string(), icon, isMade, reason))
+        {
+            outReason = "The icon, " + chosen + ", could not be used: " + reason + ".";
+            return false;
+        }
+        const std::string inProject = PathInProject(directory, file);
+        if (!isMade && !inProject.empty())
+        {
+            outIcon = inProject;
+            return true;
+        }
+
+        std::error_code error;
+        std::string name = "assets/icon.ico";
+        for (int number = 2; name != current && std::filesystem::exists(directory / name, error); number++)
+        {
+            name = "assets/icon-" + std::to_string(number) + ".ico";
+        }
+        std::filesystem::create_directories(directory / "assets", error);
+        if (!SaveFiles::WriteAtomically((directory / name).u8string(), std::string(icon.begin(), icon.end()), 0,
+                                        reason))
+        {
+            outReason = "The icon could not be written into the project: " + reason + ".";
+            return false;
+        }
+        outIcon = name;
+        return true;
+    }
+}
+
+ProjectService::GameSettings ProjectService::ReadGameSettings()
+{
+    GameSettings settings;
+    std::string directory;
+    {
+        std::lock_guard<std::mutex> lock(projectMutex);
+        directory = activeProjectDirectory;
+        settings.title = activeProjectTitle;
+    }
+    if (!directory.empty())
+    {
+        const LocalDataService::GameDetails details = LocalDataService::ReadGameDetails(directory);
+        settings.version = details.version;
+        settings.company = details.company;
+        settings.icon = details.icon;
+    }
+    return settings;
+}
+
+bool ProjectService::ChangeGameSettings(GameSettings settings, std::string& outReason)
+{
+    settings.title = TrimmedText(settings.title);
+    settings.company = TrimmedText(settings.company);
+    settings.icon = TrimmedText(settings.icon);
+    if (settings.title.empty())
+    {
+        outReason = "The game needs a name.";
+        return false;
+    }
+    if (CharacterCount(settings.title) > MaxTitleCharacters)
+    {
+        outReason = "The name is longer than " + std::to_string(MaxTitleCharacters) + " characters.";
+        return false;
+    }
+    if (CharacterCount(settings.company) > MaxCompanyCharacters)
+    {
+        outReason = "The company is longer than " + std::to_string(MaxCompanyCharacters) + " characters.";
+        return false;
+    }
+    if (HasControlCharacter(settings.title) || HasControlCharacter(settings.company))
+    {
+        outReason = "The name and the company are one line of text each.";
+        return false;
+    }
+    if (settings.version < 0)
+    {
+        outReason = "The version is a whole number from 1, or none.";
+        return false;
+    }
+
+    std::lock_guard<std::mutex> lock(projectMutex);
+    if (activeProjectDirectory.empty())
+    {
+        outReason = "No project is open.";
+        return false;
+    }
+    LocalDataService::GameDetails details = LocalDataService::ReadGameDetails(activeProjectDirectory);
+    if (!settings.icon.empty() && settings.icon != details.icon &&
+        !BringIconIn(std::filesystem::path(activeProjectDirectory), settings.icon, details.icon, settings.icon,
+                     outReason))
+    {
+        return false;
+    }
+    details.version = settings.version;
+    details.company = settings.company;
+    details.icon = settings.icon;
+    std::string reason;
+    if (!LocalDataService::SaveProjectToDisk(ActiveProjectLocked(settings.title), &details, reason))
+    {
+        outReason = "The project's manifest could not be written: " + reason + ".";
+        return false;
+    }
+    activeProjectTitle = settings.title;
+    return true;
 }
 
 void ProjectService::DeleteProject(const std::string& projectDirectory)

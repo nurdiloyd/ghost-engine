@@ -104,10 +104,15 @@ public:
     // user sees. There it is the shell that shows it, over its window, asked
     // through the channel, and the answer comes back the same way. Called as
     // LocalDataService's are, and with their answers.
-    bool BeginChoosingFolder(const std::string& prompt, std::string& outReason);
+    bool BeginChoosingFolder(const std::string& prompt, std::string& outReason,
+                             LocalDataService::Choosing choosing = LocalDataService::Choosing::Folder);
     bool IsChoosingFolder() const;
     LocalDataService::FolderChoice TakeFolderChoice(std::string& outFolder);
     void StopChoosingFolder();
+
+    // The open project was given another title: its tab is named so at once,
+    // and Home, which the shell draws from its own list, lists it so.
+    void TellProjectRenamed();
 
     // What the tab strip draws, in order (EditorUI::DrawTabStrip).
     struct StripTab

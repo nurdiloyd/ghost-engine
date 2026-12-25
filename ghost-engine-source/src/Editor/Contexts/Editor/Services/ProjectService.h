@@ -48,6 +48,27 @@ public:
     // and with nothing added to say it was cut.
     static std::string LimitTitle(const std::string& title);
 
+    // What a game is called and shown as, which the Project Settings popup and
+    // set_project_settings change: the open project's title and its manifest's
+    // "version", "company" and "icon" (LocalDataService::GameDetails).
+    struct GameSettings
+    {
+        std::string title;
+        int version = 0;
+        std::string company;
+        // As ReadGameSettings gives it, a path in the project. Given back
+        // changed: empty takes the icon away, and another file's path, whole
+        // or in the project, makes that one the icon.
+        std::string icon;
+    };
+    static constexpr std::size_t MaxCompanyCharacters = 64;
+    GameSettings ReadGameSettings();
+    // Writes them into the open project's manifest. An icon in the project is
+    // named where it is; one from elsewhere is copied, and a picture is made
+    // into one, as assets/icon.ico. False with the reason, a sentence, and
+    // nothing is changed.
+    bool ChangeGameSettings(GameSettings settings, std::string& outReason);
+
     // Moves the project in that directory to the system's trash (the Trash, the
     // Recycle Bin) and drops it from the
     // list (one-project-shape.md D2a). A project the system would not move

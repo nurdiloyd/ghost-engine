@@ -1080,6 +1080,10 @@ void TabService::HandleChannelRequest(const std::shared_ptr<ChannelRequest>& req
     if (request->path == "/changed")
     {
         request->Answer(200, "{\"ok\":true}");
+        if (request->body.is_object() && request->body.value("projects", false))
+        {
+            Contexts::Get<ProjectService>()->ReloadProjects();
+        }
         WatchGroup();
         RefreshStrip();
         return;
@@ -1166,7 +1170,10 @@ void TabService::HandleChannelRequest(const std::shared_ptr<ChannelRequest>& req
             return;
         }
         std::string prompt = request->body.is_object() ? request->body.value("prompt", std::string()) : std::string();
-        if (!LocalDataService::BeginChoosingFolder(prompt, reason))
+        const bool isIconFile = request->body.is_object() && request->body.value("iconFile", false);
+        if (!LocalDataService::BeginChoosingFolder(prompt, reason,
+                                                   isIconFile ? LocalDataService::Choosing::IconFile
+                                                              : LocalDataService::Choosing::Folder))
         {
             request->Answer(500, nlohmann::json({{"error", reason}}).dump());
             return;
@@ -1318,11 +1325,22 @@ void TabService::TellCursorShape(int shape)
     }
 }
 
-bool TabService::BeginChoosingFolder(const std::string& prompt, std::string& outReason)
+void TabService::TellProjectRenamed()
 {
     if (role != Role::Tab)
     {
-        return LocalDataService::BeginChoosingFolder(prompt, outReason);
+        return;
+    }
+    WriteOwnRecord();
+    SendToShell("/changed", {{"projects", true}}, nullptr, 1000);
+}
+
+bool TabService::BeginChoosingFolder(const std::string& prompt, std::string& outReason,
+                                     LocalDataService::Choosing choosing)
+{
+    if (role != Role::Tab)
+    {
+        return LocalDataService::BeginChoosingFolder(prompt, outReason, choosing);
     }
     if (isChoosingInShell)
     {
@@ -1332,7 +1350,10 @@ bool TabService::BeginChoosingFolder(const std::string& prompt, std::string& out
     isChoosingInShell = true;
     shellFolderChoice = LocalDataService::FolderChoice::None;
     shellFolder.clear();
-    SendToShell("/choose-folder", {{"prompt", prompt}, {"pid", ownProcessId}},
+    SendToShell("/choose-folder",
+                {{"prompt", prompt},
+                 {"pid", ownProcessId},
+                 {"iconFile", choosing == LocalDataService::Choosing::IconFile}},
                 [this](int status, const std::string&)
                 {
                     // Not shown: as if it had been cancelled.
