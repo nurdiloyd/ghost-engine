@@ -1182,6 +1182,7 @@ private:
     GLuint worldCubeReadFramebuffer = 0;
     GLuint worldCubeDepth = 0;
     GLuint worldCubeProgram = 0;
+    bool hasWorldCubeProgramFailed = false;
     // A heightfield's ground as the cube draws it: a grid of 129 points a
     // side over all of it, its heights read on the CPU (Heightfield::
     // HeightAt), made again every sixty faces, as the sand moves. Not the

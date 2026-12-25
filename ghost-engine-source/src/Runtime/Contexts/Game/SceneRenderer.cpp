@@ -12369,6 +12369,9 @@ bool SceneRenderer::UseGroundLayer(const GroundLayer& layer)
     glm::vec3 linear = DecodeSrgb(spec.color);
     glUniform3fv(groundLayerLocations.color, 1, glm::value_ptr(linear));
     glUniform1f(groundLayerLocations.roughness, spec.roughness);
+    // Its smallest things as the player's quality has them, whole or none
+    // (QualitySettings::groundDetail).
+    const float detail = Contexts::Get<WindowService>()->Display().quality.groundDetail ? 1.0f : 0.0f;
     glUniform1f(groundLayerLocations.grain, spec.grain);
     glUniform1f(groundLayerLocations.grainMetres, spec.grainMetres);
     glUniform1f(groundLayerLocations.edgeShade, spec.edgeShade);
@@ -12385,7 +12388,7 @@ bool SceneRenderer::UseGroundLayer(const GroundLayer& layer)
     glUniform1f(groundLayerLocations.shadeSlopeLight, spec.shadeSlopeLight < 0.0f ? spec.slopeLight : spec.shadeSlopeLight);
     glUniform1f(groundLayerLocations.sheen, spec.sheen);
     glUniform1f(groundLayerLocations.sheenRoughness, spec.sheenRoughness);
-    glUniform1f(groundLayerLocations.glitter, spec.glitter);
+    glUniform1f(groundLayerLocations.glitter, detail * spec.glitter);
     glUniform1f(groundLayerLocations.glitterMetres, spec.glitterMetres);
     glUniform1f(groundLayerLocations.glitterSpread, spreadCosine);
     glUniform1f(groundLayerLocations.glitterWithin, 1.0f - spec.glitterShare * (1.0f - spreadCosine));
@@ -12509,24 +12512,24 @@ bool SceneRenderer::UseGroundLayer(const GroundLayer& layer)
     glUniform1f(groundLayerLocations.pressedMetres, spec.pressedMarkMetres);
     glUniform1f(groundLayerLocations.pressedShade, spec.pressedMarkShade);
     // E54: its speckle, its ripples' crispness and its marks' relief.
-    glUniform1f(groundLayerLocations.speckle, spec.speckle);
+    glUniform1f(groundLayerLocations.speckle, detail * spec.speckle);
     glUniform1f(groundLayerLocations.specklePixels, spec.specklePixels);
     glUniform1f(groundLayerLocations.speckleReach, spec.speckleReachMetres);
     glUniform1f(groundLayerLocations.grainRelief, spec.grainRelief);
     // E62c: the grains in the world.
-    glUniform1f(groundLayerLocations.worldGrainMetres, spec.worldGrainMetres);
+    glUniform1f(groundLayerLocations.worldGrainMetres, detail * spec.worldGrainMetres);
     glUniform1f(groundLayerLocations.worldGrainRelief, spec.worldGrainRelief);
     glUniform1f(groundLayerLocations.worldGrainVariety, spec.worldGrainVariety);
     // E64a: the stones on it.
-    glUniform1f(groundLayerLocations.stoneSpacing, spec.stoneSpacingMetres);
+    glUniform1f(groundLayerLocations.stoneSpacing, detail * spec.stoneSpacingMetres);
     glUniform1f(groundLayerLocations.stoneMetres, spec.stoneMetres);
     glUniform1f(groundLayerLocations.stoneBare, spec.stoneBare);
-    glUniform1f(groundLayerLocations.pebbleSpacing, spec.pebbleSpacingMetres);
+    glUniform1f(groundLayerLocations.pebbleSpacing, detail * spec.pebbleSpacingMetres);
     glUniform1f(groundLayerLocations.pebbleMetres, spec.pebbleMetres);
     // E106: its crumbs beside its edge.
     glUniform1f(groundLayerLocations.crumbSpacing, spec.crumbSpacingMetres);
     glUniform1f(groundLayerLocations.crumbMetres, spec.crumbMetres);
-    glUniform1f(groundLayerLocations.crumbAmount, spec.crumbAmount);
+    glUniform1f(groundLayerLocations.crumbAmount, detail * spec.crumbAmount);
     // E109: how far out from it they lie.
     glUniform1f(groundLayerLocations.crumbReach, spec.crumbReachMetres);
     // E81: the road under it, none at a half width of 0.
@@ -14686,8 +14689,13 @@ bool SceneRenderer::UpdateSky(const AtmosphereParameters& parameters, const glm:
     skySunLongestBuild = std::max(skySunLongestBuild, milliseconds);
     if (!isMoving && atmosphere.SunDirection() == skyRequestedSun)
     {
-        LogService::Log("[SceneRenderer] The sky followed the sun in " + std::to_string(skySunBuilds) +
-                        " builds of at most " + std::to_string(static_cast<int>(skySunLongestBuild)) + " ms.");
+        // A sun taken across the sky is worth a line; a game's clock moves it
+        // a step at a time all day, a build a step.
+        if (skySunBuilds > 2)
+        {
+            LogService::Log("[SceneRenderer] The sky followed the sun in " + std::to_string(skySunBuilds) +
+                            " builds of at most " + std::to_string(static_cast<int>(skySunLongestBuild)) + " ms.");
+        }
         skySunBuilds = 0;
         skySunLongestBuild = 0.0f;
     }
@@ -15264,7 +15272,7 @@ void SceneRenderer::UpdateWorldCube(const glm::vec3& cameraEye, const glm::vec3&
                                     const glm::vec3& sunLight, const glm::vec3& ambient, float fillStrength,
                                     bool hasTerrainShadow)
 {
-    if (skyCubeTexture == 0)
+    if (skyCubeTexture == 0 || hasWorldCubeProgramFailed)
     {
         return;
     }
@@ -15274,9 +15282,11 @@ void SceneRenderer::UpdateWorldCube(const glm::vec3& cameraEye, const glm::vec3&
         std::string fragmentShader =
             std::string(kGlslVersion) + TerrainShadow::ReceiverGlsl() + kAirGlsl + kWorldCubeFragmentShader;
         worldCubeProgram =
-            GLProgram::LinkProgram(vertexShader.c_str(), fragmentShader.c_str(), "SceneRenderer/worldCube");
+            GLProgram::LinkProgramOrNone(vertexShader.c_str(), fragmentShader.c_str(), "SceneRenderer/worldCube");
         if (worldCubeProgram == 0)
         {
+            hasWorldCubeProgramFailed = true;
+            LogService::Log("[SceneRenderer] The world cube's program did not link; the sky alone is mirrored.");
             return;
         }
         glUseProgram(worldCubeProgram);
@@ -15882,6 +15892,7 @@ void SceneRenderer::ClusterLamps(const glm::mat4& view, const glm::mat4& project
         if (clusterProgram == 0)
         {
             areLampsClustered = false;
+            LogService::Log("[SceneRenderer] The lamps' program did not link; no lamp lights the scene.");
             return;
         }
         glGenBuffers(1, &lampBuffer);

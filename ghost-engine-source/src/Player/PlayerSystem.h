@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <functional>
 #include <string>
 
@@ -16,6 +17,10 @@ namespace PlayerSystem
     // restarted, the user signed out), before the system ends the process: the
     // last chance to write the game. `nativeWindow` is the bridge's.
     void WatchSessionEnd(void* nativeWindow, std::function<void()> onSessionEnding);
+
+    // Waits until then, to a tenth of a millisecond or so, the processor at
+    // rest for all but the last half of one.
+    void WaitUntil(std::chrono::steady_clock::time_point when);
 
     // Keeps the display from sleeping while a game is played on a pad, which
     // the system does not count as the user being there. Said each frame; it

@@ -396,6 +396,7 @@ private:
         std::vector<std::pair<int, bool>> padButtons;
         std::vector<std::pair<int, float>> padAxes;
         bool isPadReleased = false;
+        int padKind = -1;
         int action = 0;
         int key = 0;
         unsigned int codepoint = 0;

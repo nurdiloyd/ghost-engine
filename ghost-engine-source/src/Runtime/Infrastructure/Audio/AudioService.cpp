@@ -5,6 +5,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <condition_variable>
+#include <cstdlib>
+#include <mutex>
+#include <thread>
 
 // A voice: a sound playing a clip through a reference to its samples, which
 // each sound needs of its own because it carries its own cursor; or music
@@ -15,6 +19,8 @@ struct AudioService::Voice
     ma_sound sound;
     bool isUsed = false;
     bool isLooping = false;
+    // Its handle is a caller's (StartLoop, StartOnce).
+    bool isKept = false;
     bool isStream = false;
     bool isPlaced = false;
     unsigned int generation = 0;
@@ -23,13 +29,107 @@ struct AudioService::Voice
 
 struct AudioService::EngineHolder
 {
+    // The mixer, which has no device of its own.
     ma_engine engine;
     ma_sound_group buses[static_cast<int>(AudioBus::Count)];
     Voice voices[VoiceCount];
+    // What asks it for frames: the system's sound device, or miniaudio's null
+    // one, which plays to nobody at the pace of one that does.
+    ma_device device;
+    bool isDeviceOpen = false;
+    bool IsHeard() const
+    {
+        return isDeviceOpen && device.pContext->backend != ma_backend_null;
+    }
 };
 
 namespace
 {
+    constexpr std::chrono::seconds kDeviceLookEvery(2);
+
+    // GHOST_SOUND_DEVICE: "late" starts with no device and finds the
+    // computer's after kTrialSeconds, "lost" has it stop then, as one pulled
+    // out does: the two ways a player loses his sound, tried unattended.
+    constexpr std::chrono::seconds kTrialSeconds(6);
+    enum class DeviceTrial
+    {
+        None,
+        Late,
+        Lost
+    };
+    DeviceTrial AskedTrial()
+    {
+        const char* asked = std::getenv("GHOST_SOUND_DEVICE");
+        const std::string name = (asked != nullptr) ? asked : "";
+        return (name == "late") ? DeviceTrial::Late : (name == "lost") ? DeviceTrial::Lost : DeviceTrial::None;
+    }
+    DeviceTrial s_trial = DeviceTrial::None;
+    std::chrono::steady_clock::time_point s_startedAt;
+
+    // Every way miniaudio has of reaching a sound device, in its order; the
+    // null one, the last, is not among them.
+    std::vector<ma_backend> HeardBackends()
+    {
+        std::vector<ma_backend> backends;
+        for (int backend = 0; backend < static_cast<int>(ma_backend_null); backend++)
+        {
+            backends.push_back(static_cast<ma_backend>(backend));
+        }
+        return backends;
+    }
+
+    // The mixer's frames, as the device asks for them. On the audio thread.
+    void PlayMixer(ma_device* device, void* output, const void* input, ma_uint32 frameCount)
+    {
+        (void)input;
+        ma_engine_read_pcm_frames(static_cast<ma_engine*>(device->pUserData), output, frameCount, nullptr);
+    }
+
+    bool OpenDevice(ma_engine& engine, const std::vector<ma_backend>& backends, ma_device& device)
+    {
+        ma_device_config config = ma_device_config_init(ma_device_type_playback);
+        config.playback.format = ma_format_f32;
+        config.playback.channels = ma_engine_get_channels(&engine);
+        config.sampleRate = ma_engine_get_sample_rate(&engine);
+        config.dataCallback = &PlayMixer;
+        config.pUserData = &engine;
+        // As miniaudio opens one for an engine of its own: the mixer writes
+        // every frame and clips them itself.
+        config.noPreSilencedOutputBuffer = MA_TRUE;
+        config.noClip = MA_TRUE;
+        if (ma_device_init_ex(backends.data(), static_cast<ma_uint32>(backends.size()), nullptr, &config, &device) !=
+            MA_SUCCESS)
+        {
+            return false;
+        }
+        if (ma_device_start(&device) != MA_SUCCESS)
+        {
+            ma_device_uninit(&device);
+            return false;
+        }
+        return true;
+    }
+
+    bool HasSoundDevice()
+    {
+        if (s_trial == DeviceTrial::Late && std::chrono::steady_clock::now() - s_startedAt < kTrialSeconds)
+        {
+            return false;
+        }
+        const std::vector<ma_backend> backends = HeardBackends();
+        ma_context context;
+        if (ma_context_init(backends.data(), static_cast<ma_uint32>(backends.size()), nullptr, &context) != MA_SUCCESS)
+        {
+            return false;
+        }
+        ma_device_info* devices = nullptr;
+        ma_uint32 deviceCount = 0;
+        const bool isThere =
+            ma_context_get_devices(&context, &devices, &deviceCount, nullptr, nullptr) == MA_SUCCESS && deviceCount > 0;
+        ma_context_uninit(&context);
+        return isThere;
+    }
+
     // Fades the output toward silence while it is muted, and back, a frame at
     // a time; frames already at full gain are left as they are.
     void ApplyMute(AudioService::Meter* meter, float* frames, ma_uint64 frameCount)
@@ -83,6 +183,45 @@ namespace
     }
 }
 
+// Looks for a sound device while there is none, on a thread of its own: the
+// system takes longer to list them than a frame may last.
+struct AudioService::DeviceWatch
+{
+    std::atomic<bool> isThere{false};
+    std::mutex mutex;
+    std::condition_variable wake;
+    bool isStopping = false;
+    std::thread thread;
+
+    DeviceWatch() : thread(&DeviceWatch::Look, this)
+    {
+    }
+
+    ~DeviceWatch()
+    {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            isStopping = true;
+        }
+        wake.notify_all();
+        thread.join();
+    }
+
+    void Look()
+    {
+        std::unique_lock<std::mutex> lock(mutex);
+        while (!wake.wait_for(lock, kDeviceLookEvery, [this]() { return isStopping; }))
+        {
+            lock.unlock();
+            if (HasSoundDevice())
+            {
+                isThere.store(true, std::memory_order_relaxed);
+            }
+            lock.lock();
+        }
+    }
+};
+
 AudioService::AudioService() = default;
 
 AudioService::~AudioService() = default;
@@ -92,13 +231,14 @@ void AudioService::Bind()
     engineHolder = std::make_unique<EngineHolder>();
 
     ma_engine_config config = ma_engine_config_init();
+    config.noDevice = MA_TRUE;
     config.channels = 2;
     config.sampleRate = SampleRate;
     config.onProcess = &MeasureOutput;
     config.pProcessUserData = &meter;
     if (ma_engine_init(&config, &engineHolder->engine) != MA_SUCCESS)
     {
-        LogService::Error("[AudioService] Could not open an audio device; the app runs silent.");
+        LogService::Error("[AudioService] The mixer could not be made; the app runs silent.");
         engineHolder.reset();
         return;
     }
@@ -108,9 +248,95 @@ void AudioService::Bind()
     }
     ma_engine_listener_set_world_up(&engineHolder->engine, 0, 0.0f, 1.0f, 0.0f);
 
+    s_trial = AskedTrial();
+    s_startedAt = std::chrono::steady_clock::now();
+    deviceLookedAt = s_startedAt;
+    engineHolder->isDeviceOpen =
+        s_trial != DeviceTrial::Late && OpenDevice(engineHolder->engine, HeardBackends(), engineHolder->device);
+    if (!engineHolder->isDeviceOpen)
+    {
+        LogService::Log("[AudioService] No sound device: the mixer plays to nobody until there is one.");
+        engineHolder->isDeviceOpen = OpenDevice(engineHolder->engine, {ma_backend_null}, engineHolder->device);
+    }
+
     isRunning = true;
     LogService::Log("[AudioService] Engine started at " + std::to_string(SampleRate) + " Hz, " +
                     std::to_string(VoiceCount) + " voices.");
+}
+
+void AudioService::LookAfterDevice()
+{
+    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    if (now - deviceLookedAt < kDeviceLookEvery)
+    {
+        return;
+    }
+    deviceLookedAt = now;
+    if (s_trial == DeviceTrial::Lost && engineHolder->isDeviceOpen && now - s_startedAt > kTrialSeconds)
+    {
+        s_trial = DeviceTrial::None;
+        ma_device_stop(&engineHolder->device);
+    }
+
+    if (engineHolder->IsHeard())
+    {
+        if (ma_device_get_state(&engineHolder->device) != ma_device_state_stopped)
+        {
+            looksStopped = 0;
+            deviceWatch.reset();
+            return;
+        }
+        // Twice in a row: miniaudio stops a device for a moment itself, on a
+        // thread of its own, as it goes over to the system's new choice.
+        looksStopped++;
+        if (looksStopped < 2)
+        {
+            return;
+        }
+        if (looksStopped == 2 && ma_device_start(&engineHolder->device) == MA_SUCCESS)
+        {
+            DropStaleSounds();
+            LogService::Log("[AudioService] The sound device had stopped, and plays again.");
+            return;
+        }
+    }
+
+    // None, or one that will not start: looked for until there is one.
+    if (deviceWatch == nullptr)
+    {
+        LogService::Log("[AudioService] Looking for a sound device.");
+        deviceWatch = std::make_unique<DeviceWatch>();
+        return;
+    }
+    if (!deviceWatch->isThere.exchange(false, std::memory_order_relaxed))
+    {
+        return;
+    }
+    if (engineHolder->isDeviceOpen)
+    {
+        ma_device_uninit(&engineHolder->device);
+    }
+    engineHolder->isDeviceOpen = OpenDevice(engineHolder->engine, HeardBackends(), engineHolder->device);
+    if (engineHolder->isDeviceOpen)
+    {
+        deviceWatch.reset();
+        looksStopped = 0;
+        DropStaleSounds();
+        LogService::Log("[AudioService] A sound device is there, and is played to.");
+        return;
+    }
+    engineHolder->isDeviceOpen = OpenDevice(engineHolder->engine, {ma_backend_null}, engineHolder->device);
+}
+
+void AudioService::DropStaleSounds()
+{
+    for (Voice& voice : engineHolder->voices)
+    {
+        if (voice.isUsed && !voice.isLooping && !voice.isKept)
+        {
+            FreeVoice(voice);
+        }
+    }
 }
 
 void AudioService::Update()
@@ -119,6 +345,7 @@ void AudioService::Update()
     {
         return;
     }
+    LookAfterDevice();
     // One-shots at their end give their voice back.
     for (Voice& voice : engineHolder->voices)
     {
@@ -149,14 +376,19 @@ void AudioService::Update()
 
 void AudioService::Shutdown()
 {
+    deviceWatch.reset();
     if (isRunning)
     {
         StopAll();
+        // The device stops here, so what it plays is read no more.
+        if (engineHolder->isDeviceOpen)
+        {
+            ma_device_uninit(&engineHolder->device);
+        }
         for (int bus = 0; bus < static_cast<int>(AudioBus::Count); bus++)
         {
             ma_sound_group_uninit(&engineHolder->buses[bus]);
         }
-        // The device stops here, so the clips below are read no more.
         ma_engine_uninit(&engineHolder->engine);
     }
     isRunning = false;
@@ -176,6 +408,18 @@ AudioService::ClipId AudioService::CreateClip(std::vector<float> monoSamples, un
     clip.sampleRate = sampleRate;
     clips.push_back(std::move(clip));
     return static_cast<ClipId>(clips.size() - 1);
+}
+
+AudioService::ClipId AudioService::CreateStereoClip(std::vector<float> interleavedSamples, unsigned int sampleRate)
+{
+    // A last frame with one side alone is no frame.
+    interleavedSamples.resize(interleavedSamples.size() / 2 * 2);
+    const ClipId clip = CreateClip(std::move(interleavedSamples), sampleRate);
+    if (clip != InvalidClip)
+    {
+        clips.back().channels = 2;
+    }
+    return clip;
 }
 
 AudioService::ClipId AudioService::LoadClip(const std::string& path)
@@ -205,7 +449,8 @@ void AudioService::ReleaseClip(ClipId clip)
     }
 }
 
-AudioService::Voice* AudioService::StartVoice(ClipId clip, AudioBus bus, float volume, float pitch, bool isLooping)
+AudioService::Voice* AudioService::StartVoice(ClipId clip, AudioBus bus, float volume, float pitch, bool isLooping,
+                                              bool isKept)
 {
     if (!isRunning || clip < 0 || clip >= static_cast<ClipId>(clips.size()))
     {
@@ -222,8 +467,8 @@ AudioService::Voice* AudioService::StartVoice(ClipId clip, AudioBus bus, float v
         {
             continue;
         }
-        if (ma_audio_buffer_ref_init(ma_format_f32, 1, stored.samples.data(), stored.samples.size(), &voice.source) !=
-            MA_SUCCESS)
+        if (ma_audio_buffer_ref_init(ma_format_f32, stored.channels, stored.samples.data(),
+                                     stored.samples.size() / stored.channels, &voice.source) != MA_SUCCESS)
         {
             return nullptr;
         }
@@ -237,7 +482,7 @@ AudioService::Voice* AudioService::StartVoice(ClipId clip, AudioBus bus, float v
         ma_sound_config config = ma_sound_config_init_2(&engineHolder->engine);
         config.pDataSource = &voice.source;
         config.pInitialAttachment = &engineHolder->buses[static_cast<int>(bus)];
-        config.volumeSmoothTimeInPCMFrames = isLooping ? ma_engine_get_sample_rate(&engineHolder->engine) / 100 : 0;
+        config.volumeSmoothTimeInPCMFrames = isKept ? ma_engine_get_sample_rate(&engineHolder->engine) / 100 : 0;
         if (ma_sound_init_ex(&engineHolder->engine, &config, &voice.sound) != MA_SUCCESS)
         {
             ma_audio_buffer_ref_uninit(&voice.source);
@@ -245,6 +490,7 @@ AudioService::Voice* AudioService::StartVoice(ClipId clip, AudioBus bus, float v
         }
         voice.isUsed = true;
         voice.isLooping = isLooping;
+        voice.isKept = isKept;
         voice.isStream = false;
         voice.isPlaced = false;
         voice.clip = clip;
@@ -276,9 +522,18 @@ void AudioService::FreeVoice(Voice& voice)
     }
     voice.isUsed = false;
     voice.isLooping = false;
+    voice.isKept = false;
     voice.isStream = false;
     voice.isPlaced = false;
     voice.clip = InvalidClip;
+}
+
+AudioService::SoundHandle AudioService::HandleOf(const Voice& voice) const
+{
+    SoundHandle handle;
+    handle.index = static_cast<int>(&voice - engineHolder->voices);
+    handle.generation = voice.generation;
+    return handle;
 }
 
 AudioService::Voice* AudioService::VoiceOf(SoundHandle sound) const
@@ -298,7 +553,7 @@ bool AudioService::Play(ClipId clip, float volume)
 
 bool AudioService::Play(ClipId clip, AudioBus bus, float volume, float pitch)
 {
-    Voice* voice = StartVoice(clip, bus, volume, pitch, false);
+    Voice* voice = StartVoice(clip, bus, volume, pitch, false, false);
     if (voice == nullptr)
     {
         return false;
@@ -309,7 +564,7 @@ bool AudioService::Play(ClipId clip, AudioBus bus, float volume, float pitch)
 
 bool AudioService::PlayAt(ClipId clip, AudioBus bus, const glm::vec3& position, float volume, float pitch)
 {
-    Voice* voice = StartVoice(clip, bus, volume, pitch, false);
+    Voice* voice = StartVoice(clip, bus, volume, pitch, false, false);
     if (voice == nullptr)
     {
         return false;
@@ -323,16 +578,24 @@ bool AudioService::PlayAt(ClipId clip, AudioBus bus, const glm::vec3& position, 
 
 AudioService::SoundHandle AudioService::StartLoop(ClipId clip, AudioBus bus, float volume, float pitch)
 {
-    Voice* voice = StartVoice(clip, bus, volume, pitch, true);
+    Voice* voice = StartVoice(clip, bus, volume, pitch, true, true);
     if (voice == nullptr)
     {
         return SoundHandle();
     }
     ma_sound_start(&voice->sound);
-    SoundHandle handle;
-    handle.index = static_cast<int>(voice - engineHolder->voices);
-    handle.generation = voice->generation;
-    return handle;
+    return HandleOf(*voice);
+}
+
+AudioService::SoundHandle AudioService::StartOnce(ClipId clip, AudioBus bus, float volume, float pitch)
+{
+    Voice* voice = StartVoice(clip, bus, volume, pitch, false, true);
+    if (voice == nullptr)
+    {
+        return SoundHandle();
+    }
+    ma_sound_start(&voice->sound);
+    return HandleOf(*voice);
 }
 
 void AudioService::SetVolume(SoundHandle sound, float volume)
@@ -397,6 +660,7 @@ AudioService::SoundHandle AudioService::StartMusic(const std::string& path, floa
         }
         voice.isUsed = true;
         voice.isLooping = true;
+        voice.isKept = true;
         voice.isStream = true;
         voice.isPlaced = false;
         voice.clip = InvalidClip;
@@ -404,10 +668,7 @@ AudioService::SoundHandle AudioService::StartMusic(const std::string& path, floa
         ma_sound_set_looping(&voice.sound, MA_TRUE);
         ma_sound_set_volume(&voice.sound, std::max(0.0f, volume));
         ma_sound_start(&voice.sound);
-        SoundHandle handle;
-        handle.index = static_cast<int>(&voice - engineHolder->voices);
-        handle.generation = voice.generation;
-        return handle;
+        return HandleOf(voice);
     }
     return SoundHandle();
 }
@@ -502,6 +763,7 @@ AudioService::Stats AudioService::ReadStats() const
     {
         return stats;
     }
+    stats.isHeard = engineHolder->IsHeard() && ma_device_is_started(&engineHolder->device) == MA_TRUE;
     for (const Voice& voice : engineHolder->voices)
     {
         if (!voice.isUsed)

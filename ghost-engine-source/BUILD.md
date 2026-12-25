@@ -460,9 +460,11 @@ Windows traps:
   display awake while its window is in front, draws thirty frames a second at
   most while it is minimised, and, when Windows ends the session, has its
   game saved (`GameHost::SaveActiveGame`) first. For trying one:
-  `GHOST_MUTED=1` plays nothing aloud, and `GHOST_SLOW_LINKS_MS=<n>` makes
+  `GHOST_MUTED=1` plays nothing aloud, `GHOST_SLOW_LINKS_MS=<n>` makes
   every shader's link so much slower, as on a machine that has none of them
-  cached.
+  cached, and `GHOST_SOUND_DEVICE=late` starts it with no sound device and has
+  one come, `=lost` has the one it plays to stop (`get_state`'s
+  `audio.heard`).
 - **Flags.** `/utf-8 /permissive- /EHsc /Zc:__cplusplus` on every C++ file,
   for cl.exe and for the clang-cl a Mac builds the Windows half with (both set
   `MSVC`); the list sits in a quoted generator expression, since unquoted CMake

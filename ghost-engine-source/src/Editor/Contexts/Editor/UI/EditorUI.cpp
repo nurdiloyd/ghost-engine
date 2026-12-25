@@ -21,6 +21,7 @@
 #include "Contexts/Services/FrameTiming.h"
 #include "Contexts/Game/GameHost.h"
 #include "Infrastructure/Constants.h"
+#include "Infrastructure/GamepadMotors.h"
 #include "Infrastructure/Input.h"
 #include "Infrastructure/PointerCapture.h"
 #include "Contexts/Services/ScreenRecorder.h"
@@ -1267,6 +1268,13 @@ void EditorUI::Render()
             windowBridge->ReadGamepad(deviceGamepad);
         }
         agentServer->PublishGamepad(deviceGamepad);
+        Input::PublishWindowFocus(windowBridge->IsWindowFocused());
+        // What the game asked its motors for in the last game phase.
+        float rumbleLow = 0.0f;
+        float rumbleHigh = 0.0f;
+        Input::TakeGamepadRumble(rumbleLow, rumbleHigh);
+        const bool isRumbleFelt = !isModalOpen && windowBridge->IsWindowFocused() && !isAgentDriving;
+        GamepadMotors::Turn(isRumbleFelt ? rumbleLow : 0.0f, isRumbleFelt ? rumbleHigh : 0.0f);
     }
 
     // Publish the resolved pointer once per frame, before anything consumes it.

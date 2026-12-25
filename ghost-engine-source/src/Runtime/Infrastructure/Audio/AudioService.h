@@ -5,6 +5,7 @@
 #include <glm/vec3.hpp>
 
 #include <atomic>
+#include <chrono>
 #include <deque>
 #include <memory>
 #include <string>
@@ -33,6 +34,10 @@ enum class AudioBus
 // unit bar crossed, dozens per second of drawing, and re-decoding or re-copying
 // a buffer for each one would be the only expensive thing in the frame.
 //
+// The device is apart from the mixer, which goes on without one: a computer
+// with no speakers yet, headphones pulled out or a sleep in the middle of a
+// game cost it no sound but what was made meanwhile (LookAfterDevice).
+//
 // THREADING. Every call is the main thread's. miniaudio mixes on its own
 // audio thread and keeps its node graph safe across the two itself. A clip's
 // samples live in a deque, never moved, and are freed only once no sound
@@ -59,6 +64,8 @@ public:
     struct Stats
     {
         bool isRunning = false;
+        // Whether a device plays it.
+        bool isHeard = false;
         int playing = 0;
         int loops = 0;
         int placed = 0;
@@ -75,7 +82,7 @@ public:
 
     void Bind() override;
     // Frees what has finished: one-shots at their end, released clips nothing
-    // plays.
+    // plays; and takes a sound device up again.
     void Update() override;
     void Shutdown() override;
 
@@ -84,6 +91,9 @@ public:
     // strikes as a float array exactly like this. A clip at another rate is
     // resampled as it plays.
     ClipId CreateClip(std::vector<float> monoSamples, unsigned int sampleRate = SampleRate);
+    // The same in stereo, each frame's left sample and then its right: music.
+    // Placed in the world it is heard as one point, as any sound is.
+    ClipId CreateStereoClip(std::vector<float> interleavedSamples, unsigned int sampleRate = SampleRate);
 
     // Decodes a file (wav, flac, mp3, vorbis) to the same shape. Paths are
     // relative to the bundle's Resources directory, as Constants explains.
@@ -104,6 +114,9 @@ public:
 
     // A loop, playing until stopped; an invalid handle when every voice is busy.
     SoundHandle StartLoop(ClipId clip, AudioBus bus, float volume = 1.0f, float pitch = 1.0f);
+    // Heard once through and kept meanwhile, as a loop is, to be turned down
+    // or stopped: a piece of music. Once it has ended IsPlaying says so.
+    SoundHandle StartOnce(ClipId clip, AudioBus bus, float volume = 1.0f, float pitch = 1.0f);
     void SetVolume(SoundHandle sound, float volume);
     void SetPitch(SoundHandle sound, float pitch);
     // Heard from there from now on, or, with `isPlaced` false, from nowhere
@@ -171,13 +184,28 @@ private:
     {
         std::vector<float> samples;
         unsigned int sampleRate = SampleRate;
+        // 1, or 2 with each frame's samples side by side.
+        unsigned int channels = 1;
         bool isReleased = false;
     };
     struct Voice;
     Voice* VoiceOf(SoundHandle sound) const;
-    // A free voice set up to play `clip` on `bus`, or null.
-    Voice* StartVoice(ClipId clip, AudioBus bus, float volume, float pitch, bool isLooping);
+    // A free voice set up to play `clip` on `bus`, or null; `isKept` for one
+    // whose handle is handed out, so its volume glides when it is set.
+    Voice* StartVoice(ClipId clip, AudioBus bus, float volume, float pitch, bool isLooping, bool isKept);
+    SoundHandle HandleOf(const Voice& voice) const;
     void FreeVoice(Voice& voice);
+
+    // Once a few seconds: a device that stopped is started again, one that is
+    // gone is looked for, and one that has come is opened.
+    void LookAfterDevice();
+    // The one-shots asked for while no device took the mixer's frames, which
+    // would all be heard at once.
+    void DropStaleSounds();
+    struct DeviceWatch;
+    std::unique_ptr<DeviceWatch> deviceWatch;
+    std::chrono::steady_clock::time_point deviceLookedAt;
+    int looksStopped = 0;
 
     // miniaudio's types are kept out of this header; the engine lives behind a
     // pointer so nothing that plays a sound has to compile the library.

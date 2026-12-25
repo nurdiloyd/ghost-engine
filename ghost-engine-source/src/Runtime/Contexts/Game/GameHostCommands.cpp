@@ -1387,7 +1387,14 @@ void RegisterGameHostCommands(GameHost& gameHost)
                     axes[Input::GamepadAxisName(static_cast<GamepadAxis>(axis))] = pad.axes[axis];
                 }
             }
-            game["gamepad"] = {{"connected", pad.isConnected}, {"down", down}, {"axes", axes}};
+            float rumbleLow = 0.0f;
+            float rumbleHigh = 0.0f;
+            Input::ReadGamepadRumble(rumbleLow, rumbleHigh);
+            game["gamepad"] = {{"connected", pad.isConnected},
+                               {"kind", Input::GamepadKindName(Input::LastGamepadKind())},
+                               {"down", down},
+                               {"axes", axes},
+                               {"rumble", {rumbleLow, rumbleHigh}}};
         }
         // The project's meshes and textures (AssetService): those in, and
         // those asked for and still being read off the main thread.

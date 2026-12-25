@@ -46,6 +46,11 @@ namespace GLProgram
     // (SamplerCounts).
     GLuint LinkProgram(const char* vertexShaderSource, const char* fragmentShaderSource, const char* debugLabel);
 
+    // LinkProgram, with 0 answered for a program the driver refused, which is
+    // given back: for a pass that is left out when its program is not there.
+    GLuint LinkProgramOrNone(const char* vertexShaderSource, const char* fragmentShaderSource,
+                             const char* debugLabel);
+
     // A compute program of one stage (GL 4.3, or its extension), linked as
     // LinkProgram links: a failure logged and noted, and 0 answered for it.
     GLuint LinkComputeProgram(const char* computeShaderSource, const char* debugLabel);
