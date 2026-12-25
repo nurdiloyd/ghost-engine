@@ -39,7 +39,8 @@ in vec2 vPoint;
 in vec2 vUv;
 out vec4 FragColor;
 // WindowPainter::Mode: 0 a fill, 1 an inner glow, 2 a template, 3 a picture,
-// 4 a glyph, 5 a stroke (u_glowWidth its thickness), 6 a line that swells
+// 4 a glyph (u_glowWidth what a pixel is worth of its distances, 0 to have it
+// worked out), 5 a stroke (u_glowWidth its thickness), 6 a line that swells
 // (u_cornerRadius its least thickness, u_glowWidth its most).
 uniform int u_mode;
 uniform vec4 u_color;
@@ -76,9 +77,12 @@ void main()
     if (u_mode == 4)
     {
         // The atlas holds how far each texel is from the glyph's outline: the
-        // edge is where that crosses u_glyphEdge, a pixel soft.
+        // edge is where that crosses u_glyphEdge, a pixel soft. Worked out from
+        // the neighbours, a pixel is worth nothing where two of them lie as far
+        // from the middle of a stroke thinner than they are, and the stroke is
+        // lost: whoever draws that small says what it is worth.
         float signedDistance = u_glyphEdge - texture(u_texture, vUv).r;
-        float pixel = max(fwidth(signedDistance), 1e-6);
+        float pixel = max(u_glowWidth > 0.0 ? u_glowWidth : fwidth(signedDistance), 1e-6);
         float glyphCoverage = clamp(0.5 - signedDistance / pixel, 0.0, 1.0);
         if (glyphCoverage <= 0.0)
         {
@@ -275,10 +279,12 @@ void WindowPainter::DrawPicture(const TextureLoader::Texture& image, float x, fl
     DrawQuad(Mode::Image, x, y, width, height, 0.0f, tint, image.id, kPictureUvRect);
 }
 
-void WindowPainter::DrawOutline(const TextureLoader::Texture& distances, float x, float y, float width, float height,
-                                const glm::vec4& color)
+void WindowPainter::DrawOutline(const TextureLoader::Texture& distances, float distancePerTexel, float x, float y,
+                                float width, float height, const glm::vec4& color)
 {
-    DrawQuad(Mode::Glyph, x, y, width, height, 0.0f, color, distances.id, kPictureUvRect);
+    const float texelsPerPixel = static_cast<float>(distances.width) / std::max(width * pixelsPerPoint, 1.0f);
+    DrawQuad(Mode::Glyph, x, y, width, height, 0.0f, color, distances.id, kPictureUvRect, 0.0f,
+             distancePerTexel * texelsPerPixel);
 }
 
 void WindowPainter::DrawSwellingLine(const TextureLoader::Texture& profile, int line, float x, float middleY,

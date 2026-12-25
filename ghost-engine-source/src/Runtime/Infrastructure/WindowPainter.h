@@ -83,9 +83,10 @@ public:
     // A shape in a colour, its edge a pixel soft at any size: `distances` is a
     // picture of how far each of its pixels is from the shape's outline, as a
     // glyph's cell in the text's atlas is (GlyphAtlas::EdgeValue on the
-    // outline, more inside).
-    void DrawOutline(const TextureLoader::Texture& distances, float x, float y, float width, float height,
-                     const glm::vec4& color);
+    // outline, more inside), `distancePerTexel` more a pixel of the picture
+    // further in. A stroke thinner than a window pixel is as much fainter.
+    void DrawOutline(const TextureLoader::Texture& distances, float distancePerTexel, float x, float y, float width,
+                     float height, const glm::vec4& color);
 
     // A level line `width` points long whose thickness changes along it, as
     // much above `middleY` as below: `thin` points where the row `line` of

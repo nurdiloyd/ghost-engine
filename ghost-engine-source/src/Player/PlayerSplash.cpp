@@ -50,10 +50,11 @@ namespace
     const float NameHeight = 0.04908f;
     const float ThinLine = 0.13565f;
     const float ThickLine = 0.71045f;
-    // The name's picture: 1024 pixels of name across, and round it a few of
-    // what lies outside its outline.
+    // The name's picture: 1024 pixels of name across, round it a few of what
+    // lies outside its outline, and how much its value grows a pixel inwards.
     const float NamePicturePixels = 1024.0f;
     const float NamePicturePadding = 4.0f;
+    const float NamePictureDistance = 21.0f / 255.0f;
 
     float Progress(float time, float start, float length)
     {
@@ -213,7 +214,7 @@ void PlayerSplash::DrawEngineCard(float windowWidth, float windowHeight, float p
     // one to the next then made whole pixels, with every line's middle in the
     // middle of one, so that all of them are as thin and as sharp.
     const float pixels = std::max(pixelsPerPoint, 0.01f);
-    const float wanted = std::clamp(std::min(windowWidth, windowHeight) * 0.36f, 150.0f, 380.0f);
+    const float wanted = std::clamp(std::min(windowWidth, windowHeight) * 0.18f, 75.0f, 190.0f);
     const float step = std::max(std::round(wanted * LineStep * pixels), 3.0f) / pixels;
     const float length = step / LineStep;
     // The whole of it, the name's foot its lowest, centred on the window.
@@ -231,11 +232,11 @@ void PlayerSplash::DrawEngineCard(float windowWidth, float windowHeight, float p
                                  thick, LogoColor);
     }
 
-    // The name, as long as the lines.
+    // The name, as long as the lines, its top on a whole pixel.
     const float namePixel = length / NamePicturePixels;
-    const float nameY = firstMiddle - thin / 2.0f + length * NameTop;
-    painter.DrawOutline(nameImage, left - NamePicturePadding * namePixel, nameY - NamePicturePadding * namePixel,
-                        static_cast<float>(nameImage.width) * namePixel,
+    const float nameY = std::round((firstMiddle - thin / 2.0f + length * NameTop) * pixels) / pixels;
+    painter.DrawOutline(nameImage, NamePictureDistance, left - NamePicturePadding * namePixel,
+                        nameY - NamePicturePadding * namePixel, static_cast<float>(nameImage.width) * namePixel,
                         static_cast<float>(nameImage.height) * namePixel, LogoColor);
 }
 
