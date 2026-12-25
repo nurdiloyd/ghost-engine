@@ -426,7 +426,7 @@ void CommandRegistry::Bind()
         "default), fullscreen (macOS's own, a Space of its own) or windowed; `windowSize` [width, height] in points "
         "for windowed, 320 to 16384 each; `vsync`; `frameLimit`, the most frames a second, 20 to 1000, or 0 for "
         "none; `renderScale` 0.5 to 1, how many of the window's pixels the "
-        "game's 3D is drawn at before it is stretched to them, or 0 for auto (no more pixels than 1920 by 1080). "
+        "game's 3D is drawn at before it is stretched to them, or 0 for auto (no more pixels than 1920 by 1080, or than quality's autoLines have). "
         "What is left out stays. In the editor they are kept and change nothing, since the editor's window is its "
         "own. Answers with get_state's display.";
     setDisplay.category = "state";
@@ -445,8 +445,9 @@ void CommandRegistry::Bind()
              "What the picture is drawn with, each key optional: textureLargestSide (0 as authored, or 256 to 8192 "
              "texels), shadowMapSize (0 the engine's, or 1024 to 8192), samples (1, 2 or 4), ambientOcclusion, "
              "contactShadows, softShadows (booleans), lampShadows (how many lamps that cast shadows do, the "
-             "nearest first, 0 to 16), sharpness (0 to 1, for a render scale under 1). These apply in the editor "
-             "too."}}}}}};
+             "nearest first, 0 to 16), groundDetail (a boolean: a ground layer's grains, stones, speckle and "
+             "glitter), autoLines (540 to 2160, the lines of a sixteen to nine picture that a render scale of auto "
+             "keeps to), sharpness (0 to 1, for a render scale under 1). These apply in the editor too."}}}}}};
     Register(setDisplay, [this](const nlohmann::json& args, CommandReply reply)
     {
         WindowService* windowService = Contexts::Get<WindowService>();

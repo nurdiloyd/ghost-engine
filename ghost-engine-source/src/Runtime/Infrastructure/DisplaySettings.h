@@ -46,6 +46,14 @@ struct QualitySettings
     // How many lamps that cast shadows do, the nearest the camera first
     // (graphics-quality.md M4), 0 to 16.
     int lampShadows = 8;
+    // The smallest things on a ground layer, seen from a few metres: its
+    // grains, stones, pebbles, crumbs, speckle and glitter. Near the eye they
+    // are a third of what the ground costs, and the ground is half a picture
+    // that has little else drawn; off, none of them is.
+    bool groundDetail = true;
+    // What "auto" keeps the picture to (DisplaySettings::renderScale 0): the
+    // pixels of a sixteen to nine picture this many lines tall, 540 to 2160.
+    int autoLines = 1080;
     // How much a picture drawn at a render scale under 1 is sharpened as it
     // is stretched to the window, 0 to 1 (an edge-following upscale, FSR 1's
     // two passes: SceneUpscale).
@@ -56,6 +64,8 @@ struct QualitySettings
     static constexpr int MinimumShadowMapSize = 1024;
     static constexpr int MaximumShadowMapSize = 8192;
     static constexpr int MostLampShadows = 16;
+    static constexpr int MinimumAutoLines = 540;
+    static constexpr int MaximumAutoLines = 2160;
 };
 
 struct DisplaySettings
@@ -69,13 +79,12 @@ struct DisplaySettings
     int frameLimit = 0;
     // How many of the window's pixels the game's 3D is drawn at, across and
     // down, before it is stretched to the window: 0.5 to 1. Zero is "auto":
-    // the target kept to no more pixels than AutoRenderPixels.
+    // the target kept to no more pixels than its quality's autoLines have.
     float renderScale = 0.0f;
     QualitySettings quality;
 
     static constexpr float MinimumRenderScale = 0.5f;
     static constexpr float MaximumRenderScale = 1.0f;
-    static constexpr long long AutoRenderPixels = 1920LL * 1080LL;
     // The pixels down the editor's Game view is drawn at, whatever the
     // panel's size: 1920 x 1080 in a panel of sixteen to nine.
     static constexpr int EditorGameViewHeight = 1080;

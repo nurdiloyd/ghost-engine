@@ -40,7 +40,7 @@ public:
 
     // How many of the window's pixels a target `pixelWidth` by `pixelHeight`
     // is drawn at, across and down: the setting, or for "auto" what keeps the
-    // target to DisplaySettings::AutoRenderPixels; 1 in the editor.
+    // target to the quality's autoLines; 1 in the editor.
     float RenderScaleFor(int pixelWidth, int pixelHeight) const;
     // Where the settings are kept, empty in the editor.
     const std::string& SettingsPath() const { return settingsPath; }

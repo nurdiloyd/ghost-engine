@@ -127,6 +127,11 @@ namespace
         {
             return "quality.lampShadows is 0 to " + std::to_string(QualitySettings::MostLampShadows) + ".";
         }
+        if (quality.autoLines < QualitySettings::MinimumAutoLines || quality.autoLines > QualitySettings::MaximumAutoLines)
+        {
+            return "quality.autoLines is " + std::to_string(QualitySettings::MinimumAutoLines) + " to " +
+                   std::to_string(QualitySettings::MaximumAutoLines) + ".";
+        }
         return std::string();
     }
 }
@@ -140,6 +145,8 @@ nlohmann::json QualityJson(const QualitySettings& quality)
             {"contactShadows", quality.contactShadows},
             {"softShadows", quality.softShadows},
             {"lampShadows", quality.lampShadows},
+            {"groundDetail", quality.groundDetail},
+            {"autoLines", quality.autoLines},
             {"sharpness", quality.sharpness}};
 }
 
@@ -170,6 +177,8 @@ void ReadQualityJson(const nlohmann::json& json, QualitySettings& quality)
     readBool("contactShadows", quality.contactShadows);
     readBool("softShadows", quality.softShadows);
     readInt("lampShadows", quality.lampShadows);
+    readBool("groundDetail", quality.groundDetail);
+    readInt("autoLines", quality.autoLines);
     if (json.contains("sharpness") && json["sharpness"].is_number())
     {
         quality.sharpness = json["sharpness"].get<float>();
@@ -371,7 +380,8 @@ float WindowService::RenderScaleFor(int pixelWidth, int pixelHeight) const
         return settings.renderScale;
     }
     double pixels = static_cast<double>(pixelWidth) * static_cast<double>(pixelHeight);
-    double scale = std::sqrt(static_cast<double>(DisplaySettings::AutoRenderPixels) / pixels);
+    const double lines = static_cast<double>(settings.quality.autoLines);
+    double scale = std::sqrt(lines * lines * 16.0 / 9.0 / pixels);
     return static_cast<float>(std::clamp(scale, static_cast<double>(DisplaySettings::MinimumRenderScale),
                                          static_cast<double>(DisplaySettings::MaximumRenderScale)));
 }
