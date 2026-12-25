@@ -543,6 +543,7 @@ void CommandRegistry::Bind()
             buses[AudioService::BusName(static_cast<AudioBus>(bus))] = audio->BusVolume(static_cast<AudioBus>(bus));
         }
         return nlohmann::json{{"running", stats.isRunning},
+                              {"heard", stats.isHeard},
                               {"playing", stats.playing},
                               {"loops", stats.loops},
                               {"placed", stats.placed},
