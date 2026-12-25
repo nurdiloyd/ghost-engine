@@ -391,11 +391,6 @@ namespace
 #endif
     }
 
-    // What the manifest's "exportLeavesOut" names: the project's own files a
-    // player has no use for — its tests, its tools, its notes — as paths
-    // relative to the project, a folder or a file, at any depth. A path that
-    // is absolute or climbs out of the project is not the project's, and is
-    // passed over.
     // Whether an export encodes the project's models' images into itself
     // (sands-engine.md E87): it does, unless the manifest's
     // "exportEncodesTextures" is false, for a project that would rather its
@@ -451,7 +446,14 @@ namespace
         return manifest["exportKeepsModelImages"].get<bool>();
     }
 
-    std::vector<std::filesystem::path> ReadExportLeavesOut(const std::filesystem::path& projectDirectory)
+    // What the manifest's list `key` names: "exportLeavesOut", the project's
+    // own files a player has no use for — its tests, its tools, its notes —
+    // and "shippingLeavesOut", what only a development build of the game reads
+    // (ProjectBuilder::Kind), which a development export carries and a
+    // shipping one does not. Paths relative to the project, a folder or a
+    // file, at any depth. A path that is absolute or climbs out of the
+    // project is not the project's, and is passed over.
+    std::vector<std::filesystem::path> ReadLeavesOut(const std::filesystem::path& projectDirectory, const char* key)
     {
         std::vector<std::filesystem::path> leavesOut;
         std::ifstream manifestIn(projectDirectory / "project.json");
@@ -460,11 +462,11 @@ namespace
             return leavesOut;
         }
         nlohmann::json manifest = nlohmann::json::parse(manifestIn, nullptr, false);
-        if (!manifest.is_object() || !manifest.contains("exportLeavesOut") || !manifest["exportLeavesOut"].is_array())
+        if (!manifest.is_object() || !manifest.contains(key) || !manifest[key].is_array())
         {
             return leavesOut;
         }
-        for (const nlohmann::json& entry : manifest["exportLeavesOut"])
+        for (const nlohmann::json& entry : manifest[key])
         {
             if (!entry.is_string())
             {
@@ -944,7 +946,7 @@ std::string EditorUIExportScene::FindChangeSince(const std::string& projectDirec
     // is built from it. The manifest is the key's.
     const std::vector<std::string> notCarried = {"export", "build", "cache", "project_log.txt", "project.json"};
     fs::path root = fs::u8path(projectDirectory);
-    std::vector<fs::path> leavesOut = ReadExportLeavesOut(root);
+    std::vector<fs::path> leavesOut = ReadLeavesOut(root, "exportLeavesOut");
     auto isUnder = [](const fs::path& relative, const fs::path& folder)
     {
         return std::mismatch(folder.begin(), folder.end(), relative.begin(), relative.end()).first == folder.end();
@@ -1444,12 +1446,15 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
             return true;
         };
 
-        // The module first: the one the editor runs, from the cache, or a
-        // fresh build when the cache has let it go — for Windows from a Mac,
-        // the same code cross-built. A project that does not build is not
-        // shipped, and finding that out first means nothing has been copied
-        // yet.
-        ProjectBuilder::Result built = builder->BuildNow(project, target);
+        // The module first, from the cache or a fresh build: for a development
+        // export the kind the editor runs, for a shipping one its own, with
+        // what the game keeps for its developers left out of the compile
+        // (ProjectBuilder::Kind) — for Windows from a Mac, the same code
+        // cross-built. A project that does not build is not shipped, and
+        // finding that out first means nothing has been copied yet.
+        ProjectBuilder::Result built =
+            builder->BuildNow(project, target,
+                              development ? ProjectBuilder::Kind::Development : ProjectBuilder::Kind::Shipping);
         if (!built.Succeeded())
         {
             LogService::Log("[Build] The game did not build:\n" + built.diagnostics);
@@ -1607,7 +1612,8 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
         // module the player opens, and every file beside it the game may load
         // — its scene, its assets. Not its code, which is in the module, nor
         // the chat, an earlier export, anything hidden, or what its manifest's
-        // "exportLeavesOut" names.
+        // "exportLeavesOut" names, nor in a shipping export its
+        // "shippingLeavesOut".
         if (isCancelled())
         {
             return;
@@ -1637,7 +1643,14 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
                 return;
             }
         }
-        for (const std::filesystem::path& relative : ReadExportLeavesOut(project.directory))
+        std::vector<std::filesystem::path> leavesOut = ReadLeavesOut(project.directory, "exportLeavesOut");
+        if (!development)
+        {
+            const std::vector<std::filesystem::path> developmentOnly =
+                ReadLeavesOut(project.directory, "shippingLeavesOut");
+            leavesOut.insert(leavesOut.end(), developmentOnly.begin(), developmentOnly.end());
+        }
+        for (const std::filesystem::path& relative : leavesOut)
         {
             std::error_code removeError;
             std::filesystem::remove_all(projectInBundle / relative, removeError);

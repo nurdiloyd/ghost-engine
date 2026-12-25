@@ -246,12 +246,13 @@ void LocalDataService::SaveProjectToDisk(const SavedProject& project)
     {
         manifest["optimization"] = project.optimization;
     }
-    // Kept as the project wrote them: only an export reads the first and the
-    // fourth (the project's own number, which names its export), only its
-    // player the third, and only the project's map the second (its own nodes,
-    // project-flow.md M4 d). The fifth, the game's Steam app, is its player's
+    // Kept as the project wrote them: only an export reads the first two and
+    // the fifth (the project's own number, which names its export), only its
+    // player the fourth, and only the project's map the third (its own nodes,
+    // project-flow.md M4 d). The sixth, the game's Steam app, is its player's
     // and its export's (sands-engine.md E12).
-    for (const char* key : {"exportLeavesOut", "nodes", "studioSplash", "version", "steamAppId"})
+    for (const char* key :
+         {"exportLeavesOut", "shippingLeavesOut", "nodes", "studioSplash", "version", "steamAppId"})
     {
         if (existing.is_object() && existing.contains(key))
         {
