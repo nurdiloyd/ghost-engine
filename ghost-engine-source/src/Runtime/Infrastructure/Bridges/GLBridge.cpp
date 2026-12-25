@@ -846,7 +846,18 @@ bool GLBridge::IsWindowFocused() const
     {
         return isFocused;
     }
-    return m_window != nullptr && glfwGetWindowAttrib(m_window, GLFW_FOCUSED) == GLFW_TRUE;
+    if (m_window == nullptr || glfwGetWindowAttrib(m_window, GLFW_FOCUSED) != GLFW_TRUE)
+    {
+        return false;
+    }
+#ifdef _WIN32
+    // GLFW asks for its own thread's active window, which a window opened
+    // while the user is at another program is too, though Windows left that
+    // one in front: the keys go there, and this one is behind it.
+    return GetForegroundWindow() == glfwGetWin32Window(m_window);
+#else
+    return true;
+#endif
 }
 
 namespace
