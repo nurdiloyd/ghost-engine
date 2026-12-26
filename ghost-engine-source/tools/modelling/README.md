@@ -154,7 +154,7 @@ python -I ghost-engine-source/tools/modelling/pipeline.py approve cone design --
 python -I ghost-engine-source/tools/modelling/pipeline.py prompt toolbox views       # from object.json's "look"
 python -I ghost-engine-source/tools/modelling/pipeline.py run toolbox model --spend   # its views
 python -I ghost-engine-source/tools/modelling/pipeline.py run toolbox model           # built, and made for the game
-python -I ghost-engine-source/tools/modelling/pipeline.py views toolbox              # the views' boxes, for cuts, and their sizes held together
+python -I ghost-engine-source/tools/modelling/pipeline.py views toolbox              # the views' boxes, for cuts
 python -I ghost-engine-source/tools/modelling/pipeline.py file toolbox sheet_full "{drafts}/turn-02.jpg"
 python -I ghost-engine-source/tools/modelling/pipeline.py steps-map head --places '{"place": [64, 32]}'  # a box of its step map, in steps-map.json
 python -I ghost-engine-source/tools/modelling/pipeline.py objects-map --id new --at 416 160   # a box of the objects' map, in objects-map.json
