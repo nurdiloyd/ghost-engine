@@ -3,9 +3,9 @@ The build of an object with a recipe.json is combine.py's (combined-modelling.md
 
 Each runner takes the object and its options and answers the numbers the step keeps; what it writes are the
 step's outputs (core.STEPS).  A drawing costs money (the project's drawing tool, modelling.json's "draw": Sands'
-is Gemini's Nano Banana), so the three
-steps that draw (ideas, sheet, closeups) refuse without spend=True; dry_run prints the commands and runs nothing.  Every run's output
-goes to a log in the object's drafts, {drafts}/logs/<step>-<run>.log.
+is Gemini's Nano Banana), so what
+draws (the look's ideas, the views, a close-up) refuses without spend=True; dry_run prints the commands and runs
+nothing.  Every run's output goes to a log in the object's drafts, {drafts}/logs/<step>-<run>.log.
 """
 import json
 import os
@@ -101,16 +101,22 @@ def CopyRecord(source, target):
         shutil.copyfile(source + ".prompt.txt", target + ".prompt.txt")
 
 
-# ---- ideas: candidate looks from the brief, drawn at 1K, laid as one gallery; the user picks one
+# ---- brief: written, or not yet
+def Brief(thing, dry_run=False, **unused):
+    """Which of the brief's headings nothing is written under yet (core.Unanswered)."""
+    return {"unanswered": thing.Unanswered()}
+
+
+# ---- look: candidate looks from the brief, drawn at 1K, laid as one gallery; the user picks one
 def Ideas(thing, spend=False, dry_run=False, count=None, source=None, **unused):
     """Draw count new ideas (four unless asked) from prompts/ideas.txt, numbered after those drawn before; with
     source (an idea's name) each is an edit of that idea, the prompt saying what to change."""
-    NeedsSpend("ideas", spend, dry_run)
+    NeedsSpend("look", spend, dry_run)
     count = int(count or IDEAS_AT_ONCE)
     folder = thing.PathOf("ideas_folder")
     prompt = thing.PathOf("ideas_prompt")
     if not os.path.exists(prompt):
-        raise PipelineError("ideas need their prompt: {0} (pipeline.py prompt {1} ideas)".format(
+        raise PipelineError("the look needs its prompt: {0} (pipeline.py prompt {1} look)".format(
             thing.FileOf("ideas_prompt"), thing.name))
     picture = None
     if source:
@@ -127,7 +133,7 @@ def Ideas(thing, spend=False, dry_run=False, count=None, source=None, **unused):
                   ["--prompt-file", prompt, "--out", out, "--size", IDEA_SIZE, "--aspect", IDEA_ASPECT]
         if not dry_run:
             os.makedirs(folder, exist_ok=True)
-        Call(thing, "ideas", command, dry_run)
+        Call(thing, "look", command, dry_run)
         drawn.append(os.path.basename(out)[:-4])
     if dry_run:
         return {}
@@ -155,26 +161,13 @@ def LayIdeas(thing):
     laid.save(thing.PathOf("ideas"), quality=90)
 
 
-# ---- look: the picked idea copied as the look the sheet is drawn from (free)
-def Look(thing, dry_run=False, **unused):
+def Look(thing, dry_run=False, **options):
+    """Candidate looks drawn for the user to pick from; a part's look is its cut of the set's, or its own picture."""
     if thing.data.get("parent") and thing.data.get("look_source"):
         return OwnLook(thing, dry_run)
     if thing.data.get("parent") and thing.data.get("cut"):
         return CutLook(thing, dry_run)
-    chosen = thing.Chosen()
-    if not chosen:
-        raise PipelineError("no idea picked yet: the user picks one in the editor's modelling panel (or pipeline.py approve {0} ideas "
-                            "--choice idea-NN --words ...)".format(thing.name))
-    source = os.path.join(thing.PathOf("ideas_folder"), chosen + ".jpg")
-    if dry_run:
-        print("would copy {0} to {1}".format(source, thing.FileOf("look")))
-        return {}
-    os.makedirs(os.path.dirname(thing.PathOf("look")), exist_ok=True)
-    shutil.copyfile(source, thing.PathOf("look"))
-    CopyRecord(source, thing.PathOf("look"))
-    from PIL import Image
-    with Image.open(source) as picture:
-        return {"chosen": chosen, "size": list(picture.size)}
+    return Ideas(thing, dry_run=dry_run, **options)
 
 
 def OwnLook(thing, dry_run=False):
@@ -208,7 +201,7 @@ def CutLook(thing, dry_run=False):
             "size": [cut[2] - cut[0], cut[3] - cut[1]]}
 
 
-# ---- sheet: the overall sheet, one draw of the look at 4K
+# ---- views: the look from each side, one draw of it at 4K, each view cut out of it
 def SheetLayout(prompt_path):
     """How a sheet drawn from this prompt lays its views (review-sheet.py's LAYOUTS, modelling-pipeline.md D11):
     eight in four columns when it asks for the bottom plan (templates/sheet.txt since 2026-12-20), else six in
@@ -217,25 +210,50 @@ def SheetLayout(prompt_path):
         return "4x2" if "bottom plan view" in file.read() else "3x2"
 
 
-def Sheet(thing, spend=False, dry_run=False, **unused):
-    NeedsSpend("sheet", spend, dry_run)
+def Views(thing, spend=False, dry_run=False, **unused):
+    NeedsSpend("views", spend, dry_run)
     draft = NextDraft(os.path.dirname(thing.PathOf("sheet_full")), "turn")
-    Draw(thing, "sheet", thing.PathOf("look"), thing.PathOf("sheet_prompt"), draft, SHEET_SIZE, SHEET_ASPECT, dry_run)
+    Draw(thing, "views", thing.PathOf("look"), thing.PathOf("sheet_prompt"), draft, SHEET_SIZE, SHEET_ASPECT, dry_run)
     if dry_run:
         return {}
-    # Its views are read in the layout its prompt asked for, every reader after it (sheetviews.ReadAs).
+    # They are read in the layout their prompt asked for, by every reader after it (sheetviews.ReadAs).
     thing.data["sheet_layout"] = SheetLayout(thing.PathOf("sheet_prompt"))
     shutil.copyfile(draft, thing.PathOf("sheet_full"))
     kept = SaveScaled(draft, thing.PathOf("sheet"), half=True)
     CopyRecord(draft, thing.PathOf("sheet"))
-    numbers = {"draft": os.path.basename(draft), "kept": list(kept), "layout": thing.data["sheet_layout"]}
-    numbers["views_agree"] = ViewsAgree(thing)
-    return numbers
+    return {"draft": os.path.basename(draft), "kept": list(kept), "layout": thing.data["sheet_layout"],
+            "views": CutViews(thing), "views_agree": ViewsAgree(thing)}
+
+
+def CutViews(thing):
+    """Each view cut out of the sheet as a picture of its own, {images}/views/<view>.jpg: their names."""
+    import sheetviews
+    from PIL import Image
+    sheet = Image.open(thing.PathOf("sheet_full")).convert("RGB")
+    folder = thing.PathOf("views")
+    try:
+        boxes, _ = sheetviews.SheetViews(sheet, thing.data.get("hidden_views", []), thing.data.get("sheet_layout"))
+    except SystemExit as error:
+        print("the views could not be told apart: {0}".format(error))
+        return []
+    os.makedirs(folder, exist_ok=True)
+    cut = []
+    for view, box in zip(sheetviews.ViewsOf(boxes), boxes):
+        if box is None:
+            continue
+        margin = max(8, round(0.04 * max(box[2] - box[0], box[3] - box[1])))
+        area = (max(0, box[0] - margin), max(0, box[1] - margin),
+                min(sheet.width, box[2] + margin), min(sheet.height, box[3] + margin))
+        picture = sheet.crop(area)
+        picture.thumbnail((CLOSEUP_KEPT, CLOSEUP_KEPT), Image.LANCZOS)
+        picture.save(os.path.join(folder, view + ".jpg"), quality=92)
+        cut.append(view)
+    return cut
 
 
 def ViewsAgree(thing):
     """The sizes the sheet's orthographic views must share, held against one another (sheetviews.Agreement,
-    modelling-pipeline.md D13), for nothing, told with the sheet before the user is asked to pass it.  A sheet whose
+    modelling-pipeline.md D13), for nothing, told with the sheet before it is checked.  A sheet whose
     views cannot be read is told so: the drawing is paid for and kept whatever the check makes of it."""
     import sheetviews
     from PIL import Image
@@ -247,7 +265,8 @@ def ViewsAgree(thing):
     return sheetviews.Agreement(found, thing.data["size"])
 
 
-# ---- closeups: each panel an edit of its own cut of the overall sheet, then laid as one sheet
+# ---- a close-up of a part the views do not say, asked for when the build or the review needs one: each panel an
+# edit of its own cut of the views, then laid as one sheet (pipeline.py closeup)
 def ReadSpec(thing):
     with open(thing.PathOf("closeups_spec"), encoding="utf-8") as file:
         spec = json.load(file)
@@ -260,7 +279,7 @@ def ReadSpec(thing):
     return spec
 
 
-def Closeups(thing, spend=False, dry_run=False, only=None, **unused):
+def Closeups(thing, spend=False, dry_run=False, only=None):
     from PIL import Image
     spec = ReadSpec(thing)
     panels = spec["panels"]
@@ -277,7 +296,7 @@ def Closeups(thing, spend=False, dry_run=False, only=None, **unused):
         kept = os.path.join(images, panel["id"] + ".jpg")
         if wanted is None and os.path.exists(kept) or wanted is not None and panel["id"] not in wanted:
             continue
-        NeedsSpend("closeups", spend, dry_run)
+        NeedsSpend("a close-up", spend, dry_run)
         cut = os.path.join(images, "cut-" + panel["id"] + ".jpg")
         x0, y0, x1, y1 = panel["cut"]
         if not dry_run:
@@ -286,7 +305,7 @@ def Closeups(thing, spend=False, dry_run=False, only=None, **unused):
         prompt = os.path.join(object_folder, *panel["prompt"].split("/"))
         if not os.path.exists(prompt):
             raise PipelineError("panel {0}: its prompt {1} is missing".format(panel["id"], prompt))
-        Draw(thing, "closeups", cut, prompt, draft, CLOSEUP_SIZE, panel.get("aspect", "1:1"), dry_run)
+        Draw(thing, "views", cut, prompt, draft, CLOSEUP_SIZE, panel.get("aspect", "1:1"), dry_run)
         if not dry_run:
             SaveScaled(draft, kept, longest=CLOSEUP_KEPT)
             CopyRecord(draft, kept)
@@ -319,13 +338,12 @@ def LayCloseups(thing, spec):
     laid.save(thing.PathOf("closeups"), quality=92)
 
 
-# ---- build, optimize and bake: the object's build script in Blender
+# ---- build, assemble and game: the object's build script in Blender, or its graph
 def RunScript(thing, step, out_key, stats_key, model_key, bake, dry_run, budget=None, joints=None):
-    """The build script run into out_key.  With a budget (the optimize, the last step before the place) it is
-    told the object's triangle budget, --budget N, and makes the model the game draws within it, its maps baked
-    from the full model; without one (the build and the bake) it makes the model with no budget at all.  With
-    joints (a set's part's match, and its optimize after it) it is told --match <the set's joints as a JSON file>
-    and builds the part to them in place of the drawing's sizes where they differ."""
+    """The build script run into out_key.  With a budget (the game's model) it is told the object's triangle budget,
+    --budget N, and makes the model the game draws within it, its maps baked from the full model; without one (the
+    build) it makes the model with no budget at all.  With joints (a set's part) it is told --match <the set's
+    joints as a JSON file> and builds the part to them where its drawing differs."""
     out = thing.PathOf(out_key)
     stats = thing.PathOf(stats_key)
     command = [Blender(thing.root), "-b", "--factory-startup", "-t", "4", "--python", thing.PathOf("script"), "--",
@@ -375,20 +393,36 @@ def Materials(thing, model_key):
         return {"library": None, "read": {}, "problems": [str(error)]}
 
 
+def JointsOf(thing, dry_run=False):
+    """The part's set's joints written where its build script reads them, or None when it has none to meet."""
+    if not thing.HasJoints() or thing.HasRecipe() or thing.data.get("joined"):
+        return None
+    return WriteJoints(thing, dry_run)
+
+
 def Build(thing, dry_run=False, **unused):
-    if thing.HasGraph():
+    if thing.HasRecipe():
         # A recipe's build is its graph run to its model (combined-modelling.md D1, D13), and spends nothing
-        # whatever the run was allowed (D9).  A set's is too (D37): its parts' checked models, put together by
-        # its recipe's assemble where its assembly says (G82 k c), the recipe written or reckoned from its parts.
+        # whatever the run was allowed (D9).
         import combine
         numbers = combine.Build(thing, dry_run=dry_run)
-        # A set's parts against one another, where the assemble put each under the empty of its name.
-        if thing.IsSet() and not dry_run and os.path.exists(thing.PathOf("check_model")):
-            numbers["fit"] = Fit(thing)
     else:
-        numbers = RunScript(thing, "build", "check", "check_stats", "check_model", False, dry_run)
-    if thing.data.get("kind") == "vehicle" and not dry_run and os.path.exists(thing.PathOf("check_model")):
+        numbers = RunScript(thing, "build", "build_folder", "build_stats", "build_model", True, dry_run,
+                            joints=JointsOf(thing, dry_run))
+    if thing.data.get("kind") == "vehicle" and not dry_run and os.path.exists(thing.PathOf("build_model")):
         numbers["clearance"] = Clearance(thing)
+    return numbers
+
+
+def Assemble(thing, dry_run=False, **unused):
+    """A set's parts' models put together by its graph where its assembly says (combined-modelling.md D37), and held
+    against one another there."""
+    import combine
+    numbers = combine.Build(thing, dry_run=dry_run)
+    if dry_run or not os.path.exists(thing.PathOf("build_model")):
+        return numbers
+    os.makedirs(thing.PathOf("check"), exist_ok=True)
+    numbers["fit"] = Fit(thing)
     return numbers
 
 
@@ -396,10 +430,11 @@ def Clearance(thing):
     """A vehicle's wheels against the rest of it, at rest and steered to its lock (clearance.py): no view
     of the sheet shows a wheel sunk into the body (Sands' Sand Kart, G85 b)."""
     answer = os.path.join(thing.PathOf("check"), "clearance.json")
+    os.makedirs(thing.PathOf("check"), exist_ok=True)
     if os.path.exists(answer):
         os.remove(answer)
     Call(thing, "build", [Blender(thing.root), "-b", "--factory-startup", "--python-exit-code", "1", "--python",
-                          project.Tool("clearance.py"), "--", thing.PathOf("check_model"), answer,
+                          project.Tool("clearance.py"), "--", thing.PathOf("build_model"), answer,
                           json.dumps(thing.data.get("wheels", {}))])
     with open(answer, encoding="utf-8") as file:
         found = json.load(file)
@@ -413,95 +448,60 @@ def Fit(thing):
     answer = os.path.join(thing.PathOf("check"), "fit.json")
     if os.path.exists(answer):
         os.remove(answer)
-    Call(thing, "build", [Blender(thing.root), "-b", "--factory-startup", "--python-exit-code", "1", "--python",
-                          project.Tool("fit.py"), "--", thing.PathOf("check_model"), answer,
-                          json.dumps(thing.data.get("fit", {}))])
+    Call(thing, "assemble", [Blender(thing.root), "-b", "--factory-startup", "--python-exit-code", "1", "--python",
+                             project.Tool("fit.py"), "--", thing.PathOf("build_model"), answer,
+                             json.dumps(thing.data.get("fit", {}))])
     with open(answer, encoding="utf-8") as file:
         return json.load(file)
 
 
-def Optimize(thing, dry_run=False, **unused):
-    """The last thing done to the model (Sands' user, 2026-12-18: "point optimizasyonu her şeyden sonra olacak"):
-    reviewed at full detail, it is cut to the object's triangle budget by its build script run again with
-    --budget and the bake, so its maps are baked from the full model, and shown beside the full model it was cut
-    from for the user's word (optimize_review).  A set's is its parts': each is cut by its own, and nothing is
-    run.  A recipe's game mesh is its bake's (combined-modelling.md D39 c), taken as it is."""
+def Game(thing, dry_run=False, **unused):
+    """The model the game draws: once the user has passed the model at full detail, its build script is run again
+    with --budget, its maps baked from the full model, and the two are laid side by side (game_review) for the
+    check.  A set's is its parts': each is cut by its own, and nothing is run.  A recipe's is its build, taken as
+    it is."""
     if thing.IsSet():
         if dry_run:
-            print("would pass on its parts' optimize: " + ", ".join(thing.Parts()))
+            print("would pass on its parts' game: " + ", ".join(thing.Parts()))
             return {}
         return {"parts": thing.Parts()}
     if thing.HasRecipe():
         if dry_run:
-            print("would take {0} as {1}".format(thing.FileOf("bake_model"), thing.FileOf("optimize_model")))
+            print("would take {0} as {1}".format(thing.FileOf("build_model"), thing.FileOf("game_model")))
             return {}
-        os.makedirs(thing.PathOf("optimize"), exist_ok=True)
-        for source, target in (("bake_model", "optimize_model"), ("bake_stats", "optimize_stats")):
+        os.makedirs(thing.PathOf("game_folder"), exist_ok=True)
+        for source, target in (("build_model", "game_model"), ("build_stats", "game_stats")):
             shutil.copyfile(thing.PathOf(source), thing.PathOf(target))
-        with open(thing.PathOf("optimize_stats"), encoding="utf-8") as file:
+        with open(thing.PathOf("game_stats"), encoding="utf-8") as file:
             numbers = json.load(file)
     else:
-        # A part matched to its set's joints is cut as matched (modelling-pipeline.md D12).
-        joints = WriteJoints(thing, dry_run) if thing.Matched() else None
-        numbers = RunScript(thing, "optimize", "optimize", "optimize_stats", "optimize_model", True, dry_run,
+        joints = WriteJoints(thing, dry_run) if thing.HasJoints() else None
+        numbers = RunScript(thing, "game", "game_folder", "game_stats", "game_model", True, dry_run,
                             budget=thing.data["budget"], joints=joints)
-    if not dry_run and not os.path.exists(thing.PathOf("optimize_model")):
+    if not dry_run and not os.path.exists(thing.PathOf("game_model")):
         return numbers
     # The cut model beside the full one, from the review's directions: the full model's renders on the left, the
     # cut one's on the right, each laid where the review laid it on the sheet.
-    Call(thing, "optimize", [sys.executable, "-I", project.Tool("review-sheet.py"), "--model",
-                             thing.PathOf("optimize_model"), "--against", thing.PathOf("matched_model"),
-                             "--sheet", thing.PathOf("sheet"), "--out", thing.PathOf("optimize_review")] +
-         ReviewViews(thing, thing.PathOf("bake_model"), dry_run=dry_run), dry_run)
-    if not dry_run and os.path.exists(thing.PathOf("bake_stats")):
-        with open(thing.PathOf("bake_stats"), encoding="utf-8") as file:
+    full = thing.PathOf("assembled_model")
+    Call(thing, "game", [sys.executable, "-I", project.Tool("review-sheet.py"), "--model",
+                         thing.PathOf("game_model"), "--against", full,
+                         "--sheet", thing.PathOf("sheet"), "--out", thing.PathOf("game_review")] +
+         ReviewViews(thing, full, dry_run=dry_run), dry_run)
+    if not dry_run and os.path.exists(thing.PathOf("build_stats")):
+        with open(thing.PathOf("build_stats"), encoding="utf-8") as file:
             numbers["full_tris"] = json.load(file).get("tris")
     return numbers
 
 
 def WriteJoints(thing, dry_run=False):
-    """The part's set's joints written where its build script reads them, {drafts}/match/joints.json: its path."""
+    """The part's set's joints written where its build script reads them, {drafts}/check/joints.json: its path."""
     joints = thing.SetJoints()
-    path = thing.PathOf("match_joints")
+    path = thing.PathOf("joints")
     if not dry_run:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8", newline="\n") as file:
             file.write(json.dumps(joints, indent=1, sort_keys=True) + "\n")
     return path
-
-
-def Match(thing, dry_run=False, **unused):
-    """A set's part brought to its set's joints (Sands' user, 2026-12-21: "diğer modeller'le eşitleme, için
-    pipeline'a yeni bir adım ekleyelim"; how, "Hep Codex'e düzeltme"): its build script, mended by Codex to take
-    --match, run again with the set's joints and the bake, at full detail, into {drafts}/match/; then the matched
-    model laid beside the model as drawn (the bake), the drawn on the left, the matched on the right (match.jpg),
-    for the user's word.  A set's is its parts': each is matched by its own, and nothing is run."""
-    if thing.IsSet():
-        if dry_run:
-            print("would pass on its parts' match: " + ", ".join(thing.Parts()))
-            return {}
-        return {"parts": thing.Parts()}
-    joints = WriteJoints(thing, dry_run)
-    numbers = RunScript(thing, "match", "match", "match_stats", "match_model", True, dry_run, joints=joints)
-    if not dry_run and not os.path.exists(thing.PathOf("match_model")):
-        return numbers
-    Call(thing, "match", [sys.executable, "-I", project.Tool("review-sheet.py"), "--model",
-                          thing.PathOf("match_model"), "--against", thing.PathOf("bake_model"),
-                          "--sheet", thing.PathOf("sheet"), "--out", thing.PathOf("match_review")] +
-         ReviewViews(thing, thing.PathOf("bake_model"), dry_run=dry_run), dry_run)
-    if not dry_run:
-        numbers["joints"] = thing.SetJoints()
-    return numbers
-
-
-def Bake(thing, dry_run=False, **unused):
-    if thing.HasGraph():
-        # The bake of a graph is its game mesh's (combined-modelling.md D39 c): a set's is its parts' baked
-        # models put together; one model's is refused until M5 builds it.
-        import combine
-        return combine.Bake(thing, dry_run=dry_run)
-    # At full detail, with no budget, for the review; at the budget only when it was optimized first (BakeBudget).
-    return RunScript(thing, "bake", "bake", "bake_stats", "bake_model", True, dry_run, budget=thing.BakeBudget())
 
 
 # ---- review: review-sheet.py (beside the pipeline), the sheet's views and each close-up beside the model
@@ -541,33 +541,73 @@ def ReviewViews(thing, model, again=False, dry_run=False):
 
 
 def Review(thing, dry_run=False, **unused):
-    if not thing.IsSet() and not thing.NoCloseups() and not os.path.exists(thing.PathOf("panels")):
-        raise PipelineError("review needs each close-up's camera: {0} is missing".format(thing.FileOf("panels")))
+    """The model beside the look from the look's own angle (lookangle.py), beside the views, and beside each
+    close-up that was drawn, from its camera."""
     tool = project.Tool("review-sheet.py")
-    model = thing.PathOf("bake_model")
+    model = thing.PathOf("build_model")
+    numbers = {"model": thing.FileOf("build_model")}
+    if not thing.data.get("parent"):
+        # A part's look is a cut of its set's, other parts in it: the set is what is held beside it.
+        numbers["look"] = BesideLook(thing, model, dry_run)
     Call(thing, "review", [sys.executable, "-I", tool, "--model", model, "--sheet", thing.PathOf("sheet"),
                            "--out", thing.PathOf("review")] +
          ReviewViews(thing, model, again=True, dry_run=dry_run), dry_run)
     if thing.IsSet():
-        # A set has no close-ups of its own: each part's review holds its own.
-        return {"model": thing.FileOf("bake_model"), "parts": thing.Parts()}
-    if thing.NoCloseups():
-        # A part whose close-ups the user passed with none is reviewed beside its sheet alone.
-        return {"model": thing.FileOf("bake_model"), "closeups": "none"}
-    # Each close-up's camera fitted to how its drawing framed its cut (register.py), so the pairs compare.
-    registered = {}
+        numbers["parts"] = thing.Parts()
+    elif thing.Panels():
+        # Each close-up's camera fitted to how its drawing framed its cut (register.py), so the pairs compare.
+        if not dry_run:
+            import register
+            numbers["registered"] = register.Register(thing.PathOf("closeups_spec"), thing.PathOf("panels"))
+        Call(thing, "review", [sys.executable, "-I", tool, "--model", model, "--sheet", thing.PathOf("closeups"),
+                               "--panels", thing.PathOf("panels"), "--out", thing.PathOf("review_close")], dry_run)
+    return numbers
+
+
+def BesideLook(thing, model, dry_run=False):
+    """The look and the model from the look's own angle, side by side (review_look): the angles found, or said by
+    object.json's "look_angles"."""
+    command = [sys.executable, "-I", project.Tool("lookangle.py"), "--model", model, "--look", thing.PathOf("look"),
+               "--out", thing.PathOf("review_look"), "--blender", Blender(thing.root)]
+    if thing.data.get("look_angles"):
+        command += ["--angles", json.dumps(thing.data["look_angles"])]
+    answer = os.path.join(thing.PathOf("check"), "look.json")
     if not dry_run:
-        import register
-        registered = register.Register(thing.PathOf("closeups_spec"), thing.PathOf("panels"))
-    Call(thing, "review", [sys.executable, "-I", tool, "--model", model, "--sheet", thing.PathOf("closeups"),
-                           "--panels", thing.PathOf("panels"), "--out", thing.PathOf("review_close")], dry_run)
-    return {"model": thing.FileOf("bake_model"), "registered": registered}
+        os.makedirs(thing.PathOf("check"), exist_ok=True)
+        if os.path.exists(answer):
+            os.remove(answer)
+    Call(thing, "review", command + ["--json", answer], dry_run)
+    if dry_run:
+        return {}
+    with open(answer, encoding="utf-8") as file:
+        return json.load(file)
 
 
-# ---- place: the optimized model into the game's assets; the scene is placed by hand, in an editor
+# ---- rig: a character's model as the project's rig wrote it
+def Rig(thing, dry_run=False, **unused):
+    """The rigged and animated model, written by the project's rig outside the pipeline (Sands' Tripo: each
+    animation the user's choice, each task billed) where object.json's "character" says: there, and made of the
+    game's model as it is now."""
+    said = thing.data.get("character")
+    if not isinstance(said, dict) or not isinstance(said.get("animated"), str):
+        raise PipelineError("a character is rigged by the project's rig: say where it wrote the model, object.json's "
+                            "\"character\": {\"animated\": \"<its .glb>\", \"height\": <metres>}")
+    animated = thing.PathOf("rigged")
+    if dry_run:
+        print("would read " + thing.FileOf("rigged"))
+        return {}
+    if not os.path.isfile(animated):
+        raise PipelineError("no rigged model at {0}: rig {1} first".format(said["animated"], thing.FileOf("game_model")))
+    made = thing.PathOf("game_model")
+    if os.path.isfile(made) and os.path.getmtime(animated) < os.path.getmtime(made):
+        raise PipelineError("{0} is older than the game's model ({1}): it was rigged of another model; rig it "
+                            "again".format(said["animated"], thing.FileOf("game_model")))
+    return {"rigged": said["animated"], "bytes": os.path.getsize(animated)}
+
+
+# ---- place: the game's model into the game's assets; the scene is placed by hand, in an editor
 def Place(thing, dry_run=False, **unused):
-    # The optimized model, or the bake of an object whose optimize is history or ran first (GameModelKey).
-    source, target = thing.PathOf(thing.GameModelKey()), thing.PathOf("asset")
+    source, target = thing.PathOf("game_model"), thing.PathOf("asset")
     if thing.data.get("kind") == "vehicle":
         return PlaceVehicle(thing, dry_run)
     if thing.data.get("kind") == "tool":
@@ -577,7 +617,7 @@ def Place(thing, dry_run=False, **unused):
     if thing.IsSet():
         return PlaceSet(thing, dry_run)
     if dry_run:
-        print("would copy {0} to {1}".format(thing.FileOf(thing.GameModelKey()), thing.FileOf("asset")))
+        print("would copy {0} to {1}".format(thing.FileOf("game_model"), thing.FileOf("asset")))
         return {}
     os.makedirs(os.path.dirname(target), exist_ok=True)
     shutil.copyfile(source, target)
@@ -654,7 +694,7 @@ def PlaceVehicle(thing, dry_run):
     if thing.FileOf("asset") != "{0}/vehicle-{1}-body.glb".format(project.Settings(thing.root)["models"], model):
         raise PipelineError("the rig's model '{0}' writes vehicle-{0}-body.glb, where the object's asset is {1}: "
                             "its \"rig\".model is its asset's name after vehicle-".format(model, thing.FileOf("asset")))
-    source = thing.PathOf(thing.GameModelKey())
+    source = thing.PathOf("game_model")
     if thing.IsSet():
         pieces = VehiclePieces(thing)
         source = os.path.join(os.path.dirname(thing.PathOf("logs")), "place", "pieces.json")
@@ -736,7 +776,7 @@ def PlaceTool(thing, dry_run):
                             "as <asset>-<piece>.glb); " + problem)
     target = thing.PathOf("asset")
     Call(thing, "place", [Blender(thing.root), "-b", "--factory-startup", "--python-exit-code", "1", "--python",
-                          project.Tool("place_tool.py"), "--", thing.PathOf(thing.GameModelKey()), target,
+                          project.Tool("place_tool.py"), "--", thing.PathOf("game_model"), target,
                           json.dumps(hold)], dry_run)
     if dry_run:
         return {}
@@ -752,13 +792,10 @@ CHARACTER_FRONTS = ("+x", "-x", "+z", "-z")
 
 
 def PlaceCharacter(thing, dry_run):
-    """A character's model for the game (Sands' G88 e): the optimized figure is rigged and animated outside the
-    pipeline, by the project's rig (Sands' Tripo: each animation the user's choice, each task billed), and the
-    place step makes the game's model of that rigged one by the project's character tool (modelling.json's
-    "character"). object.json's "character" says which file the rig wrote ("animated", in the project), the
-    figure's height in metres, the way it faces as rigged ("front", +x unless said) and the tool's other
-    "options"; a rig older than the game's model (the optimize's, GameModelKey) is refused, since it was made of
-    another model."""
+    """A character's model for the game (Sands' G88 e): made of the rigged one (Rig) by the project's character tool
+    (modelling.json's "character"). object.json's "character" says which file the rig wrote ("animated", in the
+    project), the figure's height in metres, the way it faces as rigged ("front", +x unless said) and the tool's
+    other "options"; a rig older than the game's model is refused, since it was made of another model."""
     tool = project.Settings(thing.root).get("character")
     if not tool:
         raise PipelineError("a character is placed by the project's character tool: modelling.json has no "
@@ -789,11 +826,11 @@ def PlaceCharacter(thing, dry_run):
             raise PipelineError("no character tool at {0}: modelling.json's \"character\" names it".format(tool))
         if not os.path.isfile(animated):
             raise PipelineError("no rigged model at {0}: rig {1} first".format(
-                said["animated"], thing.FileOf(thing.GameModelKey())))
-        made = thing.PathOf(thing.GameModelKey())
+                said["animated"], thing.FileOf("game_model")))
+        made = thing.PathOf("game_model")
         if os.path.isfile(made) and os.path.getmtime(animated) < os.path.getmtime(made):
             raise PipelineError("{0} is older than the game's model ({1}): it was rigged of another model; rig it "
-                                "again".format(said["animated"], thing.FileOf(thing.GameModelKey())))
+                                "again".format(said["animated"], thing.FileOf("game_model")))
     name = asset[len(prefix):-len(".glb")]
     target = thing.PathOf("asset")
     before = os.path.getmtime(target) if os.path.isfile(target) else None
@@ -809,7 +846,5 @@ def PlaceCharacter(thing, dry_run):
     return {"bytes": os.path.getsize(target), "rigged": said["animated"]}
 
 
-RUNNERS = {"ideas": Ideas, "look": Look, "sheet": Sheet, "closeups": Closeups, "build": Build, "match": Match,
-           "optimize": Optimize,
-           "review": Review, "bake": Bake,
-           "place": Place}
+RUNNERS = {"brief": Brief, "look": Look, "views": Views, "build": Build, "assemble": Assemble, "review": Review,
+           "game": Game, "rig": Rig, "place": Place}

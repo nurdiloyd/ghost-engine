@@ -3,7 +3,7 @@
 A project may keep a library of named materials (modelling.json's "materials", a JSON file of its own): each with
 its metallic, exactly 0 or 1, the range its roughness may move in, its base colour's linear luminance, and whether
 it has a clear coat, a sheen, a see-through and a glow.  A model's parts name a material for each of their glTF
-materials in its extras ({"material": "rubber"}), never numbers; the bake and the optimize read each one back here
+materials in its extras ({"material": "rubber"}), never numbers; the build and the game's model read each one back here
 and refuse what is named nowhere in the library or is off its numbers:
 
 - every glTF material names a material of the library;
@@ -17,7 +17,7 @@ and refuse what is named nowhere in the library or is off its numbers:
   no weight of its own) and see-through (KHR_materials_transmission) as the material says, within `factor`; and a glow (its emissive) where the material's "glow" is "required", none
   where it is "none" (the default), either where "allowed". Its "glowStrength", how bright the glow is, is the
   project's kit's to lay on (Sands' library.py) and is not read back here: glTF writes a glow's colour and its
-  strength as one. A library changed after a bake is held again by checking the model against it as it is now
+  strength as one. A library changed after a build is held again by checking the model against it as it is now
   (core's MaterialProblems): an edit to what the model does not use leaves it as it was.
 
 The library's own form:
@@ -90,7 +90,7 @@ def Library(path):
 
 
 def Hash(path):
-    """The library's SHA-1, its line endings not counted: what a bake was judged against."""
+    """The library's SHA-1, its line endings not counted: what a model was judged against."""
     with open(path, "rb") as file:
         return hashlib.sha1(file.read().replace(b"\r\n", b"\n")).hexdigest()
 

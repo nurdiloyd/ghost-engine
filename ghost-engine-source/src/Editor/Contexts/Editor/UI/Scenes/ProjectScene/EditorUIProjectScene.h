@@ -703,7 +703,7 @@ private:
                 // A filled rectangle: a code block's ground, a table's rule, a
                 // list's bullet.
                 Fill,
-                // A small button: the grid's, the review's modes, a picture
+                // A small button: the review's modes, a picture
                 // opened over the viewport (its action show_modelling_panel's
                 // arguments), or the user's press on the pipeline (M4 c: run,
                 // approve, pick, note, a form's).
@@ -713,12 +713,10 @@ private:
                 // the field, and the press Enter makes.
                 Input
             };
-            // What lies over a picture: the sheet's centimetres, a set's parts'
-            // boxes, or the review's sheet and model wiped or blended.
+            // What lies over a picture: a set's parts' boxes, or the review's sheet and model wiped or blended.
             enum class Overlay
             {
                 None,
-                Grid,
                 Cuts,
                 Wipe
             };
@@ -775,21 +773,13 @@ private:
         // by path and version: read when the card is laid out.
         std::map<std::string, std::pair<int, int>> pictureSizes;
         std::map<std::string, std::string> texts;
-        // How the pictures are shown: the sheet's grid, the review's mode and
-        // where its wipe stands, and the picture opened over the viewport.
-        bool showsGrid = true;
+        // How the pictures are shown: the review's mode and where its wipe
+        // stands, and the picture opened over the viewport.
         std::string reviewMode = "wipe";
         float wipeAt = 0.5f;
         bool isDraggingWipe = false;
         bool hasOpenPicture = false;
         Line openPicture;
-        // The sheet's grid (pipeline.py grid), read on a thread for the object
-        // and sheet the card shows.
-        std::string gridWanted;
-        std::string gridKey;
-        nlohmann::json grid;
-        std::string gridProblem;
-        int gridSeen = 0;
         // The pointer this frame, for the card's pictures and buttons.
         bool isLeftDown = false;
         bool isLeftPressed = false;
@@ -846,7 +836,7 @@ private:
         glm::vec2 cutStart = glm::vec2(0.0f);
         glm::vec2 cutNow = glm::vec2(0.0f);
         glm::vec2 cutStartPointer = glm::vec2(0.0f);
-        // The model the chosen build, bake or place step shows in the Scene
+        // The model the chosen build, game or place step shows in the Scene
         // view (M4 d), by view_model: its file and version, or empty when
         // none is; the object it was shown for, whose first showing frames
         // the camera; and why the last showing did nothing.
@@ -1166,7 +1156,6 @@ private:
     // passed.
     static bool ModellingWaitsOnUser(const nlohmann::json& object);
     static bool ModellingHasFailedStep(const nlohmann::json& object);
-    static bool ModellingHasPassed(const nlohmann::json& object, const std::string& name);
     // What the step's card holds, scrolling inside it; framed as a panel of
     // its own, or bare inside the card that draws its frame.
     void DrawModellingDetail(float x, float width, float top, float bottom, bool isFramed = true);
@@ -1179,10 +1168,12 @@ private:
     // The chosen object's card laid out into modelling.detailLines, from the
     // card's left and its content's top.
     void LayOutModellingDetail(float textX, float textWidth);
-    // What the step shown has to see (M4 b): its pictures, its brief or parts
-    // as text; laid out from y on.
-    void LayOutModellingStepView(const nlohmann::json& step, float textX, float textWidth, float& y);
-    // A brief or a parts breakdown as text: headings, paragraphs, lists,
+    // What the step shown has to see (M4 b): its pictures, its brief
+    // as text; laid out from y on. With isLookAlone, the review's look
+    // beside the model and nothing else.
+    void LayOutModellingStepView(const nlohmann::json& step, float textX, float textWidth, float& y,
+                                 bool isLookAlone = false);
+    // A brief as text: headings, paragraphs, lists,
     // tables, code (the browser app's markdown).
     void LayOutModellingMarkdown(const std::string& text, float textX, float textWidth, float& y);
     // A picture's size in pixels (its header, read once a version), or 0 x 0.
@@ -1215,7 +1206,7 @@ private:
     void PressModelling(const nlohmann::json& action);
     // Takes in the presses answered since the last frame. Every frame.
     void UpdateModellingPresses();
-    // Shows the chosen build, bake or place step's model in the Scene view,
+    // Shows the chosen build, game or place step's model in the Scene view,
     // and takes it away when another step, object or a form is shown, the
     // panel shuts or the game runs (M4 d). Every frame, cheap.
     void UpdateModellingView();

@@ -1,5 +1,5 @@
 """The type `assemble` (combined-modelling.md D37, "A set's build"): parts' models stood where an assembly says,
-as one model.  It is a set's build and its bake as a node: the meshes are a set's parts' checked or baked models,
+as one model.  It is a set's assembling as a node: the meshes are a set's parts' models,
 the places assembly.json's, and the work is Blender's in the background (assemble.py beside the pipeline), each
 part's paint and maps as they were.
 
@@ -43,7 +43,7 @@ def Main():
         raise SystemExit("Blender did not put the parts together (exit {0})".format(done.returncode))
     with open(stats, encoding="utf-8") as file:
         numbers = json.load(file)
-    # The numbers a set's build tells: the run writes them as the build's, or the bake's (combine.Reported).
+    # The numbers a set's assembling tells: the run writes them as its own (combine.Reported).
     nodekit.Report(asked, **{key: numbers[key] for key in ("tris", "ngons", "quads", "tri_faces", "min", "max",
                                                            "size", "parts")})
 

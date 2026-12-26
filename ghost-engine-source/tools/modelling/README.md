@@ -12,7 +12,7 @@ there, `object.json`.
 
 ## A project
 
-A project keeps its objects, pictures, drafts, breakdowns and models
+A project keeps its objects, pictures, drafts and models
 where it likes; `modelling.json` at its root says where, with its style
 paragraph, its palette, its build kit, its drawing tool, its
 character tool and the programs a recipe's methods run on
@@ -23,8 +23,9 @@ folder up from the working one with a `modelling.json`. Only that
 folder's objects are read: another worktree of the same repository is a
 project of its own, and an object made there is seen here once its
 branch is merged. The pipeline's own
-tools sit beside it: `review-sheet.py` (the review, and the sheet's
-view finding), `assemble.py` (a set's parts as one model, in
+tools sit beside it: `lookangle.py` (the model beside the look, from the
+look's own angle), `review-sheet.py` (the model beside the views, and the
+sheet's view finding), `assemble.py` (a set's parts as one model, in
 Blender: the Blender half of the node type `assemble`), and the place
 steps of the kinds that need one,
 `place_vehicle.py` and `place_tool.py` (in Blender).
@@ -76,70 +77,49 @@ with it.
 
 | Kind | Its model | Its place step | What object.json adds |
 |---|---|---|---|
-| `prop` | `prop-<slug>.glb` | copies the optimized model; a set places its parts | |
+| `prop` | `prop-<slug>.glb` | copies the game's model; a set places its parts | |
 | `vehicle` | `vehicle-<model>-body.glb` and its parts | `place_vehicle.py`: the parts the game's rig draws and `vehicle-<model>.rig.json` | `"rig"`, `"wheels"` |
 | `building` | as a prop's | as a prop's; `place_model` puts it loose, each part with its body and its walls' boxes (its kind's `"place"`) | `"wall"` on a part |
 | `tool` | `tool-<slug>.glb` | `place_tool.py`: turned as the game holds it, and `tool-<slug>.hold.json` | `"hold"` |
-| `character` | `character-<slug>.glb` | the project's character tool, of the model the project's rig made of the optimized model | `"character"` |
+| `character` | `character-<slug>.glb` | the project's character tool, of the model the project's rig made of the game's (its `rig` step) | `"character"` |
 
-Every kind passes through every step; `test_pipeline.py`'s
+Every kind passes through these steps; `test_pipeline.py`'s
 `test_each_kind_goes_from_its_brief_to_its_place` walks one of each to
 its place step (Sands' G88 f).
 
 | Step | What it makes | Passes on |
 |---|---|---|
-| brief | the design, written with the user by question and answer (`brief.md`, by hand from `templates/brief.md`) | the user's words |
-| ideas | candidate looks drawn from the brief at 1K, four at a time (`ideas/idea-NN.jpg`, laid as `ideas.jpg`) | the user's pick of one |
-| look | the picked idea copied as the look (`look-crop.jpg`) | its numbers: an idea was picked |
-| split | nothing: one model, or a set of parts each cut from the look (below, "Sets") | the user's choice, `one` or `parts` |
-| sheet | the eight-view sheet ("The sheet's views", below), one Nano Banana edit of the look at 4K | the user's words |
-| closeups | each close-up an edit of its own cut of the sheet at 1K, laid as one sheet | the user's words |
-| breakdown | the parts breakdown, read off the sheets (by hand, `{concepts}/<slug>-parts.md`); the step was named `parts` until 2026-12-12, and an older object.json and the command line's `parts` are read as it | the user's words |
-| build | the build script without the bake and with no triangle budget: a quick check; with a `recipe.json`, its nodes' parts applied to its base ("A recipe", below) | its numbers: n-gons (its triangles told, not judged) |
-| bake | the build again with no budget, the wear baked to colour, normal, ORM, exported | its numbers and its maps |
-| review | the baked model beside the sheet and each close-up (`review-sheet.py`) | the user's words |
-| match | a set's part brought to its set's joints ("A set's joints", below): the build script again with `--match <the joints as JSON>` and the bake, at full detail, into `{drafts}/match/`, and `match.jpg`, the part as drawn beside it as matched (`review-sheet.py --against`); passed as built (`--choice none`) by a part that meets them as it is; a set's is its parts'; one model alone has nothing to match and passes it as it is | its numbers first (the joints it reports within the object's tolerance, n-gons, maps), then the user's words |
-| optimize | the last thing done to the model: the build script again with `--budget <the object's budget>` (and `--match`, for a part matched to its set's joints) and the bake, its maps baked from the full model, the model the game draws ("The budget", below), and `optimize.jpg`, the full model beside the cut one (`review-sheet.py --against`); a set's is its parts', a recipe's takes its bake as it is | its numbers first (triangles within the budget, n-gons, maps), then the user's words |
-| place | the optimized model copied into the project's models, finished: putting it in the scene is the AI's, in the chat (`place_model`; the engine's D64) | the user's words |
+| brief | what the object is, written from the game's documents and the user's answers (`brief.md`, from `templates/brief.md`) | its numbers: every heading of its template answered |
+| look | candidate looks drawn from the brief at 1K, four at a time (`ideas/idea-NN.jpg`, laid as `ideas.jpg`); the one picked is copied as the look (`look-crop.jpg`), the only reference from here on | **the user's pick** of one |
+| views | the look from the front, the left, the back, the right, above and below ("The sheet's views", below): one Nano Banana edit of it at 4K, each view cut out of it (`views/<view>.jpg`) | a check |
+| build | the build script at full detail with no triangle budget, the wear baked to colour, normal, ORM, exported (`{drafts}/build/`); a part of a set with joints is told them (`--match`, below); with a `recipe.json`, its graph ("A recipe", below) | its numbers: n-gons, its maps, its materials, a vehicle's wheels, a part's joints |
+| assemble | a set's only, in place of the build: its parts' models put together where its assembly says | its numbers: the parts against one another |
+| review | the model beside the look from the look's own angle (`review-look.jpg`), beside the views (`review.jpg`) and beside each close-up drawn (`review-close.jpg`) | **the user's words**; a part's, a check |
+| game | the build script again with `--budget <the object's budget>` and the bake, its maps baked from the full model (`{drafts}/optimize/`): the model the game draws, laid beside the full one (`optimize.jpg`); a recipe's is its build taken as it is, a set's is its parts' | its numbers (triangles within the budget, n-gons, maps), then a check |
+| rig | a character's only: the game's model rigged and animated by the project's rig, outside the pipeline ("A character placed", below) | its numbers: the rigged model is there and made of the game's model as it is now |
+| place | the game's model copied into the project's models, finished: putting it in the scene is the AI's, in the chat (`place_model`; the engine's D64) | **the user's words**; a part's, its numbers |
 
-### The budget
+The user is asked three times: for the look, for the model, and for the
+model in the game. Two steps are checks: the session that runs them looks
+at what was made and passes it itself, saying what it looked at and what
+it saw (`check <name> <step> --why "..."`); it passes nothing that is the
+user's. The rest pass on their numbers.
 
-Optimization is the last thing done to a model (Sands' user, 2026-12-18:
-"point optimizasyonu her şeyden sonra olacak, bunu pipeline'a da
-kaydedelim"; of where, after the review and before the place; and of
-whether the cut model is shown: "Evet, optimize'ı ayrıca onaylayayım").
-The build has no triangle budget (2026-12-17: "bütçe başta her zaman
-sınırsız olmalı"), and neither has anything after it until the optimize:
-the model is built, baked and reviewed at full detail. The
-optimize runs the same build script with `--budget N`, `object.json`'s
-`"budget"`, and the bake, into `{drafts}/optimize/`: the model the game
-draws, its maps baked from the full model, judged by that budget and its
-faces. A run inside its limits lays the full model's renders beside
-the cut one's (`optimize.jpg`) and waits for the user's words; one off
-them fails and cannot be approved. The place step puts the optimized
-model into the game; a character is rigged from it. A build script reads
-`--budget` (absent at the build and the bake: no cap) and, given one,
-makes the model within it, fewer segments where they do not show and
-detail moved to the bake.
+An object has only the steps it needs: one model is built, a set is
+assembled of its parts, only a character is rigged. A part has its set's
+brief, its look is a cut of its set's, and the user passes its set, not
+the part ("Sets", below).
 
-A set's parts are each cut, and shown, by their own optimize; the set's
-is run, not approved, and passes when every part's has. A recipe's game
-mesh is its bake's: its optimize takes the bake as it is.
+A **close-up** is no step. When the views do not say how a part of the
+object is made (how it joins, what is behind it), `closeup <name>
+--spend` draws it closer from its own cut of the views; the review lays
+each beside the model.
 
-What an older object keeps, so that nothing turns stale by the move:
-
-- **Built before the optimize step** (before 2026-12-17): it was built
-  within its budget; its optimize is passed as history and watches
-  nothing, its bake is the game's model, until it is built again.
-- **Optimized straight after its build** (2026-12-17 to 2026-12-18): its
-  bake was made at the budget.
-  It keeps that order (`OptimizedFirst`): its bake, review and
-  optimize stay passed, its bake is the game's model, and its optimize
-  cannot be run again; its next build sets its optimize pending and takes
-  the new order, its bake and review done again at full detail.
-
-A step that passed on a file it no longer reads (the order moved under
-it) is stale, told so: "it passed on ..., which it reads no more".
+An **older object**, its `object.json` of format 1, is read as these
+steps and written so at its next change (`core.Carried`): its ideas and
+its look are one look, its sheet its views, its build and its bake one
+build, its optimize its game's model. What had passed stays passed, on
+the same files.
 
 - A step runs or passes only when every step before it has passed and is
   fresh. A step is fresh while the files it read and wrote are as they
@@ -148,27 +128,28 @@ it) is stale, told so: "it passed on ..., which it reads no more".
   not there at all (git keeps no drafts, so another worktree of the
   branch has none) makes its step *absent*, a green ring in the
   modelling panel, not stale: copy `images/props/drafts/<slug>/` in from the
-  worktree that made it.
+  worktree that made it. A step that passed on a file it no longer reads
+  is stale, told so: "it passed on ..., which it reads no more".
 - An approval is the user's: pressed in the editor's modelling panel it
   needs no words (the user, 2026-12-04, "approve için yazı yazmak mecbur
   olmasın"), kept as `"via": "panel"` with any words they add (`"app"` in
   the records of the browser app before M4 e); told in chat, Claude records it
   with their own words (`approve --words`). A rejection keeps what to
   mend, open until the step passes again. Never approve for the user.
-- The three drawing steps (ideas, sheet, closeups) cost money and refuse
-  without `--spend`.
-- The design steps came last (G82 i): an object whose look passed before
-  them (the air tanks, the toolbox) has its brief and ideas passed as
-  history, so nothing after them turns stale. More ideas drawn after a
-  pick (`run <name> ideas --spend [--count N] [--from idea-NN]`) ask for
-  a pick again; the picked idea drawn again makes the look stale.
+- What draws (the look's ideas, the views, a close-up) costs money and
+  refuses without `--spend`.
+- More ideas drawn after a pick (`run <name> look --spend [--count N]
+  [--from idea-NN]`) ask for a pick again; the picked idea drawn again
+  makes the look stale.
+- A build script reads `--budget`: absent at the build, no cap; given
+  one, it makes the model within it, fewer segments where they do not
+  show and detail moved to the bake.
 - Each run's output is a log in the object's drafts (`logs/<step>-NN.log`).
 
 ```
 python -I ghost-engine-source/tools/modelling/pipeline.py list
 python -I ghost-engine-source/tools/modelling/pipeline.py list --json                # as the editor's panel reads it
 python -I ghost-engine-source/tools/modelling/pipeline.py detail toolbox             # all the editor's panel shows
-python -I ghost-engine-source/tools/modelling/pipeline.py grid toolbox               # the sheet's centimetre grid, as the panel draws it
 python -I ghost-engine-source/tools/modelling/pipeline.py new toolbox --title "the toolbox" --slug toolbox \
     --asset prop-toolbox --size 0.6 0.3 0.35 --budget 3000
 python -I ghost-engine-source/tools/modelling/pipeline.py new tool_chest --title "the tool chest" --size 0.6 0.4 0.4 \
@@ -178,16 +159,16 @@ python -I ghost-engine-source/tools/modelling/pipeline.py new dune_brush --title
 python -I ghost-engine-source/tools/modelling/pipeline.py kind field_office_campus building   # an object made before kinds, said again
 python -I ghost-engine-source/tools/modelling/pipeline.py wall field_office_campus_archive on  # a box its size beside it where it is placed
 python -I ghost-engine-source/tools/modelling/pipeline.py status toolbox
-python -I ghost-engine-source/tools/modelling/pipeline.py approve cone brief --via panel   # a panel press: no word needed
-python -I ghost-engine-source/tools/modelling/pipeline.py approve cone brief --words "tamam"
-python -I ghost-engine-source/tools/modelling/pipeline.py prompt cone ideas          # from object.json's "look"
-python -I ghost-engine-source/tools/modelling/pipeline.py run cone ideas --spend     # four at 1K
-python -I ghost-engine-source/tools/modelling/pipeline.py approve cone ideas --choice idea-03 --words "üçüncüsü"
-python -I ghost-engine-source/tools/modelling/pipeline.py run cone look              # the pick copied, free
-python -I ghost-engine-source/tools/modelling/pipeline.py prompt toolbox sheet       # from object.json's "look"
-python -I ghost-engine-source/tools/modelling/pipeline.py run toolbox sheet --spend
-python -I ghost-engine-source/tools/modelling/pipeline.py views toolbox              # the sheet's views, for cuts, and their sizes held together
-python -I ghost-engine-source/tools/modelling/pipeline.py approve toolbox sheet --words "onaylıyorum"
+python -I ghost-engine-source/tools/modelling/pipeline.py run cone brief             # every heading answered
+python -I ghost-engine-source/tools/modelling/pipeline.py prompt cone look           # from object.json's "look"
+python -I ghost-engine-source/tools/modelling/pipeline.py run cone look --spend      # four ideas at 1K
+python -I ghost-engine-source/tools/modelling/pipeline.py approve cone look --choice idea-03 --words "üçüncüsü"
+python -I ghost-engine-source/tools/modelling/pipeline.py approve cone look --choice idea-03 --via panel   # a panel press: no word needed
+python -I ghost-engine-source/tools/modelling/pipeline.py prompt toolbox views       # from object.json's "look"
+python -I ghost-engine-source/tools/modelling/pipeline.py run toolbox views --spend
+python -I ghost-engine-source/tools/modelling/pipeline.py views toolbox              # the views' boxes, for cuts, and their sizes held together
+python -I ghost-engine-source/tools/modelling/pipeline.py check toolbox views --why "every view shows the one latch on the front"
+python -I ghost-engine-source/tools/modelling/pipeline.py closeup toolbox --spend --only latch   # a part the views do not say
 python -I ghost-engine-source/tools/modelling/pipeline.py reject toolbox review --note "başlık aynı değil"
 python -I ghost-engine-source/tools/modelling/pipeline.py file toolbox sheet_full "{drafts}/turn-02.jpg"
 python -I ghost-engine-source/tools/modelling/pipeline.py recipe head                # its recipe's graph, each node fresh or not
@@ -202,13 +183,13 @@ python -I ghost-engine-source/tools/modelling/test_pipeline.py                  
 
 `--everywhere`, which read every worktree of the repository until D9, is
 still taken from a caller written before and changes nothing (on `new`
-and `part` it is `--panel`'s old name); `detail` and `grid` lost `--here`.
+and `part` it is `--panel`'s old name); `detail` lost `--here`.
 
 `object.json`'s `"look"` fills the prompt templates (`templates/`): the
 subject, its description, its joints, its size, which way its front
 faces, its colours, its wear and its scale. The close-ups' spec,
 `<images>/close/closeups.json`, lists each panel: its id, its cut in the
-4K sheet's pixels, its aspect and its prompt (under the object's
+4K views' pixels, its aspect and its prompt (under the object's
 `prompts/`); `prompt <name> closeups` writes each prompt from the template
 and the panel's own `shows`, `draw`, `seen` and `rules`.
 
@@ -223,16 +204,16 @@ ghost-engine MCP tools like any other:
 | `list_models` | every object, its next step and every step's condition, gate and whether its outputs are made (`pipeline.py list --json`) |
 | `new_modelling_node` | a new Modelling node, by its name (`new-node`); every command of this table takes `node`, the node the Modelling workspace shows when left out (`--node`) |
 | `get_model` | one object, as `status --json` reads it |
-| `approve_model_step` | a step the user passes, on their own words for it, never empty (`approve --via editor`); the panel's press needs none (`--via panel`) |
+| `approve_model_step` | a step the user passes, on their own words for it, never empty (`approve --via editor`), the look with the idea they picked (`choice`); the panel's press needs none (`--via panel`) |
 | `note_model_step` | what to mend (`reject`) |
 | `run_model_step` | a free step, or a drawing one with `spend` on the user's go-ahead (`run`) |
 | `new_model` | a new object: its name, title, size in metres, triangle budget and kind (prop unless said); its slug and asset from the name and kind (`new --panel`), as the panel's + New makes it |
 | `new_model_part` | a new part of a set: the set, the part's name, title, its cut of the set's look in pixels, size and budget (`part --cut --panel`), as a box dragged over the set's look makes it |
 | `place_model` | the place step, then the model made in the open scene as `create_object` makes it (one undo step), at a position or beside an object, turned; a set as its parts where its assembly puts them (a part's `turn` one number about up or three about x, y and z, and a `"mirror": "x"` twin stood mirrored, its scale's x negative), under one object or with `loose` at the top of the scene each named after it (`parts` true puts them without running its place step); a model marked a wall gets a box Collider its size beside it, on `layer` (both default from its kind's `place` in `modelling.json`) |
 | `open_modelling_app` | the modelling panel opened, as `show_modelling_panel` with `show: true`; the name of the browser app's command, kept since M4 e removed the app (its `port`, `host` and `open` are no longer used) |
-| `view_model` | a model shown to be looked at, never saved, on the model stage: a scene of the editor's own (a grey floor, a plain sun and sky) drawn in the Scene view in the game's place, so the game's world, selection and Scene camera stay as they were; the object's bake, or a `model` GLB with its `size`; at the stage's middle or a position; the stage's camera put on it, its focus and distance answered; `shown: false` takes it and the stage away |
+| `view_model` | a model shown to be looked at, never saved, on the model stage: a scene of the editor's own (a grey floor, a plain sun and sky) drawn in the Scene view in the game's place, so the game's world, selection and Scene camera stay as they were; the object's build, or a `model` GLB with its `size`; at the stage's middle or a position; the stage's camera put on it, its focus and distance answered; `shown: false` takes it and the stage away |
 | `set_scene_overlay` | the editor's grid, gizmos and outlines over the world hidden or shown, for a clean picture |
-| `show_modelling_panel` | the modelling panel opened or shut, as the top bar's cube and Cmd+Shift+O (Ctrl+Shift+O) do; `object` and `step` choose what it shows; `picture` opens one of the step's pictures over the viewport (`""` closes it), `grid`, `review` (wipe, blend, sheet, model) and `wipe` (0 to 1) set how the sheet and review are drawn; `graph`, `graphCard`, `group` and `groupOpen` show an object's build graph, a node's card and a group open or shut (below) |
+| `show_modelling_panel` | the modelling panel opened or shut, as the top bar's cube and Cmd+Shift+O (Ctrl+Shift+O) do; `object` and `step` choose what it shows; `picture` opens one of the step's pictures over the viewport (`""` closes it), `review` (wipe, blend, sheet, model) and `wipe` (0 to 1) set how the review is drawn; `graph`, `graphCard`, `group` and `groupOpen` show an object's build graph, a node's card and a group open or shut (below) |
 
 The modelling panel (M4, which took the browser app's place) stands in the Scene
 view's right column where the Hierarchy and the Inspector are, its left
@@ -243,11 +224,10 @@ mend, grey waiting, a green ring passed where the drafts are not) and its
 next step; a click chooses one. Its lower card is the chosen
 object: its steps as buttons, and the step shown with its condition and
 why, how it passed and on whose words, its numbers, its notes, the step's
-own view and the object's log. The view is the step's text (the brief and
-parts with their headings, lists, tables and code) and its pictures: the
-ideas, a look with its parts' boxes, the sheet with its centimetre grid
-(`pipeline.py grid`), the close-ups, the
-review's wipe, blend, sheet and model. A picture is read on a thread,
+own view and the object's log. The view is the step's text (the brief with
+its headings, lists, tables and code) and its pictures: the ideas and the
+look with its parts' boxes, the views and the close-ups, the look beside
+the model, and the review's wipe, blend, sheet and model. A picture is read on a thread,
 made no larger than 2048 on its longest side for the card, and opens over
 the viewport at 4096 when clicked; one not drawn for fifteen seconds is
 let go. It reads `pipeline.py list --json` every ten seconds and
@@ -259,7 +239,7 @@ its Modelling node counts the objects and those whose next step the user
 passes and is made, which wait on the user.
 
 Each object's node on the objects' map shows its model as it is now
-(M6): the game's (its optimize's), else the last one its bake wrote, else the one placed in the game
+(M6): the game's, else the last one its build wrote, else the one placed in the game
 (`list`'s `model`), drawn by the editor in the model stage's light from
 a little to its right and above, and its look until there is one. A
 model is drawn once a version, one object every 0.3 s while the objects'
@@ -276,12 +256,12 @@ button counting seconds while it runs and the object's other buttons
 resting meanwhile. A drawing step has no Run: it costs money, and Claude
 runs it once the user says so in chat. + New, a node of the objects'
 map, opens a new object's form; a box dragged over a set's passed look opens a new
-part's, with its cut. A set's steps from its breakdown to place show its assembly.
+part's, with its cut. A set's steps from its assembling to its place show its assembly.
 Each press runs its command's own function on a thread, via `panel`, is
 logged as `[Command] <name> (panel)`,
 and `get_state`'s `editor.modelling.presses` lists them with their answers.
 
-The build, bake and place steps show their model on the model stage beside
+The build, assemble, game and place steps show their model on the model stage beside
 the panel (M4 d, D8), by `view_model` with the model's file from the open
 project's folder: a scene of the editor's own,
 drawn in the Scene view in the game's place, never saved, turned with the
@@ -369,18 +349,17 @@ put them is kept in `objects-map.json` in the objects' folder, told by
 `list --json` as `map` and moved by `objects-map` (`--id <box> --at`,
 `--places`, `--auto`), as `recipe <obj> move` moves a recipe's nodes.
 An object's step map is drawn as its build's graph is: `detail`'s `steps_graph` (`combine.StepsGraph`)
-tells each step but the breakdown, what it makes (`makes`, each file's port
+tells each step the object has, what it makes (`makes`, each file's port
 and kind: values, image or mesh) and what it reads of another step's
-(`reads`, the port, the step it comes from and the kind; the build reads
-the breakdown's too), and `at`, where a box was put. `recipe <obj> move
---steps` moves its boxes as `move` does a recipe's, into the object's
-`steps-map.json`; the breakdown is refused, since it has no box.
-A set's build is a graph too ("A set's recipe", below), and its step map is the two rows every
-object has: its build's node says how many of its parts are built and
-opens the graph, and its build's and bake's cards list each part's steps
+(`reads`, the port, the step it comes from and the kind), and `at`,
+where a box was put. `recipe <obj> move --steps` moves its boxes as
+`move` does a recipe's, into the object's `steps-map.json`.
+A set's assembling is a graph too ("A set's recipe", below), and its step map is the two rows every
+object has: its assembling's node says how many of its parts are built and
+opens the graph, and its card lists each part's steps
 as a row of dots with the step it is at. In the graph a part is a box:
 its model's picture (its look until it has one), the step it is at, its
-steps as dots, and its two outputs, the checked and the baked model. A
+steps as dots, and its output, its model. A
 part is not opened in its set's graph (the engine's D60): its box's
 double click enters the part, into its steps (the engine's D62), where
 a part whose build is a recipe of its own opens that recipe from its
@@ -410,27 +389,6 @@ node, and the last session's refusal
 with the node it was building (`refused`); `detail` says whether an
 object has a recipe (`recipe`).
 
-The breakdown is drawn inside the build: it stays a step of its own,
-passed on the user's yes before any geometry, and the build still waits
-on it, but it has no node on the step map. Eleven nodes stand there, the
-first row ending at the close-ups, and the build's node says the
-breakdown's state in its words and ring while it waits on the user,
-fails or is stale ("breakdown waits for you"). `show_modelling_panel
-{"step": "breakdown"}` opens its card beside the build's node (that
-node's `holds` in `layout.cards`). In the build's graph the breakdown is
-a box over the first column, a cell above its first box and in no column
-of its own, so a map laid by hand keeps its places; unwired, its type
-`step` and its state the step's words
-(`recipe --json` tells it last of the nodes, `runs` and `of` `step`, its
-`step` the name, gate, whether it is the object's turn and whether its
-file is written; a part's graph inside its set's has none, the part's
-breakdown being one of its box's dots). A click on it opens the step's
-own card over the graph, with Approve and Fix, and a click again, Esc or
-Escape shuts it (`graphCard` refuses it); it is moved and kept on the
-map as a node is. A build's card on the step map holds the breakdown
-too: at its top while it waits, under the build's own once it has
-passed. No node of a recipe is named `breakdown`.
-
 The agent server's `/frame?view=scene&width=&quality=` answers the Scene
 view as a small JPEG fit to stream (M3 a): about 17 a second at 640 wide.
 
@@ -444,79 +402,57 @@ object while one runs is refused.
 ## Sets
 
 A set is one look made of several models (G82 k): each part is an object
-whose look is a box cut from the set's look, its brief and ideas the
-set's (`pipeline.py part <set> <name> --cut ...`, or a box dragged over
-the look in the split step's card). Whether an object is one model or
-a set is the user's choice once its look is chosen, the split step
-(Sands' G88 a: "tasarıma karar verildikten sonraki adımda bir karar
-adımı olsun, alt modellere bölünsün mü tek model devam mı edilsin
-diye"), before any sheet: `approve <name> split --choice one`, refused
-while it has parts, or `--choice parts`, refused until one is cut; a
-part cut or taken away after the choice makes the split stale, and
-every step after it. A part is one model: its split passed by its set.
-An object past its look before the step was added keeps a choice read
-from whether it has parts, passed by history. Its parts stand under it in the
-list. A set is built of its parts: `assembly.json` (`pipeline.py
-assemble <set> <part> --at along across up --turn deg`) says where each
-sits (with `--again`, one more place for a part that stands more than
-once, as the campus's forecourt side before each wing: its entry becomes
-a list, and the build, bake, `place_model` and `view_model` put its model
-at each), and the set's build and bake put its parts' checked and baked
-models there as one (a part matched to the set's joints as matched, its
-match's model), once every part's own has passed: they are the
-set's recipe run (below, "A set's recipe"), each part a node of it, put
-together by an `assemble` (`assemble.py`, in Blender); it draws no close-ups and its review is against its sheet
-alone. It is placed as its parts (the user, 2026-12-06: "tek parça
-olması yerine, diğer parçaların birleşimi olsun"): its place step reads
-its review, its assembly and each part's model in the game (each placed
-by the part's own step), copies no model of one piece and lists the
-parts and their places; `place_model` puts the parts under one object
-(or loose, at the top of the scene) where the assembly says, and the panel shows the parts' bakes there.
+whose look is a box cut from the set's look, its brief the set's
+(`pipeline.py part <set> <name> --cut ...`, or a box dragged over the
+look in the look step's card). An object is one model until a part is
+cut from its look, and a set from then on: assembled, not built. Its
+parts stand under it in the list.
+
+The user passes the set, never a part: a part's look is cut by its
+numbers, its views and its review are checks, its place passes on its
+numbers. A set is assembled once every part's review has passed, and a
+part is cut for the game once the user has passed the set's review. The
+set's game passes on its parts'. A vehicle's parts are put in the game by
+the set's own place, through its rig, and have no place of their own.
+
+`assembly.json` (`pipeline.py assemble <set> <part> --at along across up
+--turn deg`) says where each part sits (with `--again`, one more place
+for a part that stands more than once, as the campus's forecourt side
+before each wing: its entry becomes a list, and the assembling,
+`place_model` and `view_model` put its model at each). The assembling
+puts the parts' models there as one: it is the set's recipe run (below,
+"A set's recipe"), each part a node of it, put together by an `assemble`
+(`assemble.py`, in Blender), and the pairs object.json's `"fit"` names
+are held against one another (`fit.py`). A set is placed as its parts
+(the user, 2026-12-06: "tek parça olması yerine, diğer parçaların
+birleşimi olsun"): its place step reads its review, its assembly and each
+part's model in the game (each placed by the part's own step), copies no
+model of one piece and lists the parts and their places; `place_model`
+puts the parts under one object (or loose, at the top of the scene) where
+the assembly says, and the panel shows the parts' builds there.
 
 ### A set's joints
 
-Each part of a set is drawn on a sheet of its own and built as drawn (the
-drawings win in form and proportion), so the parts come out at sizes that
-do not meet: Sands' floor channel's end stone was built with kerbs 6 cm
-high and a bed 2 cm high, its basin's sheet reads 15 cm high with its
-spouts' bed 9.4 cm up. The match step makes them agree, the drawings
-left as they are (Sands' user, 2026-12-21: "diğer modeller'le eşitleme,
-için pipeline'a yeni bir adım ekleyelim"; asked where, "Review'dan
-sonra"; to what, "Setin ortak ölçüleri"; how, "Hep Codex'e düzeltme";
-the engine's plan D12):
+Parts drawn each on a sheet of their own come out at sizes that do not
+meet: Sands' floor channel's end stone was built with kerbs 6 cm high and
+a bed 2 cm high, its basin's sheet reads 15 cm high with its spouts' bed
+9.4 cm up. A set whose parts must meet says its joints, and each part is
+built to them:
 
-- **The joints** are written once, in the set's breakdown, under a
-  heading `Joints`, as a ```json block of named numbers in metres (a
-  scale, a kerb's height, a bed's level, a width): what every part meets
-  where it joins another. They are the set's design: the set's breakdown
-  passes on the user's words before a part is matched (its sheet and
-  close-ups, none drawn, passed first).
-- **A part's match** runs its build script again with `--match
-  {drafts}/match/joints.json` (the joints, written there by the step)
-  and the bake, at full detail, into `{drafts}/match/`. The script is
-  mended by Codex to take `--match`: without it the script builds the
-  part as drawn, for the build, the bake and the review;
-  with it, the part to the joints where they differ, and it reports each
+- **The joints** are named numbers in metres (a scale, a kerb's height, a
+  bed's level, a width), what every part meets where it joins another,
+  written once in the set's `assembly.json`, under `"joints"`, before the
+  parts are built. An older set's are read in its breakdown
+  (`{concepts}/<slug>-parts.md`), under a heading `Joints`, as a
+  ```json block.
+- **A part of such a set** is built, and cut for the game, with `--match
+  {drafts}/check/joints.json` (the joints, written there by the run). Its
+  build script builds to them where its drawing differs, and reports each
   joint as it measured it on the model it made, under `"match"` in its
-  numbers. A run with no `"match"` fails (its match mode is a mend for
-  Codex), as does a joint off the set's by more than the object's
-  `tolerance_mm`; one inside lays the part as drawn beside it as matched
-  (`match.jpg`, the drawn on the left) and waits for the user's words.
-- **As built**: a part that meets the joints as it is passes its match on
-  the user's word with `--choice none` (the panel's **As built**): no
-  model is made, its optimize cuts the bake.
-- **The optimize** of a matched part runs its script with `--match` and
-  `--budget`, and lays its cut model beside the matched one.
-- **Watched**: a part's match is watched for its set's joints alone: the
-  set's breakdown's other words changed leave it as it was; a joint
-  changed makes it stale, and its optimize and place after it.
-- **A set's match** is its parts': run, not approved, it passes when
-  every part's has, as its optimize does. **One model alone**, neither a
-  part nor a set, has nothing to match: its match passes as it is, by
-  "alone", and is neither run nor approved.
-- **An older object**: one whose optimize passed before the step existed
-  (2026-12-21) has its match passed as history, watching nothing; its
-  next build asks it again.
+  numbers. A run with no `"match"` fails, as does a joint off the set's by
+  more than the object's `tolerance_mm`.
+- **Watched**: a joint changed makes every part's build stale, and what
+  follows it.
 
 Until M4 e the user worked in a local web page, `app.py` and `app.html`
 (with `engine_view.py` for its game view), served on 127.0.0.1:8765 and
@@ -641,7 +577,7 @@ side are refused, each with the node, the input and the millimetres.
 
 ### A set's recipe
 
-A set's build and bake are a recipe's run too. A set with no `recipe.json` has the plain one, reckoned
+A set's assembling is a recipe's run too. A set with no `recipe.json` has the plain one, reckoned
 from its parts each time it is read, so nothing need be written:
 
 ```
@@ -650,36 +586,31 @@ from its parts each time it is read, so nothing need be written:
   {"id": "body", "type": "part", "set": {"object": "sand_officer_body"}},
   {"id": "head", "type": "part", "set": {"object": "sand_officer_head"}},
   {"id": "places", "type": "file", "set": {"file": "{object}/assembly.json"}},
-  {"id": "whole", "type": "assemble", "in": {"parts": ["body", "head"], "places": "places"}},
-  {"id": "game", "type": "assemble", "in": {"parts": ["body.baked", "head.baked"], "places": "places"}}],
- "model": "whole",
- "game": "game"}
+  {"id": "whole", "type": "assemble", "in": {"parts": ["body", "head"], "places": "places"}}],
+ "model": "whole"}
 ```
 
 A part's node is named for the part less the set's name before it.
-`"model"` is the build's mesh and `"game"` the bake's: the build step
-runs what leads to the first, the bake step what leads to the second.
+`"model"` is the set's model: the assembling runs what leads to it.
 A model an `assemble` made is written as it lies, with the numbers a
 set's build always told (triangles, its box, each part's triangles).
 A `part` is kept as a file is: nothing here builds it, a part is
 made and passed by its own steps, and one whose model a wire takes and
-is not there is told with the part and its step. A wire takes one of a
-part's two models, so a part baked anew leaves the set's build fresh.
+is not there is told with the part.
 
 `pipeline.py recipe <set> write` writes the reckoned recipe as the
 set's `recipe.json`, to change from there: a node between a part and
-the `assemble`, another `assemble` with places of its own. Written, it is one of the build's inputs (the build is stale
+the `assemble`, another `assemble` with places of its own. Written, it is one of the assembling's inputs (it is stale
 once, until it has run by it), each of the set's parts must be read by
 what leads to the model (the set is placed as every one of them), and a
 part's `object` must be one of the set's. One model's recipe reads no
-part, and its `"game"` is refused until its game mesh is built (M5).
+part.
 
 ### The run
 
 `pipeline.py combine <name>` makes every node of the graph and the
-model; the build step of an object with a recipe makes only what leads
-to the model. Of a set, a node that waits on a part's bake is left
-waiting by `combine`, and made by the bake step.
+model; the build of an object with a recipe, and a set's assembling, make
+only what leads to the model.
 
 - **Fresh or stale.** A node's print is its type's definition and
   script, what is set in it, and the print of each output wired into
@@ -769,13 +700,13 @@ drawn three times in perspective, on the ground, its front face showing).
 
 A sheet drawn before is six views in three columns (the top plan and the
 front three-quarter view under the right elevation) and is read as it
-always was. The sheet step records which a sheet is from the prompt it
+always was. The views step records which a sheet is from the prompt it
 drew with (object.json's `"sheet_layout"`, `3x2` or `4x2`), and every
-reader (the views, the grid, the review) reads it so; a sheet
+reader (the views, the review) reads it so; a sheet
 with none recorded is read by how many views are found apart, and by its
 cells as a six-view sheet. `pipeline.py views <name> --layout 4x2`
 records it for a sheet placed by hand. An object whose prompt was
-written before keeps it until `prompt <name> sheet --force`.
+written before keeps it until `prompt <name> views --force`.
 
 ### What each view shows, and the views held together
 
@@ -795,8 +726,8 @@ side, and that the bottom plan is the underside, never the top plan turned
 over.
 
 A drawn sheet's views are held against one another for nothing, as soon
-as the sheet step has drawn it (`numbers["views_agree"]`, told on the
-sheet's status line) and by `pipeline.py views <name>`, which reads the
+as the views step has drawn it (`numbers["views_agree"]`, told on the
+step's status line) and by `pipeline.py views <name>`, which reads the
 sheet as it is now (after a mend laid over it by hand): `sheetviews.Agreement`
 over the boxes `sheetviews.py` finds. The elevations share one scale, the
 median of their pixels a metre: each one's height is held against the
@@ -809,7 +740,7 @@ elevations (0.7 to 0.9 of it on the Observer's sheets), which is
 fitted; the plans' scale beside the elevations' is told and judges nothing.
 Each size is held against the median of the others that share it, and one
 more than 10 % off (`sheetviews.AGREE`) is told, with its metres; nothing is
-refused, the user still passes the sheet. A sheet whose views cannot be
+refused: the check looks at the views with it told. A sheet whose views cannot be
 read is told so, and the drawing is kept.
 
 What it catches, on the Observer's sheets of 2026-12-21: the foot's
@@ -822,6 +753,25 @@ a top plan in perspective), the bottom plan drawn as the top turned over,
 a lamp in the wrong place. A plan whose thin parts are drawn too faint
 to be read (the set's bottom plan, its wings a thin dark line) is told
 too.
+
+## The model beside the look
+
+`lookangle.py` renders the model from the angle the look was drawn from
+and lays it beside the look, on a ground of the look's own colour, at the
+same place and size: what the user passes the review on. The look may
+hold one figure of the object or several (a figure from the front, the
+side and the back). Each is found apart from its ground, a shadow left
+out, and its angle found by the model itself: points of its surface are
+thrown on the picture from every side, the six sides whose outline lies
+nearest the drawn one are rendered small, the one whose colours lie
+nearest too is taken, and it is turned little by little to where it fits
+best. The run tells each figure's angle and how much of the two outlines
+is shared (`look`'s `overlap` in the review's numbers), which judges
+nothing. An angle found wrong is said by hand, one a figure from the
+left: object.json's `"look_angles"`, `[{"yaw": 330, "pitch": 13,
+"distance": 9.7}]` (yaw from the front toward the object's +X, distance in
+its half diagonals). A part's review has none: its look is a cut of its
+set's, with other parts in it.
 
 ## Where the model lies on the sheet
 
@@ -849,7 +799,7 @@ gauge's face) to its rows. `measures.json` is an input of the build, and
 tolerance) are how a build script reads it (the air tanks' `build.py`).
 
 Files: `core.py` the rules and the state, `runners.py` the tools each step
-runs, `sheetviews.py` the sheet's views, `pipeline.py` the command line,
+runs, `sheetviews.py` the sheet's views, `lookangle.py` the look's angle, `pipeline.py` the command line,
 `spaces.py` the project's objects (its own folder, D9) and what the panel
 shows of one, `project.py` a project's `modelling.json`, `templates/` the
 method's prompts; `recipe.py` a recipe's rules and records,
@@ -871,11 +821,11 @@ wear shows through it (paint's chips, bare steel). A model's glTF
 materials each name one in their extras (`{"material": "rubber"}`); a
 build names materials, never numbers, through the project's kit (Sands'
 `library.py`, which bakes each library material into a glTF material of
-its own, the baked maps shared). The bake and the optimize read each
+its own, the baked maps shared). The build and the game's model read each
 material back, the ORM map's metal and roughness and the colour map's
 luminance where its triangles lie, and its coat, sheen and see-through
 off its glTF extensions, and refuse a model whose materials name nothing
-in the library or stand off it (`"materials"` in their numbers); a bake
+in the library or stand off it (`"materials"` in their numbers); a model
 judged against a library changed since is checked again against it as it
 is now, so only one the new library refuses is asked again. A material's
 `"glowStrength"` is the kit's to lay on, not read back. A project with no
@@ -900,14 +850,14 @@ steered parts (by default `wheel_f*`) and `lock_degrees` (by default
 
 No view of the sheet shows a part sunk into another: Sands' Sand Officer's vest, put on a body modelled
 to the vest's own outline, went 52 mm into its chest, and every step
-passed. A set's build also runs `fit.py` on the assembled model: each
+passed. A set's assembling also runs `fit.py` on the assembled model: each
 part (the meshes under the empty of its name) against each other, how
 much of each lies inside the other and how deep, and how near the two
 come. A point is inside a part when most rays from it, along the axes
 and to the cube's corners, first meet the part from behind; a point
 outside the part's box is outside it (the nearest face's side alone read
 a body's points far below an eye's open shell as 716 mm inside it).
-Every pair is told in `fit.json` beside the check model, and the status
+Every pair is told in `{drafts}/check/fit.json`, and the status
 line gives the deepest; the pairs object.json's `"fit"` names are judged:
 
 ```json
@@ -948,7 +898,7 @@ each wheel `wheel_*`, the rig's `"wheel"` the one written.
 
 A hand tool is built and baked in its sheet's frame at its real size;
 the place step of a `"kind": "tool"` (`place_tool.py`) turns and moves
-the optimized model into the frame the game holds it by (Sands'
+the game's model into the frame the game holds it by (Sands'
 `src/SandsHeldTool.cpp`, `Hold`), as Sands' `tool-from-parts.py` did for
 Tripo's parts, and writes `tool-<slug>.glb` and `tool-<slug>.hold.json`
 beside it. object.json's `"hold"` says how: `"hold"`, `small` (a spoon,
@@ -976,11 +926,12 @@ again after a re-export).
 ## A character placed
 
 A character (Sands' people) is built and baked as a prop is, the whole
-figure standing in an A-pose, its hands open; then its optimized model
+figure standing in an A-pose, its hands open; then its game's model
 is rigged and animated outside the pipeline, by the project's rig (Sands
 rigs it by Tripo's API, `tools/art/tripo.py` rig-check, rig and
 retarget, each animation the user's choice and each task billed), so no
-run of the pipeline spends. The place step of a `"kind": "character"`
+run of the pipeline spends. The `rig` step passes once the rigged model
+is there and no older than the game's. The place step of a `"kind": "character"`
 makes the game's model of that rigged one with the project's character
 tool, which `modelling.json`'s `"character"` names (Sands':
 `tools/art/character-from-tripo.py`): `blender -b --factory-startup
@@ -992,7 +943,7 @@ project), `"height"` (metres), and may say `"front"` (`+x`, Tripo's,
 unless said; `-x`, `+z`, `-z`) and `"options"` (the tool's other words,
 a list). The step refuses a project without the tool, a `"character"`
 it cannot read, an asset the tool does not write, a rigged model
-missing or older than the optimized model (it was rigged of another
+missing or older than the game's model (it was rigged of another
 model), and a
 run that wrote nothing. Checked on Sands' Desert Sweeper: its Tripo
 `animated.glb` placed so gave the game's `character-desert-sweeper.glb`

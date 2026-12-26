@@ -3,7 +3,7 @@ D244, G82 b).
 
 The overall sheet's orthographic views (front, left, back, right, the top plan and, on a sheet drawn since
 2026-12-20, the bottom plan) are found on its full-size draft, each one's scale read off its own size (an
-elevation's height is the object's height, a plan's width its length): Calibrate, which the panel's grid, the
+elevation's height is the object's height, a plan's width its length): Calibrate, which the
 close-ups' cuts and a build script's profiles read.  `Agreement` holds the views against one another, and `Outline`
 reads half widths of a round part off one view at heights, for a build script's lathe (pipeline.py outline).
 
@@ -142,7 +142,7 @@ LAYOUTS = ("3x2", "4x2")     # review-sheet.py's: six views, and eight with the 
 
 def ReadAs(data):
     """How an object's sheet is read, from its object.json: its own "drawn" threshold, "hole_differs", "solid",
-    "hidden_views" and "sheet_layout", as Calibrate takes them; the views, the grid and the outline read it as the
+    "hidden_views" and "sheet_layout", as Calibrate takes them; the views and the outline read it as the
     measure does."""
     return {"drawn_threshold": data.get("drawn", DRAWN), "hole_differs": data.get("hole_differs"),
             "whole": data.get("solid", False), "hidden": data.get("hidden_views", []),

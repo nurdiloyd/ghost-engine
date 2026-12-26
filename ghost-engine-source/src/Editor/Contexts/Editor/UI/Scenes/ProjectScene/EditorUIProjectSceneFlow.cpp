@@ -463,9 +463,9 @@ namespace
     }
 
     // An object of the modelling list waits on the user when its next step
-    // is one the user passes and its outputs are written: a brief to agree
-    // to, ideas drawn and none picked, a sheet drawn and not approved, a
-    // model placed and not looked at. One not made yet is the agent's to
+    // is one the user passes and its outputs are written: ideas drawn and
+    // none picked, a model built and laid beside its look, a model placed
+    // and not looked at. One not made yet is the agent's to
     // make, and a rejected one the agent's to mend.
     bool WaitsOnUser(const nlohmann::json& object)
     {
@@ -493,18 +493,6 @@ namespace
             if (TextOf(step, "condition") == "failed")
             {
                 return true;
-            }
-        }
-        return false;
-    }
-
-    bool HasPassed(const nlohmann::json& object, const std::string& name)
-    {
-        for (const nlohmann::json& step : object.value("steps", nlohmann::json::array()))
-        {
-            if (TextOf(step, "step") == name)
-            {
-                return TextOf(step, "condition") == "passed";
             }
         }
         return false;
@@ -899,7 +887,7 @@ void EditorUIProjectScene::UpdateProjectFlow(bool isForced)
                 bool isChanging = std::find(changing.begin(), changing.end(), name) != changing.end();
                 bool hasFailed = HasFailedStep(object);
                 bool waits = WaitsOnUser(object);
-                if (HasPassed(object, "place"))
+                if (TextOf(object, "next").empty())
                 {
                     placed++;
                     placedModels.push_back({{"name", name}, {"title", TextOf(object, "title")}, {"node", nodeId}});
@@ -2131,7 +2119,3 @@ bool EditorUIProjectScene::ModellingHasFailedStep(const nlohmann::json& object)
     return HasFailedStep(object);
 }
 
-bool EditorUIProjectScene::ModellingHasPassed(const nlohmann::json& object, const std::string& name)
-{
-    return HasPassed(object, name);
-}

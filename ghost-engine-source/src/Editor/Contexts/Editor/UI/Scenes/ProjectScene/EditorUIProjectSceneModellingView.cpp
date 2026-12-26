@@ -1,9 +1,9 @@
 // What the modelling panel shows of a step (modelling-pipeline.md M4 b): its
 // pictures, read on threads into the editor's textures; a set's look with its
-// parts' boxes; the sheet with its grid of centimetres; the review's sheet and
-// model wiped or blended; a brief or a parts breakdown as text; and a picture
-// opened over the viewport. What the browser app's step
-// view showed (the browser app's renderView), drawn by the editor.
+// parts' boxes; the sheet; the review's sheet and model wiped or blended; a
+// brief as text; and a picture opened over the viewport.
+// What the browser app's step view showed (the browser app's renderView),
+// drawn by the editor.
 
 #include "Contexts/Editor/UI/Scenes/ProjectScene/EditorUIProjectScene.h"
 
@@ -143,121 +143,6 @@ namespace
         landed.height = outHeight;
         landed.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
         return landed;
-    }
-
-    // The sheet's centimetres over its five views (the browser app's drawGrid): lines
-    // at least nine points apart on the screen (1, 2, 5, 10, 20 or 50 cm),
-    // numbers on every line at least 34 apart; each view's name at its top
-    // right. scale is screen points per pixel of the full-size sheet.
-    void DrawSheetGrid(const nlohmann::json& grid, float originX, float originY, float scale)
-    {
-        if (!grid.is_object() || !grid.contains("views"))
-        {
-            return;
-        }
-        const glm::vec4 colors[3] = {glm::vec4(0.0f, 0.43f, 0.94f, 0.22f), glm::vec4(0.0f, 0.43f, 0.94f, 0.5f),
-                                     glm::vec4(0.0f, 0.43f, 0.94f, 0.85f)};
-        const float widths[3] = {0.8f, 1.1f, 1.4f};
-        float labelScale = Theme::LabelScale * 0.72f;
-        auto line = [&](float x0, float y0, float x1, float y1, int weight)
-        {
-            float screenX0 = originX + x0 * scale;
-            float screenY0 = originY + y0 * scale;
-            float screenX1 = originX + x1 * scale;
-            float screenY1 = originY + y1 * scale;
-            float thickness = widths[weight];
-            if (screenX0 == screenX1)
-            {
-                BendGUI::DrawPanel(screenX0 - thickness * 0.5f, screenY0, thickness, screenY1 - screenY0, colors[weight]);
-            }
-            else
-            {
-                BendGUI::DrawPanel(screenX0, screenY0 - thickness * 0.5f, screenX1 - screenX0, thickness, colors[weight]);
-            }
-        };
-        auto label = [&](const std::string& text, float screenX, float screenY)
-        {
-            float width = BendGUI::GetTextWidth(text, labelScale);
-            float height = 12.0f;
-            BendGUI::DrawPanel(screenX - 2.0f, screenY - 1.0f, width + 4.0f, height, glm::vec4(1.0f, 1.0f, 1.0f, 0.8f));
-            BendGUI::DrawText(text, screenX, BendGUI::GetCenteredTextBaseline(screenY - 1.0f + height * 0.5f, labelScale),
-                              labelScale, glm::vec4(0.0f, 0.31f, 0.75f, 1.0f));
-        };
-        for (auto view = grid["views"].begin(); view != grid["views"].end(); ++view)
-        {
-            const nlohmann::json& found = view.value();
-            if (!found.contains("box") || !found.contains("origin") || !found.contains("pixelsPerMetre"))
-            {
-                continue;
-            }
-            float x0 = found["box"][0].get<float>();
-            float y0 = found["box"][1].get<float>();
-            float x1 = found["box"][2].get<float>();
-            float y1 = found["box"][3].get<float>();
-            float middle = found["origin"][0].get<float>();
-            float start = found["origin"][1].get<float>();
-            float pixelsPerMetre = found["pixelsPerMetre"].get<float>();
-            // A plan (the top, or the bottom on a sheet drawn since 2026-12-20)
-            // is measured from its middle both ways, not up from a ground line.
-            bool isTop = found.value("plan", view.key() == "top" || view.key() == "bottom");
-            float onScreen = pixelsPerMetre * scale;
-            if (onScreen <= 0.0f)
-            {
-                continue;
-            }
-            int centimetres = 100;
-            for (int value : {1, 2, 5, 10, 20, 50})
-            {
-                if ((float)value / 100.0f * onScreen >= 9.0f)
-                {
-                    centimetres = value;
-                    break;
-                }
-            }
-            int every = 10;
-            for (int count : {1, 2, 5, 10})
-            {
-                if ((float)(count * centimetres) / 100.0f * onScreen >= 34.0f)
-                {
-                    every = count;
-                    break;
-                }
-            }
-            float step = (float)centimetres / 100.0f * pixelsPerMetre;
-            float padX = (x1 - x0) * 0.1f;
-            float padY = (y1 - y0) * 0.1f;
-            float left = x0 - padX;
-            float right = x1 + padX;
-            float top = y0 - padY;
-            float bottom = isTop ? y1 + padY : y1;
-            for (int k = (int)std::ceil((left - middle) / step); middle + (float)k * step <= right; ++k)
-            {
-                float x = middle + (float)k * step;
-                int weight = k == 0 ? 2 : (k % every == 0 ? 1 : 0);
-                line(x, top, x, bottom, weight);
-                if (k % every == 0)
-                {
-                    label(std::to_string(k * centimetres), originX + x * scale + 3.0f, originY + bottom * scale + 4.0f);
-                }
-            }
-            int firstRow = isTop ? (int)std::ceil((top - start) / step) : 0;
-            for (int k = firstRow;; ++k)
-            {
-                float y = start + (isTop ? (float)k : -(float)k) * step;
-                if (y < top || y > bottom)
-                {
-                    break;
-                }
-                int weight = k == 0 ? 2 : (k % every == 0 ? 1 : 0);
-                line(left, y, right, y, weight);
-                if (k % every == 0 && k != 0)
-                {
-                    label(std::to_string(k * centimetres), originX + left * scale + 3.0f, originY + y * scale + 3.0f);
-                }
-            }
-            std::string name = view.key() + " · cm";
-            label(name, originX + right * scale - BendGUI::GetTextWidth(name, labelScale) - 5.0f, originY + top * scale + 3.0f);
-        }
     }
 }
 
@@ -718,7 +603,8 @@ void EditorUIProjectScene::LayOutModellingMarkdown(const std::string& text, floa
     }
 }
 
-void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, float textX, float textWidth, float& y)
+void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, float textX, float textWidth, float& y,
+                                                   bool isLookAlone)
 {
     using Line = ModellingPanel::Line;
     using Overlay = Line::Overlay;
@@ -841,43 +727,30 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
         }
         y += height + 6.0f;
     };
-    // The grid wanted is the one of the sheet the object has now.
-    auto wantGrid = [&]()
+    if (isLookAlone)
     {
-        for (const nlohmann::json& other : detail.value("steps", nlohmann::json::array()))
+        // The look beside the model from the look's own angle: what the user
+        // passes the model on, over the word they give.
+        nlohmann::json look = fileOf("review_look");
+        if (exists(look))
         {
-            for (const nlohmann::json& file : other.value("files", nlohmann::json::array()))
-            {
-                if (TextOf(file, "key") == "sheet_full" && file.value("exists", false))
-                {
-                    modelling.gridWanted = name + "|" + file["version"].dump();
-                    return true;
-                }
-            }
+            y += 4.0f;
+            figure(look, "the look on the left, the model from the same angle on the right; a click opens it large");
         }
-        return false;
-    };
-
+        return;
+    }
     size_t linesBefore = lines.size();
     y += 10.0f;
     const nlohmann::json passed = step.value("passed", nlohmann::json());
     bool isHistory = passed.is_object() && TextOf(passed, "by") == "history";
-    bool isSetsOwn = !parent.empty() && !isOwnDesign && (stepName == "brief" || stepName == "ideas");
-    if (isSetsOwn)
+    bool isUsers = TextOf(step, "gate") == "user";
+    if (isHistory && stepName == "brief")
     {
-        wrapped("The set's: a part's " + stepName + " is " + parent + "'s, shown here as it is there.", textX, textWidth,
-                Theme::TextGray);
-        y += 4.0f;
-    }
-    if (isHistory && (stepName == "brief" || stepName == "breakdown" || stepName == "ideas"))
-    {
-        wrapped("Designed before the pipeline had its design steps: its look came from the prop set's concept "
-                "(props.md).",
-                textX, textWidth, Theme::TextGray);
+        wrapped("Designed before the pipeline had this step.", textX, textWidth, Theme::TextGray);
         y += 4.0f;
     }
 
-    if (stepName == "brief" || stepName == "breakdown")
+    if (stepName == "brief")
     {
         nlohmann::json file = fileOf(stepName);
         if (exists(file))
@@ -889,55 +762,7 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
             wrapped(relative, textX, textWidth, dim);
         }
     }
-    else if (stepName == "ideas")
-    {
-        // The ideas, two to a row, each named under it; the one picked says
-        // so. Picking one is the user's press (M4 c).
-        const nlohmann::json ideas = step.value("idea_files", nlohmann::json::array());
-        if (ideas.empty() && !isHistory)
-        {
-            wrapped("No ideas drawn yet: Claude draws them from the brief (four at a time, about $0.034 each).", textX,
-                    textWidth, Theme::TextGray);
-        }
-        float gap = 8.0f;
-        float cellWidth = (textWidth - gap) * 0.5f;
-        for (size_t index = 0; index < ideas.size(); index += 2)
-        {
-            float rowHeight = 0.0f;
-            float top = y;
-            for (size_t column = 0; column < 2 && index + column < ideas.size(); ++column)
-            {
-                const nlohmann::json& idea = ideas[index + column];
-                y = top;
-                float at = textX + (cellWidth + gap) * (float)column;
-                float height = picture(idea, at, cellWidth, Overlay::None, {});
-                y = top + height + 2.0f;
-                std::string ideaName = TextOf(idea, "name");
-                bool isPicked = TextOf(step, "choice") == ideaName && condition == "passed";
-                if (!isPicked && !isSetsOwn && height > 0.0f)
-                {
-                    // The user's pick (M4 c): it passes the ideas on this one.
-                    Line laid;
-                    laid.kind = Line::Kind::Button;
-                    laid.text = "Pick this";
-                    laid.scale = smallScale;
-                    laid.width = BendGUI::GetTextWidth(laid.text, smallScale) + Theme::TextInset * 2.0f;
-                    laid.height = Theme::HeightButtonSmall;
-                    laid.x = at + cellWidth - laid.width;
-                    laid.y = y;
-                    laid.action = {{"kind", "pick"}, {"choice", ideaName}, {"primary", true}};
-                    lines.push_back(laid);
-                }
-                float nameTop = y;
-                wrapped(ideaName + (isPicked ? " · picked" : ""), at, cellWidth,
-                        isPicked ? glm::vec4(Theme::StatusConnected) : dim);
-                y = std::max(y, nameTop + Theme::HeightButtonSmall + 2.0f);
-                rowHeight = std::max(rowHeight, y - top);
-            }
-            y = top + rowHeight + gap;
-        }
-    }
-    else if (stepName == "look" && !parent.empty())
+    else if (stepName == "look" && !isUsers)
     {
         // A part's look: its cut of the set's look, outlined there, then the
         // cut itself (or a picture of its own the user approved).
@@ -958,20 +783,17 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
         {
             wrapped("Its own picture, approved before it was a part: " + source, textX, textWidth, Theme::TextGray);
         }
+        figure(fileOf("look"), "the part's look");
+    }
+    else if (stepName == "look")
+    {
         if (isOwnDesign)
         {
             wrapped("Designed on its own, then taken in as a part of " + parent + ".", textX, textWidth, Theme::TextGray);
         }
-        figure(fileOf("look"), "the part's look");
-    }
-    else if (stepName == "look" || stepName == "split")
-    {
-        // A set's look: its parts' boxes over it. In the split (G88 a) a box
-        // dragged over it makes a part, once the look is through.
-        if (stepName == "split" && !parent.empty())
-        {
-            wrapped("A part is one model: " + parent + " was split into its parts.", textX, textWidth, Theme::TextGray);
-        }
+        // The look picked, over the ideas it was picked from, a set's with
+        // its parts' boxes over it. A box dragged over it makes a part, a
+        // model of its own.
         std::vector<Line::Cut> cuts;
         for (const nlohmann::json& part : detail.value("part_rows", nlohmann::json::array()))
         {
@@ -986,47 +808,13 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
             }
         }
         size_t before = lines.size();
-        bool isLookThrough = false;
-        nlohmann::json look = nlohmann::json::object();
-        for (const nlohmann::json& other : detail.value("steps", nlohmann::json::array()))
-        {
-            if (TextOf(other, "step") == "look")
-            {
-                look = other;
-                isLookThrough = TextOf(other, "condition") == "passed";
-            }
-        }
-        bool isCuttable = stepName == "split" && parent.empty() && isLookThrough;
-        std::string under = cuts.empty() ? "" : "each part's box over the look it is cut from. ";
+        bool isCuttable = parent.empty() && condition == "passed";
+        std::string under = cuts.empty() ? "the look" : "the look, each part's box over it";
         if (isCuttable)
         {
-            under += "Drag a box over it for a part of its own.";
+            under += ". Drag a box over it for a part that is to be a model of its own.";
         }
-        else if (stepName == "look" && parent.empty() && isLookThrough)
-        {
-            under += "Parts are cut in the split, the next step.";
-        }
-        if (stepName == "split" && !isLookThrough)
-        {
-            wrapped("Its look is not through yet.", textX, textWidth, Theme::TextGray);
-        }
-        else if (stepName == "split")
-        {
-            // The look is the look step's file.
-            nlohmann::json lookFile;
-            for (const nlohmann::json& file : look.value("files", nlohmann::json::array()))
-            {
-                if (TextOf(file, "key") == "look")
-                {
-                    lookFile = file;
-                }
-            }
-            figure(lookFile, under, Overlay::Cuts, cuts);
-        }
-        if (stepName == "look")
-        {
-            figure(fileOf("look"), under, Overlay::Cuts, cuts);
-        }
+        figure(fileOf("look"), under, Overlay::Cuts, cuts);
         for (size_t index = before; index < lines.size() && isCuttable; ++index)
         {
             if (lines[index].kind == Line::Kind::Picture)
@@ -1035,73 +823,96 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
                 break;
             }
         }
+        // The ideas, two to a row, each named under it; the one picked says
+        // so. Picking one is the user's press (M4 c).
+        const nlohmann::json ideas = step.value("idea_files", nlohmann::json::array());
+        if (ideas.empty() && condition != "passed")
+        {
+            wrapped("No ideas drawn yet: Claude draws them from the brief (four at a time, about $0.034 each).", textX,
+                    textWidth, Theme::TextGray);
+        }
+        float gap = 8.0f;
+        float cellWidth = (textWidth - gap) * 0.5f;
+        for (size_t index = 0; index < ideas.size(); index += 2)
+        {
+            float rowHeight = 0.0f;
+            float top = y;
+            for (size_t column = 0; column < 2 && index + column < ideas.size(); ++column)
+            {
+                const nlohmann::json& idea = ideas[index + column];
+                y = top;
+                float at = textX + (cellWidth + gap) * (float)column;
+                float height = picture(idea, at, cellWidth, Overlay::None, {});
+                y = top + height + 2.0f;
+                std::string ideaName = TextOf(idea, "name");
+                bool isPicked = TextOf(step, "choice") == ideaName && condition == "passed";
+                if (!isPicked && height > 0.0f)
+                {
+                    // The user's pick (M4 c): this one is the look.
+                    Line laid;
+                    laid.kind = Line::Kind::Button;
+                    laid.text = "Pick this";
+                    laid.scale = smallScale;
+                    laid.width = BendGUI::GetTextWidth(laid.text, smallScale) + Theme::TextInset * 2.0f;
+                    laid.height = Theme::HeightButtonSmall;
+                    laid.x = at + cellWidth - laid.width;
+                    laid.y = y;
+                    laid.action = {{"kind", "pick"}, {"choice", ideaName}, {"primary", true}};
+                    lines.push_back(laid);
+                }
+                float nameTop = y;
+                wrapped(ideaName + (isPicked ? " · picked" : ""), at, cellWidth,
+                        isPicked ? glm::vec4(Theme::StatusConnected) : dim);
+                y = std::max(y, nameTop + Theme::HeightButtonSmall + 2.0f);
+                rowHeight = std::max(rowHeight, y - top);
+            }
+            y = top + rowHeight + gap;
+        }
     }
-    else if (stepName == "sheet")
+    else if (stepName == "views")
     {
         nlohmann::json sheet = fileOf("sheet");
         if (exists(sheet))
         {
-            bool hasGrid = wantGrid();
-            std::vector<std::pair<std::string, nlohmann::json>> row;
-            if (hasGrid)
-            {
-                row.push_back({"grid", {{"kind", "grid"}}});
-            }
-            row.push_back({"open", {{"kind", "picture"}, {"picture", TextOf(sheet, "path")}}});
-            buttons(row);
-            figure(sheet, hasGrid ? "centimetres from the overall sheet" : "",
-                   hasGrid ? Overlay::Grid : Overlay::None);
+            buttons({{"open", {{"kind", "picture"}, {"picture", TextOf(sheet, "path")}}}});
+            figure(sheet, "");
         }
+        figure(fileOf("closeups"), "a closer look at what the views do not say");
     }
     else if (stepName == "review")
     {
         nlohmann::json review = fileOf("review");
         if (exists(review))
         {
-            bool hasGrid = wantGrid();
             std::vector<std::pair<std::string, nlohmann::json>> row;
             for (const char* mode : {"wipe", "blend", "sheet", "model"})
             {
                 row.push_back({mode, {{"kind", "review"}, {"review", mode}}});
             }
-            if (hasGrid)
-            {
-                row.push_back({"grid", {{"kind", "grid"}}});
-            }
             row.push_back({"open", {{"kind", "picture"}, {"picture", TextOf(review, "path")}}});
             buttons(row);
-            figure(review, "wipe: the sheet left of the line, the model right of it; drag it. blend: the model over the "
+            figure(review, "wipe: the views left of the line, the model right of it; drag it. blend: the model over the "
                            "sheet",
                    Overlay::Wipe);
         }
         figure(fileOf("review_close"), "each close-up beside the model from its camera");
     }
-    else if (stepName == "build" || stepName == "optimize" || stepName == "bake" || stepName == "match" ||
+    else if (stepName == "build" || stepName == "assemble" || stepName == "game" || stepName == "rig" ||
              stepName == "place")
     {
         // Its model stands on the model stage at the card's top while the
         // step is shown (UpdateModellingView, M4 d, D8; project-flow.md M5 c),
         // turned by the stage's own camera; the place step puts it into the
         // game's scene by a press.
-        nlohmann::json model = fileOf(stepName == "build"      ? "check_model"
-                                      : stepName == "optimize" ? "optimize_model"
-                                      : stepName == "bake"     ? "bake_model"
-                                      : stepName == "match"    ? "match_model"
-                                                               : "asset");
-        if (stepName == "match" && !exists(model))
-        {
-            model = fileOf("bake_model");
-        }
+        nlohmann::json model = fileOf(stepName == "place"                          ? "asset"
+                                      : stepName == "game" || stepName == "rig" ? "game_model"
+                                                                                : "build_model");
         if (stepName == "place" && !exists(model))
         {
-            model = fileOf("optimize_model");
-        }
-        if (stepName == "place" && !exists(model))
-        {
-            model = fileOf("bake_model");
+            model = fileOf("game_model");
         }
         // A set is placed as its parts (the user, 2026-12-06), no model of
-        // one piece: its parts' bakes stand where its assembly puts them.
+        // one piece: its parts' builds stand where its assembly puts them.
         bool isSetsPlace = stepName == "place" && !detail.value("parent", nlohmann::json()).is_string() &&
                            !detail.value("part_rows", nlohmann::json::array()).empty();
         if (isSetsPlace)
@@ -1138,19 +949,10 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
                         textX, textWidth, Theme::TextGray);
             }
         }
-        if (stepName == "match")
+        if (stepName == "game")
         {
-            // A set's part built to its set's joints (Sands' user,
-            // 2026-12-21, modelling-pipeline.md D12): the model as drawn
-            // beside it, for the user's word.
-            figure(fileOf("match_review"), "the part as drawn on the left, built to its set's joints on the right");
-        }
-        if (stepName == "optimize")
-        {
-            // The last thing done to the model (Sands' user, 2026-12-18): the
-            // full model it was cut from beside it, for the user's word.
-            figure(fileOf("optimize_review"), "the full model on the left, the one cut to its budget for the game "
-                                              "on the right");
+            figure(fileOf("game_review"), "the full model on the left, the one cut to its budget for the game on the "
+                                          "right");
         }
         if (stepName == "place")
         {
@@ -1180,13 +982,12 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
     // A set's assembly (the browser app's): where each part sits, metres from the
     // set's foot (along, across, up) and its turn, on the steps built of it.
     const nlohmann::json partRows = detail.value("part_rows", nlohmann::json::array());
-    if (!partRows.empty() && (stepName == "breakdown" || stepName == "build" ||
-                              stepName == "bake" || stepName == "review" || stepName == "place"))
+    if (!partRows.empty() && (stepName == "assemble" || stepName == "review" || stepName == "place"))
     {
         y += 10.0f;
         wrapped("assembly", textX, textWidth, Theme::TextLightGray);
         wrapped("Where each part sits in the set, metres from its foot (along, across, up), and its turn about up. "
-                "The set's build puts the parts' models there as one.",
+                "The set's assembling puts the parts' models there as one.",
                 textX, textWidth, dim);
         const nlohmann::json assembly = detail.value("assembly", nlohmann::json::object());
         // Each column's text cut to its room, a part named without its set's
@@ -1338,18 +1139,6 @@ void EditorUIProjectScene::DrawModellingPicture(const ModellingPanel::Line& laid
         }
     }
 
-    // The sheet's grid, over the sheet or the review's left half (the model
-    // laid out the same).
-    if ((laid.overlay == Overlay::Grid || isWipe) && modelling.showsGrid && !modelling.gridWanted.empty() &&
-        modelling.gridKey == modelling.gridWanted && modelling.grid.contains("size"))
-    {
-        float gridWidth = modelling.grid["size"][0].get<float>();
-        if (gridWidth > 0.0f)
-        {
-            DrawSheetGrid(modelling.grid, x, y, width / gridWidth);
-        }
-    }
-
     // A box dragged over a set's look (M4 c): pressed on it, it follows the
     // pointer while the button is held; let go, a box of some size opens the
     // new part's form, and a click (no box) opens or shuts the picture over
@@ -1494,44 +1283,13 @@ nlohmann::json EditorUIProjectScene::ModellingStepPicture(const nlohmann::json& 
                               {"version", file.contains("version") ? file["version"].dump() : "0"},
                               {"review", isReviewModel}};
     };
-    // The ideas: the one picked, else the first drawn.
-    if (stepName == "ideas")
-    {
-        const nlohmann::json ideas = step.value("idea_files", nlohmann::json::array());
-        for (const nlohmann::json& idea : ideas)
-        {
-            if (TextOf(idea, "name") == TextOf(step, "choice"))
-            {
-                return made(idea, false);
-            }
-        }
-        if (!ideas.empty())
-        {
-            return made(ideas[0], false);
-        }
-    }
+    static const std::map<std::string, std::vector<std::string>> keys = {
+        {"look", {"look"}},
+        {"views", {"sheet", "sheet_full"}},
+        {"review", {"review_look", "review"}},
+        {"game", {"game_review"}}};
     // Each step's own picture, the first of its keys whose file is there:
     // the review's model half, which the sheet beside it is not.
-    // The split's is the look it is decided on (G88 a).
-    if (stepName == "split")
-    {
-        for (const nlohmann::json& other : detail.value("steps", nlohmann::json::array()))
-        {
-            if (TextOf(other, "step") == "look")
-            {
-                return ModellingStepPicture(other);
-            }
-        }
-        return nlohmann::json();
-    }
-    static const std::map<std::string, std::vector<std::string>> keys = {
-        {"ideas", {"ideas"}},
-        {"look", {"look"}},
-        {"sheet", {"sheet", "sheet_full"}},
-        {"closeups", {"closeups"}},
-        {"review", {"review", "review_close"}},
-        {"match", {"match_review"}},
-        {"optimize", {"optimize_review"}}};
     auto found = keys.find(stepName);
     if (found == keys.end())
     {
@@ -1544,11 +1302,13 @@ nlohmann::json EditorUIProjectScene::ModellingStepPicture(const nlohmann::json& 
         {
             if (TextOf(file, "key") == key && file.value("exists", false))
             {
-                return made(file, key == "review");
+                return made(file, key == "review" || key == "review_look");
             }
         }
     }
-    return nlohmann::json();
+    // Ideas drawn and none picked yet: the first of them.
+    const nlohmann::json ideas = step.value("idea_files", nlohmann::json::array());
+    return ideas.empty() ? nlohmann::json() : made(ideas[0], false);
 }
 
 void EditorUIProjectScene::DrawModellingButtonLine(const ModellingPanel::Line& laid, float x, float y,
@@ -1557,12 +1317,7 @@ void EditorUIProjectScene::DrawModellingButtonLine(const ModellingPanel::Line& l
     std::string kind = TextOf(laid.action, "kind");
     bool isOn = false;
     nlohmann::json args = nlohmann::json::object();
-    if (kind == "grid")
-    {
-        isOn = modelling.showsGrid;
-        args["grid"] = !modelling.showsGrid;
-    }
-    else if (kind == "review")
+    if (kind == "review")
     {
         isOn = modelling.reviewMode == TextOf(laid.action, "review");
         args["review"] = TextOf(laid.action, "review");
@@ -1581,7 +1336,7 @@ void EditorUIProjectScene::DrawModellingButtonLine(const ModellingPanel::Line& l
     // outlined; while a press on the object is answered its buttons rest,
     // and Run says how long it has run.
     // The log's fold (M6 c) is the card's own, never resting.
-    bool isPress = kind == "run" || kind == "approve" || kind == "pick" || kind == "split" || kind == "note" ||
+    bool isPress = kind == "run" || kind == "approve" || kind == "pick" || kind == "note" ||
                    kind == "make" || kind == "make_part" || kind == "cancel" || kind == "log";
     bool isPrimary = laid.action.is_object() && laid.action.value("primary", false);
     bool isResting = false;
@@ -1692,10 +1447,6 @@ void EditorUIProjectScene::DrawModellingOpenPicture(float left, float top, float
             row.push_back({mode, {{"kind", "review"}, {"review", mode}}});
         }
     }
-    if ((open.overlay == Line::Overlay::Wipe || open.overlay == Line::Overlay::Grid) && !modelling.gridWanted.empty())
-    {
-        row.push_back({"grid", {{"kind", "grid"}}});
-    }
     row.push_back({"close", {{"kind", "close"}}});
     float buttonX = right - inset;
     for (auto button = row.rbegin(); button != row.rend(); ++button)
@@ -1780,10 +1531,5 @@ nlohmann::json EditorUIProjectScene::ModellingPicturesState() const
             {"laidPictures", laidPictures},
             {"laidButtons", laidButtons},
             {"open", modelling.hasOpenPicture ? modelling.openPicture.pictureRelative : ""},
-            {"showsGrid", modelling.showsGrid},
-            {"review", {{"mode", modelling.reviewMode}, {"wipeAt", modelling.wipeAt}}},
-            {"grid", {{"wanted", modelling.gridWanted},
-                      {"read", !modelling.gridWanted.empty() && modelling.gridKey == modelling.gridWanted},
-                      {"views", modelling.grid.is_object() && modelling.grid.contains("views") ? modelling.grid["views"].size() : 0},
-                      {"problem", modelling.gridProblem}}}};
+            {"review", {{"mode", modelling.reviewMode}, {"wipeAt", modelling.wipeAt}}}};
 }

@@ -6,11 +6,10 @@ made in another worktree is that worktree's until its branch is merged.  The pan
 import json
 import os
 import re
-import threading
 
-from core import Object, PipelineError, STATE, STEPS
+from core import Object, PipelineError, STATE, STEPS, STEP_NAMES
 
-FREE = {"look", "build", "bake", "review", "match", "optimize", "place"}
+FREE = {"brief", "build", "assemble", "review", "game", "rig", "place"}
 
 
 class Spaces:
@@ -45,18 +44,25 @@ def Kind(path):
 def Detail(thing, jobs=None):
     """Everything the page shows of one object."""
     summary = thing.Summary()
-    for row, step in zip(summary["steps"], STEPS):
+    for row in summary["steps"]:
+        step = STEPS[STEP_NAMES.index(row["step"])]
         files = []
-        # Its inputs as this object reads them: an object optimized before the optimize came last places its bake.
-        for key in step.outputs + [key for key in thing.InputsOf(step)
-                                   if key in ("check_model", "bake_model", "optimize_model", "sheet")]:
+        # What it makes, what else is shown of it when it is there, and the model and pictures it reads.
+        keys = list(thing.OutputsOf(step))
+        keys += [key for key in {"views": ["closeups"], "review": ["review_look", "review_close"]}.get(step.name, [])
+                 if os.path.isfile(thing.PathOf(key))]
+        keys += [key for key in thing.InputsOf(step)
+                 if key in ("look", "sheet", "build_model", "game_model") and key not in keys]
+        made = len(thing.OutputsOf(step))
+        for index, key in enumerate(keys):
             path = thing.PathOf(key)
             exists = os.path.isfile(path)
             files.append({"key": key, "path": thing.FileOf(key), "kind": Kind(path), "exists": exists,
                           "version": int(os.path.getmtime(path)) if exists else 0,
-                          "role": "output" if key in step.outputs else "input"})
+                          "role": "input" if index >= made and key in ("look", "sheet", "build_model",
+                                                                                   "game_model") else "output"})
         row["files"] = files
-        if row["step"] == "ideas":
+        if row["step"] == "look" and row["gate"] == "user":
             # Each idea drawn, to pick from: its picture and when it was drawn.
             folder = thing.FileOf("ideas_folder")
             row["idea_files"] = []
@@ -65,8 +71,7 @@ def Detail(thing, jobs=None):
                 row["idea_files"].append({"name": idea, "path": folder + "/" + idea + ".jpg",
                                           "version": int(os.path.getmtime(path))})
         row["notes"] = thing.StateOf(row["step"])["notes"]
-        # One model alone has nothing to match: its match is not run (modelling-pipeline.md D12).
-        row["free"] = row["step"] in FREE and not (row["step"] == "match" and thing.MatchesNothing())
+        row["free"] = row["step"] in FREE or row["gate"] == "numbers"
     # Whether its build is a recipe's graph, which the build step's node opens in the editor (combined-modelling.md
     # G3): the recipe's path, or None for a build script alone.  A set's build is one always (D37), its recipe
     # written there or reckoned from its parts.
@@ -189,9 +194,9 @@ def MoveOnObjectsMap(spaces, places=None, name=None, at=None):
 
 
 def ModelOf(thing):
-    """The newest model of an object, {path, version}: the game's (its optimize's, GameModelKey), else its bake's,
-    else the one placed in the game; None for an object with none yet."""
-    for key in (thing.GameModelKey(), "bake_model", "asset"):
+    """The newest model of an object, {path, version}: the game's, else its build's, else the one placed in the
+    game; None for an object with none yet."""
+    for key in ("game_model", "build_model", "asset"):
         try:
             path = thing.PathOf(key)
         except PipelineError:
@@ -223,52 +228,6 @@ def Shown(spaces, thing, jobs=None):
         detail["parts"] = [row["name"] for row in rows]
         detail["part_rows"] = rows
     return detail
-
-
-GRIDS = {}
-GRIDS_LOCK = threading.Lock()
-
-
-def ReadAsKey(data):
-    """What of an object.json changes how its sheet is read (sheetviews.ReadAs), as a cache key."""
-    return {key: data.get(key) for key in ("drawn", "hole_differs", "solid", "hidden_views", "sheet_layout")}
-
-
-def Grid(thing):
-    """Each of the overall sheet's orthographic views (its elevations, its top plan and, drawn since 2026-12-20, its
-    bottom plan), read by sheetviews.Calibrate: its box in the full-size sheet's
-    pixels, its pixels a metre and where its metres start (an elevation's middle on its ground, a plan's middle),
-    for the page's grid of centimetres.  A plan's scale is the elevations': its length is the front view's,
-    whatever length was asked.  Kept until the sheet changes."""
-    path = thing.PathOf("sheet_full")
-    if not os.path.isfile(path):
-        raise PipelineError("no overall sheet yet: " + thing.FileOf("sheet_full"))
-    key = (path, os.path.getmtime(path), tuple(thing.data["size"]),
-           json.dumps(ReadAsKey(thing.data), sort_keys=True))
-    with GRIDS_LOCK:
-        if key in GRIDS:
-            return GRIDS[key]
-    import sheetviews
-    from PIL import Image
-    sheet = Image.open(path).convert("RGB")
-    try:
-        views = sheetviews.Calibrate(sheet, thing.data["size"], **sheetviews.ReadAs(thing.data))
-    except SystemExit as failure:
-        raise PipelineError("the sheet's views could not be read: {0}".format(failure))
-    # The plan's length is the front's, or the back's where its set hides the front, else the length asked.
-    front = views.get("front") or views.get("back")
-    length = (front["box"][2] - front["box"][0]) / front["pixelsPerMetre"] if front else thing.data["size"][0]
-    found = {}
-    for view, numbers in views.items():
-        x0, y0, x1, y1 = (int(value) for value in numbers["box"])
-        plan = view in sheetviews.PLANS
-        pixels_per_metre = (x1 - x0) / length if plan else numbers["pixelsPerMetre"]
-        found[view] = {"box": [x0, y0, x1, y1], "pixelsPerMetre": round(pixels_per_metre, 1),
-                       "origin": [(x0 + x1) / 2, y1 if not plan else (y0 + y1) / 2], "plan": plan}
-    grid = {"size": list(sheet.size), "views": found}
-    with GRIDS_LOCK:
-        GRIDS[key] = grid
-    return grid
 
 
 NAME = re.compile(r"[a-z][a-z0-9_]{1,31}")
