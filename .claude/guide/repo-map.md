@@ -32,7 +32,9 @@ what this file says, change it here, in the same commit.
   logo's vectors in `assets/logo/`, as the app icon is; one low sound with it,
   from its first frame on screen), then the studio's card its manifest's
   `"studioSplash"` names (a logo of the project's on a colour, with a sound
-  of the project's where it names one), loads the
+  of the project's where it names one, `"soundDelay"` seconds after it, and a
+  folder of pictures the logo moves through first, `"frames"`, each named for
+  the sixtieth of a second it comes in at), loads the
   game behind its last frame,
   three small dots taking turns on it (`PlayerSplash::DrawLoading`, drawn
   between the game's loading steps, its modules and its shaders' links

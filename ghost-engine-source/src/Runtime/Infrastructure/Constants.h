@@ -63,7 +63,15 @@ public:
     // export made on a Mac is laid out as one made on Windows is.
     inline static const std::string WindowsPlayerDir = "windows-x64/GhostPlayer";
 
-    // The runtime a development export carries in place of the player's own
+    // A dev export's line in the manifest its player carries, "exportKind":
+    // "dev" (ExportSettings::WriteManifest), which names its data folder
+    // (UseGameDataFolder). It is the dev one that is marked: a player that
+    // finds none is a shipping one.
+    inline static const std::string ExportKindKey = "exportKind";
+    inline static const std::string DevelopmentExportKind = "dev";
+
+    // The runtime a dev export with the agent server ("agentServer",
+    // ExportSettings) carries in place of the player's own
     // (drive-exports.md M3, D1 b): the same sources with the agent server and
     // its token, under the same file name. A Release Mac editor carries the
     // macOS one, which its player lacks (a Debug editor's player carries it
@@ -305,14 +313,14 @@ public:
     // A shipped game keeps everything it writes, its saves and its log, in a
     // folder of its own named for it (sands-engine.md E7, D13): the player
     // names it from its manifest's title before anything asks for
-    // UserDataDir, and a call after that changes nothing. A development
-    // runtime's is the one the editor's Play keeps the project's saves in,
-    // "<name>-dev" (E7a, D18), so a development export goes on from the game
-    // the developer played; a shipping runtime's is "<name>". The editor
-    // never calls it and keeps "Ghost Engine".
-    static void UseGameDataFolder(const std::string& title)
+    // UserDataDir, and a call after that changes nothing. A dev export's
+    // (ExportKindKey, whichever runtime it carries) is the one the editor's
+    // Play keeps the project's saves in, "<name>-dev" (E7a, D18), so it goes
+    // on from the game the developer played and never touches a player's
+    // saves; a prod one's is "<name>". The editor never calls it and keeps
+    // "Ghost Engine".
+    static void UseGameDataFolder(const std::string& title, bool isDevelopment)
     {
-        bool isDevelopment = IsDevelopmentRuntime();
         GameDataFolderName() = GameFolderName(title, isDevelopment);
         if (isDevelopment && !IsDataDirectoryGiven())
         {

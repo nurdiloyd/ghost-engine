@@ -10,8 +10,10 @@
 
 #include "BendGUI.h"
 #include "Contexts/Contexts.h"
+#include "Contexts/Editor/Builder/DevRibbon.h"
 #include "Contexts/Editor/Builder/DeveloperTools.h"
 #include "Contexts/Editor/Builder/ExecutableResources.h"
+#include "Contexts/Editor/Builder/ExportSettings.h"
 #include "Contexts/Editor/Builder/ProjectBuilder.h"
 #include "Contexts/Editor/Builder/TextureBake.h"
 #include "Contexts/Editor/Services/ProjectService.h"
@@ -159,8 +161,8 @@ namespace
         }
     }
 
-    // What a development export's name says after the game's
-    // (drive-exports.md M3), so one never takes a shipping export's place.
+    // What a dev export's name says after the game's (drive-exports.md M3), so
+    // one never takes a prod export's place.
     const char* const kDevelopmentSuffix = " - Dev";
 
     // Why a platform cannot be exported for, said by PlatformUnavailability
@@ -411,20 +413,6 @@ namespace
         return manifest["exportEncodesTextures"].get<bool>();
     }
 
-    // Whether the project's game is on Steam: its manifest names a Steam app,
-    // "steamAppId" (sands-engine.md E12, SteamPlatform). A Windows export
-    // then keeps Steam's library beside its player, and drops it otherwise.
-    bool NamesSteamApp(const std::filesystem::path& projectDirectory)
-    {
-        std::ifstream manifestIn(projectDirectory / "project.json");
-        if (!manifestIn.is_open())
-        {
-            return false;
-        }
-        nlohmann::json manifest = nlohmann::json::parse(manifestIn, nullptr, false);
-        return manifest.is_object() && manifest.contains("steamAppId") && !manifest["steamAppId"].is_null();
-    }
-
     // Whether an export's models keep the images it encoded (sands-engine.md
     // E118 b): they do not, unless the manifest's "exportKeepsModelImages"
     // is true, for a project whose game reads a model's images itself. A
@@ -446,45 +434,8 @@ namespace
         return manifest["exportKeepsModelImages"].get<bool>();
     }
 
-    // What the manifest's list `key` names: "exportLeavesOut", the project's
-    // own files a player has no use for — its tests, its tools, its notes —
-    // and "shippingLeavesOut", what only a development build of the game reads
-    // (ProjectBuilder::Kind), which a development export carries and a
-    // shipping one does not. Paths relative to the project, a folder or a
-    // file, at any depth. A path that is absolute or climbs out of the
-    // project is not the project's, and is passed over.
-    std::vector<std::filesystem::path> ReadLeavesOut(const std::filesystem::path& projectDirectory, const char* key)
-    {
-        std::vector<std::filesystem::path> leavesOut;
-        std::ifstream manifestIn(projectDirectory / "project.json");
-        if (!manifestIn.is_open())
-        {
-            return leavesOut;
-        }
-        nlohmann::json manifest = nlohmann::json::parse(manifestIn, nullptr, false);
-        if (!manifest.is_object() || !manifest.contains(key) || !manifest[key].is_array())
-        {
-            return leavesOut;
-        }
-        for (const nlohmann::json& entry : manifest[key])
-        {
-            if (!entry.is_string())
-            {
-                continue;
-            }
-            std::filesystem::path relative = std::filesystem::path(entry.get<std::string>()).lexically_normal();
-            bool climbsOut = relative.empty() || relative.is_absolute() || relative.has_root_name() ||
-                             *relative.begin() == "..";
-            if (!climbsOut)
-            {
-                leavesOut.push_back(relative);
-            }
-        }
-        return leavesOut;
-    }
-
-    // What a Windows development export carries for an agent beside its
-    // player (project-skills.md M2, D3 to D5): the bridge an agent's client
+    // What a Windows export with the agent server carries for an agent beside
+    // its player (project-skills.md M2, D3 to D5): the bridge an agent's client
     // runs, relative to the Resources the editor runs in, like every path in
     // Constants.
     const char* const kWindowsAgentBridgeFile = "windows-x64/development-tools/ghost-agent.exe";
@@ -634,8 +585,8 @@ namespace
         return copied;
     }
 
-    // Lays what an agent needs into a Windows development export's folder
-    // (D5): the bridge in .claude/ with .claude/ghost-agent.json, which tells
+    // Lays what an agent needs into the folder of a Windows export with the
+    // agent server (D5): the bridge in .claude/ with .claude/ghost-agent.json, which tells
     // it the player and the game, the skills meant for a player in
     // .claude/skills/, .mcp.json naming the bridge for a Claude Code session
     // opened in the folder, and a CLAUDE.md saying what the folder is. A
@@ -673,7 +624,7 @@ namespace
         else
         {
             LogService::Log("[Build] This editor carries no agent bridge (" + std::string(kWindowsAgentBridgeFile) +
-                            "): the development export has its skills but no tools for an agent to drive it with.");
+                            "): the export has its skills but no tools for an agent to drive it with.");
         }
 
         std::string projectId;
@@ -699,8 +650,8 @@ namespace
             skillList += "- `" + skill + "` (`.claude/skills/" + skill + "/SKILL.md`)\n";
         }
         std::string guide =
-            "# " + title + " (development export)\n\n"
-            "This folder is a development export of " + title + ", a game made with Ghost Engine: " + playerFile +
+            "# " + title + " (dev export)\n\n"
+            "This folder is a dev export of " + title + ", a game made with Ghost Engine: " + playerFile +
             " is the game. It is meant for testing, by people and by agents, and is not the game as it is sold.\n\n" +
             (hasBridge
                  ? "## Driving the game\n\n"
@@ -738,7 +689,7 @@ namespace
         }
         if (failure.empty())
         {
-            LogService::Log("[Build] The development export carries " + std::to_string(skills.size()) +
+            LogService::Log("[Build] The export carries " + std::to_string(skills.size()) +
                             " skill(s) for an agent" + (hasBridge ? " and the agent bridge." : "."));
         }
         return failure;
@@ -756,11 +707,9 @@ namespace
     // as ExportName makes it, then the project's version, if it has one
     // ("Desert Sweepers 12"), so each version's export is a folder of its own.
     // The player inside keeps the title alone (<title>.exe).
-    std::string VersionedExportName(const std::string& title, const std::filesystem::path& projectDirectory,
-                                    bool isForWindows)
+    std::string VersionedExportName(const std::string& title, int version, bool isForWindows)
     {
         std::string name = ExportName(title, isForWindows);
-        int version = ReadProjectVersion(projectDirectory);
         if (version > 0)
         {
             name += " " + std::to_string(version);
@@ -931,7 +880,19 @@ std::string EditorUIExportScene::FindChangeSince(const std::string& projectDirec
     // is built from it. The manifest is the key's.
     const std::vector<std::string> notCarried = {"export", "build", "cache", "project_log.txt", "project.json"};
     fs::path root = fs::u8path(projectDirectory);
-    std::vector<fs::path> leavesOut = ReadLeavesOut(root, "exportLeavesOut");
+    // What neither export carries; a path one of them alone leaves out is in
+    // the other.
+    std::vector<fs::path> leavesOut;
+    {
+        const std::vector<fs::path> shippingLeavesOut = ExportSettings::Read(root, false).leavesOut;
+        for (const fs::path& path : ExportSettings::Read(root, true).leavesOut)
+        {
+            if (std::find(shippingLeavesOut.begin(), shippingLeavesOut.end(), path) != shippingLeavesOut.end())
+            {
+                leavesOut.push_back(path);
+            }
+        }
+    }
     auto isUnder = [](const fs::path& relative, const fs::path& folder)
     {
         return std::mismatch(folder.begin(), folder.end(), relative.begin(), relative.end()).first == folder.end();
@@ -983,14 +944,16 @@ std::string EditorUIExportScene::FindChangeSince(const std::string& projectDirec
 std::filesystem::path EditorUIExportScene::HostExportPath(const std::string& projectDirectory,
                                                           const std::string& title, bool development)
 {
-#ifdef _WIN32
-    bool isForWindows = true;
-#else
-    bool isForWindows = false;
-#endif
     return std::filesystem::path(projectDirectory) / "export" /
-           (VersionedExportName(title, projectDirectory, isForWindows) + (development ? kDevelopmentSuffix : "") +
-            Constants::ExportedPlayerSuffix);
+           ExportFileName(title, ReadProjectVersion(projectDirectory), HostPlatform(), development);
+}
+
+std::string EditorUIExportScene::ExportFileName(const std::string& title, int version, const std::string& platform,
+                                                bool development)
+{
+    const bool isForWindows = platform == "windows";
+    return VersionedExportName(title, version, isForWindows) + (development ? kDevelopmentSuffix : "") +
+           (isForWindows ? "" : ".app");
 }
 
 std::filesystem::path EditorUIExportScene::HostExportExecutable(const std::filesystem::path& application,
@@ -1008,12 +971,12 @@ std::filesystem::path EditorUIExportScene::HostExportExecutable(const std::files
 
 bool EditorUIExportScene::IsDevelopmentDefault()
 {
-    // Only where a shipping export cannot be made: a development editor's own
+    // Only where a prod export cannot be made: a development editor's own
     // player carries the server (a Mac's Debug one). A Windows editor that
-    // carries the server-free Windows player exports a shipping game by
-    // default, the development editor as the shipping one does (the user's
-    // word, 2026-12-13, drive-exports.md D5); a development export is asked
-    // for (export_project {"development": true}).
+    // carries the server-free Windows player exports a prod game by default,
+    // the development editor as the shipping one does (the user's word,
+    // 2026-12-13, drive-exports.md D5); a dev export is asked for
+    // (export_project {"kind": "dev"}).
 #if defined(GHOST_AGENT_SERVER) && defined(GHOST_DEVELOPMENT_EDITOR)
 #ifdef _WIN32
     return !CarriesWindowsPlayer();
@@ -1025,8 +988,41 @@ bool EditorUIExportScene::IsDevelopmentDefault()
 #endif
 }
 
-std::string EditorUIExportScene::DevelopmentUnavailability(const std::string& platform, bool development)
+bool EditorUIExportScene::CarriesAgentServer(const std::string& projectDirectory, const std::string& platform)
 {
+#ifdef _WIN32
+    bool shipsCarriedPlayer = platform == "windows" && CarriesWindowsPlayer();
+#else
+    bool shipsCarriedPlayer = platform == "windows";
+#endif
+    // The editor's own player has the server in it whatever the project says.
+    return (!shipsCarriedPlayer && IsDevelopmentDefault()) ||
+           ExportSettings::Read(std::filesystem::path(projectDirectory), true).carriesAgentServer;
+}
+
+std::string EditorUIExportScene::KindUnavailability(const std::string& platform, bool development)
+{
+    ProjectService& projectService = *Contexts::Get<ProjectService>();
+    std::string directory = projectService.ActiveProjectDirectory();
+    {
+        // A build of its own makes what it makes, whichever kind is asked for.
+        std::lock_guard<std::mutex> lock(projectService.projectMutex);
+        if (!projectService.activeProjectBuild.empty())
+        {
+            return "";
+        }
+    }
+    if (directory.empty())
+    {
+        // StartProjectBuild says why nothing is exported.
+        return "";
+    }
+    const ExportSettings settings = ExportSettings::Read(std::filesystem::path(directory), development);
+    if (!settings.problem.empty())
+    {
+        return settings.problem;
+    }
+
     std::error_code error;
 #ifdef _WIN32
     bool shipsCarriedPlayer = platform == "windows" && CarriesWindowsPlayer();
@@ -1035,9 +1031,9 @@ std::string EditorUIExportScene::DevelopmentUnavailability(const std::string& pl
 #endif
     if (shipsCarriedPlayer)
     {
-        // The player an editor carries for Windows is a shipping one; a
-        // development export swaps in the runtime carried beside it.
-        if (development &&
+        // The player an editor carries for Windows is a shipping one; the
+        // agent server is in the runtime carried beside it.
+        if (settings.carriesAgentServer &&
             !std::filesystem::is_regular_file(std::filesystem::absolute(Constants::WindowsDevelopmentRuntimeFile,
                                                                         error),
                                               error))
@@ -1051,14 +1047,15 @@ std::string EditorUIExportScene::DevelopmentUnavailability(const std::string& pl
     {
         return development ? std::string()
                            : std::string("A Debug editor's player carries the agent server, so all its exports are "
-                                         "development ones: a shipping export is made by a Release editor.");
+                                         "dev ones: a prod export is made by a Release editor.");
     }
 #ifdef _WIN32
-    return development ? std::string("This Windows editor carries no development runtime: a development export is "
-                                     "made by a Debug editor, or by a Mac.")
-                       : std::string();
+    return settings.carriesAgentServer
+               ? std::string("This Windows editor carries no development runtime, which the project's dev export asks "
+                             "for (\"agentServer\"): it is made by a Debug editor, or by a Mac.")
+               : std::string();
 #else
-    if (development &&
+    if (settings.carriesAgentServer &&
         !std::filesystem::is_regular_file(std::filesystem::absolute(Constants::DevelopmentRuntimeFile, error), error))
     {
         return "This editor carries no development runtime (" + Constants::DevelopmentRuntimeFile + ").";
@@ -1115,6 +1112,11 @@ int EditorUIExportScene::StartProjectBuild(bool revealWhenDone, ProjectBuilder::
         buildThread.join();
     }
     int run = BeginOutcome();
+    {
+        // Known before anything can refuse it, so one refused says which it was.
+        std::lock_guard<std::mutex> lock(g_exportMutex);
+        g_exportOutcome.isDevelopment = development;
+    }
     if (!directory.empty())
     {
         ExportStart start;
@@ -1345,22 +1347,41 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
     // The project's version, if its manifest has one, follows the title
     // (VersionedExportName); the player keeps the title alone.
     std::string bundleName = ExportName(title, isForWindows);
-    std::string kindName = VersionedExportName(title, project.directory, isForWindows) +
+    std::string kindName = VersionedExportName(title, ReadProjectVersion(project.directory), isForWindows) +
                            (development ? kDevelopmentSuffix : "");
     std::string destinationName = shipsCarriedPlayer ? kindName : kindName + Constants::ExportedPlayerSuffix;
 
-    // A development export (drive-exports.md M3): the player's runtime
-    // replaced by the one with the agent server and its token, where the
-    // player does not carry it already (a Debug Mac editor's does).
-    std::string developmentWhyNot = DevelopmentUnavailability(isForWindows ? "windows" : "macos", development);
-    if (!developmentWhyNot.empty())
+    // What the project puts into this one of its two exports.
+    std::string kindWhyNot = KindUnavailability(isForWindows ? "windows" : "macos", development);
+    if (!kindWhyNot.empty())
     {
-        FailExport(developmentWhyNot);
+        FailExport(kindWhyNot);
         return;
+    }
+    const ExportSettings settings = ExportSettings::Read(std::filesystem::path(project.directory), development);
+    for (const std::filesystem::path& relative : settings.ownLeavesOut)
+    {
+        std::error_code missingError;
+        if (!std::filesystem::exists(std::filesystem::path(project.directory) / relative, missingError))
+        {
+            LogService::Log("[Build] project.json's exports." + std::string(development ? "dev" : "prod") +
+                            ".leavesOut names " + relative.generic_u8string() + ", which the project does not have.");
+        }
+    }
+
+    // One with the agent server (drive-exports.md M3): the player's runtime
+    // replaced by the one with the server and its token, where the player
+    // does not carry it already (a Debug Mac editor's does, in every export).
+    const bool isServerInPlayer = !shipsCarriedPlayer && IsDevelopmentDefault();
+    const bool carriesAgentServer = settings.carriesAgentServer || isServerInPlayer;
+    if (isServerInPlayer && !settings.carriesAgentServer)
+    {
+        LogService::Log("[Build] This editor's own player carries the agent server, so the export does too, though "
+                        "the project does not ask for it.");
     }
     std::filesystem::path developmentRuntime;
     std::string playerRuntimeSubpath;
-    if (development && (shipsCarriedPlayer || !IsDevelopmentDefault()))
+    if (settings.carriesAgentServer && !isServerInPlayer)
     {
         developmentRuntime = std::filesystem::absolute(shipsCarriedPlayer ? Constants::WindowsDevelopmentRuntimeFile
                                                                           : Constants::DevelopmentRuntimeFile);
@@ -1369,7 +1390,7 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
     }
     {
         std::lock_guard<std::mutex> lock(g_exportMutex);
-        g_exportOutcome.isDevelopment = development;
+        g_exportOutcome.hasAgentServer = carriesAgentServer;
     }
     std::filesystem::path destination = std::filesystem::path(project.directory) / "export" / destinationName;
     std::string modulesSubdir = shipsCarriedPlayer ? Constants::WindowsPlayerModulesSubdir
@@ -1395,8 +1416,8 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
     ProjectBuilder* builder = Contexts::Get<ProjectBuilder>();
     buildThread = std::thread([playerSource, destination, bundleName, modulesSubdir, resourcesSubdir, moduleFile,
                                project, builder, revealWhenDone, target, shipsCarriedPlayer, isWindowsCross,
-                               isForWindows, developmentRuntime, playerRuntimeSubpath, development, title,
-                               shipsPrograms]()
+                               isForWindows, developmentRuntime, playerRuntimeSubpath, development, settings,
+                               carriesAgentServer, title, shipsPrograms]()
     {
         // Whatever fails, no half-made application is left where a whole one
         // is expected — except one still running, which is not touched.
@@ -1431,15 +1452,16 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
             return true;
         };
 
-        // The module first, from the cache or a fresh build: for a development
-        // export the kind the editor runs, for a shipping one its own, with
-        // what the game keeps for its developers left out of the compile
+        // The module first, from the cache or a fresh build: the kind the
+        // editor runs where the project asks for its developers' code, and
+        // one with that code left out of the compile everywhere else
         // (ProjectBuilder::Kind) — for Windows from a Mac, the same code
         // cross-built. A project that does not build is not shipped, and
         // finding that out first means nothing has been copied yet.
         ProjectBuilder::Result built =
             builder->BuildNow(project, target,
-                              development ? ProjectBuilder::Kind::Development : ProjectBuilder::Kind::Shipping);
+                              settings.compilesDeveloperCode ? ProjectBuilder::Kind::Development
+                                                             : ProjectBuilder::Kind::Shipping);
         if (!built.Succeeded())
         {
             LogService::Log("[Build] The game did not build:\n" + built.diagnostics);
@@ -1495,7 +1517,7 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
             // game on Steam, which cannot be exported without it, and dropped
             // from any other, which has no business with Steam.
             const std::filesystem::path steamLibrary = destination / "steam_api64.dll";
-            if (NamesSteamApp(project.directory))
+            if (!settings.steamAppId.is_null())
             {
                 if (!std::filesystem::is_regular_file(steamLibrary, error))
                 {
@@ -1582,11 +1604,12 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
         // and cannot be used stops the export, since a game handed out under
         // the engine's icon is not noticed until a player sees it.
         const LocalDataService::GameDetails details = LocalDataService::ReadGameDetails(project.directory);
-        const std::string& iconName = details.icon;
+        const std::string& iconName = settings.icon;
 #ifdef _WIN32
         std::string detailsProblem;
         if (!ExecutableResources::SetDetails(playerExecutable,
-                                             {title.empty() ? bundleName : title, details.version,
+                                             {(title.empty() ? bundleName : title) + (development ? " Dev" : ""),
+                                              details.version,
                                               playerExecutable.filename().u8string(), details.company},
                                              detailsProblem))
         {
@@ -1594,21 +1617,51 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
                  detailsProblem + ".");
             return;
         }
+        std::vector<uint8_t> icon;
         if (!iconName.empty())
         {
             const std::filesystem::path iconPath = std::filesystem::u8path(iconName).lexically_normal();
             std::string problem = "it is not in the project";
             const bool isInProject = !iconPath.is_absolute() && !iconPath.has_root_name() &&
                                      !iconPath.has_root_directory() && *iconPath.begin() != "..";
-            if (!isInProject ||
-                !ExecutableResources::SetIcon(playerExecutable, std::filesystem::path(project.directory) / iconPath,
-                                              problem))
+            std::string bytes;
+            bool isRead = false;
+            if (isInProject)
+            {
+                problem = "the file is not there";
+                isRead = SaveFiles::Read((std::filesystem::path(project.directory) / iconPath).u8string(), bytes);
+                icon.assign(bytes.begin(), bytes.end());
+            }
+            if (!isRead || !ExecutableResources::SetIcon(playerExecutable, icon, problem))
             {
                 fail("The game's icon, " + iconName + ", could not be used: " + problem + ".");
                 return;
             }
             LogService::Log("[Build] " + playerExecutable.filename().string() + " wears the game's icon, " +
                             iconName + ".");
+        }
+        // The engine marks a dev export's icon, so the two are told apart on
+        // the desktop and in the taskbar; one the project drew for its dev
+        // export goes in as it is. A mark that cannot be made is no reason to
+        // hand over nothing: the game has its icon by now.
+        if (development && !settings.isOwnIcon)
+        {
+            std::string problem;
+            std::string bytes;
+            if (icon.empty() && SaveFiles::Read(DevRibbon::EngineIconFile, bytes))
+            {
+                icon.assign(bytes.begin(), bytes.end());
+            }
+            std::vector<uint8_t> marked;
+            if (DevRibbon::MarkIcon(icon, marked, problem) &&
+                ExecutableResources::SetIcon(playerExecutable, marked, problem))
+            {
+                LogService::Log("[Build] The dev export's icon has the DEV ribbon.");
+            }
+            else
+            {
+                LogService::Log("[Build] The dev export's icon is without the DEV ribbon: " + problem + ".");
+            }
         }
 #else
         // Windows alone writes a program's resources (UpdateResource).
@@ -1645,9 +1698,8 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
         // The project, as its game reads it: the manifest, which names the
         // module the player opens, and every file beside it the game may load
         // — its scene, its assets. Not its code, which is in the module, nor
-        // the chat, an earlier export, anything hidden, or what its manifest's
-        // "exportLeavesOut" names, nor in a shipping export its
-        // "shippingLeavesOut".
+        // the chat, an earlier export, anything hidden, or what its manifest
+        // leaves out of both exports or of this one (ExportSettings).
         if (isCancelled())
         {
             return;
@@ -1677,17 +1729,18 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
                 return;
             }
         }
-        std::vector<std::filesystem::path> leavesOut = ReadLeavesOut(project.directory, "exportLeavesOut");
-        if (!development)
-        {
-            const std::vector<std::filesystem::path> developmentOnly =
-                ReadLeavesOut(project.directory, "shippingLeavesOut");
-            leavesOut.insert(leavesOut.end(), developmentOnly.begin(), developmentOnly.end());
-        }
-        for (const std::filesystem::path& relative : leavesOut)
+        for (const std::filesystem::path& relative : settings.leavesOut)
         {
             std::error_code removeError;
             std::filesystem::remove_all(projectInBundle / relative, removeError);
+        }
+        // Its manifest says this export's own icon and Steam app, and nothing
+        // of the other's.
+        std::string manifestProblem;
+        if (!settings.WriteManifest(project.directory, projectInBundle / "project.json", development, manifestProblem))
+        {
+            fail("Could not write the export's project.json: " + manifestProblem + ".");
+            return;
         }
 
         // The engine build whose player and runtime this export carries,
@@ -1762,9 +1815,9 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
             }
         }
 
-        // What an agent needs, in a Windows development export only
-        // (project-skills.md D2, D5): a shipping one has no agent server.
-        if (isForWindows && development)
+        // What an agent needs, in a Windows export with the agent server
+        // (project-skills.md D2, D5): nothing answers it in another.
+        if (isForWindows && carriesAgentServer)
         {
             SetStatus("Adding the agent's kit...");
             std::string kitFailure =

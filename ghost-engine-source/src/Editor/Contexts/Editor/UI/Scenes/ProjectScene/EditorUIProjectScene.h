@@ -231,13 +231,17 @@ public:
     // the export started on it (EditorUIExportScene::StartProjectBuild); its
     // number, 0 when one is running already. Only a hand's export is shown in
     // Finder. `target` WindowsX64 exports for 64-bit Windows from a Mac
-    // (sands-engine.md E11a). `development` makes a development export
-    // (drive-exports.md M3); the popup makes the editor's default kind.
+    // (sands-engine.md E11a). `development` makes the project's dev export,
+    // false its prod one (ExportSettings).
     int StartExport(bool revealWhenDone, ProjectBuilder::Target target, bool development);
-    // The Export button and show_export_popup: the popup that asks which
-    // platform to export for. Which ones this editor can export the project
-    // for, and why not, is read here as it opens rather than every frame.
+    // The Export button and show_export_popup: the popup that asks which of
+    // the project's two exports to make, dev or prod, and for which platform.
+    // Which ones this editor can make, why not, and what the project puts
+    // into each is read here as it opens rather than every frame.
     void OpenExportPopup();
+    // What the popup's two exports are for the platform it stands on, read
+    // again as another is chosen.
+    void ReadExportKinds();
 
     // The project's map is drawn in place of the viewport (project-flow.md
     // M1 c), or under a workspace growing out of it (M2 c): the game is not
@@ -330,12 +334,15 @@ private:
     float homeButtonHeight = 0.0f;
 
     // The Export popup, opened by the Export button: the Adjust popup's frame,
-    // its dim a button as the Adjust popup's is, the project's title, and
-    // macOS and Windows as two buttons with what each makes under it. A platform
-    // this editor cannot export for is dimmed, takes no click, and says why
-    // under it (EditorUIExportScene::PlatformUnavailability). A choice closes
-    // it and calls StartExport, as export_project does; Cancel, Escape or a
-    // click outside closes it without exporting.
+    // its dim a button as the Adjust popup's is, the project's title, the
+    // platform it is for (this machine's as it opens), and Dev and Prod as two
+    // buttons; what each makes and holds is the Project Settings popup's to
+    // say (the user, 2026-12-26). A platform this editor cannot export for is
+    // dimmed and takes no click, with why under the two
+    // (EditorUIExportScene::PlatformUnavailability); so is an export it cannot
+    // make, with why under it (KindUnavailability). Dev or Prod closes it and calls StartExport,
+    // as export_project does; Cancel, Escape or a click outside closes it
+    // without exporting.
     void DrawExportPopup(int win_w, int win_h);
 
     // The editor's keys, each a binding to a command (editor-commands.md): Cmd+Z
@@ -1872,12 +1879,28 @@ private:
     bool wasEscapeDown = false;
 
     // The Export popup's state: whether it is up, why each platform cannot be
-    // chosen (empty for one that can), and whether the project is exported
-    // by a build command of its own, all read as it opens.
+    // chosen (empty for one that can), the one chosen, as export_project names
+    // it, whether the project is exported by a build command of its own, and
+    // its two exports, all read as it opens.
     bool isExportPopupOpen = false;
     std::string macExportWhyNot;
     std::string windowsExportWhyNot;
+    std::string exportPlatform;
     bool isExportByOwnBuild = false;
+    struct ExportKindChoice
+    {
+        // "dev" and "prod", as export_project's `kind` names them.
+        const char* kind = "";
+        const char* label = "";
+        bool isDevelopment = false;
+        // Why it cannot be made; empty for one that can.
+        std::string whyNot;
+        // The folder or bundle it makes in the project's export folder.
+        std::string name;
+        // What the project puts into it (ExportSettings::Describe).
+        std::vector<std::string> holds;
+    };
+    ExportKindChoice exportKinds[2];
 
     // THE PROJECT SETTINGS POPUP (EditorUIProjectSceneSettings.cpp): the
     // game's name, version, company and icon as they are typed and chosen,
@@ -1904,6 +1927,18 @@ private:
         std::string iconProblem;
         std::string problem;
         bool isChoosingIcon = false;
+        // The project's two exports, dev and prod, as its manifest has them
+        // (ExportSettings), shown and not changed here; none for a project
+        // that makes its own by a build command.
+        struct ExportRow
+        {
+            const char* label = "";
+            bool isDevelopment = false;
+            // What it holds of its own, or why nothing can be exported.
+            std::string holds;
+            bool isProblem = false;
+        };
+        std::vector<ExportRow> exports;
         // Where its fields and buttons were drawn last, by name.
         std::map<std::string, std::array<float, 4>> areas;
     };
@@ -1912,6 +1947,8 @@ private:
     // What Save and set_project_settings do: false with the reason, a
     // sentence, when nothing was written.
     bool ChangeProjectSettings(const ProjectService::GameSettings& settings, std::string& outReason);
+    // An export's folder or bundle, by the name and version as they are typed.
+    std::string SettingsExportName(const ProjectSettingsPopup::ExportRow& row) const;
     // Closes it with nothing written, and its file picker with it.
     void CloseProjectSettings();
     // What Save does: true when it was written, and the popup is closed.

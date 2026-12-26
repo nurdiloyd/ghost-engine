@@ -284,15 +284,20 @@ bool LocalDataService::SaveProjectToDisk(const SavedProject& project, const Game
     {
         manifest["optimization"] = project.optimization;
     }
-    // Kept as the project wrote them: only an export reads the first two and
-    // the fifth (the project's own number, which names its export), only its
-    // player the fourth, and only the project's map the third (its own nodes,
-    // project-flow.md M4 d). The sixth, the game's Steam app, is its player's
-    // and its export's (sands-engine.md E12). The last two, whose game it is
-    // and its icon, are its export's (GameDetails).
+    // Kept as the project wrote them, a line each for who reads them: what an
+    // export leaves out and holds of its own (ExportSettings) and whether it
+    // encodes the models' images and keeps them (EditorUIExportScene); its
+    // number, whose game it is and its icon (GameDetails); its Steam app and
+    // its opening, its player's; and the project's map's own nodes. The last
+    // is what "exports" took the place of, kept until the project moves it,
+    // which its next export asks for. A key read anywhere else in the engine
+    // goes here too, or the next save drops it.
     for (const char* key :
-         {"exportLeavesOut", "shippingLeavesOut", "nodes", "studioSplash", "version", "steamAppId",
-          "company", "icon"})
+         {"exportLeavesOut", "exports", "exportEncodesTextures", "exportKeepsModelImages",
+          "version", "company", "icon",
+          "steamAppId", "studioSplash",
+          "nodes",
+          "shippingLeavesOut"})
     {
         if (existing.is_object() && existing.contains(key))
         {

@@ -7,6 +7,7 @@
 
 #include "BendGUI.h"
 #include "Contexts/Contexts.h"
+#include "Contexts/Editor/Builder/DevRibbon.h"
 #include "Contexts/Editor/Builder/ExportRunner.h"
 #include "Contexts/Editor/Tabs/TabService.h"
 #include "Contexts/Editor/Builder/ProjectBuilder.h"
@@ -1206,11 +1207,17 @@ void EditorUIProjectScene::RegisterCommands()
 
     CommandSpec exportProject;
     exportProject.name = "export_project";
-    exportProject.description = "Export the open project, as a choice in the Export popup does "
-                                "(show_export_popup), and answer once it is over: "
+    exportProject.description = "Export the open project, as Dev and Prod in the Export popup do "
+                                "(show_export_popup), and answer once it is over. The two exports, `kind` \"dev\" "
+                                "and \"prod\" (the default), hold the same files and module unless project.json's "
+                                "\"exports\" says what one has of its own: {\"dev\": {\"developerCode\": true "
+                                "(GHOST_DEVELOPMENT_GAME defined), \"agentServer\": true (dev alone: what run_export "
+                                "and an agent need), \"steamAppId\", \"icon\"}, \"prod\": {\"leavesOut\": "
+                                "[paths]}} (BUILD.md, \"Dev and prod\"). On Windows a dev export's icon has the "
+                                "engine's DEV ribbon, unless \"exports\" gives it an icon of its own. "
                                 "a project the editor builds becomes <project>/export/<title>.app (a folder on "
                                 "Windows; \"<title> <version>\" when the manifest has a \"version\", \" - Dev\" "
-                                "after it for a development export) — the player, the game's module and the "
+                                "after it for a dev export) — the player, the game's module and the "
                                 "project's data — signed and "
                                 "verified with codesign on macOS; one whose manifest names a build runs it. "
                                 "For 64-bit Windows (sands-engine.md E11a) it is <project>/export/<title>/: the "
@@ -1219,9 +1226,10 @@ void EditorUIProjectScene::RegisterCommands()
                                 "module built for it (cl.exe /MD on Windows); `platform` \"windows\" on a Mac "
                                 "cross-builds it with clang-cl and zips it beside it as <title>.zip, and needs an "
                                 "editor built with clang-cl, lld-link and the Windows SDK (BUILD.md). Answers the "
-                                "path, its size, "
+                                "path, its size, its kind, whether it carries the agent server, "
                                 "whether the signature verified and the zip; ok false with why when the code is not "
-                                "trusted, the game does not build, a running player holds the previous export, or "
+                                "trusted, the game does not build, project.json's \"exports\" says something an "
+                                "export does not know, a running player holds the previous export, or "
                                 "cancel_export stopped it. Long: wait on the id a 202 gives.";
     exportProject.category = "project";
     exportProject.inputSchema = Schema(
@@ -1229,13 +1237,15 @@ void EditorUIProjectScene::RegisterCommands()
           {{"type", "string"},
            {"enum", {"macos", "windows"}},
            {"description", "What it runs on: this machine's by default; \"windows\" from a Mac cross-builds."}}},
+         {"kind",
+          {{"type", "string"},
+           {"enum", {"dev", "prod"}},
+           {"description", "Which of the project's two exports: \"dev\", named \"<title> - Dev\" and keeping its "
+                           "data in a folder ending in \"-dev\", or \"prod\", what players are handed. \"prod\" is "
+                           "the default in every editor that can make one; a Mac's Debug editor, whose own player "
+                           "carries the agent server, makes only \"dev\" for the Mac."}}},
          {"development",
-          Property("boolean", "A development export (drive-exports.md M3): the runtime with the agent server, which "
-                              "answers only the token in its endpoint file, named \"<title> - Dev\". False, "
-                              "a shipping one with no server code, is the default in every editor that can make "
-                              "one: a Release editor, and for Windows any editor carrying the Windows player. A "
-                              "Mac's Debug editor, whose Mac exports are all development ones, makes this by "
-                              "default.")}},
+          Property("boolean", "The former spelling of `kind`: true is \"dev\", false is \"prod\".")}},
         {});
     add(
         exportProject,
@@ -1246,9 +1256,19 @@ void EditorUIProjectScene::RegisterCommands()
             std::string platform = args.value("platform", std::string(EditorUIExportScene::HostPlatform()));
             std::string whyNot = EditorUIExportScene::PlatformUnavailability(platform);
             bool development = args.value("development", EditorUIExportScene::IsDevelopmentDefault());
+            if (args.contains("kind"))
+            {
+                const bool isKindDevelopment = args["kind"].get<std::string>() == "dev";
+                if (args.contains("development") && development != isKindDevelopment)
+                {
+                    reply.Fail("`kind` and `development` say different exports: give `kind` alone.");
+                    return;
+                }
+                development = isKindDevelopment;
+            }
             if (whyNot.empty())
             {
-                whyNot = EditorUIExportScene::DevelopmentUnavailability(platform, development);
+                whyNot = EditorUIExportScene::KindUnavailability(platform, development);
             }
             if (!whyNot.empty())
             {
@@ -1277,6 +1297,57 @@ void EditorUIProjectScene::RegisterCommands()
             return ProjectUnavailability();
         });
 
+    CommandSpec addDevRibbon;
+    addDevRibbon.name = "add_dev_ribbon";
+    addDevRibbon.description = "Lay the engine's red DEV ribbon across the lower right corner of a picture, as a dev "
+                               "export has it on its icon by itself: for a store's icon or a cover of the game's dev "
+                               "version. Reads a PNG, a JPEG or an .ico and writes `out`, a PNG, or an .ico for an "
+                               ".ico, at the same size.";
+    addDevRibbon.category = "project";
+    addDevRibbon.inputSchema = Schema({{"picture", Property("string", "The picture's absolute path.")},
+                                       {"out", Property("string", "Where to write it, an absolute path. An older file "
+                                                                  "there is replaced.")}},
+                                      {"picture", "out"});
+    add(addDevRibbon, [](const nlohmann::json& args, CommandReply reply)
+    {
+        const std::string picture = args["picture"].get<std::string>();
+        const std::string out = args["out"].get<std::string>();
+        std::string reason;
+        if (!std::filesystem::u8path(picture).is_absolute() || !std::filesystem::u8path(out).is_absolute())
+        {
+            reply.Fail("`picture` and `out` are absolute paths.");
+            return;
+        }
+        if (!DevRibbon::MarkFile(picture, out, reason))
+        {
+            reply.Fail("No ribbon was laid over " + picture + ": " + reason + ".");
+            return;
+        }
+        reply.Succeed("Wrote " + out + " with the DEV ribbon.", {{"path", out}});
+    });
+
+    // The Export popup's two exports as the commands that show it say them:
+    // whether each can be made and why not, the name it gets and what the
+    // project puts into it alone.
+    auto exportKindsOffered = [this]()
+    {
+        nlohmann::json kinds = nlohmann::json::object();
+        for (const ExportKindChoice& choice : exportKinds)
+        {
+            nlohmann::json kind = {{"available", choice.whyNot.empty()}, {"holds", choice.holds}};
+            if (!choice.name.empty())
+            {
+                kind["name"] = choice.name;
+            }
+            if (!choice.whyNot.empty())
+            {
+                kind["why"] = choice.whyNot;
+            }
+            kinds[choice.kind] = kind;
+        }
+        return kinds;
+    };
+
     // The Export popup's choices as the commands that show it say them: each
     // platform, whether it can be chosen, and why not.
     auto exportPlatforms = [this]()
@@ -1298,23 +1369,34 @@ void EditorUIProjectScene::RegisterCommands()
 
     CommandSpec showExportPopup;
     showExportPopup.name = "show_export_popup";
-    showExportPopup.description = "Open the Export popup, as the project map's Export node does: it asks which "
-                                  "platform to export the open project for, macOS or Windows, and a choice starts "
-                                  "export_project's export for it (shown in Finder when it is done, unless an agent "
+    showExportPopup.description = "Open the Export popup, as the project map's Export node does: Dev and Prod, the "
+                                  "open project's two exports, for the platform chosen above "
+                                  "them, this machine's as it opens; what each makes and holds is in the Project "
+                                  "Settings popup its button opens. Either starts export_project's export of that "
+                                  "kind (shown in Finder when it is done, unless an agent "
                                   "is driving). A platform this editor cannot export for is dimmed and says why: "
                                   "Windows from a Mac that carries no Windows player or has no clang-cl, lld-link "
                                   "and Windows SDK (BUILD.md, \"Windows exports from a Mac\"), or for a project "
                                   "built by its own command; macOS on Windows. Cancel, Escape or a click outside "
-                                  "closes it without exporting. Answers each platform, whether it can be chosen and "
-                                  "why not; get_state's editor.popup is \"export\" while it is up.";
+                                  "closes it without exporting. Answers each platform and each kind, whether it can "
+                                  "be chosen and why not, and each kind's name and what the project puts into it "
+                                  "alone (project.json's \"exports\"); get_state's editor.popup is \"export\" while it is up.";
     showExportPopup.category = "project";
     add(
         showExportPopup,
-        [this, exportPlatforms](const nlohmann::json&, CommandReply reply)
+        [this, exportPlatforms, exportKindsOffered](const nlohmann::json&, CommandReply reply)
         {
             OpenExportPopup();
             nlohmann::json platforms = exportPlatforms();
-            std::string message = "The Export popup is open";
+            std::string message = "The Export popup is open: Dev or Prod for " +
+                                  std::string(exportPlatform == "windows" ? "Windows" : "macOS");
+            for (const ExportKindChoice& choice : exportKinds)
+            {
+                if (!choice.whyNot.empty())
+                {
+                    message += "; " + std::string(choice.label) + " is dimmed: " + choice.whyNot;
+                }
+            }
             if (!windowsExportWhyNot.empty())
             {
                 message += "; Windows is dimmed: " + windowsExportWhyNot;
@@ -1323,11 +1405,8 @@ void EditorUIProjectScene::RegisterCommands()
             {
                 message += "; macOS is dimmed: " + macExportWhyNot;
             }
-            else
-            {
-                message += ": macOS or Windows.";
-            }
-            reply.Succeed(message, {{"platforms", platforms}});
+            reply.Succeed(message, {{"platforms", platforms}, {"platform", exportPlatform},
+                                    {"kinds", exportKindsOffered()}});
         },
         [this]()
         {
@@ -1368,9 +1447,10 @@ void EditorUIProjectScene::RegisterCommands()
     CommandSpec runExport;
     runExport.name = "run_export";
     runExport.description =
-        "Start the open project's last development export for this machine (<project>/export/<title> "
+        "Start the open project's last dev export for this machine (<project>/export/<title> "
         "- Dev.app, <title> <version> - Dev.app when the manifest has a version; export_project with "
-        "development true first) "
+        "kind \"dev\" first, for a project whose project.json gives that export the agent server: "
+        "\"exports\": {\"dev\": {\"agentServer\": true}}) "
         "beside the editor, for an agent to drive (drive-exports.md M2), and answer once its agent server "
         "listens: its pid and port, which attach in the MCP server takes, its data folder and its log. The player "
         "keeps its saves, log and display settings in <editor data>/work/export-runs/<project>/, emptied first unless "
@@ -1404,6 +1484,12 @@ void EditorUIProjectScene::RegisterCommands()
             if (window != "windowed" && window != "borderless" && window != "fullscreen" && window != "saved")
             {
                 reply.Fail("window is windowed, borderless, fullscreen or saved.");
+                return;
+            }
+            if (!EditorUIExportScene::CarriesAgentServer(directory, EditorUIExportScene::HostPlatform()))
+            {
+                reply.Fail("This project's dev export has no agent server, so nothing could drive it: say "
+                           "\"exports\": {\"dev\": {\"agentServer\": true}} in its project.json and export it again.");
                 return;
             }
             std::filesystem::path application = EditorUIExportScene::HostExportPath(directory, title, true);
@@ -1472,7 +1558,7 @@ void EditorUIProjectScene::RegisterCommands()
     clearGameSaves.description = "Delete every file the open project's game has saved during the editor's Plays "
                                  "(sands-engine.md E7, E7a): the saves/ of its development data folder, "
                                  "~/Library/Application Support/<title>-dev/ (%LOCALAPPDATA% on Windows), which its "
-                                 "development exports share, so theirs go too; in an editor started with "
+                                 "dev exports share, so theirs go too; in an editor started with "
                                  "GHOST_DATA_DIR or built from a git worktree, its own folder beside the editor's "
                                  "data, by the project's id. Plays otherwise keep them from one to the next. A game "
                                  "that is running writes again at its next save. Answers the folder and how many "
@@ -4227,7 +4313,7 @@ void EditorUIProjectScene::RegisterCommands()
 
     // --- What the editor knows ---
 
-    registry->AddStateSection("editor", [this, exportPlatforms]()
+    registry->AddStateSection("editor", [this, exportPlatforms, exportKindsOffered]()
     {
         nlohmann::json editor;
         static const std::map<EditorScene, const char*> screenNames = {{EditorScene::Home, "home"},
@@ -4257,6 +4343,8 @@ void EditorUIProjectScene::RegisterCommands()
         if (isExportPopupOpen)
         {
             editor["exportPlatforms"] = exportPlatforms();
+            editor["exportPlatform"] = exportPlatform;
+            editor["exportKinds"] = exportKindsOffered();
         }
 
         // What the Project Settings popup holds while it is up.
@@ -4684,7 +4772,8 @@ bool EditorUIProjectScene::AnswerIfExportRunIsReady(PendingCommand& pending)
             std::string ignored;
             runner->RequestStop(ignored);
             pending.reply.Fail("The player did not listen within 60 s, so it is being stopped: an export whose "
-                               "runtime has no agent server, or one that hangs at boot.",
+                               "runtime has no agent server (one made before the project asked for it), or one "
+                               "that hangs at boot.",
                                {{"pid", run.processId}, {"logFile", logFile}, {"lastLines", lastLines}});
             return true;
         }
@@ -4771,7 +4860,9 @@ void EditorUIProjectScene::UpdatePendingCommands()
                 nlohmann::json data = {{"path", outcome.path},
                                        {"bytes", outcome.bytes},
                                        {"signatureVerified", outcome.isSignatureVerified},
+                                       {"kind", outcome.isDevelopment ? "dev" : "prod"},
                                        {"development", outcome.isDevelopment},
+                                       {"agentServer", outcome.hasAgentServer},
                                        {"cancelled", outcome.wasCancelled}};
                 if (!outcome.archivePath.empty())
                 {

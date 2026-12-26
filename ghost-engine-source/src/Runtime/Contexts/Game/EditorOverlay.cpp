@@ -141,16 +141,28 @@ void main()
     // The grid. Both the lines and their fade are computed from the world
     // position of the quad, so one draw covers the whole visible floor and the
     // lines never get thicker as the camera zooms in.
+    //
+    // A game's ground at y = 0 lands on the same depths as the grid, give or
+    // take rounding, and the two would take turns winning pixel by pixel. So
+    // the grid is moved towards the eye by u_pull, a share of its distance, as
+    // the gizmos' lines are: every line stays on its own pixels, and the grid
+    // wins as if its whole plane stood that share of the eye's height above the
+    // floor. A flat ground hides all of it or none. A polygon offset, which is
+    // a step of depth, was centimetres here and nothing there, and another on
+    // each of the quad's two triangles: a ground 2 cm up hid the grid in a
+    // black patch with edges of its own.
     const char* kGridVertexShader = R"(
 #version 330 core
 layout(location = 0) in vec3 aPos;
 uniform mat4 u_viewProjection;
 uniform mat4 u_model;
+uniform vec3 u_cameraPosition;
+uniform float u_pull;
 out vec3 vWorldPosition;
 void main()
 {
     vWorldPosition = vec3(u_model * vec4(aPos, 1.0));
-    gl_Position = u_viewProjection * vec4(vWorldPosition, 1.0);
+    gl_Position = u_viewProjection * vec4(mix(vWorldPosition, u_cameraPosition, u_pull), 1.0);
 }
 )";
 
@@ -260,14 +272,13 @@ void main()
     // and where an AI scene's floor entity has its top.
     constexpr float kGridHeight = 0.0f;
 
-    // How far towards the camera the grid is pulled in depth, in the units
-    // glPolygonOffset takes. A game's ground at y = 0 lands on the same depths
-    // as the grid, give or take rounding, and without this the two would take
-    // turns winning pixel by pixel. The slope term does most of it at the
-    // grazing angles where the fight is worst; it is far too little to lift the
-    // grid through anything standing on the floor.
-    constexpr float kGridDepthOffsetFactor = -1.0f;
-    constexpr float kGridDepthOffsetUnits = -2.0f;
+    // How far towards the eye the grid is pulled, as a share of its distance:
+    // 2 cm of height seen from 10 m up, 2 mm from 1 m. Several times what the
+    // GL's own depth rounds away at the far end of the grid (DepthRange.h, a
+    // Mac's), too little to lift the grid through anything standing on the
+    // floor, and half the gizmo lines' share, so a line laid on the floor is
+    // in front of the grid.
+    constexpr float kGridPull = 0.002f;
 
     // How much of the far plane the grid may reach before it has faded out.
     constexpr float kGridFarPlaneFraction = 0.95f;
@@ -316,6 +327,7 @@ void EditorOverlay::EnsureResources()
     locationGridViewProjection = glGetUniformLocation(gridProgram, "u_viewProjection");
     locationGridModel = glGetUniformLocation(gridProgram, "u_model");
     locationGridCameraPosition = glGetUniformLocation(gridProgram, "u_cameraPosition");
+    locationGridPull = glGetUniformLocation(gridProgram, "u_pull");
     locationGridFadeDistance = glGetUniformLocation(gridProgram, "u_fadeDistance");
     locationGridMinorColor = glGetUniformLocation(gridProgram, "u_minorColor");
     locationGridMajorColor = glGetUniformLocation(gridProgram, "u_majorColor");
@@ -403,6 +415,7 @@ void EditorOverlay::DrawGrid(const glm::mat4& viewProjection, const glm::vec3& c
     glUniformMatrix4fv(locationGridViewProjection, 1, GL_FALSE, &viewProjection[0][0]);
     glUniformMatrix4fv(locationGridModel, 1, GL_FALSE, &model[0][0]);
     glUniform3fv(locationGridCameraPosition, 1, &cameraEye[0]);
+    glUniform1f(locationGridPull, kGridPull);
     glUniform1f(locationGridFadeDistance, fadeDistance);
     glUniform3f(locationGridMinorColor, colors.gridMinor.r, colors.gridMinor.g, colors.gridMinor.b);
     glUniform3f(locationGridMajorColor, colors.gridMajor.r, colors.gridMajor.g, colors.gridMajor.b);
@@ -414,15 +427,11 @@ void EditorOverlay::DrawGrid(const glm::mat4& viewProjection, const glm::vec3& c
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glDepthMask(GL_FALSE);
-    glEnable(GL_POLYGON_OFFSET_FILL);
-    glPolygonOffset(kGridDepthOffsetFactor * DepthRange::OffsetSign(), kGridDepthOffsetUnits * DepthRange::OffsetSign());
 
     glBindVertexArray(gridVertexArray);
     glDrawArrays(GL_TRIANGLES, 0, 6);
     glBindVertexArray(0);
 
-    glDisable(GL_POLYGON_OFFSET_FILL);
-    glPolygonOffset(0.0f, 0.0f);
     glDepthMask(GL_TRUE);
     glUseProgram(0);
 }
@@ -580,6 +589,7 @@ void EditorOverlay::Release()
     locationGridViewProjection = -1;
     locationGridModel = -1;
     locationGridCameraPosition = -1;
+    locationGridPull = -1;
     locationGridFadeDistance = -1;
     locationGridMinorColor = -1;
     locationGridMajorColor = -1;

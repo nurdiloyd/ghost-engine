@@ -6,6 +6,7 @@
 #include <glm/glm.hpp>
 
 #include <string>
+#include <vector>
 
 // The opening a shipped game shows before itself: the engine's logo, then
 // the studio's card where the game's manifest names one. The engine's is the
@@ -31,20 +32,44 @@
 // (a PNG of the project's, drawn in its own colours at its own aspect) on a
 // background colour, which takes the engine's card's place at once when that
 // has played, and stays until the game's first frame (PlayerMain). Where it
-// names a sound, that plays once as the card comes, on the same bus, and rings
-// out into the load; an intro skipped before the card plays none.
+// names a sound, that plays once as the card comes or as long after as it
+// says, on the same bus, and rings out into the load; an intro skipped before
+// it plays none. Where it has pictures the logo moves through (StudioCard's
+// frames), they are shown first, sixty a second, and the logo takes their
+// place: it alone is what stands, and what a skip shows.
 class PlayerSplash
 {
 public:
+    // The studio's card, as the project's manifest says it. Every path is an
+    // absolute one.
+    struct StudioCard
+    {
+        // One picture of the logo's movement, a PNG of the logo's own size,
+        // and the sixtieth of a second of the card it comes in at. It stays
+        // until the next one comes, and the last gives way to the logo.
+        struct Frame
+        {
+            int number = 0;
+            std::string path;
+        };
+
+        std::string logoPath;
+        glm::vec4 background = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+        // A clip's (AudioService::LoadClip), empty for a card without one,
+        // and the seconds it waits once the card has come.
+        std::string soundPath;
+        float soundDelay = 0.0f;
+        // By their numbers, the lowest first; none for a logo that stands.
+        std::vector<Frame> frames;
+    };
+
     // Frees the sounds once they have finished playing, and the pictures and
     // the face at once: it is let go on the main thread, with the window's GL
     // context current.
     ~PlayerSplash();
 
-    // Before Begin: the studio's card, played after the engine's. The logo is
-    // a PNG's absolute path, and the sound a clip's (AudioService::LoadClip),
-    // empty for a card without one.
-    void UseStudioCard(const std::string& logoPath, glm::vec4 background, const std::string& soundPath);
+    // Before Begin: the studio's card, played after the engine's.
+    void UseStudioCard(const StudioCard& card);
 
     // Once, as its first frame is shown: its sounds are loaded.
     void Begin();
@@ -52,8 +77,8 @@ public:
     // Once a frame, before Draw: how far the animation moves, and each card's
     // sound played as the card comes. Nothing moves before the first Draw, so
     // the sound and the lines begin together. A step is held to a frame's worth
-    // while the engine's card moves, so a slow first frame does not skip the
-    // person's coming; the studio's card stands as long as it says, however
+    // while a card moves, so a slow frame does not skip the person's coming or
+    // the studio's logo's; what stands after stands as long as it says, however
     // few frames that is.
     void Advance(float seconds);
 
@@ -61,9 +86,9 @@ public:
     // shown whole where there is one, and the game loads.
     void Skip();
 
-    // Whether what is left of the intro stands still: the engine's card,
-    // which moves, has played, and the studio's after it is one picture. A
-    // frame may be held then with nothing to see of it.
+    // Whether what is left of the intro stands still: the engine's card has
+    // played, and the studio's logo stands. A frame may be held then with
+    // nothing to see of it.
     bool IsStill() const;
 
     // Whether the intro has played, so the game may be loaded behind it.
@@ -83,6 +108,15 @@ public:
 private:
     // The engine's card and the studio's after it, in seconds.
     float IntroLength() const;
+    // How long the studio's logo moves once its card has come, in seconds; 0
+    // for one that stands from the first.
+    float StudioMotionLength() const;
+    // The next of the studio card's pictures not read yet, the logo first;
+    // false when there is none left. One a frame while the engine's logo
+    // stands, so that none is waited for once the card has come.
+    bool ReadNextStudioPicture();
+    // What the studio's card shows now: a picture of its movement, or the logo.
+    const TextureLoader::Texture& StudioPictureNow();
     // `pixelsPerPoint` framebuffer pixels to a point: the logo's lines are
     // laid on whole pixels.
     void DrawEngineCard(float windowWidth, float windowHeight, float pixelsPerPoint);
@@ -91,13 +125,15 @@ private:
     float introTime = 0.0f;
 
     bool hasStudioCard = false;
-    std::string studioLogoPath;
-    glm::vec4 studioBackground = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
-    std::string studioSoundPath;
-    // Read once, on the studio card's first frame; a logo that would not read
-    // stays invalid and leaves the card its colour alone.
+    StudioCard studioCard;
+    // Read once, while the engine's logo stands or on the studio card's first
+    // frame; a logo that would not read stays invalid and leaves the card its
+    // colour alone.
     bool hasReadStudioLogo = false;
     TextureLoader::Texture studioLogo;
+    // The logo's movement, a picture for each of the card's frames, read as
+    // the logo is; one that would not read is the logo's own.
+    std::vector<TextureLoader::Texture> studioPictures;
 
     WindowPainter painter;
     bool hasEngineCardAssets = false;

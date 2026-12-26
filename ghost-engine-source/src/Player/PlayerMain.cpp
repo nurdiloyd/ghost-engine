@@ -464,12 +464,39 @@ namespace
         PlayerSystem::WaitUntil(s_due);
     }
 
+    // The pictures in a folder that are named by a number alone, by it.
+    std::vector<PlayerSplash::StudioCard::Frame> StudioFrames(const std::filesystem::path& directory)
+    {
+        std::vector<PlayerSplash::StudioCard::Frame> frames;
+        std::error_code readError;
+        for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(directory, readError))
+        {
+            const std::string name = entry.path().stem().string();
+            const bool isNumber = !name.empty() && name.size() <= 6 &&
+                                  name.find_first_not_of("0123456789") == std::string::npos;
+            if (isNumber && entry.path().extension() == ".png")
+            {
+                frames.push_back({std::stoi(name), entry.path().string()});
+            }
+        }
+        std::sort(frames.begin(), frames.end(),
+                  [](const PlayerSplash::StudioCard::Frame& first, const PlayerSplash::StudioCard::Frame& second)
+                  {
+                      return first.number < second.number;
+                  });
+        return frames;
+    }
+
     // The studio's card the manifest names, played after the engine's:
     // "studioSplash": {"logo": a PNG's path in the project, "background":
     // "#RRGGBB", black where it names none, "sound": a WAV's path in the
-    // project, none where it names none}. A logo that is not there is logged,
-    // and no card is played; a sound that is not there is logged, and the
-    // card is silent.
+    // project, none where it names none, "soundDelay": the seconds it waits
+    // once the card has come, "frames": a folder in the project of the
+    // pictures the logo moves through before it stands, PNGs of its own size
+    // named for the sixtieth of a second each comes in at (000.png, 015.png)}.
+    // A logo that is not there is logged, and no card is played; a sound that
+    // is not there is logged, and the card is silent; frames that are not
+    // there are logged, and the logo stands from the first.
     void UseStudioCard(PlayerSplash& splash, const nlohmann::json& manifest)
     {
         if (!manifest.contains("studioSplash") || !manifest["studioSplash"].is_object())
@@ -477,6 +504,7 @@ namespace
             return;
         }
         const nlohmann::json& card = manifest["studioSplash"];
+        PlayerSplash::StudioCard studioCard;
         std::string logo = card.value("logo", std::string());
         std::filesystem::path logoPath = std::filesystem::path(PlayerProjectDirectory()) / logo;
         std::error_code existsError;
@@ -485,20 +513,21 @@ namespace
             LogService::Log("[Player] The manifest's studioSplash names no logo the project carries: " + logo);
             return;
         }
+        studioCard.logoPath = logoPath.string();
         Vector4 background(0.0f, 0.0f, 0.0f, 1.0f);
         std::string backgroundText = card.value("background", std::string());
         if (!backgroundText.empty() && !HexColor::TryParse(backgroundText, background))
         {
             LogService::Log("[Player] The manifest's studioSplash background is not #RRGGBB: " + backgroundText);
         }
-        std::string soundPath;
+        studioCard.background = background;
         std::string sound = card.value("sound", std::string());
         if (!sound.empty())
         {
             std::filesystem::path projectSoundPath = std::filesystem::path(PlayerProjectDirectory()) / sound;
             if (std::filesystem::is_regular_file(projectSoundPath, existsError))
             {
-                soundPath = projectSoundPath.string();
+                studioCard.soundPath = projectSoundPath.string();
             }
             else
             {
@@ -506,7 +535,18 @@ namespace
                                 sound);
             }
         }
-        splash.UseStudioCard(logoPath.string(), background, soundPath);
+        studioCard.soundDelay = std::max(card.value("soundDelay", 0.0f), 0.0f);
+        std::string frames = card.value("frames", std::string());
+        if (!frames.empty())
+        {
+            studioCard.frames = StudioFrames(std::filesystem::path(PlayerProjectDirectory()) / frames);
+            if (studioCard.frames.empty())
+            {
+                LogService::Log("[Player] The manifest's studioSplash names frames the project does not carry: " +
+                                frames);
+            }
+        }
+        splash.UseStudioCard(studioCard);
     }
 
     // The splash's last card while the game is read behind it. On a computer
@@ -747,7 +787,7 @@ namespace
         LogService::Log("[Player] The opening played in " +
                         std::to_string(static_cast<int>(
                             std::chrono::duration<double, std::milli>(lastFrame - begun).count())) +
-                        " ms, the longest frame of its first card " +
+                        " ms, the longest frame of what moves in it " +
                         std::to_string(static_cast<int>(longestFrame)) + " ms.");
         return true;
     }
@@ -818,19 +858,28 @@ int main()
     // A shipped game keeps what it writes in a folder named for it
     // (sands-engine.md E7): its title, read from the manifest it carries,
     // before anything, the log first, asks where that is — "desert-sweepers"
-    // for a shipping runtime, and for a development one "desert-sweepers-dev",
-    // the folder the editor's Play keeps the project's saves in (E7a).
+    // for a prod export, and for a dev one, whose manifest says so,
+    // "desert-sweepers-dev", the folder the editor's Play keeps the project's
+    // saves in (E7a). A player with the agent server is a dev one, marked or
+    // not: a Mac's Debug editor's own.
     // The title is empty where the manifest names none, which names the
     // folder "ghost-engine-game".
     nlohmann::json manifest = BundledManifest();
     std::string title = manifest.value("title", std::string());
-    Constants::UseGameDataFolder(title);
+    const bool isDevelopmentExport =
+        IsDevelopmentRuntime() ||
+        manifest.value(Constants::ExportKindKey, nlohmann::json()) == Constants::DevelopmentExportKind;
+    Constants::UseGameDataFolder(title, isDevelopmentExport);
     // What its agent server says it is, and so the port it takes: any the
     // system picks, never the editor's (drive-exports.md M1).
     AgentServer::UseIdentity("player", title.empty() ? std::string("Ghost Engine Game") : title,
                              manifest.value("id", std::string()));
-    // What a box of the system's is headed, should the start fail.
-    SystemDialog::UseTitle(title);
+    // What the window and the taskbar call it, and what a box of the system's is
+    // headed, should the start fail: a dev export's says so, since it is run
+    // beside the prod one.
+    const std::string shownTitle =
+        (title.empty() ? std::string("Ghost Engine Game") : title) + (isDevelopmentExport ? " Dev" : "");
+    SystemDialog::UseTitle(shownTitle);
 
     // A fault from here on leaves a report in the game's data folder
     // (sands-engine.md E11): before the window and the services are made,
@@ -912,8 +961,7 @@ int main()
         SteamPlatform::Shutdown();
         return 1;
     }
-    windowService->UseWindowForGame(title.empty() ? std::string("Ghost Engine Game") : title,
-                                    Constants::UserDataDir() + "/display.json");
+    windowService->UseWindowForGame(shownTitle, Constants::UserDataDir() + "/display.json");
     // GHOST_MUTED=1: a run nobody listens to, from its first sound on (the
     // splash's), as set_audio_muted mutes one that listens to an agent.
     const char* muted = std::getenv("GHOST_MUTED");

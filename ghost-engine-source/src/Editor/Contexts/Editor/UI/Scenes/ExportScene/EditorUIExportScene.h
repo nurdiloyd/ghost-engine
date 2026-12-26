@@ -55,9 +55,11 @@ public:
         uintmax_t bytes = 0;
         // macOS: codesign --verify --deep --strict passed on it.
         bool isSignatureVerified = false;
+        // It is the dev one of the project's two exports (ExportSettings).
+        bool isDevelopment = false;
         // It carries the development runtime: the agent server, with a token
         // (drive-exports.md M3).
-        bool isDevelopment = false;
+        bool hasAgentServer = false;
         // A Windows export made on a Mac: the folder zipped beside it, to be
         // carried to a Windows PC whole, and its size.
         std::string archivePath;
@@ -76,9 +78,10 @@ public:
     // the project: on a Mac cross-built, with a zip of the folder; on Windows
     // in place of the Debug editor's own player, whose C runtime only the
     // Build Tools install.
-    // `development` makes a development export (drive-exports.md M3): the
-    // development runtime in place of the player's own, named
-    // "<title> - Dev" so it never takes a shipping export's place.
+    // `development` makes the dev one of the project's two exports, and false
+    // the prod one. What each holds is the project's to say (ExportSettings),
+    // and the same where it says nothing; the dev one is named
+    // "<title> - Dev" so it never takes the prod one's place.
     int StartProjectBuild(bool revealWhenDone = true,
                           ProjectBuilder::Target target = ProjectBuilder::Target::Host,
                           bool development = IsDevelopmentDefault());
@@ -89,25 +92,35 @@ public:
 
     // Where an export of the project in `projectDirectory`, titled `title`,
     // for this machine lands: <project>/export/<title>.app on macOS, the
-    // <title> folder on Windows, "<title> - Dev" for a development
-    // one (drive-exports.md M2, run_export), and "<title> <version>" before
+    // <title> folder on Windows, "<title> - Dev" for a dev one
+    // (drive-exports.md M2, run_export), and "<title> <version>" before
     // that when the manifest has a "version" ("Desert Sweepers 12 - Dev").
     static std::filesystem::path HostExportPath(const std::string& projectDirectory, const std::string& title,
                                                 bool development);
+    // That application's own name, for `platform` as export_project names it,
+    // of a game with that title and version (0 for none).
+    static std::string ExportFileName(const std::string& title, int version, const std::string& platform,
+                                      bool development);
     // The program to start in that application: its Contents/MacOS/GhostPlayer,
     // or its <title>.exe.
     static std::filesystem::path HostExportExecutable(const std::filesystem::path& application,
                                                       const std::string& title);
 
-    // Whether an export is a development one unless asked otherwise: in a
-    // Debug editor, whose player carries the agent server already, yes; in a
-    // Release one, no (drive-exports.md M3).
+    // Whether an export is a dev one unless asked otherwise: in a Debug
+    // editor, whose own player carries the agent server already, yes; in any
+    // other, no (drive-exports.md M3).
     static bool IsDevelopmentDefault();
-    // Why this editor cannot make that kind of export for `platform`, or
-    // empty: a shipping export of a Debug editor's own player, which carries
-    // the server, or a development one where this editor carries no
-    // development runtime for that platform. Looks at files only.
-    static std::string DevelopmentUnavailability(const std::string& platform, bool development);
+    // Why this editor cannot make that one of the active project's two exports
+    // for `platform`, or empty: a manifest that says it wrongly
+    // (ExportSettings::problem), a prod export of a Debug editor's own player,
+    // which carries the server, or one that asks for the agent server where
+    // this editor carries no development runtime for that platform. Looks at
+    // files only.
+    static std::string KindUnavailability(const std::string& platform, bool development);
+    // Whether a dev export of the project in `projectDirectory` for `platform`
+    // has the agent server, and so can be run and driven by run_export: its
+    // manifest asks for it, or this editor's own player carries it anyway.
+    static bool CarriesAgentServer(const std::string& projectDirectory, const std::string& platform);
     // The platforms an export is for, as export_project's `platform` and the
     // Export popup's choices name them: "macos" and "windows". HostPlatform
     // is this machine's, what an export is for when none is named.
