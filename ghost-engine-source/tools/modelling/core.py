@@ -205,11 +205,7 @@ DEFAULT_FILES = {
     "views": "{images}/views",
     "breakdown": "{concepts}/{slug}-parts.md",
     "script": "{object}/build.py",
-    "recipe": "{object}/recipe.json",
-    "recipe_map": "{object}/recipe-map.json",
     "steps_map": "{object}/steps-map.json",
-    "records": "{object}/records.json",
-    "combine": "{drafts}/combine",
     "measures": "{object}/measures.json",
     "kit": "{kit}",
     "kit_helpers": "{kit_helpers}",
@@ -659,22 +655,13 @@ class Object:
             return ["look_source"]
         if name == "look" and self.data.get("parent") and self.data.get("cut"):
             return ["set_look"]
-        if name in ("build", "assemble") and self.HasGraph():
-            # Its graph's run (combined-modelling.md D13, D37): one model's recipe, or a set's, written or reckoned
-            # from its parts.
-            read = ["assembly"] + ["part:{0}:assembled_model".format(part) for part in self.Parts()] \
-                if self.IsSet() else ["look", "sheet"]
-            if os.path.isfile(self.PathOf("recipe")):
-                import recipe
-                read += ["recipe"] + ["path:" + pattern for pattern in recipe.Watched(self)]
-            return read
+        if name == "assemble":
+            return ["assembly"] + ["part:{0}:assembled_model".format(part) for part in self.Parts()]
         if name == "game":
             if self.data.get("game_is_build"):
                 return [] if self.IsSet() else ["build_model"]
             if self.IsSet():
                 return ["part:{0}:game_model".format(part) for part in self.Parts()]
-            if self.HasRecipe():
-                return ["build_model"]
             return ["assembled_model", "script", "kit", "kit_helpers"]
         if name == "rig" and self.IsSet():
             return ["part:{0}:game_model".format(part) for part in self.Parts()]
@@ -685,16 +672,6 @@ class Object:
             if self.data.get("kind") == "character":
                 return ["game_model", "rigged"]
         return step.inputs
-
-    def HasRecipe(self):
-        """Whether the object is one model built by a recipe (recipe.json in its folder) in place of build.py
-        alone."""
-        return os.path.isfile(self.PathOf("recipe")) and not self.IsSet()
-
-    def HasGraph(self):
-        """Whether its build is a graph's run: one model's with a recipe, and every set's (combined-modelling.md
-        D37), whose recipe is written or reckoned from its parts."""
-        return self.IsSet() or self.HasRecipe()
 
     def OutputsOf(self, step):
         """A step's output files: a set's game and place are its parts', and a build that is the game's model itself
@@ -814,9 +791,6 @@ class Object:
             if name not in self.loaded:
                 self.loaded[name] = Object.Load(name, self.root)
             return self.loaded[name].FileOf(inner)
-        if key.startswith("path:"):
-            # A path a recipe writes: "path:<as written>".
-            return self.Resolve(key[len("path:"):])
         if key == "game_model" and self.data.get("game_is_build"):
             # An older object's build is the model the game takes.
             return self.FileOf("build_model")
@@ -842,27 +816,7 @@ class Object:
                 "drafts": settings["drafts"] + "/" + self.data["slug"],
                 "concepts": settings["concepts"], "models": settings["models"],
                 "kit": settings["kit"], "kit_helpers": settings["kit_helpers"],
-                # Where the project's own node types lie (combined-modelling.md D16): beside its objects' folder.
-                "types": (os.path.dirname(settings["objects"]) + "/types").lstrip("/"),
                 "slug": self.data["slug"], "asset": self.data["asset"]}
-
-    def Resolve(self, pattern):
-        """A path as a recipe writes it (a node's script, its file, a file it reads), relative to the project,
-        forward slashes: under the object's folder unless it starts from one of the project's ({drafts}/...,
-        {images}/..., {object}/...).  Never an absolute path and never one that climbs out of the project."""
-        written = str(pattern).replace("\\", "/").strip()
-        if not written:
-            raise PipelineError("a path is empty")
-        if "{" not in written:
-            written = "{object}/" + written
-        try:
-            found = written.format(**self.Folders())
-        except (KeyError, IndexError, ValueError):
-            raise PipelineError("it may start from {0}, and from nothing else in braces".format(
-                ", ".join("{" + name + "}" for name in sorted(self.Folders()))))
-        if found.startswith("/") or ":" in found or ".." in found.split("/"):
-            raise PipelineError("a recipe's path lies in the project: not an absolute one, and none with ..")
-        return found
 
     def PathOf(self, key):
         return os.path.join(self.root, *self.FileOf(key).split("/"))
@@ -964,9 +918,6 @@ class Object:
         joined = sorted(set(key for key in now if key.startswith("part:")) ^ set(key for key in stored if key.startswith("part:")))
         if joined:
             return "stale", "its parts changed since it passed: " + ", ".join(key.split(":")[1] for key in joined)
-        if "recipe" in now and "recipe" not in stored:
-            # It passed by another build: a script's, or a set's graph reckoned from its parts.
-            return "stale", "its recipe was written since it passed: " + self.FileOf("recipe")
         if not changed:
             return "passed", ""
         # A draft that is not here at all has not changed: this worktree never had it (drafts are not in git).
@@ -1116,7 +1067,7 @@ class Object:
             problems.append("{0} n-gons".format(numbers["ngons"]))
         for missing in numbers.get("missing", []):
             problems.append("no " + missing)
-        if name in ("build", "game") and self.HasJoints() and not self.HasRecipe():
+        if name in ("build", "game") and self.HasJoints():
             problems += self.JointProblems(numbers)
         # A set's parts against one another by the pairs its "fit" names (fit.py, runners.Fit).
         for misfit in numbers.get("fit", {}).get("problems", []):
@@ -1230,10 +1181,6 @@ class Object:
             if os.path.exists(source + ".prompt.txt"):
                 shutil.copyfile(source + ".prompt.txt", target + ".prompt.txt")
         self.Pass(name, by="user", words=words, date=date, via=via, choice=choice)
-        if name == "review" and self.HasGraph():
-            # What the user said of the model is kept with what each node was made by (combined-modelling.md D6).
-            import recipe
-            recipe.Reviewed(self, words, date, via)
 
     def Reject(self, name, note, date=None):
         """The user's no, with what to mend; it stays open until the step passes again."""

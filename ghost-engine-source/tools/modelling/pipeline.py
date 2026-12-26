@@ -14,13 +14,8 @@
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] file <name> <key> <path>
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] views <name>
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] outline <name> --view front --axis 0 --from 0.9 --to 1.11         [--step 0.01] [--save <part>]
-    python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] recipe <name> [adopt|move|write] [--dry-run] [--json [--inside <part node>,...]]
-    python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] combine <name> [--node <id>] [--force] [--spend] [--dry-run] [--json]
 
-    python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] types [<name>] [--json]
-
-The steps, their gates and the state file are core.py's; the tools each step runs are runners.py's; a recipe (an
-object's build as a graph of nodes) is recipe.py's, its nodes' types nodetypes.py's and its run combine.py's.
+The steps, their gates and the state file are core.py's; the tools each step runs are runners.py's.
 """
 import argparse
 import json
@@ -215,6 +210,30 @@ def Prompt(thing, which, force):
     WritePrompt(thing.PathOf("sheet_prompt"), Fill("sheet.txt", look, "the views' prompt"), force)
 
 
+def MovedOnMap(options, move):
+    """A map's boxes moved as its command's words ask: one put somewhere (--id, --at) or given back (--auto), every
+    one given back, or several at once (--places)."""
+    ways = (options.place is not None) + bool(options.auto) + (options.places is not None)
+    if ways != 1 or (options.places is not None and options.moved is not None) or \
+            (options.place is not None and options.moved is None):
+        raise PipelineError("{0} takes --id <box> --at <across> <down>, or --auto (with no --id, every box) to give "
+                            "it back to the layout, or --places <json> for several boxes at once".format(
+                                options.command))
+    if options.places is None:
+        return move(name=options.moved, at=None if options.auto else options.place)
+    try:
+        places = json.loads(options.places)
+    except ValueError:
+        raise PipelineError("--places is JSON, each box's name and its [across, down]: {0!r} does not read".format(
+            options.places))
+    return move(places=places)
+
+
+def MovedWords(moved):
+    return "{0}: {1}".format(moved["map"], ", ".join(moved["moved"]) + " moved" if moved["moved"] else
+                             "nothing was moved")
+
+
 def Retired(parser, dest="everywhere"):
     """--everywhere, which read every worktree of the project's repository until the pipeline kept to the project's
     own folder (modelling-pipeline.md D9, 2026-12-09): still taken from a caller written before, hidden, and changing
@@ -248,6 +267,7 @@ def Main(argv):
     objects_map.add_argument("--id", dest="moved", help="the box: an object's name, new or assets")
     objects_map.add_argument("--at", dest="place", type=float, nargs=2, metavar=("ACROSS", "DOWN"),
                              help="its box's corner, in the map's units (points at the boxes' own size)")
+    objects_map.add_argument("--of", help="with --auto alone: the boxes of this set's parts, on its own map of them")
     objects_map.add_argument("--auto", action="store_true", help="the box stands where the layout puts it again "
                                                                  "(with no --id, every box)")
     objects_map.add_argument("--places", help="several boxes at once, as JSON, each box's name and its "
@@ -383,41 +403,17 @@ def Main(argv):
     outline.add_argument("--to", dest="end", type=float, required=True)
     outline.add_argument("--step", type=float, default=0.01)
     outline.add_argument("--save", help="keep it in the object's measures.json under this name")
-    told = commands.add_parser("recipe", help="an object's recipe (recipe.json): its build as a graph of nodes, a "
-                                              "row a node, each fresh or not")
-    told.add_argument("name")
-    told.add_argument("action", nargs="?", choices=("adopt", "move", "write"),
-                      help="adopt: write where the places stand in the object's .blend into the recipe; move: put "
-                           "a node at a place of the editor's map of the graph, or give it back to its layout; "
-                           "write: a set's recipe, reckoned from its parts, written as its recipe.json to change")
-    told.add_argument("--id", dest="moved", help="with move: the node, a recipe's own or a group's inner one")
-    told.add_argument("--at", dest="place", type=float, nargs=2, metavar=("ACROSS", "DOWN"),
-                      help="with move: its box's corner, in the map's units (points at the boxes' own size)")
-    told.add_argument("--auto", action="store_true", help="with move: the node stands where the layout puts it "
-                                                          "again; with no --id, every node")
-    told.add_argument("--places", help="with move: several nodes at once, as JSON, each node's id and its "
-                                       "[across, down]: all of them stand there, or none")
-    told.add_argument("--steps", action="store_true", help="with move: the boxes of the object's step map "
-                                                           "(steps-map.json), not the recipe's nodes")
-    told.add_argument("--dry-run", action="store_true", help="with adopt: say what would change, write nothing")
-    told.add_argument("--inside", help="with --json, of a set: the part nodes, comma separated, whose own recipe "
-                                       "is told too, under the part's \"graph\"")
-    told.add_argument("--json", action="store_true", help="the nodes with their types, wires and conditions, the "
-                                                          "model, and the records")
-    kinds = commands.add_parser("types", help="the types a recipe's nodes may be of: the engine's and the "
-                                              "project's own, each with its inputs and outputs")
-    kinds.add_argument("name", nargs="?", help="one type alone")
-    kinds.add_argument("--json", action="store_true")
-    chained = commands.add_parser("combine", help="run a recipe's graph outside the build step: each node that is "
-                                                  "not fresh, then the model")
-    chained.add_argument("name")
-    chained.add_argument("--node", dest="only", help="that node alone, and what it reads, its outputs written "
-                                                     "out; no model is written")
-    chained.add_argument("--force", action="store_true", help="run what is fresh too (with --node, that node)")
-    chained.add_argument("--spend", action="store_true",
-                         help="with --node: buy a file that costs money, once the user has allowed it")
-    chained.add_argument("--dry-run", action="store_true")
-    chained.add_argument("--json", action="store_true")
+    steps_map = commands.add_parser("steps-map", help="move boxes of the editor's map of an object's steps "
+                                                      "(steps-map.json, beside it)")
+    steps_map.add_argument("name")
+    steps_map.add_argument("--id", dest="moved", help="the box: a step's name")
+    steps_map.add_argument("--at", dest="place", type=float, nargs=2, metavar=("ACROSS", "DOWN"),
+                           help="its corner, in the map's units (points at the boxes' own size)")
+    steps_map.add_argument("--auto", action="store_true", help="the box stands where the layout puts it again; "
+                                                               "with no --id, every box")
+    steps_map.add_argument("--places", help="several boxes at once, as JSON, each box's name and its [across, "
+                                            "down]: all of them stand there, or none")
+    steps_map.add_argument("--json", action="store_true")
     options = parser.parse_args(argv)
     if options.project:
         project.Use(options.project)
@@ -456,39 +452,9 @@ def Main(argv):
                 print("{0:<16} {1:<28} next: {2}".format(row["name"], row["title"], row["next"] or "done"))
         return
     if options.command == "objects-map":
-        ways = (options.place is not None) + bool(options.auto) + (options.places is not None)
-        if ways != 1 or (options.places is not None and options.moved is not None) or \
-                (options.place is not None and options.moved is None):
-            raise PipelineError("objects-map takes --id <box> --at <across> <down>, or --auto (with no --id, every "
-                                "box) to give it back to the layout, or --places <json> for several boxes at once")
         where = spaces.Spaces(project.Root())
-        if options.places is not None:
-            try:
-                places = json.loads(options.places)
-            except ValueError:
-                raise PipelineError("--places is JSON, each box's name and its [across, down]: {0!r} does not "
-                                    "read".format(options.places))
-            moved = spaces.MoveOnObjectsMap(where, places=places)
-        else:
-            moved = spaces.MoveOnObjectsMap(where, name=options.moved, at=None if options.auto else options.place)
-        if options.json:
-            print(json.dumps(moved, ensure_ascii=False))
-        else:
-            print("{0}: {1}".format(moved["map"], "nothing was moved" if not moved["moved"] else
-                                    ", ".join(moved["moved"]) + " moved"))
-        return
-    if options.command == "types":
-        import nodetypes
-        library = nodetypes.Library(root=project.Root())
-        if options.name:
-            if options.name not in library:
-                raise PipelineError("no type '{0}': the types are {1}".format(options.name, ", ".join(sorted(library))))
-            library = {options.name: library[options.name]}
-        if options.json:
-            print(json.dumps({"types": [{key: value for key, value in found.items() if key != "folder"}
-                                        for name, found in sorted(library.items())]}, ensure_ascii=False))
-        else:
-            print(nodetypes.Table(library))
+        moved = MovedOnMap(options, lambda **asked: spaces.MoveOnObjectsMap(where, of=options.of, **asked))
+        print(json.dumps(moved, ensure_ascii=False) if options.json else MovedWords(moved))
         return
     if options.command == "detail":
         if options.name not in Object.All():
@@ -646,91 +612,10 @@ def Main(argv):
             with open(path, "w", encoding="utf-8", newline="\n") as file:
                 file.write(json.dumps(kept, indent=1) + "\n")
             print("kept as '{0}' in {1}".format(options.save, thing.FileOf("measures")))
-    elif options.command == "recipe":
-        import combine
-        import recipe
-        if options.action == "adopt":
-            changes, left = combine.Adopt(thing, dry_run=options.dry_run)
-            if options.json:
-                print(json.dumps({"object": thing.name, "changes": changes, "left": left,
-                                  "written": bool(changes) and not options.dry_run}, ensure_ascii=False))
-                return
-            for change in changes:
-                print("  " + change)
-            for name in left:
-                print("  {0}: where it stands is found by a node, or it is inside a group: not read back".format(name))
-            print("{0}: {1}".format(thing.FileOf("recipe"), "nothing moved in the .blend" if not changes and not left else
-                                    "nothing written" if not changes else
-                                    "would be written" if options.dry_run else "written"))
-            return
-        if options.action == "write":
-            said = recipe.Write(thing)
-            if options.json:
-                print(json.dumps({"object": thing.name, "recipe": thing.FileOf("recipe"), "nodes": len(said["nodes"])},
-                                 ensure_ascii=False))
-                return
-            print("{0}: written, {1} nodes; its build reads it from now on".format(
-                thing.FileOf("recipe"), len(said["nodes"])))
-            return
-        if options.action == "move":
-            ways = (options.place is not None) + bool(options.auto) + (options.places is not None)
-            if ways != 1 or (options.places is not None and options.moved is not None):
-                raise PipelineError("move takes --id <node> --at <across> <down>, or --auto (with no --id, every "
-                                    "node) to give it back to the layout, or --places <json> for several nodes "
-                                    "at once")
-            if options.places is not None:
-                try:
-                    places = json.loads(options.places)
-                except ValueError:
-                    raise PipelineError("--places is JSON, each node's id and its [across, down]: {0!r} does not "
-                                        "read".format(options.places))
-                moved = combine.MoveSeveral(thing, places, options.steps)
-            else:
-                moved = combine.Move(thing, options.moved, None if options.auto else options.place, options.steps)
-            if options.json:
-                print(json.dumps(moved, ensure_ascii=False))
-                return
-            print("{0}: {1}".format(thing.FileOf("steps_map" if options.steps else "recipe_map"),
-                                    "nothing was moved" if not moved["moved"] else
-                                    "{0} stand where they were put".format(", ".join(moved["moved"]))
-                                    if options.places is not None else
-                                    "{0} stand{1} where the layout puts {2}".format(
-                                        ", ".join(moved["moved"]), "s" if len(moved["moved"]) == 1 else "",
-                                        "it" if len(moved["moved"]) == 1 else "them") if options.auto else
-                                    "{0} stands at {1}".format(options.moved, moved["at"][options.moved])))
-            return
-        if options.json:
-            inside = tuple(name for name in (options.inside or "").split(",") if name)
-            print(json.dumps(combine.Told(thing, inside), ensure_ascii=False))
-            return
-        said = recipe.Read(thing)
-        if said is None:
-            print("{0} has no recipe ({1}): its build is {2} alone".format(
-                thing.name, thing.FileOf("recipe"), thing.FileOf("script")))
-            return
-        graph = combine.Graph(thing)
-        print(recipe.Table(thing, said, combine.Conditions(thing, graph), combine.ModelCondition(thing, graph)))
-    elif options.command == "combine":
-        import combine
-        done = combine.Run(thing, only=options.only, force=options.force, spend=options.spend,
-                           dry_run=options.dry_run)
-        if options.json:
-            print(json.dumps(done, ensure_ascii=False))
-            return
-        for row in done["nodes"]:
-            print("  {0:<14} {1:<11} {2}{3}{4}".format(
-                row["node"], row["type"], row["did"],
-                " in {0} s".format(row["seconds"]) if "seconds" in row else "",
-                " ({0})".format(row["why"]) if row.get("why") else ""))
-        model = done.get("model")
-        if model and "stats" in model:
-            stats = model["stats"]
-            # A set's model is its parts put together: its numbers tell each part's triangles, and no skin.
-            print("  the model {0}: {1} triangles, box {2} mm off, {3}".format(
-                model["did"], stats.get("tris"), stats.get("bbox_err_mm"),
-                "{0} parts".format(len(stats["parts"])) if "pieces" not in stats and "parts" in stats else
-                "one closed piece" if stats.get("closed") and stats.get("pieces") == 1 else
-                "{0} piece(s), {1} open edge(s)".format(stats.get("pieces"), stats.get("open_edges"))))
+    elif options.command == "steps-map":
+        import maps
+        moved = MovedOnMap(options, lambda **asked: maps.MoveSteps(thing, **asked))
+        print(json.dumps(moved, ensure_ascii=False) if options.json else MovedWords(moved))
     elif options.command == "file":
         thing.data["files"][options.key] = options.path
         thing.Log("files", "set", key=options.key, path=options.path)

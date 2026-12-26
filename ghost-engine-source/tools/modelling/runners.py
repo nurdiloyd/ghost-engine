@@ -1,5 +1,4 @@
 """The tools each step runs (modelling-pipeline.md; made in Sands, its plan D244, G82), handed to core.Object.Run.
-The build of an object with a recipe.json is combine.py's (combined-modelling.md).
 
 Each runner takes the object and its options and answers the numbers the step keeps; what it writes are the
 step's outputs (core.STEPS).  A drawing costs money (the project's drawing tool, modelling.json's "draw": Sands'
@@ -259,7 +258,7 @@ def CutViews(thing):
     return cut
 
 
-# ---- build, assemble and game: the object's build script in Blender, or its graph
+# ---- build, assemble and game: the object's build script in Blender, or a set's parts put together
 def RunScript(thing, step, out_key, stats_key, model_key, bake, dry_run, budget=None, joints=None):
     """The build script run into out_key.  With a budget (the game's model, when object.json asks for
     one) it is told --budget N and makes the model the game draws of about so many triangles, its maps baked from the
@@ -317,32 +316,36 @@ def Materials(thing, model_key):
 
 def JointsOf(thing, dry_run=False):
     """The part's set's joints written where its build script reads them, or None when it has none to meet."""
-    if not thing.HasJoints() or thing.HasRecipe() or thing.data.get("joined"):
+    if not thing.HasJoints() or thing.data.get("joined"):
         return None
     return WriteJoints(thing, dry_run)
 
 
 def Build(thing, dry_run=False, **unused):
-    if thing.HasRecipe():
-        # A recipe's build is its graph run to its model (combined-modelling.md D1, D13), and spends nothing
-        # whatever the run was allowed (D9).
-        import combine
-        numbers = combine.Build(thing, dry_run=dry_run)
-    else:
-        numbers = RunScript(thing, "build", "build_folder", "build_stats", "build_model", True, dry_run,
-                            joints=JointsOf(thing, dry_run))
+    numbers = RunScript(thing, "build", "build_folder", "build_stats", "build_model", True, dry_run,
+                        joints=JointsOf(thing, dry_run))
     if thing.data.get("kind") == "vehicle" and not dry_run and os.path.exists(thing.PathOf("build_model")):
         numbers["clearance"] = Clearance(thing)
     return numbers
 
 
 def Assemble(thing, dry_run=False, **unused):
-    """A set's parts' models put together by its graph where its assembly says (combined-modelling.md D37), and held
-    against one another there."""
-    import combine
-    numbers = combine.Build(thing, dry_run=dry_run)
-    if dry_run or not os.path.exists(thing.PathOf("build_model")):
-        return numbers
+    """A set's parts' models put together where its assembly says (assemble.py), and held against one another there."""
+    command = [Blender(thing.root), "-b", "--factory-startup", "--python-exit-code", "1", "--python",
+               project.Tool("assemble.py"), "--", "--assembly", thing.PathOf("assembly")]
+    for part in thing.Parts():
+        command += ["--part", part, thing.PathOf("part:{0}:assembled_model".format(part))]
+    command += ["--out", thing.PathOf("build_model"), "--stats", thing.PathOf("build_stats"), "--size"] + \
+        [repr(float(value)) for value in thing.data["size"]]
+    if not dry_run:
+        for key in ("build_model", "build_stats"):
+            if os.path.exists(thing.PathOf(key)):
+                os.remove(thing.PathOf(key))
+    Call(thing, "assemble", command, dry_run)
+    if dry_run:
+        return {}
+    with open(thing.PathOf("build_stats"), encoding="utf-8") as file:
+        numbers = json.load(file)
     os.makedirs(thing.PathOf("check"), exist_ok=True)
     numbers["fit"] = Fit(thing)
     return numbers
@@ -381,13 +384,13 @@ def Game(thing, dry_run=False, **unused):
     """The model the game draws, once the user has passed the model at full detail: that model as it is, or, when
     object.json's "budget" says how many triangles its agent wants, its build script run again for them, its maps
     baked from the full model.  The two are laid side by side (game_review) for the check.  A set's is its parts',
-    and nothing is run.  A recipe's is its build, taken as it is."""
+    and nothing is run."""
     if thing.IsSet():
         if dry_run:
             print("would pass on its parts' game: " + ", ".join(thing.Parts()))
             return {}
         return {"parts": thing.Parts()}
-    if thing.HasRecipe() or not thing.data.get("budget"):
+    if not thing.data.get("budget"):
         if dry_run:
             print("would take {0} as {1}".format(thing.FileOf("assembled_model"), thing.FileOf("game_model")))
             return {}
@@ -397,7 +400,7 @@ def Game(thing, dry_run=False, **unused):
         with open(thing.PathOf("game_stats"), encoding="utf-8") as file:
             numbers = json.load(file)
         held = Materials(thing, "game_model")
-        if held is not None and not thing.HasRecipe():
+        if held is not None:
             numbers["materials"] = held
     else:
         joints = WriteJoints(thing, dry_run) if thing.HasJoints() else None

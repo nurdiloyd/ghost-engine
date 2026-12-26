@@ -17,7 +17,6 @@ A project keeps its objects, pictures and models where it likes; modelling.json,
      "palette": "the game's palette (art/STYLE.md)",     what a brief's colours are chosen from
      "blender": "C:/Program Files/.../blender.exe",      optional; else $BLENDER, else the usual place
      "materials": "art/materials.json",                  optional; the material library models are held to (below)
-     "interpreters": {"parametric": ".../python.exe"},   optional; the programs a recipe's other methods run on (below)
      "kinds": {"vehicle": {...}},                        optional; what an object of a kind starts with (below)
      "nodes": {"vehicles": {"name": "Vehicles"}}         optional; the project's other Modelling nodes (below)
     }
@@ -44,11 +43,6 @@ blender -b --factory-startup --python <it> -- --model <animated.glb> --name <slu
 with its metallic (0 or 1), its roughness's range, its base colour's luminance, and its coat, sheen, see-through
 and glow.  A model's glTF materials name one each in their extras; the build and the game's model are refused whose
 materials are named nowhere there or are off its numbers.  None unless said: a project without one is not held.
-
-"interpreters" names the program each of a recipe's methods runs its nodes' scripts on (combined-modelling.md
-D10), a machine's own fact, so never the engine's: "parametric", a Python with OpenCASCADE (build123d, OCP), else
-$MODELLING_PARAMETRIC, else none, and a parametric node is refused with how to name one; "field", a Python with
-numpy, else $MODELLING_FIELD, else the Python the pipeline itself runs on.  The blender method runs on "blender".
 
 "nodes" are the project's other Modelling nodes (project-flow.md D18): each a modelling of its own beside the
 project's first, with its own objects, images, drafts and concepts, by default in modelling/<node>/objects,
@@ -83,7 +77,6 @@ DEFAULTS = {
     "palette": "the project's palette",
     "blender": "",
     "materials": "",
-    "interpreters": {},
     "kinds": {},
     "nodes": {},
 }
@@ -97,18 +90,14 @@ RETIRED_KIND_KEYS = ("texture",)
 PLACE_KEYS = ("loose", "layer", "body", "wallLayer")
 PLACE_BODIES = ("mesh", "convexHull")
 
-# The methods of a recipe whose program "interpreters" may name (combined-modelling.md D10), and the environment
-# variable that names it when the file does not.  The blender method's is "blender".
-INTERPRETERS = {"parametric": "MODELLING_PARAMETRIC", "field": "MODELLING_FIELD"}
-
 # What a node of "nodes" may say: its name, its own four folders, and its own style and palette (D18).
 NODE_FOLDERS = ("objects", "images", "drafts", "concepts")
 NODE_KEYS = ("name",) + NODE_FOLDERS + ("style", "palette")
 NODE_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 
 # Keys a modelling.json may still have that nothing reads now: "served", the folders the browser app served
-# (modelling-pipeline M4 e removed the app), in every checkout cut before.
-RETIRED = ("served",)
+# (modelling-pipeline M4 e removed the app), and "interpreters", what ran the nodes of a build's graph.
+RETIRED = ("served", "interpreters")
 
 _ACTIVE = []          # the project chosen by a command line, if one was
 _NODE = []            # the node of "nodes" chosen by a command line (--node), if one was
@@ -205,7 +194,6 @@ def ProjectSettings(root):
         found.update({key: value for key, value in said.items() if key not in RETIRED})
         Kinds(path, found["kinds"])
         Nodes(path, found["nodes"])
-        Interpreters(path, found["interpreters"])
     for key in ("objects", "images", "drafts", "concepts", "models"):
         found[key] = found[key].replace("\\", "/").strip("/")
     _READ[root] = (stamp, found)
@@ -254,20 +242,6 @@ def Nodes(path, nodes):
                 path, node, ", ".join(unknown), ", ".join(NODE_KEYS)))
         if not all(isinstance(value, str) for value in said.values()):
             raise ProjectError("{0}: nodes.{1} says only words".format(path, node))
-
-
-def Interpreters(path, interpreters):
-    """modelling.json's "interpreters": each a method whose program it may name, and that program's path."""
-    if not isinstance(interpreters, dict):
-        raise ProjectError("{0}: \"interpreters\" is an object of methods, each its program's path".format(path))
-    unknown = sorted(set(interpreters) - set(INTERPRETERS))
-    if unknown:
-        raise ProjectError("{0}: interpreters has methods the pipeline does not know: {1} (it knows {2}; the "
-                           "blender method runs on \"blender\")".format(path, ", ".join(unknown),
-                                                                          ", ".join(sorted(INTERPRETERS))))
-    for method, program in interpreters.items():
-        if not isinstance(program, str) or not program.strip():
-            raise ProjectError("{0}: interpreters.{1} is its program's path".format(path, method))
 
 
 def NodesListed(root=None):
@@ -319,26 +293,6 @@ def PathIn(root, relative):
 def Tool(name):
     """One of the pipeline's own tools, beside it (review-sheet.py, assemble.py)."""
     return os.path.join(HERE, name)
-
-
-def Interpreter(method, root=None):
-    """The program a recipe's method runs its scripts on (combined-modelling.md D10): what modelling.json's
-    "interpreters" names, else its environment variable, else the usual place: the pipeline's own Python for a
-    field, none for a parametric node, which is refused with how to name one."""
-    if method == "blender":
-        return Blender(root)
-    if method not in INTERPRETERS:
-        raise ProjectError("no program runs the method '{0}': those with one are blender, {1}".format(
-            method, ", ".join(sorted(INTERPRETERS))))
-    said = Settings(root).get("interpreters", {}).get(method)
-    if said:
-        return said
-    if os.environ.get(INTERPRETERS[method]):
-        return os.environ[INTERPRETERS[method]]
-    if method == "field":
-        return sys.executable
-    raise ProjectError("no program for the {0} method: modelling.json's \"interpreters\" names it ({{\"{0}\": "
-                       "\"<a Python with build123d or OCP>\"}}), or ${1}".format(method, INTERPRETERS[method]))
 
 
 def Blender(root=None):
