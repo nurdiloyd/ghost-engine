@@ -6,7 +6,6 @@ made in another worktree is that worktree's until its branch is merged.  The pan
 import json
 import os
 import re
-import threading
 
 from core import Object, PipelineError, STATE, STEPS
 
@@ -223,52 +222,6 @@ def Shown(spaces, thing, jobs=None):
         detail["parts"] = [row["name"] for row in rows]
         detail["part_rows"] = rows
     return detail
-
-
-GRIDS = {}
-GRIDS_LOCK = threading.Lock()
-
-
-def ReadAsKey(data):
-    """What of an object.json changes how its sheet is read (sheetviews.ReadAs), as a cache key."""
-    return {key: data.get(key) for key in ("drawn", "hole_differs", "solid", "hidden_views", "sheet_layout")}
-
-
-def Grid(thing):
-    """Each of the overall sheet's orthographic views (its elevations, its top plan and, drawn since 2026-12-20, its
-    bottom plan), read by sheetviews.Calibrate: its box in the full-size sheet's
-    pixels, its pixels a metre and where its metres start (an elevation's middle on its ground, a plan's middle),
-    for the page's grid of centimetres.  A plan's scale is the elevations': its length is the front view's,
-    whatever length was asked.  Kept until the sheet changes."""
-    path = thing.PathOf("sheet_full")
-    if not os.path.isfile(path):
-        raise PipelineError("no overall sheet yet: " + thing.FileOf("sheet_full"))
-    key = (path, os.path.getmtime(path), tuple(thing.data["size"]),
-           json.dumps(ReadAsKey(thing.data), sort_keys=True))
-    with GRIDS_LOCK:
-        if key in GRIDS:
-            return GRIDS[key]
-    import sheetviews
-    from PIL import Image
-    sheet = Image.open(path).convert("RGB")
-    try:
-        views = sheetviews.Calibrate(sheet, thing.data["size"], **sheetviews.ReadAs(thing.data))
-    except SystemExit as failure:
-        raise PipelineError("the sheet's views could not be read: {0}".format(failure))
-    # The plan's length is the front's, or the back's where its set hides the front, else the length asked.
-    front = views.get("front") or views.get("back")
-    length = (front["box"][2] - front["box"][0]) / front["pixelsPerMetre"] if front else thing.data["size"][0]
-    found = {}
-    for view, numbers in views.items():
-        x0, y0, x1, y1 = (int(value) for value in numbers["box"])
-        plan = view in sheetviews.PLANS
-        pixels_per_metre = (x1 - x0) / length if plan else numbers["pixelsPerMetre"]
-        found[view] = {"box": [x0, y0, x1, y1], "pixelsPerMetre": round(pixels_per_metre, 1),
-                       "origin": [(x0 + x1) / 2, y1 if not plan else (y0 + y1) / 2], "plan": plan}
-    grid = {"size": list(sheet.size), "views": found}
-    with GRIDS_LOCK:
-        GRIDS[key] = grid
-    return grid
 
 
 NAME = re.compile(r"[a-z][a-z0-9_]{1,31}")

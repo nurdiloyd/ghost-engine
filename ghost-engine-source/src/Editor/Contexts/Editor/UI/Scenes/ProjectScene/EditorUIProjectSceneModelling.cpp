@@ -2290,7 +2290,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         "too. wire draws its triangles' edges over the model and textures false draws it in one plain grey, as the stage's "
         "two buttons do. picture opens one of the step's pictures over the map beside the card, by its path as the step lists "
         "it, as a click on it does (\"\" or Escape shuts it); "
-        "grid shows the sheet's centimetres; review shows the review's sheet and model wiped, blended or alone, wipe "
+        "review shows the review's sheet and model wiped, blended or alone, wipe "
         "where its line stands. An object built by a recipe (combined-modelling.md G3) has its build's graph: graph "
         "true shows it in the step map's place, as a click on the build step's node does (false, Escape or the "
         "top bar's path go back), read only, a box a node of recipe.json with its type, state, inputs left and "
@@ -2317,7 +2317,6 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                 {"step", ShownStepProperty()},
                 {"picture", Property("string", "A picture of the step shown, by its path as the step lists it, to open over "
                                                "the viewport; \"\" shuts the one open.")},
-                {"grid", Property("boolean", "Whether the sheet's centimetres lie over the sheet and the review.")},
                 {"review", ReviewModeProperty()},
                 {"wipe", WipeProperty()},
                 {"stage", {{"type", "string"},
@@ -2368,7 +2367,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         }
         bool shown = args.contains("show") ? args["show"].get<bool>() : !modelling.isOpen;
         // Anything chosen in it keeps it open, or opens it.
-        if (args.contains("object") || args.contains("step") || args.contains("picture") || args.contains("grid") ||
+        if (args.contains("object") || args.contains("step") || args.contains("picture") ||
             args.contains("review") || args.contains("wipe") || args.contains("stage") || args.contains("wire") ||
             args.contains("textures") || args.contains("node") ||
             args.contains("graph") || args.contains("graphCard") || args.contains("group") ||
@@ -2749,10 +2748,6 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                 modelling.graphScroll = 0.0f;
             }
         }
-        if (args.contains("grid"))
-        {
-            modelling.showsGrid = args["grid"].get<bool>();
-        }
         if (args.contains("review"))
         {
             modelling.reviewMode = args["review"].get<std::string>();
@@ -2843,13 +2838,6 @@ struct EditorUIProjectScene::ModellingReadings
     nlohmann::json detail;
     std::string detailProblem;
     double detailSeconds = 0.0;
-    // The sheet's grid (pipeline.py grid), for the object and sheet named by
-    // its key, read once a sheet.
-    bool isGridRunning = false;
-    int gridGeneration = 0;
-    std::string gridKey;
-    nlohmann::json grid;
-    std::string gridProblem;
     // The build's graph (combined-modelling.md G3): `recipe <object>
     // --json`, for the object asked, landing as the detail does.
     bool isGraphRunning = false;
@@ -3225,13 +3213,6 @@ void EditorUIProjectScene::UpdateModellingReadings()
             modelling.graphReadAt = now;
         }
     }
-    if (shared->gridGeneration != modelling.gridSeen)
-    {
-        modelling.gridSeen = shared->gridGeneration;
-        modelling.gridKey = shared->gridKey;
-        modelling.grid = shared->grid;
-        modelling.gridProblem = shared->gridProblem;
-    }
     // The step shown: the one chosen while the object has it, else its next,
     // else, every step passed, its last.
     if (modelling.hasDetail && modelling.detail.contains("steps"))
@@ -3275,7 +3256,7 @@ void EditorUIProjectScene::UpdateModellingReadings()
             WindowService::WakeMainLoop();
         }).detach();
     }
-    // The chosen object and its sheet's grid are the panel's alone.
+    // The chosen object is the panel's alone.
     if (modelling.isOpen && !modelling.chosenObject.empty() && !shared->isDetailRunning &&
         (shared->detailObject != modelling.chosenObject || modelling.detailStarted == std::chrono::steady_clock::time_point() ||
          now - modelling.detailStarted > ModellingDetailEvery))
@@ -3331,28 +3312,6 @@ void EditorUIProjectScene::UpdateModellingReadings()
                 shared->graphSeconds = seconds;
                 shared->graphGeneration++;
                 shared->isGraphRunning = false;
-            }
-            WindowService::WakeMainLoop();
-        }).detach();
-    }
-    // The sheet's grid, once for each sheet the card shows: reading its five
-    // views takes seconds.
-    if (modelling.isOpen && !modelling.gridWanted.empty() && !shared->isGridRunning &&
-        shared->gridKey != modelling.gridWanted)
-    {
-        shared->isGridRunning = true;
-        std::string wanted = modelling.gridWanted;
-        std::string object = wanted.substr(0, wanted.find('|'));
-        std::thread([shared, project, node, object, wanted]()
-        {
-            PipelineAnswer answer = RunPipeline(project, node, {"grid", object});
-            {
-                std::lock_guard<std::mutex> landing(shared->lock);
-                shared->gridKey = wanted;
-                shared->gridProblem = answer.problem;
-                shared->grid = answer.problem.empty() ? answer.json : nlohmann::json();
-                shared->gridGeneration++;
-                shared->isGridRunning = false;
             }
             WindowService::WakeMainLoop();
         }).detach();

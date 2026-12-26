@@ -168,7 +168,6 @@ it) is stale, told so: "it passed on ..., which it reads no more".
 python -I ghost-engine-source/tools/modelling/pipeline.py list
 python -I ghost-engine-source/tools/modelling/pipeline.py list --json                # as the editor's panel reads it
 python -I ghost-engine-source/tools/modelling/pipeline.py detail toolbox             # all the editor's panel shows
-python -I ghost-engine-source/tools/modelling/pipeline.py grid toolbox               # the sheet's centimetre grid, as the panel draws it
 python -I ghost-engine-source/tools/modelling/pipeline.py new toolbox --title "the toolbox" --slug toolbox \
     --asset prop-toolbox --size 0.6 0.3 0.35 --budget 3000
 python -I ghost-engine-source/tools/modelling/pipeline.py new tool_chest --title "the tool chest" --size 0.6 0.4 0.4 \
@@ -202,7 +201,7 @@ python -I ghost-engine-source/tools/modelling/test_pipeline.py                  
 
 `--everywhere`, which read every worktree of the repository until D9, is
 still taken from a caller written before and changes nothing (on `new`
-and `part` it is `--panel`'s old name); `detail` and `grid` lost `--here`.
+and `part` it is `--panel`'s old name); `detail` lost `--here`.
 
 `object.json`'s `"look"` fills the prompt templates (`templates/`): the
 subject, its description, its joints, its size, which way its front
@@ -232,7 +231,7 @@ ghost-engine MCP tools like any other:
 | `open_modelling_app` | the modelling panel opened, as `show_modelling_panel` with `show: true`; the name of the browser app's command, kept since M4 e removed the app (its `port`, `host` and `open` are no longer used) |
 | `view_model` | a model shown to be looked at, never saved, on the model stage: a scene of the editor's own (a grey floor, a plain sun and sky) drawn in the Scene view in the game's place, so the game's world, selection and Scene camera stay as they were; the object's bake, or a `model` GLB with its `size`; at the stage's middle or a position; the stage's camera put on it, its focus and distance answered; `shown: false` takes it and the stage away |
 | `set_scene_overlay` | the editor's grid, gizmos and outlines over the world hidden or shown, for a clean picture |
-| `show_modelling_panel` | the modelling panel opened or shut, as the top bar's cube and Cmd+Shift+O (Ctrl+Shift+O) do; `object` and `step` choose what it shows; `picture` opens one of the step's pictures over the viewport (`""` closes it), `grid`, `review` (wipe, blend, sheet, model) and `wipe` (0 to 1) set how the sheet and review are drawn; `graph`, `graphCard`, `group` and `groupOpen` show an object's build graph, a node's card and a group open or shut (below) |
+| `show_modelling_panel` | the modelling panel opened or shut, as the top bar's cube and Cmd+Shift+O (Ctrl+Shift+O) do; `object` and `step` choose what it shows; `picture` opens one of the step's pictures over the viewport (`""` closes it), `review` (wipe, blend, sheet, model) and `wipe` (0 to 1) set how the review is drawn; `graph`, `graphCard`, `group` and `groupOpen` show an object's build graph, a node's card and a group open or shut (below) |
 
 The modelling panel (M4, which took the browser app's place) stands in the Scene
 view's right column where the Hierarchy and the Inspector are, its left
@@ -245,8 +244,7 @@ object: its steps as buttons, and the step shown with its condition and
 why, how it passed and on whose words, its numbers, its notes, the step's
 own view and the object's log. The view is the step's text (the brief and
 parts with their headings, lists, tables and code) and its pictures: the
-ideas, a look with its parts' boxes, the sheet with its centimetre grid
-(`pipeline.py grid`), the close-ups, the
+ideas, a look with its parts' boxes, the sheet, the close-ups, the
 review's wipe, blend, sheet and model. A picture is read on a thread,
 made no larger than 2048 on its longest side for the card, and opens over
 the viewport at 4096 when clicked; one not drawn for fifteen seconds is
@@ -771,7 +769,7 @@ A sheet drawn before is six views in three columns (the top plan and the
 front three-quarter view under the right elevation) and is read as it
 always was. The sheet step records which a sheet is from the prompt it
 drew with (object.json's `"sheet_layout"`, `3x2` or `4x2`), and every
-reader (the views, the grid, the review) reads it so; a sheet
+reader (the views, the review) reads it so; a sheet
 with none recorded is read by how many views are found apart, and by its
 cells as a six-view sheet. `pipeline.py views <name> --layout 4x2`
 records it for a sheet placed by hand. An object whose prompt was

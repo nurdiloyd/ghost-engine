@@ -703,7 +703,7 @@ private:
                 // A filled rectangle: a code block's ground, a table's rule, a
                 // list's bullet.
                 Fill,
-                // A small button: the grid's, the review's modes, a picture
+                // A small button: the review's modes, a picture
                 // opened over the viewport (its action show_modelling_panel's
                 // arguments), or the user's press on the pipeline (M4 c: run,
                 // approve, pick, note, a form's).
@@ -713,12 +713,10 @@ private:
                 // the field, and the press Enter makes.
                 Input
             };
-            // What lies over a picture: the sheet's centimetres, a set's parts'
-            // boxes, or the review's sheet and model wiped or blended.
+            // What lies over a picture: a set's parts' boxes, or the review's sheet and model wiped or blended.
             enum class Overlay
             {
                 None,
-                Grid,
                 Cuts,
                 Wipe
             };
@@ -775,21 +773,13 @@ private:
         // by path and version: read when the card is laid out.
         std::map<std::string, std::pair<int, int>> pictureSizes;
         std::map<std::string, std::string> texts;
-        // How the pictures are shown: the sheet's grid, the review's mode and
-        // where its wipe stands, and the picture opened over the viewport.
-        bool showsGrid = true;
+        // How the pictures are shown: the review's mode and where its wipe
+        // stands, and the picture opened over the viewport.
         std::string reviewMode = "wipe";
         float wipeAt = 0.5f;
         bool isDraggingWipe = false;
         bool hasOpenPicture = false;
         Line openPicture;
-        // The sheet's grid (pipeline.py grid), read on a thread for the object
-        // and sheet the card shows.
-        std::string gridWanted;
-        std::string gridKey;
-        nlohmann::json grid;
-        std::string gridProblem;
-        int gridSeen = 0;
         // The pointer this frame, for the card's pictures and buttons.
         bool isLeftDown = false;
         bool isLeftPressed = false;

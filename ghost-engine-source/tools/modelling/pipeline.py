@@ -267,10 +267,6 @@ def Main(argv):
     detail = commands.add_parser("detail", help="everything the editor's modelling panel shows of one object, as "
                                                 "JSON")
     detail.add_argument("name")
-    gridded = commands.add_parser("grid", help="the overall sheet's orthographic views (its elevations and plans), "
-                                               "for the "
-                                               "editor's centimetre grid, as JSON")
-    gridded.add_argument("name")
     made = commands.add_parser("new")
     made.add_argument("name")
     made.add_argument("--title", required=True)
@@ -511,14 +507,10 @@ def Main(argv):
         else:
             print(nodetypes.Table(library))
         return
-    if options.command in ("detail", "grid"):
+    if options.command == "detail":
         if options.name not in Object.All():
             raise PipelineError("no object '{0}' in {1}".format(options.name, project.Root()))
-        thing = Object.Load(options.name)
-        if options.command == "detail":
-            shown = spaces.Shown(spaces.Spaces(project.Root()), thing)
-        else:
-            shown = spaces.Grid(thing)
+        shown = spaces.Shown(spaces.Spaces(project.Root()), Object.Load(options.name))
         print(json.dumps(shown, ensure_ascii=False))
         return
     if options.command == "new":

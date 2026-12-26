@@ -1989,10 +1989,6 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(shown["log"][-1]["event"], "rejected")
         with self.assertRaises(PipelineError):
             self.Answer("detail", "barrel")
-        # The sheet's grid (M4 b) is read once there is a sheet, as the app's was.
-        with self.assertRaises(PipelineError) as raised:
-            self.Answer("grid", "crate")
-        self.assertIn("no overall sheet", str(raised.exception))
 
     def test_a_modelling_node_keeps_its_own_objects(self):
         # project-flow.md D18 (the user, 2026-12-09): another Modelling node of the project, its own folders under

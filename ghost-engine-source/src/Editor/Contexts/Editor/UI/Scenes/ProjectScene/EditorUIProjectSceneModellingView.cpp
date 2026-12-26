@@ -1,9 +1,9 @@
 // What the modelling panel shows of a step (modelling-pipeline.md M4 b): its
 // pictures, read on threads into the editor's textures; a set's look with its
-// parts' boxes; the sheet with its grid of centimetres; the review's sheet and
-// model wiped or blended; a brief or a parts breakdown as text; and a picture
-// opened over the viewport. What the browser app's step
-// view showed (the browser app's renderView), drawn by the editor.
+// parts' boxes; the sheet; the review's sheet and model wiped or blended; a
+// brief or a parts breakdown as text; and a picture opened over the viewport.
+// What the browser app's step view showed (the browser app's renderView),
+// drawn by the editor.
 
 #include "Contexts/Editor/UI/Scenes/ProjectScene/EditorUIProjectScene.h"
 
@@ -143,121 +143,6 @@ namespace
         landed.height = outHeight;
         landed.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
         return landed;
-    }
-
-    // The sheet's centimetres over its five views (the browser app's drawGrid): lines
-    // at least nine points apart on the screen (1, 2, 5, 10, 20 or 50 cm),
-    // numbers on every line at least 34 apart; each view's name at its top
-    // right. scale is screen points per pixel of the full-size sheet.
-    void DrawSheetGrid(const nlohmann::json& grid, float originX, float originY, float scale)
-    {
-        if (!grid.is_object() || !grid.contains("views"))
-        {
-            return;
-        }
-        const glm::vec4 colors[3] = {glm::vec4(0.0f, 0.43f, 0.94f, 0.22f), glm::vec4(0.0f, 0.43f, 0.94f, 0.5f),
-                                     glm::vec4(0.0f, 0.43f, 0.94f, 0.85f)};
-        const float widths[3] = {0.8f, 1.1f, 1.4f};
-        float labelScale = Theme::LabelScale * 0.72f;
-        auto line = [&](float x0, float y0, float x1, float y1, int weight)
-        {
-            float screenX0 = originX + x0 * scale;
-            float screenY0 = originY + y0 * scale;
-            float screenX1 = originX + x1 * scale;
-            float screenY1 = originY + y1 * scale;
-            float thickness = widths[weight];
-            if (screenX0 == screenX1)
-            {
-                BendGUI::DrawPanel(screenX0 - thickness * 0.5f, screenY0, thickness, screenY1 - screenY0, colors[weight]);
-            }
-            else
-            {
-                BendGUI::DrawPanel(screenX0, screenY0 - thickness * 0.5f, screenX1 - screenX0, thickness, colors[weight]);
-            }
-        };
-        auto label = [&](const std::string& text, float screenX, float screenY)
-        {
-            float width = BendGUI::GetTextWidth(text, labelScale);
-            float height = 12.0f;
-            BendGUI::DrawPanel(screenX - 2.0f, screenY - 1.0f, width + 4.0f, height, glm::vec4(1.0f, 1.0f, 1.0f, 0.8f));
-            BendGUI::DrawText(text, screenX, BendGUI::GetCenteredTextBaseline(screenY - 1.0f + height * 0.5f, labelScale),
-                              labelScale, glm::vec4(0.0f, 0.31f, 0.75f, 1.0f));
-        };
-        for (auto view = grid["views"].begin(); view != grid["views"].end(); ++view)
-        {
-            const nlohmann::json& found = view.value();
-            if (!found.contains("box") || !found.contains("origin") || !found.contains("pixelsPerMetre"))
-            {
-                continue;
-            }
-            float x0 = found["box"][0].get<float>();
-            float y0 = found["box"][1].get<float>();
-            float x1 = found["box"][2].get<float>();
-            float y1 = found["box"][3].get<float>();
-            float middle = found["origin"][0].get<float>();
-            float start = found["origin"][1].get<float>();
-            float pixelsPerMetre = found["pixelsPerMetre"].get<float>();
-            // A plan (the top, or the bottom on a sheet drawn since 2026-12-20)
-            // is measured from its middle both ways, not up from a ground line.
-            bool isTop = found.value("plan", view.key() == "top" || view.key() == "bottom");
-            float onScreen = pixelsPerMetre * scale;
-            if (onScreen <= 0.0f)
-            {
-                continue;
-            }
-            int centimetres = 100;
-            for (int value : {1, 2, 5, 10, 20, 50})
-            {
-                if ((float)value / 100.0f * onScreen >= 9.0f)
-                {
-                    centimetres = value;
-                    break;
-                }
-            }
-            int every = 10;
-            for (int count : {1, 2, 5, 10})
-            {
-                if ((float)(count * centimetres) / 100.0f * onScreen >= 34.0f)
-                {
-                    every = count;
-                    break;
-                }
-            }
-            float step = (float)centimetres / 100.0f * pixelsPerMetre;
-            float padX = (x1 - x0) * 0.1f;
-            float padY = (y1 - y0) * 0.1f;
-            float left = x0 - padX;
-            float right = x1 + padX;
-            float top = y0 - padY;
-            float bottom = isTop ? y1 + padY : y1;
-            for (int k = (int)std::ceil((left - middle) / step); middle + (float)k * step <= right; ++k)
-            {
-                float x = middle + (float)k * step;
-                int weight = k == 0 ? 2 : (k % every == 0 ? 1 : 0);
-                line(x, top, x, bottom, weight);
-                if (k % every == 0)
-                {
-                    label(std::to_string(k * centimetres), originX + x * scale + 3.0f, originY + bottom * scale + 4.0f);
-                }
-            }
-            int firstRow = isTop ? (int)std::ceil((top - start) / step) : 0;
-            for (int k = firstRow;; ++k)
-            {
-                float y = start + (isTop ? (float)k : -(float)k) * step;
-                if (y < top || y > bottom)
-                {
-                    break;
-                }
-                int weight = k == 0 ? 2 : (k % every == 0 ? 1 : 0);
-                line(left, y, right, y, weight);
-                if (k % every == 0 && k != 0)
-                {
-                    label(std::to_string(k * centimetres), originX + left * scale + 3.0f, originY + y * scale + 3.0f);
-                }
-            }
-            std::string name = view.key() + " · cm";
-            label(name, originX + right * scale - BendGUI::GetTextWidth(name, labelScale) - 5.0f, originY + top * scale + 3.0f);
-        }
     }
 }
 
@@ -841,23 +726,6 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
         }
         y += height + 6.0f;
     };
-    // The grid wanted is the one of the sheet the object has now.
-    auto wantGrid = [&]()
-    {
-        for (const nlohmann::json& other : detail.value("steps", nlohmann::json::array()))
-        {
-            for (const nlohmann::json& file : other.value("files", nlohmann::json::array()))
-            {
-                if (TextOf(file, "key") == "sheet_full" && file.value("exists", false))
-                {
-                    modelling.gridWanted = name + "|" + file["version"].dump();
-                    return true;
-                }
-            }
-        }
-        return false;
-    };
-
     size_t linesBefore = lines.size();
     y += 10.0f;
     const nlohmann::json passed = step.value("passed", nlohmann::json());
@@ -1041,16 +909,8 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
         nlohmann::json sheet = fileOf("sheet");
         if (exists(sheet))
         {
-            bool hasGrid = wantGrid();
-            std::vector<std::pair<std::string, nlohmann::json>> row;
-            if (hasGrid)
-            {
-                row.push_back({"grid", {{"kind", "grid"}}});
-            }
-            row.push_back({"open", {{"kind", "picture"}, {"picture", TextOf(sheet, "path")}}});
-            buttons(row);
-            figure(sheet, hasGrid ? "centimetres from the overall sheet" : "",
-                   hasGrid ? Overlay::Grid : Overlay::None);
+            buttons({{"open", {{"kind", "picture"}, {"picture", TextOf(sheet, "path")}}}});
+            figure(sheet, "");
         }
     }
     else if (stepName == "review")
@@ -1058,15 +918,10 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
         nlohmann::json review = fileOf("review");
         if (exists(review))
         {
-            bool hasGrid = wantGrid();
             std::vector<std::pair<std::string, nlohmann::json>> row;
             for (const char* mode : {"wipe", "blend", "sheet", "model"})
             {
                 row.push_back({mode, {{"kind", "review"}, {"review", mode}}});
-            }
-            if (hasGrid)
-            {
-                row.push_back({"grid", {{"kind", "grid"}}});
             }
             row.push_back({"open", {{"kind", "picture"}, {"picture", TextOf(review, "path")}}});
             buttons(row);
@@ -1338,18 +1193,6 @@ void EditorUIProjectScene::DrawModellingPicture(const ModellingPanel::Line& laid
         }
     }
 
-    // The sheet's grid, over the sheet or the review's left half (the model
-    // laid out the same).
-    if ((laid.overlay == Overlay::Grid || isWipe) && modelling.showsGrid && !modelling.gridWanted.empty() &&
-        modelling.gridKey == modelling.gridWanted && modelling.grid.contains("size"))
-    {
-        float gridWidth = modelling.grid["size"][0].get<float>();
-        if (gridWidth > 0.0f)
-        {
-            DrawSheetGrid(modelling.grid, x, y, width / gridWidth);
-        }
-    }
-
     // A box dragged over a set's look (M4 c): pressed on it, it follows the
     // pointer while the button is held; let go, a box of some size opens the
     // new part's form, and a click (no box) opens or shuts the picture over
@@ -1557,12 +1400,7 @@ void EditorUIProjectScene::DrawModellingButtonLine(const ModellingPanel::Line& l
     std::string kind = TextOf(laid.action, "kind");
     bool isOn = false;
     nlohmann::json args = nlohmann::json::object();
-    if (kind == "grid")
-    {
-        isOn = modelling.showsGrid;
-        args["grid"] = !modelling.showsGrid;
-    }
-    else if (kind == "review")
+    if (kind == "review")
     {
         isOn = modelling.reviewMode == TextOf(laid.action, "review");
         args["review"] = TextOf(laid.action, "review");
@@ -1692,10 +1530,6 @@ void EditorUIProjectScene::DrawModellingOpenPicture(float left, float top, float
             row.push_back({mode, {{"kind", "review"}, {"review", mode}}});
         }
     }
-    if ((open.overlay == Line::Overlay::Wipe || open.overlay == Line::Overlay::Grid) && !modelling.gridWanted.empty())
-    {
-        row.push_back({"grid", {{"kind", "grid"}}});
-    }
     row.push_back({"close", {{"kind", "close"}}});
     float buttonX = right - inset;
     for (auto button = row.rbegin(); button != row.rend(); ++button)
@@ -1780,10 +1614,5 @@ nlohmann::json EditorUIProjectScene::ModellingPicturesState() const
             {"laidPictures", laidPictures},
             {"laidButtons", laidButtons},
             {"open", modelling.hasOpenPicture ? modelling.openPicture.pictureRelative : ""},
-            {"showsGrid", modelling.showsGrid},
-            {"review", {{"mode", modelling.reviewMode}, {"wipeAt", modelling.wipeAt}}},
-            {"grid", {{"wanted", modelling.gridWanted},
-                      {"read", !modelling.gridWanted.empty() && modelling.gridKey == modelling.gridWanted},
-                      {"views", modelling.grid.is_object() && modelling.grid.contains("views") ? modelling.grid["views"].size() : 0},
-                      {"problem", modelling.gridProblem}}}};
+            {"review", {{"mode", modelling.reviewMode}, {"wipeAt", modelling.wipeAt}}}};
 }
