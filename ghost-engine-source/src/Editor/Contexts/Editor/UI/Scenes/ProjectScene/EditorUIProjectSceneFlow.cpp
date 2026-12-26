@@ -123,7 +123,7 @@ namespace
         std::string platform = entry.value("platform", std::string()) == "windows" ? "Windows" : "macOS";
         return {{"label", version > 0 ? std::to_string(version) : "#" + std::to_string(number)},
                 {"version", version},
-                {"kind", platform + (entry.value("development", false) ? " \xC2\xB7 Dev" : "")},
+                {"kind", platform + (entry.value("development", false) ? " \xC2\xB7 Dev" : " \xC2\xB7 Prod")},
                 {"ago", TimeAgo(entry.value("finishedAt", 0LL))},
                 {"size", SizeText(entry.value("bytes", 0ULL))},
                 {"finishedAt", entry.value("finishedAt", 0LL)},

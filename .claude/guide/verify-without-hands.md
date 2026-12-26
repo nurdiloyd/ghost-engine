@@ -10,12 +10,12 @@ is the only way to look at a game that has no editor around it. It is compiled i
 for every Windows editor and the Mac's Debug one (`GHOST_AGENT_SERVER`: Debug,
 Windows' optimised development editor, `GHOST_OPTIMIZED_EDITOR`, and Windows'
 shipping editor, `GHOST_SHIPPING_AGENT_SERVER`) and the
-development runtime a development export carries, binds
+development runtime a dev export whose project asks for it carries, binds
 loopback, and has no
-authentication but there: the editor's answers any origin (CORS `*`), and a
-development export's server answers only the token its endpoint file holds
+authentication but there: the editor's answers any origin (CORS `*`), and
+an export's server answers only the token its endpoint file holds
 (`X-Ghost-Token`, 401 otherwise) and lets no web page read it
-(`AgentServer.cpp`'s `AllowAnyOrigin`). A shipping export's runtime has none of its code.
+(`AgentServer.cpp`'s `AllowAnyOrigin`). Any other export's runtime has none of its code.
 
 It serves on `127.0.0.1`. On Windows every editor, a worktree's as the main
 checkout's and the shipping one's, takes 9090 when it is free and whatever port
@@ -59,7 +59,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   comes back), and `list_project_skills` and `read_project_skill` (the
   Claude Code skills of the attached target's project, kept in its own
   repository's `.claude/skills/`: an editor's those marked
-  `ghost-targets: [editor]` or not marked, a development export's those
+  `ghost-targets: [editor]` or not marked, a dev export's those
   marked `player`, which the export carries). The input tools take the
   agent lock and keep it,
   so the user is shut out until `release` (or 120 s): call it when done. With
@@ -424,21 +424,24 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   only where the pointer already was. `get_state`'s `game.viewport` is where
   the game is drawn, in window points.
 - The project map's Export node opens the Export popup (`show_export_popup`;
-  the top bar has no Export button since 2026-12-13), which asks which platform, macOS or Windows: one this
-  editor cannot export for is dimmed with why (`get_state`'s
-  `editor.exportPlatforms`), and Cancel, Escape or a click outside closes it. A
-  choice is the `export_project` command (`cancel_export` its Cancel), which answers once the export is over: the path, its size and whether `codesign --verify` passed, or why not. One whose manifest names a `build`
+  the top bar has no Export button since 2026-12-13), which has Dev and Prod, the project's two exports, each with the folder it makes and what it holds of its own under
+  it, for the platform chosen above them, this machine's as it opens. A platform this
+  editor cannot export for, or an export it cannot make, is dimmed with why (`get_state`'s
+  `editor.exportPlatforms` and `editor.exportKinds`), and Cancel, Escape or a click outside closes it. Dev or
+  Prod is the `export_project` command (`cancel_export` its Cancel), which answers once the export is over: the path, its size and whether `codesign --verify` passed, or why not. One whose manifest names a `build`
   argv has it run. One the editor builds is shipped as `GhostPlayer.app` copied to
   `<project>/export/<title>.app` — `<title> - Dev.app` for a development
   export, and `<title> <version>` before either when the manifest has a
   `"version"` (`Desert Sweepers 12 - Dev`, the player inside still
-  `<title>`; `VersionedExportName`), so each version's is a folder of its own (`export_project {"development"}`, the default and the only kind in a
-  Debug editor, whose player carries the development runtime; a Release
+  `<title>`; `VersionedExportName`), so each version's is a folder of its own. The two, dev and prod
+  (`export_project {"kind"}`), hold the same but for what the project's manifest gives one of them in `"exports"`: the
+  developers' code, the agent server, an icon, a Steam app, paths left out (BUILD.md "Dev and prod"). Dev is the
+  only kind in a Mac's Debug editor, whose player carries the development runtime; a Release
   editor's carries the shipping one and swaps in
-  `Resources/development-runtime/` for a development export) — with the module (built or cached) in
+  `Resources/development-runtime/` for a dev export that asks for the agent server — with the module (built or cached) in
   `Contents/PlugIns/` and the project's manifest and data (everything but `src/`,
   `export/`, `build/`, the old chat (`project_log.txt`), hidden files and what the manifest's
-  `"exportLeavesOut"` names, and in a shipping export its `"shippingLeavesOut"`) in `Contents/Resources/project/`,
+  `"exportLeavesOut"` and this export's own `leavesOut` name) in `Contents/Resources/project/`,
   signed ad hoc (`codesign --verify --deep --strict` must pass). On Windows it is a
   `GhostPlayer` folder copied to `<project>/export/<title>/` (the title made a legal
   NTFS name), the player renamed `<title>.exe`, `PlugIns/` and `Resources/project/`
@@ -452,14 +455,13 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   `vcruntime140.dll`, `vcruntime140_1.dll` and `msvcp140*.dll` beside it, the
   runtime's import library and the development runtime — and an export builds
   the module `/MD` for it (`ProjectBuilder::Target::WindowsX64`), so it runs on
-  a PC without the Build Tools; `export_project {"development": false}` makes a
-  shipping one there too (BUILD.md "Windows"). A
+  a PC without the Build Tools (BUILD.md "Windows"). A
   Mac exports for 64-bit Windows as well, `export_project {"platform": "windows"}`: an editor built where clang-cl, lld-link and Microsoft's
   SDK are (`windows-sdk.sh`, `windows-cross-toolchain.cmake`; BUILD.md "Windows
   exports from a Mac") carries the same Release Windows player in
   `Contents/Resources/windows-x64/`, cross-builds the module,
   and writes `<project>/export/<title>/`, Microsoft's C++ runtime DLLs beside
-  the `.exe`, and `<title>.zip` beside it (a development one swaps in the
+  the `.exe`, and `<title>.zip` beside it (one with the agent server swaps in the
   Windows development runtime the editor carries in
   `windows-x64/development-runtime/`); nothing runs it on the Mac. On
   macOS a Debug editor's export carries the development runtime its build also makes
@@ -470,14 +472,14 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   server like the editor, on a port of its own beside it: `list_targets` and
   `attach` in the MCP server reach it with the editor still open; its data, its log and its game's saves, is in a folder named for its
   title in lower case with dashes for spaces, and `-dev` after it for a
-  development export's — `~/Library/Application Support/desert-sweepers-dev/`
-  or `%LOCALAPPDATA%\desert-sweepers-dev`, a shipping one's without `-dev` — or the one `GHOST_DATA_DIR` names. A Windows
-  development export is also a folder an agent elsewhere can work in: its `.claude/skills/` holds the project's skills
+  dev export's, whatever it carries — `~/Library/Application Support/desert-sweepers-dev/`
+  or `%LOCALAPPDATA%\desert-sweepers-dev`, a prod one's without `-dev` — or the one `GHOST_DATA_DIR` names. A Windows
+  dev export with the agent server is also a folder an agent elsewhere can work in: its `.claude/skills/` holds the project's skills
   marked `ghost-targets: [player]`, copied at export time,
   `.claude/ghost-agent.exe` is an MCP server of the engine's own (C++, no
   Python) that `.mcp.json` names as `ghost-game` and that finds, starts
   (`start_game`), drives and stops (`stop_game`) the export's player, and a
-  `CLAUDE.md` says so; a shipping export has none of it. The bridge starts
+  `CLAUDE.md` says so; an export without the server has none of it. The bridge starts
   the player on a data folder of the agent's own
   (`%LOCALAPPDATA%\Ghost Engine\agent-runs\<project id>`; `start_game`'s
   `data`: `agent`, `fresh` emptied first, or `player`, the tester's own),
@@ -486,7 +488,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   bridge's `start_game`, the editor's `run_export` — is in a window
   (`GHOST_WINDOW_MODE=windowed`, that run's alone, display.json untouched)
   unless `window` asks for `borderless`, `fullscreen` or `saved`: the whole
-  display only when the test needs it. To test an export,
+  display only when the test needs it. To test an export with the agent server,
   `run_export {"paused": true}` starts it beside the editor with a data folder
   of its own, `work/export-runs/<project id>/` (emptied first unless
   `freshData` is false), held from its first step, and answers its pid and

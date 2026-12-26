@@ -178,8 +178,8 @@ bool ExportRunner::Start(const std::filesystem::path& application, const std::fi
     std::error_code error;
     if (!std::filesystem::exists(executable, error))
     {
-        outError = "There is no development export to run at " + application.string() +
-                   ": export_project with development true first.";
+        outError = "There is no dev export to run at " + application.string() +
+                   ": export_project with kind \"dev\" first.";
         return false;
     }
 
