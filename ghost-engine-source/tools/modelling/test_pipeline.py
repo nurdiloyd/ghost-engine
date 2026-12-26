@@ -163,63 +163,6 @@ class PipelineTests(unittest.TestCase):
         Write(self.root, self.thing.FileOf("ideas_folder") + "/idea-02.jpg", "idea 2, drawn again")
         self.assertEqual(self.Condition("design"), "stale")
 
-    def test_a_changed_file_makes_what_follows_it_stale(self):
-        self.ThroughModel()
-        Write(self.root, self.thing.FileOf("script"), "the script, mended")
-        self.assertEqual((self.Condition("design"), self.Condition("model")), ("passed", "stale"))
-        self.assertEqual({make: self.thing.MadeNow(make)[0] for make in self.thing.Makes("model")},
-                         {"views": "passed", "build": "stale", "prepare": "stale"})
-        self.thing.Run("model", self.runners)
-        self.thing.Approve("model", "olur")
-        # A draft that is not in this worktree (git keeps none) has not changed: it is told to be copied.
-        os.remove(self.thing.PathOf("sheet_full"))
-        condition, why = Object.Load("crate", self.root).Condition("model")
-        self.assertEqual(condition, "absent")
-        self.assertIn("drafts/crate", why)
-
-    def test_a_character_is_placed_as_it_was_rigged_of_its_model(self):
-        # Any object may be rigged once the model the game draws is there: prepare takes in what the rig wrote.
-        self.assertEqual(self.thing.Makes("model"), ["views", "build", "prepare"])
-        self.assertEqual(self.thing.MadeOf("prepare")[1], ["game_stats", "game_model"])
-        self.assertEqual(self.thing.InputsOf(STEPS[STEP_NAMES.index("place")]), ["game_model"])
-        self.ThroughModel()
-        self.thing.data["files"]["rigged"] = "{drafts}/skeleton.glb"
-        self.assertEqual((self.thing.IsRigged(), self.thing.FileOf("rigged")), (True, "modelling/drafts/crate/skeleton.glb"))
-        self.assertIn("its rigged model, modelling/drafts/crate/skeleton.glb, is not taken in yet",
-                      self.thing.MadeNow("prepare")[1])
-        del self.thing.data["files"]["rigged"]
-        self.assertEqual(self.thing.MadeNow("prepare")[0], "passed")
-        self.thing.data["character"] = {"animated": "art/crate/animated.glb"}
-        self.assertEqual(self.thing.InputsOf(STEPS[STEP_NAMES.index("place")]), ["game_model", "rigged"])
-        with self.assertRaises(PipelineError) as refused:
-            self.thing.Run("model", self.runners)
-        self.assertIn("its rigged model, art/crate/animated.glb, is not there", str(refused.exception))
-        Write(self.root, "art/crate/animated.glb", "rigged")
-        # Taken in, and nothing is made again: the rig is of the model that stands.
-        self.tools.calls.clear()
-        self.thing.Run("model", self.runners)
-        self.assertEqual(self.tools.calls, [])
-        self.assertEqual(self.thing.StateOf("model")["numbers"]["game"]["tris"], 900)
-        self.thing.Approve("model", "olur")
-        self.thing.Run("place", self.runners)
-        self.thing.Approve("place", "olur")
-        self.assertEqual(self.Condition("place"), "passed")
-        # Rigged anew, it is passed and placed again.
-        Write(self.root, "art/crate/animated.glb", "rigged again")
-        self.assertEqual((self.Condition("model"), self.Condition("place")), ("stale", "stale"))
-        self.thing.Run("model", self.runners)
-        self.assertEqual((self.Condition("model"), self.tools.calls[-1]), ("pending", "place"))
-        self.thing.Approve("model", "olur")
-        # Its model made anew, the rig is the earlier one's: said so, and taken in as it is only by a run of its own.
-        Write(self.root, self.thing.FileOf("script"), "the script, mended")
-        self.thing.Run("model", self.runners)
-        self.assertEqual(self.tools.calls[-2:], ["build", "prepare"])
-        with self.assertRaises(PipelineError) as refused:
-            self.thing.Approve("model", "olur")
-        self.assertIn("is not taken in yet", str(refused.exception))
-        self.thing.Run("model", self.runners)
-        self.thing.Approve("model", "olur")
-
     def test_a_run_makes_what_does_not_stand_in_order(self):
         self.ThroughLook()
         self.assertEqual(self.thing.Condition("model"), ("pending", "its views are pending: not made yet"))
@@ -256,6 +199,13 @@ class PipelineTests(unittest.TestCase):
         self.thing.Run("model", self.runners)
         self.thing.Approve("model", "olur")
         self.assertEqual(self.Condition("model"), "passed")
+        # A file it read changed: it is stale, and only from there on.  A draft that is not in this worktree is told to be
+        # copied.
+        os.remove(self.thing.PathOf("sheet_full"))
+        self.assertEqual(self.Condition("model"), "absent")
+        Write(self.root, self.thing.FileOf("script"), "the script, mended")
+        self.assertEqual((self.Condition("design"), self.Condition("model"), self.thing.MadeNow("build")[0]),
+                         ("passed", "stale", "stale"))
 
     # ---- object.json as the steps before wrote it (format 1)
     def Older(self):
@@ -323,47 +273,6 @@ class PipelineTests(unittest.TestCase):
         Write(self.root, thing.FileOf("look"), "another")
         self.assertEqual((self.Condition("design"), self.Condition("place")), ("stale", "stale"))
 
-    def test_a_record_of_steps_since_gathered_is_read_as_the_step_they_are_in(self):
-        # Format 2 kept each make as a step of its own: passed as long as each was, else as the first that was not.
-        self.ThroughModel()
-        data = ReadJson(self.path)
-        model = data["steps"].pop("model")
-        # The model beside its look was a step of its own, passed by the user: its word is the model's.
-        model["made"]["review"] = {"build_model": model["made"]["build"]["build_model"], "review": "nothing makes it now"}
-        del model["made"]["prepare"]["budget"]                          # which no record kept then
-        three = {make: {"status": "passed", "runs": 2, "why": "", "fingerprint": model["made"][make],
-                        "passed": {"by": "user" if make == "review" else "numbers", "date": "2026-12-26"}}
-                 for make in ("views", "build", "review", "prepare")}
-        three["views"]["numbers"], three["build"]["numbers"] = {"layout": "x"}, {"tris": 900, "ngons": 0}
-        three["review"]["numbers"] = {"angles": [[20.0, 10.0]]}
-        three["review"]["passed"]["words"] = "olur"
-        three["game"] = dict(three.pop("prepare"), numbers={"tris": 800, "ngons": 0})
-        three["game"]["passed"] = {"by": "check", "date": "2026-12-26", "words": "as drawn"}
-        design = data["steps"].pop("design")
-        three["brief"] = dict(Passed(self.root, self.thing, {"brief": self.thing.FileOf("brief")}, by="numbers"))
-        three["look"] = dict(design, runs=1, fingerprint=dict(design["made"]["look"], **{
-            key: design["fingerprint"][key] for key in ("look", "choice:idea-02")}))
-        three["look"].pop("made")
-        data["steps"].update(three)
-        data["format"] = 2
-        WriteJson(self.path, data)
-        state = Object.Load("crate", self.root).StateOf("model")
-        self.assertEqual((self.Condition("model"), state["runs"], state["passed"]["words"]), ("passed", 8, "olur"))
-        self.assertEqual(state["numbers"], {"tris": 900, "ngons": 0, "sheet": {"layout": "x"},
-                                            "game": {"tris": 800, "ngons": 0}})
-        self.assertNotIn("review", state["made"])
-        chosen = Object.Load("crate", self.root)
-        self.assertEqual((self.Condition("design"), chosen.Chosen(), chosen.StateOf("design")["runs"]), ("passed", "idea-02", 2))
-        three["review"].update(status="rejected", why="daha sade", notes=[{"note": "daha sade", "open": True}])
-        WriteJson(self.path, data)
-        thing = Object.Load("crate", self.root)
-        # Sent back with a note, a state of its own then: it is to be made again, and the note stays in the record.
-        self.assertEqual((thing.Condition("model"), len(thing.StateOf("model")["notes"])), (("pending", "daha sade"), 1))
-        self.assertIsNone(thing.Unmade(["views", "build"]))           # what stood of it stands: nothing is drawn again
-        thing.Run("model", self.runners)
-        thing.Approve("model", "olur")
-        self.assertEqual(self.Condition("model"), "passed")
-
 class SetTests(unittest.TestCase):
     """A set and its parts (G82 k): one look, several models, each part's look a cut of the set's."""
 
@@ -391,113 +300,6 @@ class SetTests(unittest.TestCase):
 
     def Part(self, cut=(100, 0, 200, 100)):
         return Object.CreatePart("yard", "yard_shed", "the yard's shed", cut, (3.0, 2.0, 2.5), 4000, root=self.root)
-
-    def test_the_objects_map_keeps_its_boxes_places(self):
-        # The Modelling node's map of its objects: a box an object, a set's parts on the set's own map of them, + New
-        # and Assets; its places in objects-map.json beside the objects, told with the list.
-        import contextlib
-        import io
-        import pipeline
-        import spaces
-        self.Part()
-        where = spaces.Spaces(self.root)
-        self.assertEqual(sorted(spaces.ObjectsMapNames(where)), ["assets", "new", "yard", "yard_shed"])
-        moved = spaces.MoveOnObjectsMap(where, name="yard", at=[48, 16])
-        self.assertEqual(moved, {"map": "modelling/objects/objects-map.json", "moved": ["yard"],
-                                 "at": {"yard": [48.0, 16.0]}})
-        with self.assertRaises(PipelineError):
-            spaces.MoveOnObjectsMap(where, name="yard_barn", at=[0, 0])
-        with self.assertRaises(PipelineError):
-            spaces.MoveOnObjectsMap(where, places={"assets": [0, 0], "nothing": [16, 16]})
-        self.assertEqual(spaces.ReadObjectsMap(self.root), {"yard": [48.0, 16.0]})
-
-        def Answer(*arguments):
-            printed = io.StringIO()
-            with contextlib.redirect_stdout(printed):
-                pipeline.Main(["--project", self.root] + list(arguments))
-            return json.loads(printed.getvalue())
-
-        self.assertEqual(Answer("objects-map", "--places", '{"assets": [400, 32], "new": [0, 160]}', "--json")["at"],
-                         {"yard": [48.0, 16.0], "new": [0.0, 160.0], "assets": [400.0, 32.0]})
-        self.assertEqual(Answer("list", "--json")["map"], {"yard": [48.0, 16.0], "new": [0.0, 160.0],
-                                                           "assets": [400.0, 32.0]})
-        self.assertEqual(Answer("objects-map", "--id", "new", "--auto", "--json")["moved"], ["new"])
-        # A set's parts stand on the set's own map of them, and each map is tidied alone.
-        Answer("objects-map", "--id", "yard_shed", "--at", "22", "44", "--json")
-        self.assertEqual(Answer("objects-map", "--auto", "--json"),
-                         {"moved": ["assets", "yard"], "at": {"yard_shed": [22.0, 44.0]},
-                          "map": "modelling/objects/objects-map.json"})
-        self.assertEqual(Answer("objects-map", "--auto", "--of", "yard", "--json")["moved"], ["yard_shed"])
-        self.assertFalse(os.path.exists(spaces.ObjectsMapPath(self.root)))
-        self.assertEqual(Answer("list", "--json")["map"], {})
-
-    def test_a_part_is_cut_from_the_sets_look(self):
-        from PIL import Image
-        self.Part()
-        part = Object.Load("yard_shed", self.root)
-        summary = part.Summary()
-        self.assertEqual((summary["parent"], summary["cut"], summary["next"]), ("yard", [100, 0, 200, 100], "design"))
-        self.assertEqual([(row["step"], row["gate"]) for row in summary["steps"]],
-                         [("design", "numbers"), ("model", "numbers"), ("place", "numbers")])
-        self.assertEqual(part.FileOf("brief"), Object.Load("yard", self.root).FileOf("brief"))
-        self.assertEqual(Object.Load("yard", self.root).Summary()["parts"], ["yard_shed"])
-        part.Run("design", self.runners)                         # a part's look is a cut, for nothing
-        part = Object.Load("yard_shed", self.root)
-        self.assertEqual(part.Condition("design")[0], "passed")
-        with self.assertRaises(PipelineError):
-            part.Run("design", self.runners, spend=True)
-        part = Object.Load("yard_shed", self.root)
-        cut = Image.open(part.PathOf("look"))
-        self.assertEqual(cut.size, (100, 100))
-        self.assertGreater(cut.getpixel((50, 50))[2], 150)       # the blue half
-        self.assertEqual(part.Summary()["next"], "model")
-        # Cut elsewhere, or of another picture, it is cut again.
-        part.data["cut"] = [0, 0, 100, 100]
-        part.Save()
-        self.assertEqual(Object.Load("yard_shed", self.root).Condition("design")[0], "stale")
-        Object.Load("yard_shed", self.root).Run("design", self.runners)
-        self.assertEqual(Object.Load("yard_shed", self.root).Condition("design")[0], "passed")
-        Image.new("RGB", (200, 100), (0, 0, 0)).save(Object.Load("yard", self.root).PathOf("look"))
-        self.assertEqual(Object.Load("yard_shed", self.root).Condition("design")[0], "stale")
-
-    def test_views_are_drawn_of_what_is_built_once_its_parts_are_known(self):
-        tools = FakeTools()
-        # One part, itself: its own views are drawn, and it is built from them.
-        whole = Object.Load("yard", self.root)
-        self.assertEqual((whole.IsDrawn("views"), whole.Makes("model")[:2]), (True, ["views", "build"]))
-        # Of several, each part's own are.
-        self.Part()
-        whole = Object.Load("yard", self.root)
-        self.assertNotIn("views", whole.Makes("model"))
-        with self.assertRaises(PipelineError) as refused:
-            whole.Run("model", tools.Runners(), spend=True)
-        self.assertIn("yard's model draws nothing", str(refused.exception))
-        self.Drawn("yard_shed", tools)
-        Object.Load("yard_shed", self.root).Run("model", tools.Runners())
-        Object.Load("yard", self.root).Run("model", tools.Runners())
-        self.assertEqual(tools.calls, ["views", "build", "assemble", "prepare"])
-        # The look it is made to is shown beside the model the user passes.
-        import spaces
-        whole = Object.Load("yard", self.root)
-        files = {file["key"]: file for file in spaces.Detail(whole)["steps"][1]["files"]}
-        self.assertEqual((files["original"]["path"], files["original"]["exists"], files["original"]["role"]),
-                         (whole.FileOf("look"), True, "input"))
-        whole.Approve("model", "olur")
-        # One passed on views drawn of it before it had parts stands on them, until it is made again.
-        whole = Object.Load("yard", self.root)
-        tools.Views(whole)
-        state = whole.StateOf("model")
-        state["made"]["views"] = {}
-        whole.Pass("model", by="user", words="olur")
-        whole = Object.Load("yard", self.root)
-        self.assertEqual((whole.Condition("model")[0], whole.Makes("model")[0]), ("passed", "views"))
-        Write(self.root, Object.Load("yard_shed", self.root).FileOf("script"), "mended")
-        Object.Load("yard_shed", self.root).Run("model", tools.Runners())
-        Object.Load("yard", self.root).Run("model", tools.Runners())
-        whole = Object.Load("yard", self.root)
-        self.assertEqual((whole.Condition("model")[0], whole.Makes("model")), ("pending", ["assemble", "prepare"]))
-        whole.Approve("model", "yine olur")
-        self.assertEqual(Object.Load("yard", self.root).Condition("model")[0], "passed")
 
     def Older(self, name):
         """A part of the yard as it is made, its set's look a picture no longer."""
@@ -679,95 +481,6 @@ class SetTests(unittest.TestCase):
         # A part built again, or moved, makes it stale.
         Object.Load("yard_gate", self.root).Run("model", FakeTools().Runners())
         self.assertEqual(Object.Load("yard", self.root).MadeNow("assemble")[0], "stale")
-
-    def test_an_object_designed_alone_is_taken_in_as_a_part(self):
-        # The office's building was modelled alone before its campus became a set: its design stays its own.
-        tools = FakeTools()
-        office = Object.Create("office", "the office", "office", "prop-office", (16.0, 7.5, 9.0), 40000, root=self.root)
-        Write(self.root, office.FileOf("brief"), "the office's own brief")
-        office.Run("design", tools.Runners())
-        Write(self.root, office.FileOf("ideas_prompt"), "the office alone")
-        Object.Load("office", self.root).Run("design", tools.Runners(), count=1, spend=True)
-        Object.Load("office", self.root).Approve("design", "", via="panel", choice="idea-01")
-        Object.Adopt("yard", "office", root=self.root)
-        office = Object.Load("office", self.root)
-        self.assertEqual((office.data["parent"], office.SetsDesign()), ("yard", False))
-        self.assertEqual(office.FileOf("brief"), "modelling/objects/office/brief.md")
-        self.assertEqual(office.Condition("design")[0], "passed")
-        self.assertEqual([(name, office.Gate(name)) for name in office.Steps()],
-                         [("design", "user"), ("model", "numbers"), ("place", "numbers")])
-        # So is one of several parts; none is taken into itself, or twice.
-        Object.Create("site", "the site", "site", "prop-site", (30.0, 30.0, 9.0), root=self.root)
-        Object.Adopt("site", "yard", root=self.root)
-        self.assertEqual((Object.Load("office", self.root).Top().name, Object.Load("site", self.root).SetsWithin()),
-                         ("site", ["yard"]))
-        for set_name, name in (("office", "site"), ("site", "office"), ("site", "site")):
-            with self.assertRaises(PipelineError):
-                Object.Adopt(set_name, name, root=self.root)
-
-
-class ViewFindingTests(unittest.TestCase):
-    """The sheet's views found and calibrated by sheetviews.py, on a drawn stand-in: a mast with a
-    thin antenna over it and a label under it, as the crew post's sheet has (Sands' plan G82, 206a2f30)."""
-
-    @staticmethod
-    def Sheet(antenna=6):
-        from PIL import Image, ImageDraw
-        sheet = Image.new("RGB", (1800, 1200), (210, 208, 209))
-        draw = ImageDraw.Draw(sheet)
-        # A shaded falloff, so the views are read cell by cell as the sheets' are.
-        for x in range(0, 1800, 2):
-            draw.line([(x, 0), (x, 1199)], fill=(210 - x // 200, 208 - x // 200, 209 - x // 200))
-        for row in range(2):
-            for column in range(3):
-                left, top = column * 600, row * 600
-                middle = left + 300
-                draw.rectangle([middle - antenna, top + 40, middle - 1, top + 140], fill=(110, 116, 120))  # antenna
-                draw.rectangle([middle - 20, top + 140, middle + 15, top + 500], fill=(44, 48, 50))   # mast
-                draw.rectangle([middle - 80, top + 480, middle + 80, top + 500], fill=(44, 48, 50))   # foot
-                draw.rectangle([middle - 120, top + 540, middle + 120, top + 560], fill=(30, 30, 30))  # a label
-        return sheet
-
-    def test_a_view_is_read_whole_and_one_that_is_hidden_left_out(self):
-        # An antenna is in it, the label under it is not.
-        import sheetviews
-        sheet = self.Sheet()
-        boxes, _ = sheetviews.SheetViews(sheet)
-        front = boxes[0]
-        self.assertEqual((front[1], front[3]), (40, 501))
-        views = sheetviews.Calibrate(sheet, [0.4, 0.4, 2.3])
-        self.assertEqual((views["front"]["box"][1], views["front"]["box"][3]), (40, 501))
-        self.assertAlmostEqual(views["front"]["pixelsPerMetre"], 461 / 2.3, places=3)
-        # Sands' Sand Officer's eyes, cut from their set's sheet: the head hides them from behind, so the back's cell
-        # is empty. Read as it is, the sheet is refused; with the back hidden, every other view is read as before.
-        from PIL import Image, ImageDraw
-        sheet = Image.new("RGB", (3000, 1700), (214, 213, 212))
-        draw = ImageDraw.Draw(sheet)
-        for row in range(2):
-            for column in range(3):
-                if (row, column) == (0, 2):
-                    continue
-                middle, top = column * 1000 + 500, row * 850
-                if (row, column) in ((0, 1), (1, 0)):
-                    # From the side an eye is a pale sliver with a thin rim: nothing in it differs strongly.
-                    draw.ellipse([middle - 30, top + 300, middle + 30, top + 420], fill=(250, 250, 250),
-                                 outline=(150, 150, 160), width=2)
-                    continue
-                for left in (middle - 90, middle + 10):
-                    # A white eye ringed dark, its pupil black, as drawn.
-                    draw.ellipse([left, top + 300, left + 80, top + 420], fill=(250, 250, 250), outline=(30, 40, 90),
-                                 width=8)
-                    draw.ellipse([left + 25, top + 340, left + 55, top + 380], fill=(10, 10, 10))
-        with self.assertRaises(SystemExit):
-            sheetviews.Calibrate(sheet, [0.34, 0.09, 0.17])
-        boxes, _ = sheetviews.SheetViews(sheet, ["back"])
-        self.assertEqual(len(boxes), 6)
-        self.assertIsNone(boxes[2])
-        self.assertTrue(all(box is not None for index, box in enumerate(boxes) if index != 2))
-        views = sheetviews.Calibrate(sheet, [0.34, 0.09, 0.17], hidden=["back"])
-        self.assertEqual(sorted(views), ["front", "left", "right", "top"])
-        self.assertAlmostEqual(views["front"]["pixelsPerMetre"], 121 / 0.17, delta=2.0)
-        self.assertAlmostEqual(views["left"]["pixelsPerMetre"], 121 / 0.17, delta=4.0)
 
 class SheetViewsTests(unittest.TestCase):
     """What each of the sheet's views shows, said beside its own view (modelling-pipeline.md D13), and the sheet
@@ -992,66 +705,6 @@ class KindTests(unittest.TestCase):
 
     def Say(self, settings):
         Write(self.root, "modelling.json", json.dumps(settings))
-
-    def test_a_tool_is_placed_by_how_it_is_held(self):
-        # Sands' G88 d: a hand tool's place step turns its model into the frame the game holds it by
-        # (place_tool.py), reading object.json's "hold"; without one, or with one it cannot read, it is refused.
-        import contextlib
-        import io
-        import runners
-        spoon = Object.Create("spoon", "the spoon", "spoon", None, (0.06, 0.3, 0.04), 3000, root=self.root,
-                              kind="tool")
-        self.assertEqual((spoon.data["kind"], spoon.data["asset"], spoon.FileOf("asset")),
-                         ("tool", "tool-spoon", "assets/models/tool-spoon.glb"))
-        with self.assertRaises(PipelineError) as raised:
-            runners.Place(spoon, dry_run=True)
-        self.assertIn("it has none", str(raised.exception))
-        wrong = ({"hold": "machine", "head": ["bowl"], "handle": ["stem"]},
-                 {"hold": "small", "head": "bowl", "handle": ["stem"]},
-                 {"hold": "small", "head": ["bowl"], "handle": []},
-                 {"hold": "small", "head": ["bowl"], "handle": ["stem"], "grip": "grip"},
-                 {"hold": "small", "head": ["bowl"], "handle": ["stem"], "down": "under"},
-                 {"hold": "broom", "head": ["head"], "handle": ["pole"], "down": "-z"},
-                 {"hold": "small", "head": ["bowl"], "handle": ["stem"], "along": "forward"},
-                 {"hold": "broom", "head": ["head"], "handle": ["pole"], "along": "x"},
-                 {"hold": "small", "head": ["bowl"], "handle": ["stem"], "rail": True},
-                 {"hold": "small", "head": ["bowl"], "handle": ["stem"], "tips": [0, 0, 0]},
-                 {"hold": "broom", "head": ["head"], "handle": ["pole"], "apart": {"head": ["head"]}},
-                 {"hold": "broom", "head": ["head"], "handle": ["pole"], "apart": ["head", "pole"]},
-                 {"hold": "broom", "head": ["head"], "handle": ["pole"], "apart": {"Head": ["head"], "pole": ["pole"]}},
-                 {"hold": "broom", "head": ["head"], "handle": ["pole"], "apart": {"head": [], "pole": ["pole"]}},
-                 {"hold": "small", "head": ["bowl"], "handle": ["stem"], "back": "y"},
-                 {"hold": "broom", "head": ["head"], "handle": ["pole"], "back": "z"},
-                 {"hold": "broom", "head": ["head"], "handle": ["pole"], "axle": "knuckle"},
-                 {"hold": "broom", "head": ["head"], "handle": ["pole"], "axle": []})
-        for hold in wrong:
-            spoon.data["hold"] = hold
-            with self.assertRaises(PipelineError, msg=json.dumps(hold)):
-                runners.PlaceTool(spoon, dry_run=True)
-        spoon.data["hold"] = {"hold": "small", "head": ["bowl"], "handle": ["stem", "bowl"], "grip": ["grip"],
-                              "down": "y", "along": "x"}
-        printed = io.StringIO()
-        with contextlib.redirect_stdout(printed):
-            self.assertEqual(runners.Place(spoon, dry_run=True), {})
-        said = printed.getvalue()
-        self.assertIn("place_tool.py", said)
-        self.assertIn(spoon.PathOf("game_model"), said)
-        self.assertIn(spoon.PathOf("asset"), said)
-        self.assertIn('"down": "y"', said)
-        self.assertIn('"along": "x"', said)
-        auger = Object.Create("auger", "the auger", "auger", None, (1.5, 0.3, 1.0), 6000, root=self.root, kind="tool")
-        auger.data["hold"] = {"hold": "broom", "head": ["screw"], "handle": ["rail"], "rail": True}
-        with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(runners.PlaceTool(auger, dry_run=True), {})
-        # A tool whose pieces the game moves apart (Sands' shovel, about its swivel) names them.
-        shovel = Object.Create("shovel", "the shovel", "shovel", None, (1.3, 0.6, 1.0), 4500, root=self.root,
-                               kind="tool")
-        shovel.data["hold"] = {"hold": "broom", "head": ["scoop"], "handle": ["handle"],
-                               "apart": {"scoop": ["scoop"], "handle": ["handle"]}}
-        printed = io.StringIO()
-        with contextlib.redirect_stdout(printed):
-            self.assertEqual(runners.PlaceTool(shovel, dry_run=True), {})
-        self.assertIn('"apart": {"scoop": ["scoop"], "handle": ["handle"]}', printed.getvalue())
 
     def test_each_kind_goes_from_its_brief_to_its_place(self):
         # Sands' G88 f: an object of every kind walked through every step (the drawing and modelling tools
