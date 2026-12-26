@@ -99,6 +99,7 @@ namespace
         {"u_groundLayerHasPressedMarks", kAlways},
         {"u_groundLayerMarkRelief", 0},
         {"u_groundLayerDeep", 0},
+        {"u_groundLayerStrata", 0},
         {"u_groundLayerRippleHeight", 0},
         {"u_groundLayerRippleVariety", 0},
         {"u_groundLayerRippleCellMetres", 0},

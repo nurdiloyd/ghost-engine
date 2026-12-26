@@ -378,6 +378,20 @@ struct GroundLayerLook
     float deepAmount = 0.0f;
     float deepCrustMetres = 0.0f;
     float deepFadeMetres = 0.02f;
+    // Its strata: the thin layers the wind laid it in, shown where its marks
+    // say it was cut, as a dune sliced open shows them. Each is told by its
+    // height in the world and has a tone of its own, up to `strataAmount`
+    // lighter or darker (0 none), `strataMetres` thick with thinner ones a
+    // third as thick within them, and bent up to `strataBendMetres` up and
+    // down over some metres. A cut's steep faces are ruled across by them
+    // whole; where the cut is near level their edges are drawn
+    // `strataLevelShare` as strongly, so its floor is lined as it crosses
+    // them. Gone where one is thinner than a pixel, and none without marks.
+    // Raster only.
+    float strataAmount = 0.0f;
+    float strataMetres = 0.02f;
+    float strataBendMetres = 0.05f;
+    float strataLevelShare = 0.4f;
     // The floor's relief (sands-engine.md E123): the bare floor under the
     // layer drawn with a height its MeshRenderer's metal-roughness map keeps
     // in blue (0 the bottom of a joint, 1 a stone's top, at the floor's

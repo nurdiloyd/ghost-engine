@@ -623,6 +623,7 @@ private:
         GLint wetShade = -1;
         GLint dropMetres = -1;
         GLint deepShade = -1;
+        GLint strata = -1;
         GLint deep = -1;
         GLint floorRelief = -1;
         GLint floorLight = -1;

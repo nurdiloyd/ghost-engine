@@ -410,6 +410,13 @@ std::string GroundLayer::Problem(const GroundLayerSpec& spec)
                "crust of 0 to 1 metre and over a fade wider than nothing and at most a metre; a whole mark says a "
                "change of 0 metres (nothing) or more.";
     }
+    if (!IsFraction(spec.strataAmount) || !IsFraction(spec.strataLevelShare) || !std::isfinite(spec.strataMetres) ||
+        spec.strataMetres <= 0.0f || spec.strataMetres > 1.0f || !std::isfinite(spec.strataBendMetres) ||
+        spec.strataBendMetres < 0.0f || spec.strataBendMetres > 10.0f)
+    {
+        return "A ground layer's strata are 0 (none) to 1 lighter or darker, and 0 to 1 of that where a cut is level, "
+               "thicker than nothing and at most a metre, and bend 0 to 10 metres.";
+    }
     return "";
 }
 
