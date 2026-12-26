@@ -4,11 +4,13 @@
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] new <name> --title "the toolbox" --slug toolbox \\
         --asset prop-toolbox --size 0.6 0.3 0.35 --budget 3000
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] status <name> [--json]
-    python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] prompt <name> ideas|sheet|closeups [--force]
-    python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] run <name> <step> [--spend] [--dry-run] [--only <panel> ...]
+    python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] prompt <name> look|views|closeups [--force]
+    python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] run <name> <step> [--spend] [--dry-run]
         [--count 4] [--from idea-NN]
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] approve <name> <step> --words "<the user's own words>"
-        [--choice idea-NN | --choice one|parts | --choice none]
+        [--choice idea-NN]
+    python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] check <name> <step> --why "<what was looked at and seen>"
+    python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] closeup <name> --spend [--only <panel> ...]
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] reject <name> <step> --note "<what to mend>"
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] file <name> <key> <path>
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] views <name>
@@ -28,7 +30,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import project  # noqa: E402
-from core import Object, PipelineError, STEP_NAMES, StepName, DEFAULT_FILES, Today  # noqa: E402
+from core import Object, PipelineError, STEP_NAMES, DEFAULT_FILES, Today  # noqa: E402
 import runners  # noqa: E402
 import spaces  # noqa: E402
 import sheetviews  # noqa: E402
@@ -70,26 +72,14 @@ def ShowStatus(thing, as_json):
         if row["passed"] and row["condition"] == "passed":
             passed = row["passed"]
             line += " {0}".format(passed["date"])
-            if passed.get("choice") and row["step"] == "split":
-                line += " one model" if passed["choice"] == "one" else " a set of parts"
-            elif passed.get("choice") == "none" and row["step"] == "match":
-                line += " as built, meeting its set's joints"
-            elif passed.get("choice"):
+            if passed.get("choice"):
                 line += " picked " + passed["choice"]
-            if passed.get("by") == "history" and row["step"] == "split":
-                line += " before the pipeline asked"
-            elif passed.get("by") == "history" and row["step"] == "optimize":
-                line += " built within its budget before the pipeline had this step"
-            elif passed.get("by") == "history" and row["step"] == "match":
-                line += " cut to its budget before the pipeline had this step"
-            elif passed.get("by") == "alone":
-                line += " one model alone: nothing to match"
-            elif passed.get("by") == "history":
-                line += " before the pipeline's design steps"
-            elif passed.get("by") == "set":
-                line += " the set's"
+            if passed.get("by") == "history":
+                line += " before the pipeline had this step"
             elif passed.get("by") == "parts":
                 line += " each part's own"
+            elif passed.get("by") == "check":
+                line += " checked: " + passed.get("words", "")
             elif row["numbers"].get("cut"):
                 line += " cut {0} of {1}'s look".format(row["numbers"]["cut"], row["numbers"].get("set"))
             elif passed.get("words"):
@@ -108,7 +98,7 @@ def ShowStatus(thing, as_json):
             line += " " + row["why"]
         agree = row["numbers"].get("views_agree")
         if agree:
-            # The sheet's views against one another, as it was drawn (sheetviews.Agreement, D13).
+            # The views against one another, as they were drawn (sheetviews.Agreement, D13).
             line += "; its views: " + sheetviews.AgreementSaid(agree)
         print(line)
         for note in row["open_notes"]:
@@ -188,7 +178,7 @@ def SheetViewWords(look):
 
 def Prompt(thing, which, force):
     look = dict(thing.data.get("look", {}))
-    if which == "ideas":
+    if which == "look":
         # The ideas are drawn from the brief: object.json's "look" says it in the template's words (subject,
         # description, size, front, colours, wear and, unless the object says its own, its kind's in
         # modelling.json's "kinds" (a vehicle's style and light, the vehicles' language), else the project's
@@ -202,7 +192,7 @@ def Prompt(thing, which, force):
             *(Metres(value) for value in thing.data["size"])))
         WritePrompt(thing.PathOf("ideas_prompt"), Fill("ideas.txt", look, "the ideas' prompt"), force)
         return
-    if which == "sheet":
+    if which == "views":
         look.setdefault("size", "{0} metres long, {1} metres deep and {2} metres high".format(
             *(Metres(value) for value in thing.data["size"])))
         # What it is made as and what else may be in frame are its kind's, a part's its set's (a character's
@@ -212,7 +202,7 @@ def Prompt(thing, which, force):
         for key, value in SHEET_SAYS.get(kind, SHEET_SAYS["prop"]).items():
             look.setdefault(key, value)
         look.update(SheetViewWords(look))
-        WritePrompt(thing.PathOf("sheet_prompt"), Fill("sheet.txt", look, "the sheet's prompt"), force)
+        WritePrompt(thing.PathOf("sheet_prompt"), Fill("sheet.txt", look, "the views' prompt"), force)
         return
     spec = runners.ReadSpec(thing)
     folder = os.path.dirname(thing.PathOf("script"))
@@ -287,7 +277,7 @@ def Main(argv):
     made.add_argument("--budget", type=int, required=True)
     made.add_argument("--texture", type=int, help="its maps' size; its kind's, else 1024, when left out")
     made.add_argument("--tolerance", type=float, default=5.0,
-                      help="millimetres a set's joint may be off (match)")
+                      help="millimetres a set's joint may be off")
     part = commands.add_parser("part", help="a part of a set: its own model, its look a cut of the set's look")
     part.add_argument("set", help="the set's name, whose look has passed")
     part.add_argument("name")
@@ -300,7 +290,7 @@ def Main(argv):
     part.add_argument("--budget", type=int, required=True)
     part.add_argument("--texture", type=int, default=1024)
     part.add_argument("--tolerance", type=float, default=5.0,
-                      help="millimetres a set's joint may be off (match)")
+                      help="millimetres a set's joint may be off")
     part.add_argument("--panel", action="store_true",
                       help="as the editor's panel makes one: a cut of the set's look, its name, title, size and "
                            "budget checked")
@@ -333,35 +323,43 @@ def Main(argv):
     status.add_argument("--json", action="store_true")
     prompt = commands.add_parser("prompt")
     prompt.add_argument("name")
-    prompt.add_argument("which", choices=["ideas", "sheet", "closeups"])
+    prompt.add_argument("which", choices=["look", "views", "closeups"])
     prompt.add_argument("--force", action="store_true")
     run = commands.add_parser("run")
     run.add_argument("name")
-    run.add_argument("step", type=StepName, choices=STEP_NAMES)
-    run.add_argument("--spend", action="store_true", help="allow the drawing steps to call Nano Banana, which costs")
+    run.add_argument("step", choices=STEP_NAMES)
+    run.add_argument("--spend", action="store_true", help="allow the drawing steps (look, views) to draw, which costs")
     run.add_argument("--dry-run", action="store_true")
-    run.add_argument("--only", nargs="+", help="closeups: draw these panels again, keep the rest")
-    run.add_argument("--count", type=int, help="ideas: how many to draw (four unless said)")
-    run.add_argument("--from", dest="source", help="ideas: draw each as an edit of this idea (idea-NN), the prompt "
+    run.add_argument("--count", type=int, help="look: how many ideas to draw (four unless said)")
+    run.add_argument("--from", dest="source", help="look: draw each idea as an edit of this idea (idea-NN), the prompt "
                                                    "saying what to change")
     run.add_argument("--json", action="store_true", help="answer with the step's row and the object's next step")
     Retired(run)
     approve = commands.add_parser("approve")
     approve.add_argument("name")
-    approve.add_argument("step", type=StepName, choices=STEP_NAMES)
+    approve.add_argument("step", choices=STEP_NAMES)
     approve.add_argument("--words", default="", help="the user's own words, as they said them; only a press in the "
                                                      "editor's panel (--via panel) passes without them")
     approve.add_argument("--date", help="when they said them, YYYY-MM-DD; today when left out")
-    approve.add_argument("--choice", help="ideas: the one the user picked, idea-NN; split: one (one model) or parts "
-                                          "(a set of the parts cut from its look); a part's closeups: none, passed "
-                                          "with none drawn; a part's match: none, the part as built meeting its "
-                                          "set's joints")
+    approve.add_argument("--choice", help="look: the idea the user picked, idea-NN")
     approve.add_argument("--via", choices=["editor", "panel"], help="where the words were given, kept beside them")
     approve.add_argument("--json", action="store_true", help="answer with the step's row and the object's next step")
     Retired(approve)
+    checked = commands.add_parser("check", help="a step the session passes itself once it has looked (views, game, "
+                                                "a part's review): never one the user passes")
+    checked.add_argument("name")
+    checked.add_argument("step", choices=STEP_NAMES)
+    checked.add_argument("--why", required=True, help="what was looked at and what was seen")
+    checked.add_argument("--json", action="store_true", help="answer with the step's row and the object's next step")
+    closeup = commands.add_parser("closeup", help="a part the views do not say, drawn closer from its own cut of them "
+                                                  "(closeups.json's panels): no step, asked for when one is needed")
+    closeup.add_argument("name")
+    closeup.add_argument("--only", nargs="+", help="draw these panels again, keep the rest")
+    closeup.add_argument("--spend", action="store_true", help="allow the drawing, which costs")
+    closeup.add_argument("--dry-run", action="store_true")
     reject = commands.add_parser("reject")
     reject.add_argument("name")
-    reject.add_argument("step", type=StepName, choices=STEP_NAMES)
+    reject.add_argument("step", choices=STEP_NAMES)
     reject.add_argument("--note", required=True)
     reject.add_argument("--date")
     reject.add_argument("--json", action="store_true", help="answer with the step's row and the object's next step")
@@ -579,7 +577,7 @@ def Main(argv):
         Prompt(thing, options.which, options.force)
     elif options.command == "run":
         numbers = thing.Run(options.step, runners.RUNNERS, spend=options.spend, dry_run=options.dry_run,
-                            only=options.only, count=options.count, source=options.source)
+                            count=options.count, source=options.source)
         if options.json:
             ShowStep(Object.Load(options.name, root), options.step, numbers)
         elif not options.dry_run:
@@ -591,6 +589,17 @@ def Main(argv):
             ShowStep(Object.Load(options.name, root), options.step)
         else:
             ShowStatus(thing, False)
+    elif options.command == "check":
+        thing.Check(options.step, options.why)
+        if options.json:
+            ShowStep(Object.Load(options.name, root), options.step)
+        else:
+            ShowStatus(thing, False)
+    elif options.command == "closeup":
+        if thing.Condition("views")[0] != "passed":
+            raise PipelineError("a close-up is cut from the views, which have not passed")
+        print(json.dumps(runners.Closeups(thing, spend=options.spend, dry_run=options.dry_run, only=options.only),
+                         ensure_ascii=False))
     elif options.command == "reject":
         thing.Reject(options.step, options.note, options.date)
         if options.json:
@@ -603,7 +612,7 @@ def Main(argv):
         sheet = Image.open(thing.PathOf("sheet_full")).convert("RGB")
         if options.layout:
             thing.data["sheet_layout"] = options.layout
-            thing.Log("sheet", "layout", layout=options.layout)
+            thing.Log("views", "layout", layout=options.layout)
             thing.Save()
         hidden = thing.data.get("hidden_views", [])
         boxes, _ = sheetviews.SheetViews(sheet, hidden, thing.data.get("sheet_layout"))
@@ -620,7 +629,7 @@ def Main(argv):
             else:
                 print("  {0:<12} {1}".format(view, list(box)))
         # The sizes the views must share, held against one another (sheetviews.Agreement, D13): told before the
-        # user is asked to pass the sheet, after a draw and after a mend laid over it by hand.
+        # views are checked, after a draw and after a mend laid over it by hand.
         told = sheetviews.Agreement(found, thing.data["size"])
         if told["drawn_size"]:
             print("  drawn {0} x {1} x {2} m by the elevations (its size {3} x {4} x {5} m)".format(

@@ -493,7 +493,7 @@ def Compose(sheet_path, folder, out, given_boxes=None, fit_top=False, laid_path=
             layout=None):
     """The sheet on the left and the model's renders (in folder) laid the same on the right; with `against`, a
     folder of another model's renders, that model's laid in the sheet's place on the left: the full model beside
-    the one cut from it (the modelling pipeline's optimize)."""
+    the one cut from it (the modelling pipeline's game)."""
     from PIL import Image
 
     sheet = Image.open(sheet_path).convert("RGB")

@@ -7,7 +7,7 @@ A project keeps its objects, pictures and models where it likes; modelling.json,
      "objects": "art/objects",                           one folder an object: object.json, brief.md, build.py ...
      "images": "art/images",                             {images}/<slug>/: its pictures, kept in git
      "drafts": "art/images/drafts",                      {drafts}/<slug>/: its drafts, out of git
-     "concepts": "art/concepts",                         {concepts}/<slug>-parts.md: its parts breakdown
+     "concepts": "art/concepts",                         {concepts}/<slug>-parts.md: an older object's breakdown
      "models": "assets/models",                          {models}/<asset>.glb: the model the game loads
      "kit": "art/kit/hs.py",                             the build scripts' modelling kit
      "kit_helpers": "art/kit/_props.py",
@@ -42,7 +42,7 @@ blender -b --factory-startup --python <it> -- --model <animated.glb> --name <slu
 
 "materials" names the project's material library (materials.py, materials.md M1): its named materials, each
 with its metallic (0 or 1), its roughness's range, its base colour's luminance, and its coat, sheen, see-through
-and glow.  A model's glTF materials name one each in their extras; the bake and the optimize refuse a model whose
+and glow.  A model's glTF materials name one each in their extras; the build and the game's model are refused whose
 materials are named nowhere there or are off its numbers.  None unless said: a project without one is not held.
 
 "interpreters" names the program each of a recipe's methods runs its nodes' scripts on (combined-modelling.md

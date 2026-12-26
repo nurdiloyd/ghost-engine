@@ -7,9 +7,9 @@ import json
 import os
 import re
 
-from core import Object, PipelineError, STATE, STEPS
+from core import Object, PipelineError, STATE, STEPS, STEP_NAMES
 
-FREE = {"look", "build", "bake", "review", "match", "optimize", "place"}
+FREE = {"brief", "build", "assemble", "review", "game", "rig", "place"}
 
 
 class Spaces:
@@ -44,18 +44,25 @@ def Kind(path):
 def Detail(thing, jobs=None):
     """Everything the page shows of one object."""
     summary = thing.Summary()
-    for row, step in zip(summary["steps"], STEPS):
+    for row in summary["steps"]:
+        step = STEPS[STEP_NAMES.index(row["step"])]
         files = []
-        # Its inputs as this object reads them: an object optimized before the optimize came last places its bake.
-        for key in step.outputs + [key for key in thing.InputsOf(step)
-                                   if key in ("check_model", "bake_model", "optimize_model", "sheet")]:
+        # What it makes, what else is shown of it when it is there, and the model and pictures it reads.
+        keys = list(thing.OutputsOf(step))
+        keys += [key for key in {"views": ["closeups"], "review": ["review_look", "review_close"]}.get(step.name, [])
+                 if os.path.isfile(thing.PathOf(key))]
+        keys += [key for key in thing.InputsOf(step)
+                 if key in ("look", "sheet", "build_model", "game_model") and key not in keys]
+        made = len(thing.OutputsOf(step))
+        for index, key in enumerate(keys):
             path = thing.PathOf(key)
             exists = os.path.isfile(path)
             files.append({"key": key, "path": thing.FileOf(key), "kind": Kind(path), "exists": exists,
                           "version": int(os.path.getmtime(path)) if exists else 0,
-                          "role": "output" if key in step.outputs else "input"})
+                          "role": "input" if index >= made and key in ("look", "sheet", "build_model",
+                                                                                   "game_model") else "output"})
         row["files"] = files
-        if row["step"] == "ideas":
+        if row["step"] == "look" and row["gate"] == "user":
             # Each idea drawn, to pick from: its picture and when it was drawn.
             folder = thing.FileOf("ideas_folder")
             row["idea_files"] = []
@@ -64,8 +71,7 @@ def Detail(thing, jobs=None):
                 row["idea_files"].append({"name": idea, "path": folder + "/" + idea + ".jpg",
                                           "version": int(os.path.getmtime(path))})
         row["notes"] = thing.StateOf(row["step"])["notes"]
-        # One model alone has nothing to match: its match is not run (modelling-pipeline.md D12).
-        row["free"] = row["step"] in FREE and not (row["step"] == "match" and thing.MatchesNothing())
+        row["free"] = row["step"] in FREE or row["gate"] == "numbers"
     # Whether its build is a recipe's graph, which the build step's node opens in the editor (combined-modelling.md
     # G3): the recipe's path, or None for a build script alone.  A set's build is one always (D37), its recipe
     # written there or reckoned from its parts.
@@ -188,9 +194,9 @@ def MoveOnObjectsMap(spaces, places=None, name=None, at=None):
 
 
 def ModelOf(thing):
-    """The newest model of an object, {path, version}: the game's (its optimize's, GameModelKey), else its bake's,
-    else the one placed in the game; None for an object with none yet."""
-    for key in (thing.GameModelKey(), "bake_model", "asset"):
+    """The newest model of an object, {path, version}: the game's, else its build's, else the one placed in the
+    game; None for an object with none yet."""
+    for key in ("game_model", "build_model", "asset"):
         try:
             path = thing.PathOf(key)
         except PipelineError:

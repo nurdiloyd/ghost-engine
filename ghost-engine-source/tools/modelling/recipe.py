@@ -21,9 +21,8 @@ value written for it) and, if wanted, "note": "feature", "needs" and "why", word
 input is wired or set, never both; one that is neither takes its type's default and is refused when it has none.
 A node reads only nodes written before it.  "model" names the mesh that is the object's build.
 
-A set (D37) is built by a recipe too: each of its parts a node of the type `part`, whose two outputs are the
-part's checked model and its baked one as the part's own steps made them, wired into an `assemble` that stands
-them where assembly.json says; "game" names the mesh that is the set's bake, as "model" names its build.  A set
+A set (D37) is put together by a recipe too: each of its parts a node of the type `part`, whose output is the
+part's model as its own steps made it, wired into an `assemble` that stands them where assembly.json says.  A set
 with no recipe.json has the plain one, reckoned from its parts each time it is read (Reckoned), so nothing need
 be written until the graph is to be changed.
 
@@ -51,13 +50,10 @@ from core import DEFAULT_FILES, PipelineError, Today
 from nodetypes import Said
 
 FILE_FORMAT = 2
-RECIPE_KEYS = ("format", "nodes", "model", "game")
+RECIPE_KEYS = ("format", "nodes", "model")
 NODE_KEYS = ("id", "type", "in", "set", "note")
-# The box the editor's graph shows the object's breakdown step as, first of the build's inside (combined-modelling.md
-# D41): no node of a recipe is named so.
-BREAKDOWN = "breakdown"
-# The reckoned recipe's own nodes, and the breakdown's box, which a part's node is not named as.
-RECKONED = ("places", "whole", "game", BREAKDOWN)
+# The reckoned recipe's own nodes, which a part's node is not named as.
+RECKONED = ("places", "whole")
 NOTE_KEYS = ("feature", "needs", "why")
 GIVEN = "in"                 # what a group's nodes call the group's own inputs: "in.<name>"
 
@@ -73,10 +69,19 @@ RETIRED = ("measure",)
 
 
 def Retire(said):
-    """A recipe written before a node type was taken out, read as if it never had a node of it."""
-    if isinstance(said, dict) and isinstance(said.get("nodes"), list):
-        said["nodes"] = [node for node in said["nodes"]
-                         if not (isinstance(node, dict) and node.get("type") in RETIRED)]
+    """A recipe written before a node type was taken out, read as if it never had a node of it; and one of a set
+    that named a second mesh, its parts' baked models put together ("game"), as the one model they are now."""
+    if not isinstance(said, dict) or not isinstance(said.get("nodes"), list):
+        return
+    second = said.pop("game", None)
+    said["nodes"] = [node for node in said["nodes"]
+                     if not (isinstance(node, dict) and (node.get("type") in RETIRED or
+                                                         second is not None and node.get("id") == second != said.get("model")))]
+    for node in said["nodes"]:
+        for port, wired in (node.get("in") or {}).items() if isinstance(node, dict) else ():
+            if isinstance(wired, list):
+                node["in"][port] = [name[:-len(".baked")] if isinstance(name, str) and name.endswith(".baked") else name
+                                    for name in wired]
 
 
 def Read(thing):
@@ -132,17 +137,15 @@ def PartIds(name, parts):
 
 
 def Reckoned(thing):
-    """A set's plain recipe (D39 a): a part for each of its parts, its assembly as values, the checked models put
-    together as the model, and the baked ones put together as the game mesh."""
+    """A set's plain recipe (D39 a): a part for each of its parts, its assembly as values, and the parts' models
+    put together as the model."""
     ids = PartIds(thing.name, thing.Parts())
     patterns = dict(DEFAULT_FILES, **thing.data.get("files", {}))
     nodes = [{"id": ids[part], "type": "part", "set": {"object": part}} for part in ids]
     nodes += [
         {"id": "places", "type": "file", "set": {"file": patterns["assembly"]}},
-        {"id": "whole", "type": "assemble", "in": {"parts": list(ids.values()), "places": "places"}},
-        {"id": "game", "type": "assemble",
-         "in": {"parts": [name + ".baked" for name in ids.values()], "places": "places"}}]
-    return {"format": FILE_FORMAT, "nodes": nodes, "model": "whole", "game": "game"}
+        {"id": "whole", "type": "assemble", "in": {"parts": list(ids.values()), "places": "places"}}]
+    return {"format": FILE_FORMAT, "nodes": nodes, "model": "whole"}
 
 
 def Write(thing):
@@ -159,8 +162,7 @@ def Write(thing):
     lines = ["{", " \"format\": {0},".format(FILE_FORMAT), " \"nodes\": ["]
     lines += ["  " + json.dumps(node, ensure_ascii=False) + ("," if index + 1 < len(said["nodes"]) else "")
               for index, node in enumerate(said["nodes"])]
-    lines += [" ],", " \"model\": {0},".format(json.dumps(said["model"])),
-              " \"game\": {0}".format(json.dumps(said["game"])), "}"]
+    lines += [" ],", " \"model\": {0}".format(json.dumps(said["model"])), "}"]
     with open(path + ".new", "w", encoding="utf-8", newline="\n") as file:
         file.write("\n".join(lines) + "\n")
     os.replace(path + ".new", path)
@@ -175,8 +177,8 @@ def LibraryOf(thing):
 def Check(said, where="recipe.json", resolve=None, library=None, parts=None, whole="the object"):
     """Refuse a recipe that does not read, in a sentence that names the node and the key.  resolve, when given,
     turns a path as written into the project's (core.Object.Resolve) and refuses one that is not the project's.
-    parts: a set's parts, when the recipe is a set's (whole, its name); None of one model's, which reads no part
-    and names no game mesh."""
+    parts: a set's parts, when the recipe is a set's (whole, its name); None of one model's, which reads no
+    part."""
     library = nodetypes.Library() if library is None else library
 
     def Refuse(text):
@@ -200,9 +202,6 @@ def Check(said, where="recipe.json", resolve=None, library=None, parts=None, who
         if library[name]["runs"] == "group":
             CheckGroup(name, library, ())
     scope = CheckNodes(nodes, library, Refuse, resolve)
-    if BREAKDOWN in scope:
-        Refuse("a node is named '{0}', which the graph calls the object's breakdown step by (combined-modelling.md "
-               "D41): name it otherwise".format(BREAKDOWN))
     model = said.get("model")
     if not Said(model):
         Refuse("\"model\" names the mesh that is the object's build: a node, or \"node.output\"")
@@ -210,16 +209,6 @@ def Check(said, where="recipe.json", resolve=None, library=None, parts=None, who
     if kind != "mesh":
         Refuse("\"model\" is '{0}', which is {1}: the object's build is a mesh".format(
             model, A(kind)))
-    if "game" in said:
-        if parts is None:
-            Refuse("\"game\" names a set's baked model; one model's game mesh is not built yet "
-                   "(combined-modelling.md M5)")
-        game = said["game"]
-        if not Said(game):
-            Refuse("\"game\" names the mesh that is the set's bake: a node, or \"node.output\"")
-        kind = WireKind(game, scope, None, lambda text: Refuse("\"game\" " + text))[0]
-        if kind != "mesh":
-            Refuse("\"game\" is '{0}', which is {1}: the set's bake is a mesh".format(game, A(kind)))
     CheckParts(said, library, parts, whole, Refuse)
     return said
 
@@ -239,7 +228,7 @@ def Leading(plain, wire):
 def CheckParts(said, library, parts, name, Refuse):
     """A part is a set's (D37): a node of the type names one of the set's parts, in a set's recipe alone, and each
     of the set's parts is read by what leads to the model, since the set is placed as every one of them."""
-    plain, model, tops, game = Laid(said, library)
+    plain, model, _ = Laid(said, library)
     nodes = [node for node in plain if node["type"] == "part"]
     if parts is None:
         if nodes:
@@ -467,12 +456,10 @@ def Laid(said, library):
          value}, "note"}
 
     a wire {"node": a plain node's id, "output", "key": [...]}.  Also the model's wire, each of the recipe's
-    own nodes' outputs as wires (a group's are its inner nodes'), and the game mesh's wire, None when the recipe
-    names none."""
+    own nodes' outputs as wires (a group's are its inner nodes')."""
     plain = []
     scope = Open(said["nodes"], library, "", None, None, plain)
-    game = Wire(said["game"], scope, None)[0] if "game" in said else None
-    return plain, Wire(said["model"], scope, None)[0], {name: entry["out"] for name, entry in scope.items()}, game
+    return plain, Wire(said["model"], scope, None)[0], {name: entry["out"] for name, entry in scope.items()}
 
 
 def Wire(written, scope, bound):
@@ -586,8 +573,6 @@ def Table(thing, said, conditions=None, model=None):
             lines.append("       why      " + note["why"])
     lines.append("  the model is {0}{1}".format(
         said["model"], ": {0}{1}".format(model[0], (": " + model[1]) if model[1] else "") if model else ""))
-    if "game" in said:
-        lines.append("  the game mesh is {0}".format(said["game"]))
     return "\n".join(lines)
 
 

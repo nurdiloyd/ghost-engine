@@ -1,5 +1,5 @@
 """A set's model of its parts' models (plan D244, G82 k c), run by Blender in the background, for a node of the
-type `assemble` (node_types/assemble.py, combined-modelling.md D37), which a set's build and bake are:
+type `assemble` (node_types/assemble.py, combined-modelling.md D37), which a set's assembling is:
 
     blender -b --factory-startup --python assemble.py -- --assembly <assembly.json> --part <name> <part.glb> ...
         --out <set.glb> --stats <stats.json> --size LONG DEEP HIGH --budget N

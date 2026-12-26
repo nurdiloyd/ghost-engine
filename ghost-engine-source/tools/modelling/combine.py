@@ -22,18 +22,16 @@ A node is made by where its type runs (nodetypes.py):
                                             .blend are the session's.
     built in                                a file is its file (one that is bought, D9, is run only by name with
                                             --spend, never by a build); a where is what it is set; a part is a
-                                            set's part's two models, its checked and its baked one, as the part's
-                                            own steps made them (D37): nothing here builds it.
+                                            set's part's model as its own steps made it (D37): nothing here builds
+                                            it.
 
 A node's print is its type's definition and script, what is set in it, and the print of each output wired into
 it; a file's is its file's SHA-1.  A node is fresh while its print is the one it last ran with and, for a
 process, what it wrote is as it wrote it: kept in combine/state.json.  A change so reaches exactly the nodes
 downstream of it; a note changes no print.
 
-The model is the mesh the recipe's "model" names, written as the build step's own outputs, the check model and
-its stats; combine/<slug>.blend is the file to open and look at (D2).
-A set's recipe names its "game" too, the mesh that is its bake's: the bake step runs what leads to it and writes
-the baked model and its stats (Bake).
+The model is the mesh the recipe's "model" names, written as the build step's own outputs (a set's, its
+assembling's), the model and its stats; combine/<slug>.blend is the file to open and look at (D2).
 """
 import hashlib
 import json
@@ -56,11 +54,8 @@ STATE_FORMAT = 2
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 SESSION_TOOLS = ("session.py", "placing.py")     # what builds the session: changed, its nodes are built again
 WORST = ("missing", "waits", "new", "stale", "fresh", "kept", "set")     # a group's condition is its worst node's
-# A part's outputs, as its own steps' files: as built to its set's joints once matched (Object.AssembledKey).
-PART_FILES = {"out": "assembled_check_model", "baked": "assembled_bake_model"}
-PART_WORDS = {"out": ("checked model", "build"), "baked": ("baked model", "bake")}
-# What the graph is run to: the build's mesh, written as the check model, or the bake's, as the baked one.
-TARGETS = {"model": ("check_model", "check_stats"), "game": ("bake_model", "bake_stats")}
+PART_FILE = "assembled_model"                    # a part's output, as its own steps' file
+TARGETS = ("build_model", "build_stats")         # what the graph is run to: the model, and its numbers
 
 
 def Digest(value):
@@ -117,16 +112,12 @@ class Graph:
             raise PipelineError("{0} has no recipe ({1}): its build is {2} alone".format(
                 thing.name, thing.FileOf("recipe"), thing.FileOf("script")))
         self.library = recipe.LibraryOf(thing)
-        self.plain, self.model, self.tops, self.game = recipe.Laid(self.said, self.library)
+        self.plain, self.model, self.tops = recipe.Laid(self.said, self.library)
         self.by_id = {node["id"]: node for node in self.plain}
         self.parts, self.runs = {}, {}
 
     def Type(self, node):
         return self.library[node["type"]]
-
-    def Wire(self, which):
-        """The wire that is the build's mesh ("model") or the bake's ("game", None when the recipe names none)."""
-        return self.model if which == "model" else self.game
 
     def Runs(self, name):
         """Where a plain node is made: "file" (a file, and a set's part, which is its own steps' files), "value" (a
@@ -158,7 +149,7 @@ class Graph:
         if found["name"] == "file":
             return self.thing.PathOf("path:" + node["set"]["file"])
         if found["name"] == "part":
-            return self.thing.PathOf("part:{0}:{1}".format(node["set"]["object"], PART_FILES[port]))
+            return self.thing.PathOf("part:{0}:{1}".format(node["set"]["object"], PART_FILE))
         return os.path.join(self.Folder(name), port + nodetypes.ENDINGS.get(found["out"][port]["kind"], ".json"))
 
     def Kind(self, wire):
@@ -201,8 +192,8 @@ class Graph:
         return None if parts is None else Digest(parts)
 
     def WirePrint(self, wire):
-        """The print of what a wire brings: its node's, but a part's, which is the one model the wire takes, so
-        that a part baked anew leaves what reads its checked model as it was.  None while it is missing."""
+        """The print of what a wire brings: its node's, but a part's, which is its model's.  None while it is
+        missing."""
         if self.by_id[wire["node"]]["type"] != "part":
             return self.Print(wire["node"])
         digest = self.thing.HashOf(self.Output(wire["node"], wire["output"]))
@@ -220,8 +211,7 @@ class Graph:
                 for wire in wires:
                     other = self.by_id[wire["node"]]
                     if other["type"] == "part" and not os.path.isfile(self.Output(wire["node"], wire["output"])):
-                        told = "{0} has no {1}: its {2} has not run".format(
-                            other["set"]["object"], *PART_WORDS[wire["output"]])
+                        told = "{0} has no model: its build has not run".format(other["set"]["object"])
                         if told not in found:
                             found.append(told)
         return found
@@ -275,7 +265,7 @@ def ConditionOf(graph, name, state):
         if os.path.isfile(graph.Output(name, "out")):
             return "kept", ""
         if node["type"] == "part":
-            return "missing", "{0} has no {1}: its {2} has not run".format(node["set"]["object"], *PART_WORDS["out"])
+            return "missing", "{0} has no model: its build has not run".format(node["set"]["object"])
         if "script" in node["set"]:
             return "missing", "not bought yet: " + node["set"]["cost"]
         return "missing", thing.Resolve(node["set"]["file"]) + " is not there"
@@ -314,10 +304,10 @@ def Conditions(thing, graph=None, state=None):
     return found
 
 
-def ModelPrint(graph, which="model"):
-    """What the model (or the game mesh) is written from, as one SHA-1: the mesh its wire names, the object's size
-    and budget, and the session's tools; None while something behind it is missing."""
-    wire = graph.Wire(which)
+def ModelPrint(graph):
+    """What the model is written from, as one SHA-1: the mesh its wire names, the object's size and budget, and the
+    session's tools; None while something behind it is missing."""
+    wire = graph.model
     behind = graph.WirePrint(wire)
     if behind is None:
         return None
@@ -326,21 +316,20 @@ def ModelPrint(graph, which="model"):
                    [thing.HashOf(os.path.join(TOOLS, tool)) for tool in SESSION_TOOLS]])
 
 
-def ModelCondition(thing, graph=None, state=None, which="model"):
-    """Whether the check model is the graph's model as it is now: 'fresh', 'stale', 'new' or 'waits', and why.
-    With which "game", the same of the baked model and the graph's game mesh."""
+def ModelCondition(thing, graph=None, state=None):
+    """Whether the built model is the graph's model as it is now: 'fresh', 'stale', 'new' or 'waits', and why."""
     graph = graph or Graph(thing)
-    kept = (state or ReadState(thing)).get(which)
-    now = ModelPrint(graph, which)
+    kept = (state or ReadState(thing)).get("model")
+    now = ModelPrint(graph)
     if now is None:
-        behind = graph.Lacking(graph.Behind([graph.Wire(which)["node"]]))
+        behind = graph.Lacking(graph.Behind([graph.model["node"]]))
         return "waits", behind[0] if behind else "something it is made from is missing"
     if not kept:
         return "new", "never written"
     if kept["print"] != now:
         return "stale", "something it is made from, or the object's size, changed"
-    for key in TARGETS[which]:
-        if thing.HashOf(thing.PathOf(key)) != kept[key]:
+    for key in TARGETS:
+        if thing.HashOf(thing.PathOf(key)) != kept.get(key):
             return "stale", thing.FileOf(key) + " is not as it was written"
     return "fresh", ""
 
@@ -581,8 +570,6 @@ def MapNodes(thing, steps=False):
     graph = Graph(thing)
     names = [node["id"] for node in said["nodes"]]
     names += [plain["id"] for plain in graph.plain if plain["id"] not in names]
-    # The breakdown's box stands on the map as a node does (combined-modelling.md D41).
-    names.append(recipe.BREAKDOWN)
     return names, {node: place for node, place in ReadMap(thing).items() if node in names}
 
 
@@ -648,36 +635,33 @@ def WriteMap(thing, names, kept, moved, steps=False):
 # ---- the step map as a graph (combined-modelling.md D43)
 # What flows out of a step, by its file's key, in the graph's kinds: a picture, a mesh, or values (a text, numbers).
 STEP_FILE_KINDS = {"brief": "values", "ideas": "image", "look": "image", "sheet_full": "image", "sheet": "image",
-                   "closeups": "image", "breakdown": "values", "check_stats": "values", "check_model": "mesh",
-                   "bake_stats": "values",
-                   "bake_model": "mesh", "review": "image", "review_close": "image", "optimize_stats": "values",
-                   "optimize_model": "mesh", "optimize_review": "image", "asset": "mesh"}
+                   "closeups": "image", "build_stats": "values", "build_model": "mesh", "review": "image",
+                   "game_stats": "values", "game_model": "mesh", "game_review": "image", "rigged": "mesh",
+                   "assembly": "values", "asset": "mesh"}
 
 
 def StepsGraph(thing):
     """The object's steps as the boxes of its step map, drawn as its build's graph is (combined-modelling.md D43):
-    each step's id, what it makes (its outputs in order, each a port of its kind) and what it reads that another step makes
-    (each a port wired from that step's output), and where the user put its box (steps-map.json).  The breakdown
-    is drawn inside the build (D41): it is no box, and the build reads what it reads."""
+    each step's id, what it makes (its outputs in order, each a port of its kind) and what it reads that another step
+    makes (each a port wired from that step's output), and where the user put its box (steps-map.json)."""
     from core import STEPS
-    maker = {}
-    for step in STEPS:
-        for key in step.outputs:
-            maker[key] = step.name
+    steps = [step for step in STEPS if step.name in thing.Steps()]
+    maker = {key: step.name for step in steps for key in step.outputs}
     places = ReadMap(thing, "steps_map")
     rows = []
-    for step in STEPS:
-        if step.name == recipe.BREAKDOWN:
-            continue
+    for step in steps:
         inputs = list(step.inputs)
-        if step.name == "build":
-            folded = next(found for found in STEPS if found.name == recipe.BREAKDOWN)
-            inputs = list(folded.inputs) + [key for key in inputs if key not in folded.outputs]
-        reads = [{"port": key, "from": maker[key], "kind": STEP_FILE_KINDS.get(key, "values")}
-                 for key in inputs if key in maker and maker[key] != recipe.BREAKDOWN]
-        rows.append({"id": step.name, "makes": [{"port": key, "kind": STEP_FILE_KINDS.get(key, "values")}
-                                                for key in step.outputs],
-                     "reads": reads, "at": places.get(step.name)})
+        if step.name == "game":
+            inputs.append("review")          # it waits for the user's yes there
+        if step.name == "assemble":
+            inputs.append("sheet")           # its parts' places are read off the views
+        if step.name == "place" and "rig" in thing.Steps():
+            inputs.append("rigged")
+        rows.append({"id": step.name,
+                     "makes": [{"port": key, "kind": STEP_FILE_KINDS.get(key, "values")} for key in step.outputs],
+                     "reads": [{"port": key, "from": maker[key], "kind": STEP_FILE_KINDS.get(key, "values")}
+                               for key in inputs if key in maker],
+                     "at": places.get(step.name)})
     return rows
 
 
@@ -778,18 +762,18 @@ def SessionRequest(graph, names, write, model, blend, drawn=(), pictures=()):
                "model": None, "blend": blend, "answer": os.path.join(folder, "session-answer.json"),
                "problems": os.path.join(folder, "refused.json")}
     if model:
-        wire = graph.Wire(model)
+        wire = graph.model
         source = {"node": wire["node"], "output": wire["output"]} if wire["node"] in names else \
             {"file": graph.Output(wire["node"], wire["output"]), "of": wire["node"]}
-        request["model"] = dict(source, path=thing.PathOf(TARGETS[model][0]), stats=thing.PathOf(TARGETS[model][1]))
+        request["model"] = dict(source, path=thing.PathOf(TARGETS[0]), stats=thing.PathOf(TARGETS[1]))
     return request
 
 
-def Reported(graph, state, which):
+def Reported(graph, state):
     """A set's model as the `assemble` that made it told it, or None: the numbers a set's build always told
     (triangles, faces, its box, each part's triangles).  Such a model is written by the run from that report:
     each part was read in its own build, and the whole is not read again in a session."""
-    wire = graph.Wire(which)
+    wire = graph.model
     told = state["nodes"].get(wire["node"], {}).get("told", {})
     if not graph.thing.IsSet() or graph.by_id[wire["node"]]["type"] != "assemble" or "tris" not in told:
         return None
@@ -824,24 +808,24 @@ def SessionInBlender(thing, request, runs):
 
 def RunSession(graph, state, targets, write, model, last, session=None, pictures=()):
     """Build a session: these Blender nodes with every Blender node they read, live from the first to the last;
-    `write` the outputs wanted as files, `model` what is written of the graph's two meshes ("model", the build's,
-    or "game", the bake's; nothing when it is neither), `last` whether the .blend is saved,
+    `write` the outputs wanted as files, `model` whether the graph's model is written, `last` whether the .blend is
+    saved,
     `pictures` the pictures of meshes that lie as files.  A node it builds anew has its picture rendered, and so
     has one it only builds on the way whose picture is not there.  session stands in for the Blender run in a
     test.  Answers the nodes built and the session's answer."""
     thing = graph.thing
     wanted = set(targets) | {name for name, port in write}
-    if model and graph.Runs(graph.Wire(model)["node"]) == "session":
-        wanted.add(graph.Wire(model)["node"])
+    if model and graph.Runs(graph.model["node"]) == "session":
+        wanted.add(graph.model["node"])
     names = {name for name in graph.Behind(wanted) if graph.Runs(name) == "session"}
     runs = state.get("sessions", 0) + 1
     drawn = {name for name in names if Pictured(graph, name) and Pictured(graph, name)[0] == "mesh"
              and (name in targets or not os.path.isfile(PicturePath(graph, name)))}
-    reported = Reported(graph, state, model) if model else None
+    reported = Reported(graph, state) if model else None
     request = SessionRequest(graph, names, write, None if reported else model, BlendOf(thing) if last else None,
                              drawn, pictures)
     if model:
-        for key in TARGETS[model]:
+        for key in TARGETS:
             os.makedirs(os.path.dirname(thing.PathOf(key)), exist_ok=True)
             if os.path.exists(thing.PathOf(key)):
                 os.remove(thing.PathOf(key))
@@ -871,12 +855,12 @@ def RunSession(graph, state, targets, write, model, last, session=None, pictures
         state["nodes"][name] = kept
     if reported:
         # A set's parts put together: the file as it lies, with the numbers its assemble told.
-        wire, size = graph.Wire(model), thing.data["size"]
-        shutil.copyfile(graph.Output(wire["node"], wire["output"]), thing.PathOf(TARGETS[model][0]))
+        wire, size = graph.model, thing.data["size"]
+        shutil.copyfile(graph.Output(wire["node"], wire["output"]), thing.PathOf(TARGETS[0]))
         answer["stats"] = dict(reported, box=reported["size"], budget=thing.data["budget"], missing=[],
                                bbox_err_mm=round(max(abs(reported["size"][axis] - size[axis])
                                                      for axis in range(3)) * 1000, 1))
-        with open(thing.PathOf(TARGETS[model][1]), "w", encoding="utf-8", newline="\n") as file:
+        with open(thing.PathOf(TARGETS[1]), "w", encoding="utf-8", newline="\n") as file:
             file.write(json.dumps(answer["stats"], indent=1) + "\n")
     elif model:
         source = request["model"]
@@ -888,34 +872,31 @@ def RunSession(graph, state, targets, write, model, last, session=None, pictures
                 raise PipelineError("the session wrote no {0} ({1})".format(
                     "model" if key == "path" else "stats", Relative(thing, source[key])))
     if model:
-        state[model] = {"print": ModelPrint(graph, model), "time": Now(), "seconds": round(time.time() - started, 1)}
-        state[model].update({key: thing.HashOf(thing.PathOf(key)) for key in TARGETS[model]})
+        state["model"] = {"print": ModelPrint(graph), "time": Now(), "seconds": round(time.time() - started, 1)}
+        state["model"].update({key: thing.HashOf(thing.PathOf(key)) for key in TARGETS})
     WriteState(thing, state)
     return names, answer
 
 
 # ---- the run
-def Run(thing, only=None, force=False, spend=False, dry_run=False, session=None, whole=True, which="model",
-        process=None):
+def Run(thing, only=None, force=False, spend=False, dry_run=False, session=None, whole=True, process=None):
     """Run the recipe's graph: each node that is not fresh (with force, fresh ones too), a process alone, the
     Blender nodes in a session.  With only, that node and what it reads, its outputs written out, and no model;
-    else every node (whole) or what leads to the model, and the model.  With which "game" it is the bake's: what
-    leads to the game mesh, and the baked model.  A file that is bought runs only when it is the node asked for
-    and spend is given (D9).  session and process stand in for Blender's run and a program's in a test.  Answers
+    else every node (whole) or what leads to the model, and the model.  A file that is bought runs only when it is
+    the node asked for and spend is given (D9).  session and process stand in for Blender's run and a program's in a test.  Answers
     a row a plain node, {"node", "type", "did", "why", "seconds"}, and what was done of the model."""
     graph = Graph(thing)
     state = ReadState(thing)
     named = graph.Named(only) if only is not None else None
     if named is not None:
         targets = named
-    elif whole and which == "model":
+    elif whole:
         targets = [node["id"] for node in graph.plain]
     else:
-        targets = [graph.Wire(which)["node"]]
+        targets = [graph.model["node"]]
     needed = graph.Behind(targets)
-    # A part's model that nothing on the way takes is not waited for: the build reads the checked ones, and a
-    # run of every node makes what it can, leaving what waits on a part's bake as waiting.
-    everything = named is None and whole and which == "model"
+    # A part's model that nothing on the way takes is not waited for: a run of every node makes what it can.
+    everything = named is None and whole
     on_the_way = graph.Behind([graph.model["node"]]) if everything else needed
     lacking = graph.Lacking(on_the_way)
     rows, waiting = [], []
@@ -924,7 +905,7 @@ def Run(thing, only=None, force=False, spend=False, dry_run=False, session=None,
         """Build what waits in Blender, and tell it in the rows."""
         if dry_run:
             names = {name for name in graph.Behind(set(wanted) | {name for name, port in write}
-                                                   | ({graph.Wire(model)["node"]} if model else set()))
+                                                   | ({graph.model["node"]} if model else set()))
                      if graph.Runs(name) == "session"}
             if names or model:
                 print("would build in Blender: {0}{1}".format(
@@ -1019,18 +1000,17 @@ def Run(thing, only=None, force=False, spend=False, dry_run=False, session=None,
             if row["did"] == "waits for the session":
                 row["did"] = "would build"
         return done
-    condition, why = ModelCondition(thing, graph, state, which)
+    condition, why = ModelCondition(thing, graph, state)
     if waiting or condition != "fresh" or force:
-        # The .blend to open and look at is the build's: a bake leaves it as it is.
         if dry_run:
-            Session(waiting, [], which, which == "model")
-            done[which] = {"did": "would write", "why": why}
+            Session(waiting, [], True, True)
+            done["model"] = {"did": "would write", "why": why}
         else:
-            answer = Session(waiting, [], which, which == "model", PictureJobs(graph))
-            done[which] = {"did": "written", "why": why, "seconds": state[which]["seconds"],
-                           "stats": answer.get("stats") or ReadStats(thing, which)}
+            answer = Session(waiting, [], True, True, PictureJobs(graph))
+            done["model"] = {"did": "written", "why": why, "seconds": state["model"]["seconds"],
+                             "stats": answer.get("stats") or ReadStats(thing)}
     else:
-        done[which] = {"did": "fresh", "stats": ReadStats(thing, which)}
+        done["model"] = {"did": "fresh", "stats": ReadStats(thing)}
         if not dry_run and PictureJobs(graph):
             # Nothing to build, and a mesh that lies as a file has no picture yet: a session for those alone.
             Session([], [], False, False, PictureJobs(graph))
@@ -1134,28 +1114,13 @@ def Adopt(thing, dry_run=False, read=None):
     return changes, sorted(set(left))
 
 
-def ReadStats(thing, which="model"):
-    with open(thing.PathOf(TARGETS[which][1]), encoding="utf-8") as file:
+def ReadStats(thing):
+    with open(thing.PathOf(TARGETS[1]), encoding="utf-8") as file:
         return json.load(file)
 
 
-def Bake(thing, dry_run=False, session=None, process=None):
-    """The bake step of an object whose recipe names its game mesh (a set's, D39 c; one model's is M5's): what
-    leads to it, and the baked model with a bake's numbers and what each node did."""
-    graph = Graph(thing)
-    if graph.game is None:
-        raise PipelineError("{0} is built by a recipe: its bake is its game mesh node's, which is not built yet "
-                            "(combined-modelling.md M5)".format(thing.name))
-    done = Run(thing, dry_run=dry_run, session=session, whole=False, which="game", process=process)
-    if dry_run:
-        return {}
-    numbers = dict(done["game"]["stats"])
-    numbers["recipe"] = done["nodes"]
-    return numbers
-
-
 def Build(thing, dry_run=False, session=None, process=None):
-    """The build step of an object with a recipe (D1), and of a set (D37): what leads to its model, spending
+    """The build of an object with a recipe (D1), and a set's assembling (D37): what leads to its model, spending
     nothing (D9), and the build's numbers as a build script's are (triangles, box, n-gons), with what each node
     did; a record for each of the recipe's nodes made anew (D6)."""
     done = Run(thing, dry_run=dry_run, session=session, whole=False, process=process)
@@ -1198,17 +1163,15 @@ def Refusal(thing, graph):
     return {"said": first.get("said", ""), "node": name if of else None, "of": of}
 
 
-def Told(thing, inside=(), breakdown=True):
+def Told(thing, inside=()):
     """The recipe as pipeline.py recipe --json answers it: each of its own nodes with its type, what it is wired
     to and set, its outputs' kinds, its condition and why, the plain nodes it is (a group's are those inside it)
     with what each is wired to and set and last told, and its last log; a group's outputs as the plain outputs
     they are; each wire, of the recipe's own nodes and of the plain ones; the model; the last session's refusal;
     and the records.  The editor draws its graph from this alone (combined-modelling.md G3).  Of a set (D37,
-    D38): whether its recipe is written or reckoned, the game mesh as the model is told, how many of its parts
-    are built, and on each part's node the part itself (PartTold); inside: the part nodes whose own recipe is
-    told too, as this answer is of it, under the part's "graph": the ones the editor shows open.  Last of the
-    nodes, the object's breakdown step as the first of the build's inside (D41, BreakdownTold), but in a part's
-    graph told inside its set's: the part's own breakdown is one of its steps, its box's dots."""
+    D38): whether its recipe is written or reckoned, how many of its parts are
+    built, and on each part's node the part itself (PartTold); inside: the part nodes whose own recipe is
+    told too, as this answer is of it, under the part's "graph": the ones the editor shows open."""
     said = recipe.Read(thing)
     if said is None:
         return {"object": thing.name, "recipe": None, "script": thing.FileOf("script")}
@@ -1232,7 +1195,7 @@ def Told(thing, inside=(), breakdown=True):
             row["part"] = PartTold(thing, node["set"]["object"])
             if node["id"] in inside and row["part"]["recipe"]:
                 from core import Object
-                row["part"]["graph"] = Told(Object.Load(node["set"]["object"], thing.root), breakdown=False)
+                row["part"]["graph"] = Told(Object.Load(node["set"]["object"], thing.root))
         if found["runs"] == "group":
             row["exposes"] = {port: {"node": wire["node"], "output": wire["output"]}
                               for port, wire in graph.tops[node["id"]].items()}
@@ -1274,8 +1237,6 @@ def Told(thing, inside=(), breakdown=True):
                               "port": parts[1] if len(parts) > 1 else first,
                               "key": parts[2:], "to": node["id"], "input": port})
         nodes.append(row)
-    if breakdown:
-        nodes.append(BreakdownTold(thing, places))
     plain_wires = [{"from": wire["node"], "output": wire["output"], "key": wire["key"], "to": plain["id"],
                     "input": port}
                    for plain in graph.plain for port, laid in plain["in"].items() for wire in laid]
@@ -1283,50 +1244,27 @@ def Told(thing, inside=(), breakdown=True):
     told = {"object": thing.name, "recipe": thing.FileOf("recipe"), "nodes": nodes, "wires": wires,
             "plain_wires": plain_wires,
             "model": {"wire": said["model"], "node": graph.model["node"], "output": graph.model["output"],
-                      "condition": condition, "why": why, "file": thing.FileOf("check_model"),
+                      "condition": condition, "why": why, "file": thing.FileOf("build_model"),
                       "blend": Relative(thing, BlendOf(thing)) if os.path.isfile(BlendOf(thing)) else None},
             "refused": Refusal(thing, graph),
             "records": recipe.Records(thing)}
     if thing.IsSet():
         told["written"] = recipe.IsWritten(thing)
         parts = [row["part"] for row in nodes if "part" in row]
-        told["parts"] = {"of": len(parts), "built": sum(1 for part in parts if part["built"]),
-                         "baked": sum(1 for part in parts if part["baked"])}
-    if graph.game is not None:
-        condition, why = ModelCondition(thing, graph, state, "game")
-        told["game"] = {"wire": said["game"], "node": graph.game["node"], "output": graph.game["output"],
-                        "condition": condition, "why": why, "file": thing.FileOf("bake_model")}
+        told["parts"] = {"of": len(parts), "built": sum(1 for part in parts if part["built"])}
     return told
-
-
-def BreakdownTold(thing, places):
-    """The object's breakdown step as the graph's box shows it (combined-modelling.md D41): the first of the build's
-    inside, though a step and no node of the recipe, nothing wired into it or out of it.  Its condition is the
-    step's (passed, pending, stale, failed, rejected, absent), "turn" says it is the step the object waits on and
-    "made" that its file is written, so its box asks for the user's yes; its card is the step's own, with Approve
-    and Fix."""
-    from core import STEPS
-    step = next(step for step in STEPS if step.name == recipe.BREAKDOWN)
-    condition, why = thing.Condition(step.name)
-    turn = condition not in ("passed", "absent") and thing.FirstBlocking(step.name) is None
-    made = not thing.Missing(step, thing.OutputsOf(step))
-    return {"id": recipe.BREAKDOWN, "type": "step", "does": step.says, "runs": "step", "of": "step", "in": {},
-            "set": {"file": thing.FileOf(step.name)}, "note": {}, "inputs": {}, "outputs": {},
-            "ports": {"in": [], "out": []}, "at": places.get(recipe.BREAKDOWN), "condition": condition,
-            "condition_why": why, "step": {"name": step.name, "gate": step.gate, "turn": turn, "made": made},
-            "plain": [], "picture": None}
 
 
 def PartTold(thing, name):
     """A set's part as its node shows it (combined-modelling.md D38): its title, its look, each of its steps
     with its condition, the step it is at, whether its build is a recipe of its own (the node then opens into
-    it), whether its build and its bake have passed, as the set's own build and bake ask of it, and whether it
-    has a place in the assembly."""
-    from core import STEPS, Object
+    it), whether it is built and checked, as the set's assembling asks of it, and whether it has a place in the
+    assembly."""
+    from core import Object
     part = Object.Load(name, thing.root)
     steps = []
-    for step in STEPS:
-        steps.append({"step": step.name, "condition": part.Condition(step.name)[0], "gate": step.gate})
+    for step in part.Steps():
+        steps.append({"step": step, "condition": part.Condition(step)[0], "gate": part.Gate(step)})
     passed = {row["step"] for row in steps if row["condition"] == "passed"}
     look = part.PathOf("look")
     return {"object": name, "title": part.data["title"],
@@ -1334,4 +1272,4 @@ def PartTold(thing, name):
             if os.path.isfile(look) else None,
             "steps": steps, "next": next((row["step"] for row in steps if row["condition"] != "passed"), None),
             "recipe": part.FileOf("recipe") if part.HasRecipe() else None,
-            "built": "build" in passed, "baked": "bake" in passed, "placed": name in thing.Assembly()}
+            "built": "review" in passed, "placed": name in thing.Assembly()}

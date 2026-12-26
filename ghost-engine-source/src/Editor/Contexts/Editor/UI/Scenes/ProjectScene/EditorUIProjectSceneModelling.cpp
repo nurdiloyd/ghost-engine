@@ -284,7 +284,7 @@ namespace
     }
 
     // The objects a command is changing now, project and name: a second
-    // change of one while the first runs (a bake takes a minute) is refused,
+    // change of one while the first runs (a build takes a minute) is refused,
     // as the app refuses it, rather than two writing its object.json at once.
     std::mutex busyLock;
     std::vector<std::string> busyObjects;
@@ -404,9 +404,8 @@ namespace
     }
 
     // The pipeline's steps, in order (core.STEPS), for the commands' schemas.
-    const std::vector<std::string> ModelSteps = {"brief", "ideas",   "look",    "split",  "sheet",
-                                                 "closeups", "breakdown", "build", "bake",  "review",
-                                                 "match", "optimize", "place"};
+    const std::vector<std::string> ModelSteps = {"brief",  "look", "views", "build", "assemble",
+                                                 "review", "game", "rig",   "place"};
 
     nlohmann::json StepProperty(const std::string& description)
     {
@@ -417,9 +416,8 @@ namespace
     // card, "" shuts it (M6 c).
     nlohmann::json ShownStepProperty()
     {
-        nlohmann::json property = StepProperty("A step of the chosen object to open in its card beside its node "
-                                               "(breakdown's beside the build's node, or its box while the graph is "
-                                               "shown); \"\" shuts the card.");
+        nlohmann::json property = StepProperty("A step of the chosen object to open in its card beside its node; "
+                                               "\"\" shuts the card.");
         property["enum"].push_back("");
         return property;
     }
@@ -488,10 +486,7 @@ namespace
                            [object, step, words, choice](const nlohmann::json& json, CommandReply& answering)
         {
             std::string on = words.empty() ? std::string(" on the user's press") : " on \"" + words + "\"";
-            std::string chosen = choice.empty()   ? ""
-                                 : step == "split" ? (choice == "parts" ? ", a set of its parts," : ", one model,")
-                                 : step == "match" ? std::string(", as built,")
-                                                   : ", " + choice + " picked,";
+            std::string chosen = choice.empty() ? std::string() : ", " + choice + " picked,";
             answering.Succeed("Passed " + object + "'s " + step + chosen + on + "; " + NextSaid(json) + ".", json);
         }, object);
     }
@@ -907,21 +902,22 @@ namespace
         shownModels.clear();
     }
 
-    // The baked model the object's bake step wrote, from its status: the
-    // file in the project, or empty with why.
-    std::filesystem::path BakedModel(const std::string& projectDirectory, const std::string& object,
+    // The model the object's build wrote (a set's, its assembling), from its
+    // status: the file in the project, or empty with why.
+    std::filesystem::path BuiltModel(const std::string& projectDirectory, const std::string& object,
                                      const nlohmann::json& status, std::string& outProblem)
     {
         for (const nlohmann::json& step : status.value("steps", nlohmann::json::array()))
         {
-            if (step.value("step", std::string()) != "bake")
+            std::string name = step.value("step", std::string());
+            if (name != "build" && name != "assemble")
             {
                 continue;
             }
             std::string condition = step.value("condition", std::string());
             if (condition == "absent")
             {
-                outProblem = object + " is not baked yet: run its bake step first.";
+                outProblem = object + " is not built yet: run its " + name + " step first.";
                 return {};
             }
             for (const nlohmann::json& output : step.value("outputs", nlohmann::json::array()))
@@ -935,22 +931,22 @@ namespace
                     {
                         return model;
                     }
-                    outProblem = object + "'s baked model is not where its bake wrote it: " + file + ".";
+                    outProblem = object + "'s model is not where its " + name + " wrote it: " + file + ".";
                     return {};
                 }
             }
         }
-        outProblem = object + "'s bake wrote no model: run its bake step first.";
+        outProblem = object + " has no model yet: run its build step first.";
         return {};
     }
 
-    // One model view_model shows: its baked file, the name it is shown by,
+    // One model view_model shows: its built file, the name it is shown by,
     // and, for a set's part, where its set's assembly puts it.
     struct ShownModel
     {
         std::string name;
         std::string asset;
-        std::filesystem::path baked;
+        std::filesystem::path built;
         PlacedPart place;
     };
 }
@@ -1161,21 +1157,17 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
     approveModelStep.name = "approve_model_step";
     approveModelStep.description =
         "Pass a step of an object in the modelling pipeline on the user's word, as `pipeline.py approve` does: only "
-        "a step the user passes (brief, ideas, split, sheet, closeups, breakdown, review, place), only once every step "
-        "before it has passed, and only with the user's own words for this very step, kept as they said them with "
-        "the date (never an agent's own judgement: the user says yes, the command records it). The ideas pass on "
-        "the idea the user picked (choice); the split on the user's choice of one model (one) or a set of the parts "
-        "cut from its look (parts), each part made first by new_model_part; a set's part's match on its run, or as "
-        "built (none) when the part meets its set's joints as it is. Answers the step's row and the object's next "
-        "step; the pipeline's refusal in its own words.";
+        "a step the user passes (look, review, place), only once every step before it has passed, and only with the "
+        "user's own words for this very step, kept as they said them with the date (never an agent's own judgement: "
+        "the user says yes, the command records it). The look passes on the idea the user picked (choice), which "
+        "becomes the look. Answers the step's row and the object's next step; the pipeline's refusal in its own "
+        "words.";
     approveModelStep.category = "project";
     approveModelStep.inputSchema = Schema(
         {{"object", Property("string", "The object's name, as list_models names it.")},
          {"step", StepProperty("The step the user passes.")},
          {"words", Property("string", "The user's own words for this step, as they said them (\"onaylıyorum\").")},
-         {"choice", Property("string", "For the ideas: the idea the user picked, idea-NN. For the split: one (one "
-                                       "model) or parts (a set of the parts cut from its look). For a part's "
-                                       "match: none, the part as built.")}},
+         {"choice", Property("string", "For the look: the idea the user picked, idea-NN.")}},
         {"object", "step", "words"});
     add(approveModelStep, [](const nlohmann::json& args, CommandReply reply)
     {
@@ -1477,11 +1469,10 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
     CommandSpec runModelStep;
     runModelStep.name = "run_model_step";
     runModelStep.description =
-        "Run a step of an object in the modelling pipeline, as `pipeline.py run` and the app's Run do: look, build, "
-        "bake, review and place cost nothing and pass on their numbers or wait for the user's word; ideas, "
-        "sheet and closeups draw with a paid model and run only with spend true, which only the user's go-ahead for "
-        "that drawing gives. Takes as long as the step does (a bake about a minute); answers the step's row: ok "
-        "when it passed or waits for the user, not ok with why when its numbers failed or it could not run.";
+        "Run a step of an object in the modelling pipeline, as `pipeline.py run` and the panel's Run do: the look "
+        "(its ideas) and the views draw with a paid model and run only with spend true, which only the user's "
+        "go-ahead for that drawing gives; the others cost nothing. Takes as long as the step does (a build a minute "
+        "or more); answers the step's row: ok when it passed or waits for the user or for its check, not ok with why when its numbers failed or it could not run.";
     runModelStep.category = "project";
     runModelStep.inputSchema = Schema(
         {{"object", Property("string", "The object's name, as list_models names it.")},
@@ -1534,7 +1525,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
     newModelPart.description =
         "Make a part of a set in the modelling pipeline, as a box dragged over the set's look in the modelling panel "
         "does: a model of its own whose look is that box of the set's look (whose look step has passed), its brief "
-        "and ideas the set's. Answers its status.";
+        "the set's. Answers its status.";
     newModelPart.category = "project";
     nlohmann::json partBudget = Property("integer", "Its triangle budget, 200 to 40000. Default 3000.");
     partBudget["minimum"] = 200;
@@ -1564,7 +1555,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
     CommandSpec placeModel;
     placeModel.name = "place_model";
     placeModel.description =
-        "Put an object of the modelling pipeline into the open scene: its place step copies its baked model into "
+        "Put an object of the modelling pipeline into the open scene: its place step copies its game model into "
         "the project's models (once its review has passed), then it is made as create_object makes an object, a "
         "MeshRenderer of the model, one undo step, saved at once, and selected; its place step then waits for the "
         "user's word, given once they have seen it. At position, or beside an object of the scene (past its side "
@@ -1927,11 +1918,11 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         "Show an object of the modelling pipeline to be looked at, never kept, on the model stage: a scene of the "
         "editor's own, a grey floor under a plain sun and sky, drawn in the Scene view in the game's place "
         "(modelling-pipeline.md D8), never in the game's world, so nothing is written into scene.json or the project, "
-        "the game's objects, selection and Scene camera stay as they were, and no undo step is made. Its baked model "
-        "(once its bake has run, before or after its review), at the stage's middle or at position, raised until it "
+        "the game's objects, selection and Scene camera stay as they were, and no undo step is made. Its built model "
+        "(once its build has run, before or after its review), at the stage's middle or at position, raised until it "
         "stands on the floor when it goes below it (lifted, metres), turned about "
-        "up by turn degrees; a set with parts true shows its parts' bakes where its assembly puts them. model names "
-        "a GLB file to show instead of the object's bake (the modelling panel's, from the open project's folder), "
+        "up by turn degrees; a set with parts true shows its parts' builds where its assembly puts them. model names "
+        "a GLB file to show instead of the object's build (the modelling panel's, from the open project's folder), "
         "with size its length, depth and height for the camera. The Scene camera is the "
         "stage's while it is shown, put to look at the model when frame is true. The model shown before is taken "
         "away first; shown false takes it and the stage away, the game's world and camera shown again, as closing "
@@ -1944,8 +1935,8 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
          {"position", {{"type", "array"}, {"description", "[x, y, z] in the world, where its foot goes."}}},
          {"beside", Property("string", "No longer used: the model stage holds nothing to stand beside.")},
          {"turn", Property("number", "Degrees about up. Default 0.")},
-         {"parts", Property("boolean", "For a set: its parts' bakes, where its assembly puts them.")},
-         {"model", Property("string", "A .glb file to show in place of the object's bake, its full path.")},
+         {"parts", Property("boolean", "For a set: its parts' builds, where its assembly puts them.")},
+         {"model", Property("string", "A .glb file to show in place of the object's build, its full path.")},
          {"size", {{"type", "array"}, {"description", "With model: [length, depth, height] in metres."}}},
          {"frame", Property("boolean", "Put the Scene camera to look at it. Default true.")}});
     add(viewModel, [this](const nlohmann::json& args, CommandReply reply)
@@ -2007,7 +1998,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
             std::filesystem::path file(given);
             if (apart || file.extension() != ".glb" || !std::filesystem::is_regular_file(file, error))
             {
-                reply.Fail(apart ? "A set's parts are shown from their bakes, not from one model."
+                reply.Fail(apart ? "A set's parts are shown from their builds, not from one model."
                                  : "model is no .glb file: " + given);
                 return;
             }
@@ -2029,7 +2020,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         std::shared_ptr<MainThreadWork> handBack = mainThreadWork;
         std::thread([reply, projectDirectory, node, object, turn, apart, frame, at, handBack, given, givenSize]() mutable
         {
-            // On this thread: the object's status and its bakes found (a status a second or so each); the
+            // On this thread: the object's status and its builds found (a status a second or so each); the
             // copies and the objects on the main thread, where the assets are. A model given is shown as it is.
             PipelineAnswer status;
             if (given.empty())
@@ -2038,7 +2029,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
             }
             else
             {
-                // Named by its folder too: a build's check model and its bake share a file name, and one
+                // Named by its folder too: an object's build and its game's model share a file name, and one
                 // copied over the other would show the old one until the assets' watch reads it again.
                 std::filesystem::path file(given);
                 status.json = {{"asset", file.stem().string() + "-" + file.parent_path().filename().string()},
@@ -2051,7 +2042,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                 ShownModel model;
                 model.name = object;
                 model.asset = status.json.value("asset", object);
-                model.baked = given.empty() ? BakedModel(projectDirectory, object, status.json, problem)
+                model.built = given.empty() ? BuiltModel(projectDirectory, object, status.json, problem)
                                             : std::filesystem::path(given);
                 models.push_back(model);
             }
@@ -2084,7 +2075,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                     ShownModel model;
                     model.name = part;
                     model.asset = partStatus.json.value("asset", part);
-                    model.baked = BakedModel(projectDirectory, part, partStatus.json, problem);
+                    model.built = BuiltModel(projectDirectory, part, partStatus.json, problem);
                     // Shown once for each place: a part that stands twice is shown twice.
                     model.place.name = part;
                     for (const nlohmann::json& place : PlacesOf(assembly[part]))
@@ -2134,7 +2125,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                 std::vector<std::string> meshNames;
                 for (const ShownModel& model : models)
                 {
-                    std::filesystem::copy_file(model.baked, root / "shown" / (model.asset + ".glb"),
+                    std::filesystem::copy_file(model.built, root / "shown" / (model.asset + ".glb"),
                                                std::filesystem::copy_options::overwrite_existing, error);
                     if (error)
                     {
@@ -2154,7 +2145,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                 // One model stood on its foot (a hand tool's is below its origin, its grip); a set stands as its
                 // assembly has it.
                 ModelFileBox box;
-                bool hasBox = !apart && ReadModelFileBox(models.front().baked, box);
+                bool hasBox = !apart && ReadModelFileBox(models.front().built, box);
                 double lifted = hasBox ? box.LiftOntoFloor() : 0.0;
                 y += lifted;
                 double z = at[2].get<double>();
@@ -2280,11 +2271,9 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         "given; object chooses an object, as a click on its node does (\"\" goes back to the objects' map, as the "
         "bar's Modelling and Escape do), its step map shown with no card open; step opens a step's card over the "
         "map beside its node, as a click on the node does (\"\" shuts it, as Escape, a click on the node "
-        "again or on the map outside it do); the breakdown has no node of its own (combined-modelling.md D41): "
-        "the build's node says its state while it waits, fails or is stale, and its card opens beside the build's "
-        "node, or over the graph beside its box, the graph's first, as a click on that box does; both put away a new object's or part's form being filled, which opens "
-        "in a card beside + New or the split's node. It is drawn in the Scene view only. A step with a model (build, "
-        "bake, review, place) shows it on the model stage, the Scene view at the card's top, turned and zoomed there "
+        "again or on the map outside it do); both put away a new object's or part's form being filled, which opens "
+        "in a card beside + New or the look's node. It is drawn in the Scene view only. A step with a model (build, "
+        "assemble, review, game, place) shows it on the model stage, the Scene view at the card's top, turned and zoomed there "
         "as in the viewport; stage lays it over the map with the card at the window's right (\"map\") or puts it "
         "back (\"card\"), as its button does and Escape puts it back; choosing an object or a step puts it back "
         "too. wire draws its triangles' edges over the model and textures false draws it in one plain grey, as the stage's "
@@ -2298,8 +2287,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         "nodes (groupOpen false shuts it, as the box's open and its shut at the top left do). A set's build is a "
         "graph too (D37, D38): each part a box with its steps as dots, opened by nothing there (D60): enter shows "
         "its own recipe; its card's buttons lead to the part's steps and graph. "
-        "The graph's first box, breakdown, is the object's breakdown step (D41), unwired, its card the step's "
-        "(step breakdown). enter goes into a part (D42), as its box's enter or its double click does: the part "
+        "enter goes into a part (D42), as its box's enter or its double click does: the part "
         "chosen, its graph shown when its build is a recipe, its steps when it is not; leave, as Escape there "
         "does, comes back to the set's graph as it was zoomed and moved. graphCard opens a node's "
         "card beside its box, what is set and wired, its note, what it last told and its log, as a click on the box "
@@ -2356,15 +2344,6 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                                                     "Shows the graph.")}});
     plainAdd(showModellingPanel, [this](const nlohmann::json& args, CommandReply reply)
     {
-        if (args.contains("graphCard") && args["graphCard"].is_string() &&
-            args["graphCard"].get<std::string>() == "breakdown")
-        {
-            // Refused before anything is shown or shut.
-            reply.Fail("The breakdown's box is the object's breakdown step (combined-modelling.md D41): its card "
-                       "is the step's, with Approve and Fix (step breakdown).",
-                       ModellingPanelState());
-            return;
-        }
         bool shown = args.contains("show") ? args["show"].get<bool>() : !modelling.isOpen;
         // Anything chosen in it keeps it open, or opens it.
         if (args.contains("object") || args.contains("step") || args.contains("picture") ||
@@ -2511,18 +2490,9 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         }
         // The build's graph (combined-modelling.md G3). A step's card opened
         // goes back to the step map; the graph, a node's card or a group asked
-        // for shows the graph, which shuts the step's card. But the
-        // breakdown's: it is the first box of the build's inside (D41), its
-        // card opened and shut over the graph, which a node's card shuts.
+        // for shows the graph, which shuts the step's card.
         bool isGraphUp = modelling.isGraphShown || modelling.isGraphAsked;
-        bool isBreakdownOverGraph = args.contains("step") && isGraphUp &&
-                                    (args["step"].get<std::string>() == "breakdown" ||
-                                     (args["step"].get<std::string>().empty() && modelling.chosenStep == "breakdown"));
-        if (isBreakdownOverGraph)
-        {
-            modelling.graphCard.clear();
-        }
-        if (args.contains("step") && !args.contains("graph") && !isBreakdownOverGraph)
+        if (args.contains("step") && !args.contains("graph"))
         {
             modelling.isGraphShown = false;
             modelling.isGraphAsked = false;
@@ -2593,14 +2563,6 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                            "build step's card is its (step build).", ModellingPanelState());
                 return;
             }
-            // The breakdown's card stays over the graph while the graph is
-            // moved, zoomed or chosen in, and goes with a node's card or a
-            // graph opened anew (D41).
-            bool opensNodeCard = args.contains("graphCard") && !args["graphCard"].get<std::string>().empty();
-            bool opensBreakdown = args.contains("step") && args["step"].get<std::string>() == "breakdown";
-            bool keepsStepCard =
-                opensBreakdown || (isGraphUp && modelling.chosenStep == "breakdown" && !opensNodeCard &&
-                                   !args.contains("graph"));
             if (!modelling.isGraphShown)
             {
                 ResetModellingGraphView();
@@ -2608,10 +2570,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
             modelling.isGraphShown = isDetailOfIt;
             modelling.isGraphAsked = !isDetailOfIt;
             isGraphWaiting = !isDetailOfIt;
-            if (!keepsStepCard)
-            {
-                modelling.isStepCardOpen = false;
-            }
+            modelling.isStepCardOpen = false;
             modelling.hasOpenPicture = false;
             modelling.isStageLaidOver = false;
         }
@@ -3364,14 +3323,12 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
     bool isObjectsMap = modelling.chosenObject.empty();
     bool hasForm = modelling.form != ModellingPanel::Form::None;
     // The build's graph in the step map's place (combined-modelling.md G3),
-    // its node's card its own; no step's card stands over it but the
-    // breakdown's, beside its box (D41).
+    // its node's card its own; no step's card stands over it.
     // One asked for and not yet shown (a part entered, D42) is the graph
     // already, read as it is, so the map does not show the steps' reading
     // first and the recipe's after (D61).
     bool isGraph = !isObjectsMap && (modelling.isGraphShown || modelling.isGraphAsked) && !hasForm;
-    bool hasCard = hasForm || (!isObjectsMap && (!isGraph || modelling.chosenStep == "breakdown") &&
-                               modelling.isStepCardOpen);
+    bool hasCard = hasForm || (!isObjectsMap && !isGraph && modelling.isStepCardOpen);
 
     // Escape shuts what is open, the last opened first: a picture, the stage
     // laid over the map, a form, the step's card; else it goes up a level (M6
@@ -3415,7 +3372,7 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
     modelling.objectsExtras = nlohmann::json::object();
     // The step map is drawn as the build's graph is (combined-modelling.md
     // D43): its boxes are the step map's cards for the card beside them and
-    // for get_state, the build's holding the breakdown (D41). So is the
+    // for get_state. So is the
     // objects' map (D45): its boxes are its nodes for get_state, + New's
     // the form's anchor.
     bool isStepsGraph = !isObjectsMap && !isGraph && !isLaidOver;
@@ -3466,9 +3423,7 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
                                           {"condition", StringOf(box, "condition")},
                                           {"state", StringOf(box, "state")},
                                           {"chosen", box.value("chosen", false)},
-                                          {"opensGraph", box.value("opensGraph", false)},
-                                          {"holds", id == "build" ? nlohmann::json::array({"breakdown"})
-                                                                  : nlohmann::json::array()}});
+                                          {"opensGraph", box.value("opensGraph", false)}});
         }
     }
     else
@@ -3498,32 +3453,11 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
             anchorName = "new";
         }
     }
-    else if (isGraph)
-    {
-        // The breakdown's card beside its box (D41).
-        for (const nlohmann::json& box : modelling.graphBoxes)
-        {
-            if (StringOf(box, "id") == modelling.chosenStep && box["rect"].is_array())
-            {
-                const nlohmann::json& rect = box["rect"];
-                anchor = glm::vec4(rect[0].get<float>(), rect[1].get<float>(), rect[2].get<float>(), rect[3].get<float>());
-                anchorName = modelling.chosenStep;
-                condition = StringOf(box, "condition");
-            }
-        }
-    }
     else
     {
         for (const nlohmann::json& node : modelling.mapCards)
         {
-            // A step's own node, or the node that holds it: the build's
-            // holds the breakdown (D41).
-            bool isHeld = false;
-            for (const nlohmann::json& held : node.value("holds", nlohmann::json::array()))
-            {
-                isHeld = isHeld || (held.is_string() && held.get<std::string>() == modelling.chosenStep);
-            }
-            if ((StringOf(node, "step") == modelling.chosenStep || isHeld) && node["rect"].is_array())
+            if (StringOf(node, "step") == modelling.chosenStep && node["rect"].is_array())
             {
                 const nlohmann::json& rect = node["rect"];
                 anchor = glm::vec4(rect[0].get<float>(), rect[1].get<float>(), rect[2].get<float>(), rect[3].get<float>());
@@ -3814,12 +3748,13 @@ std::string EditorUIProjectScene::ModellingObjectWord(const nlohmann::json& obje
         state = "waiting";
         return next + " waits";
     }
-    if (ModellingHasPassed(object, "place"))
+    if (next.empty())
     {
+        // Through every step it has: a vehicle's part is placed by its set.
         state = "placed";
         return "placed";
     }
-    return next.empty() ? "done" : "next: " + next;
+    return "next: " + next;
 }
 
 void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
@@ -3913,16 +3848,10 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
     // The step shown: what it is, its condition and why, how it passed, its
     // runs and who passes it, its numbers and its notes.
     bool isProblemShown = false;
-    auto layOutStep = [&](const nlohmann::json& step, const std::string& stepName, bool isInside)
+    auto layOutStep = [&](const nlohmann::json& step, const std::string& stepName)
     {
         std::string condition = StringOf(step, "condition");
-        // Its name is the card's head (M6 c); a step inside another's card
-        // has its own name over it.
-        if (isInside)
-        {
-            y += 10.0f;
-            line(stepName + ", inside it", textX, labelScale, Theme::TextLightGray);
-        }
+        // Its name is the card's head (M6 c).
         wrapped(StringOf(step, "says"), textX, textWidth, smallScale, dim);
         y += 4.0f;
         dot(textX, y + (lineHeight - 8.0f) * 0.5f, 8.0f, condition);
@@ -3932,8 +3861,10 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
         {
             wrapped(why, textX, textWidth, smallScale, Theme::TextGray);
         }
-        bool isPutTogether = stepName == "build" || stepName == "bake";
-        if (isPutTogether && detail.contains("part_rows") && detail["part_rows"].is_array() &&
+        // What a set's step waits for in its parts: its assembling, each
+        // part's review; its game, each part's game.
+        std::string partsStep = stepName == "assemble" ? "review" : (stepName == "game" ? "game" : "");
+        if (!partsStep.empty() && detail.contains("part_rows") && detail["part_rows"].is_array() &&
             !detail["part_rows"].empty())
         {
             // A set's parts (combined-modelling.md D38), which this step
@@ -3945,7 +3876,7 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
             {
                 for (const nlohmann::json& partStep : part.value("steps", nlohmann::json::array()))
                 {
-                    if (StringOf(partStep, "step") == stepName && StringOf(partStep, "condition") == "passed")
+                    if (StringOf(partStep, "step") == partsStep && StringOf(partStep, "condition") == "passed")
                     {
                         through++;
                     }
@@ -3953,7 +3884,8 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
             }
             y += 6.0f;
             line(std::to_string(through) + " of " + std::to_string(parts.size()) +
-                     (parts.size() == 1 ? " part " : " parts ") + (stepName == "build" ? "built" : "baked"),
+                     (parts.size() == 1 ? " part " : " parts ") +
+                     (stepName == "assemble" ? "built and checked" : "cut for the game"),
                  textX, smallScale, Theme::TextLightGray);
             for (const nlohmann::json& part : parts)
             {
@@ -3975,69 +3907,42 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
             const nlohmann::json& passed = step["passed"];
             std::string by = StringOf(passed, "by");
             std::string said;
-            if (by == "history" && stepName == "split")
-            {
-                said = std::string(StringOf(passed, "choice") == "parts" ? "a set of parts" : "one model") +
-                       ", from before the pipeline asked";
-            }
-            else if (by == "history" && stepName == "optimize")
-            {
-                said = "built within its budget before the pipeline had this step";
-            }
-            else if (by == "history" && stepName == "match")
-            {
-                said = "cut to its budget before the pipeline had this step";
-            }
-            else if (by == "alone")
-            {
-                // One model alone: no set's joints to meet (modelling-pipeline.md D12).
-                said = "one model alone: nothing to match";
-            }
-            else if (by == "parts")
+            if (by == "parts")
             {
                 said = "each part's own";
             }
             else if (by == "history")
             {
-                said = "designed before the pipeline's design steps";
-            }
-            else if (by == "set" && stepName == "split")
-            {
-                said = "one model: a part of " + parent;
-            }
-            else if (by == "set")
-            {
-                said = "the set's, " + parent + "'s";
+                said = "from before the pipeline had this step";
             }
             else
             {
-                said = "passed " + StringOf(passed, "date");
+                said = (by == "check" ? "checked by Claude " : "passed ") + StringOf(passed, "date");
                 std::string choice = StringOf(passed, "choice");
-                if (!choice.empty() && stepName == "split")
-                {
-                    said += choice == "parts" ? ", a set of parts" : ", one model";
-                }
-                else if (choice == "none" && stepName == "match")
-                {
-                    said += ", as built";
-                }
-                else if (!choice.empty())
+                if (!choice.empty())
                 {
                     said += ", " + choice + " picked";
                 }
                 std::string words = StringOf(passed, "words");
-                said += !words.empty() ? " on \"" + words + "\"" : (by == "user" ? " on your yes" : " on its numbers");
+                said += by == "check"    ? ": " + words
+                        : !words.empty() ? " on \"" + words + "\""
+                                         : (by == "user" ? " on your yes" : " on its numbers");
             }
             wrapped(said, textX, textWidth, smallScale, Theme::TextGray);
         }
         std::string gate = StringOf(step, "gate");
         line("runs: " + JsonText(step.value("runs", nlohmann::json(0))) + " - passes on " +
-                 (gate == "user" ? std::string("your yes") : std::string("its numbers")),
+                 (gate == "user" ? "your yes" : (gate == "check" ? "Claude's check" : "its numbers")),
              textX, smallScale, dim);
+
+        if (stepName == "review")
+        {
+            LayOutModellingStepView(step, textX, textWidth, y, true);
+        }
 
         // The user's press (M4 c): Run for a step that costs nothing; for a
         // step on their word, Approve with a word if they like, or a note of
-        // what to mend. A part's brief and ideas are its set's.
+        // what to mend.
         const float fieldHeight = Theme::HeightButtonSmall + 4.0f;
         auto button = [&](const std::string& label, const nlohmann::json& action, float right)
         {
@@ -4067,13 +3972,7 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
             laid.action = {{"field", name}, {"submit", submit}};
             lines.push_back(laid);
         };
-        bool isSetsOwn = (!parent.empty() && !detail.value("own_design", false) &&
-                          (stepName == "brief" || stepName == "ideas")) ||
-                         (!parent.empty() && stepName == "split") ||
-                         (stepName == "match" &&
-                          StringOf(step.value("passed", nlohmann::json::object()), "by") == "alone");
-        bool isDrawing = stepName == "ideas" || stepName == "sheet" ||
-                         stepName == "closeups";
+        bool isDrawing = (stepName == "look" && gate == "user") || stepName == "views";
         y += 6.0f;
         if (step.value("free", false))
         {
@@ -4083,16 +3982,16 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
             button("Run " + stepName, run, textX + width);
             y += fieldHeight + 4.0f;
         }
-        else if (isDrawing && !isSetsOwn && condition != "passed")
+        else if (isDrawing && condition != "passed")
         {
             wrapped("It draws with a paid model: Claude runs it, once you say so in chat.", textX, textWidth,
                     smallScale, Theme::TextGray);
         }
-        if (gate == "user" && !isSetsOwn)
+        if (gate == "user" || gate == "check")
         {
             y += 4.0f;
             line("your word", textX, smallScale, Theme::TextLightGray);
-            if (stepName == "ideas")
+            if (stepName == "look")
             {
                 wrapped(condition != "passed" ? "Pick one of the ideas below, with a word if you like. Or say what you "
                                                 "would rather see: Claude draws more."
@@ -4102,43 +4001,20 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
                 field("words", "a word with your pick (optional)", textWidth, nullptr);
                 y += fieldHeight + 4.0f;
             }
-            else if (stepName == "split")
+            else if (gate == "check")
             {
-                // The user's choice (G88 a): one model, or the parts cut
-                // from the look, each a model of its own.
-                bool hasParts = !detail.value("parts", nlohmann::json::array()).empty();
-                wrapped(condition != "passed"
-                            ? (hasParts ? "Its parts are cut: choose Parts to go on as their set, with a word if you "
-                                          "like."
-                                        : "Choose One model to go on as it is. For parts, drag a box over its look "
-                                          "for each, then choose Parts.")
-                            : "Chosen. A part cut or taken away asks it again.",
+                wrapped(condition != "passed" ? "Claude looks at it and passes it, saying what it saw. If something "
+                                                "should change, say what to mend: Claude reads it."
+                                              : "If something should change, say what to mend: Claude reads it.",
                         textX, textWidth, smallScale, Theme::TextGray);
-                nlohmann::json asParts = {{"kind", "split"}, {"choice", "parts"}, {"primary", hasParts}};
-                nlohmann::json asOne = {{"kind", "split"}, {"choice", "one"}, {"primary", !hasParts}};
-                float partsWidth = button("Parts", asParts, textX + textWidth);
-                float oneWidth = button("One model", asOne, textX + textWidth - partsWidth - 6.0f);
-                field("words", "a word with it (optional)", textWidth - partsWidth - oneWidth - 12.0f, nullptr);
-                y += fieldHeight + 4.0f;
             }
             else if (condition != "passed")
             {
-                // A set's part that meets its set's joints as it is passes its
-                // match as built, with none made to them (modelling-pipeline.md D12).
-                bool isMatchedPart = stepName == "match" && !parent.empty();
-                wrapped(isMatchedPart ? "Approve the part built to its set's joints, or pass it As built if it meets "
-                                        "them as it is; a word with it is kept with the date. Or say what to mend: "
-                                        "Claude reads it."
-                                      : "Approve, with a word if you like; it is kept with the date. Or say what to "
-                                        "mend: Claude reads it.",
+                wrapped("Approve, with a word if you like; it is kept with the date. Or say what to mend: Claude "
+                        "reads it.",
                         textX, textWidth, smallScale, Theme::TextGray);
                 nlohmann::json approve = {{"kind", "approve"}, {"step", stepName}, {"primary", true}};
                 float width = button("Approve", approve, textX + textWidth);
-                if (isMatchedPart)
-                {
-                    nlohmann::json asBuilt = {{"kind", "approve"}, {"step", stepName}, {"choice", "none"}};
-                    width += button("As built", asBuilt, textX + textWidth - width - 6.0f) + 6.0f;
-                }
                 field("words", "a word with it (optional)", textWidth - width - 6.0f, approve);
                 y += fieldHeight + 4.0f;
             }
@@ -4167,7 +4043,7 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
         bool numbersHeaded = false;
         for (const auto& [key, label] : numberNames)
         {
-            if (!numbers.contains(key))
+            if (!numbers.contains(key) || stepName == "look")
             {
                 continue;
             }
@@ -4206,37 +4082,16 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
         LayOutModellingStepView(step, textX, textWidth, y);
     };
     const nlohmann::json* chosen = nullptr;
-    const nlohmann::json* breakdown = nullptr;
     for (const nlohmann::json& step : steps)
     {
         if (StringOf(step, "step") == modelling.chosenStep)
         {
             chosen = &step;
         }
-        if (StringOf(step, "step") == "breakdown")
-        {
-            breakdown = &step;
-        }
-    }
-    // The build's card holds the breakdown (combined-modelling.md D41): at
-    // its top while the build waits on it, under the build's own once it has
-    // passed.
-    bool holdsBreakdown = chosen != nullptr && breakdown != nullptr && modelling.chosenStep == "build";
-    std::string breakdownCondition = breakdown != nullptr ? StringOf(*breakdown, "condition") : std::string();
-    bool isBreakdownFirst = holdsBreakdown && breakdownCondition != "passed" && breakdownCondition != "absent";
-    if (isBreakdownFirst)
-    {
-        layOutStep(*breakdown, "breakdown", true);
-        y += 10.0f;
-        line("build", textX, labelScale, Theme::TextLightGray);
     }
     if (chosen != nullptr)
     {
-        layOutStep(*chosen, modelling.chosenStep, false);
-    }
-    if (holdsBreakdown && !isBreakdownFirst)
-    {
-        layOutStep(*breakdown, "breakdown", true);
+        layOutStep(*chosen, modelling.chosenStep);
     }
 
     // The object's log, newest first, as the app's was: folded under its
@@ -4438,7 +4293,7 @@ void EditorUIProjectScene::DrawModellingStage(const glm::vec4& rect)
     // pointer against where the game was last drawn); the corners masked
     // round after it, the card's border drawn again over it. Only the stage
     // is ever drawn here: while it is not up (its model still being read,
-    // or not to be shown, as a set's parts not all baked), the card is
+    // or not to be shown, as a set's parts not all built), the card is
     // empty and the game's world is drawn nowhere (combined-modelling.md D51).
     float radius = Theme::RadiusPanel;
     BendGUI::DrawPanel(rect.x, rect.y, rect.z, rect.w, Theme::SceneBackground, radius);
@@ -4931,16 +4786,12 @@ void EditorUIProjectScene::PressModelling(const nlohmann::json& action)
             command = "run_model_step";
             RunModelStep(reply, object, step, false);
         }
-        else if (kind == "approve" || kind == "pick" || kind == "split")
+        else if (kind == "approve" || kind == "pick")
         {
             command = "approve_model_step";
             if (kind == "pick")
             {
-                step = "ideas";
-            }
-            if (kind == "split")
-            {
-                step = "split";
+                step = "look";
             }
             ApproveModelStep(reply, object, step, Trimmed(modelling.wordsField), StringOf(action, "choice"), "panel");
         }
@@ -5000,7 +4851,7 @@ void EditorUIProjectScene::UpdateModellingPresses()
             continue;
         }
         modelling.pressProblem.clear();
-        if (press.kind == "approve" || press.kind == "pick" || press.kind == "split")
+        if (press.kind == "approve" || press.kind == "pick")
         {
             modelling.wordsField.clear();
         }
@@ -5085,8 +4936,8 @@ void EditorUIProjectScene::LayOutModellingForm(float textX, float textWidth)
     std::snprintf(cut, sizeof(cut), "%.0f, %.0f, %.0f, %.0f", modelling.formCut.x, modelling.formCut.y,
                   modelling.formCut.z, modelling.formCut.w);
     wrapped(isPart ? "Its look is the box you drew, " + std::string(cut) +
-                         " in the look's pixels (left, top, right, bottom). Its brief and ideas are the set's; from "
-                         "its sheet on it is a model of its own."
+                         " in the look's pixels (left, top, right, bottom). Its brief is the set's; from its "
+                         "views on it is a model of its own, and you pass the set, not each part."
                    : "It starts at its brief: tell Claude in chat what it is for, and its design is written there with "
                      "you before anything is drawn.",
             smallScale, Theme::TextGray);
@@ -5137,7 +4988,7 @@ void EditorUIProjectScene::UpdateModellingView()
     }
 
     // What should stand on the model stage now (D8): the chosen object's
-    // build, bake, review or place model, while the panel is open on it with no form
+    // build, review, game or place model, while the panel is open on it with no form
     // and a game is open. The stage is a world of its own, so a run of the
     // game does not take it away; it is drawn in the Scene view only.
     GameHost* host = Contexts::Get<GameHost>();
@@ -5148,35 +4999,20 @@ void EditorUIProjectScene::UpdateModellingView()
     nlohmann::json size = nlohmann::json::array();
     const std::string& step = modelling.chosenStep;
     if (canShow && modelling.hasDetail && StringOf(modelling.detail, "name") == modelling.chosenObject &&
-        (step == "build" || step == "optimize" || step == "bake" || step == "review" || step == "match" ||
+        (step == "build" || step == "assemble" || step == "review" || step == "game" || step == "rig" ||
          step == "place"))
     {
         std::string root = StringOf(modelling.detail.value("where", nlohmann::json::object()), "root");
-        // The place step's own model once placed, else the bake it places.
-        std::vector<std::string> keys;
-        if (step == "build")
+        // The place step's own model once placed, else the game's it places.
+        std::vector<std::string> keys = {"build_model"};
+        if (step == "game" || step == "rig")
         {
-            keys = {"check_model"};
+            // The model cut to its budget, the one the game takes and the rig is made of.
+            keys = {"game_model"};
         }
-        else if (step == "optimize")
+        else if (step == "place")
         {
-            // The model cut to its budget, the one the game takes.
-            keys = {"optimize_model"};
-        }
-        else if (step == "bake" || step == "review")
-        {
-            // The review is of the bake (M5 c).
-            keys = {"bake_model"};
-        }
-        else if (step == "match")
-        {
-            // The part built to its set's joints, or its bake when it passed as built.
-            keys = {"match_model", "bake_model"};
-        }
-        else
-        {
-            // The optimized model it places, or the bake of an object optimized before the optimize came last.
-            keys = {"asset", "optimize_model", "bake_model"};
+            keys = {"asset", "game_model"};
         }
         for (const nlohmann::json& shown : modelling.detail.value("steps", nlohmann::json::array()))
         {
@@ -5199,7 +5035,7 @@ void EditorUIProjectScene::UpdateModellingView()
         size = modelling.detail.value("size", nlohmann::json::array());
     }
     // A set's place is its parts' (the user, 2026-12-06: "tek parça olması
-    // yerine, diğer parçaların birleşimi olsun"): its parts' bakes shown
+    // yerine, diğer parçaların birleşimi olsun"): its parts' builds shown
     // where its assembly puts them, not a model of one piece.
     bool isSetsPlace = step == "place" && canShow && modelling.hasDetail &&
                        StringOf(modelling.detail, "name") == modelling.chosenObject &&

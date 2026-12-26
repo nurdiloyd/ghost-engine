@@ -123,7 +123,7 @@ namespace
     // there or a refusal red, never run or waiting grey.
     glm::vec4 StateColor(const std::string& state)
     {
-        // A node's states, and the breakdown step's words (D41).
+        // A node's states, and a step's words.
         if (state == "fresh" || state == "kept" || state == "set" || state == "passed" || state == "passed elsewhere")
         {
             return Theme::StatusConnected;
@@ -261,9 +261,8 @@ namespace
         std::string objectState;
         std::string objectWord;
         float dotsHeight = 0.0f;
-        // The object's breakdown STEP, the first box of the build's inside
-        // (combined-modelling.md D41): its state is the step's condition,
-        // whether the object waits on it now and whether its file is
+        // One of the object's steps (D43): its state is the step's condition,
+        // whether the object waits on it now and whether its files are
         // written, and its click opens the step's own card.
         bool isStep = false;
         bool isTurn = false;
@@ -604,9 +603,7 @@ nlohmann::json EditorUIProjectScene::ModellingStepsGraph() const
     // The step map told as the build's graph is (combined-modelling.md D43):
     // each step a node of type step, the ports and wires the pipeline tells
     // (steps_graph: what a step makes, and what it reads that another step
-    // makes), its condition, turn and picture as the detail reads them. The
-    // breakdown is no box: the build says its state while it waits, fails or
-    // is stale, and its card holds it (D41).
+    // makes), its condition, turn and picture as the detail reads them.
     const nlohmann::json& detail = modelling.detail;
     nlohmann::json told = {{"object", modelling.chosenObject},
                            {"recipe", "steps"},
@@ -638,22 +635,6 @@ nlohmann::json EditorUIProjectScene::ModellingStepsGraph() const
         std::string why = TextAt(step, "why");
         bool isTurn = next == id;
         bool isMade = step.value("made", false);
-        std::string type = "step";
-        if (id == "build" && stepOf.count("breakdown") > 0)
-        {
-            const nlohmann::json& breakdown = *stepOf["breakdown"];
-            std::string held = TextAt(breakdown, "condition");
-            bool isHeldShown = held != "passed" && held != "absent" &&
-                               (next == "breakdown" || held == "failed" || held == "stale" || held == "rejected");
-            if (isHeldShown)
-            {
-                condition = held;
-                why = TextAt(breakdown, "why");
-                isTurn = next == "breakdown";
-                isMade = breakdown.value("made", false);
-                type = "step, its breakdown";
-            }
-        }
         nlohmann::json inputs = nlohmann::json::object();
         nlohmann::json in = nlohmann::json::object();
         nlohmann::json inOrder = nlohmann::json::array();
@@ -674,7 +655,7 @@ nlohmann::json EditorUIProjectScene::ModellingStepsGraph() const
             outOrder.push_back(TextAt(made, "port"));
         }
         nlohmann::json node = {{"id", id},
-                               {"type", type},
+                               {"type", "step"},
                                {"runs", "step"},
                                {"of", "step"},
                                {"condition", condition},
@@ -961,7 +942,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         if (node.contains("step") && node["step"].is_object())
         {
             box.isStep = true;
-            box.opensGraph = isSteps && id == "build" && ModellingObjectHasRecipe();
+            box.opensGraph = isSteps && (id == "build" || id == "assemble") && ModellingObjectHasRecipe();
             box.isTurn = node["step"].value("turn", false);
             box.isMade = node["step"].value("made", false);
         }
@@ -1197,13 +1178,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         std::vector<std::vector<int>> columns((size_t)lastRank + 1);
         for (int index = 0; index < (int)boxes.size(); ++index)
         {
-            // The breakdown's box is in no column: it stands over the first
-            // (D41), so a map laid by hand keeps its places. On the step map
-            // every box is a step's, each in its column (D43).
-            if (isSteps || !boxes[index].isStep)
-            {
-                columns[(size_t)boxes[index].rank].push_back(index);
-            }
+            columns[(size_t)boxes[index].rank].push_back(index);
         }
         // Each column ordered by where what it reads, and then what reads it,
         // stands in theirs: fewer wires cross.
@@ -1355,7 +1330,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     // became a drag is the box's click.
     float areaLeft = x + inset;
     glm::vec2 pointerNow((float)BendGUI::PointerX(), (float)BendGUI::PointerY());
-    // A node's card, or the breakdown's step card over the graph (D41).
+    // A node's card, or a step's card over the map.
     bool isPointerOverCard = (modelling.graphCardRect.z > 0.0f &&
                               IsInside(RectJson(modelling.graphCardRect.x, modelling.graphCardRect.y,
                                                 modelling.graphCardRect.z, modelling.graphCardRect.w),
@@ -1540,26 +1515,6 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
             }
         };
         layColumns(columns);
-        // The breakdown's box over the first column, on the grid, a cell
-        // above its first box (D41): where the build begins, nothing else
-        // moved by it.
-        float firstTop = 0.0f;
-        if (!columns.empty() && !columns[0].empty())
-        {
-            firstTop = boxes[columns[0][0]].at.y;
-            for (int index : columns[0])
-            {
-                firstTop = std::min(firstTop, boxes[index].at.y);
-            }
-        }
-        for (GraphBox& box : boxes)
-        {
-            if (box.isStep && !isSteps)
-            {
-                float above = firstTop - box.height / scale - grid;
-                box.at = glm::vec2(0.0f, std::floor(above / grid) * grid);
-            }
-        }
         // A node the user put somewhere stands there, whatever its column;
         // the map is as large as all of them need, its least corner the
         // content's. A box held counts where it stood when it was taken
@@ -1861,12 +1816,8 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     std::string toggledGroup;
     for (GraphBox& box : boxes)
     {
-        // The breakdown's box is chosen while its step's card is open (D41).
-        // On the step map the build's box is chosen with the breakdown's card
-        // too, which it holds (D41, D43).
-        bool isChosen = box.isStep ? (modelling.chosenStep == box.id ||
-                                      (isSteps && box.id == "build" && modelling.chosenStep == "breakdown")) &&
-                                         modelling.isStepCardOpen
+        // A step's box is chosen while its card is open.
+        bool isChosen = box.isStep ? modelling.chosenStep == box.id && modelling.isStepCardOpen
                         : isObjects ? box.id == "new" && modelling.form == ModellingPanel::Form::Object
                                     : box.id == modelling.graphCard;
         glm::vec4 stroke = Theme::Border;
@@ -2383,9 +2334,8 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     }
     else if (!clickedBox.empty() && !isDragLetGo && isStepBox(clickedBox))
     {
-        // A step's box opens the step's own card, Approve and Fix on it: the
-        // breakdown's in the build's graph (D41), every step's on the step
-        // map (D43); its click again shuts it.
+        // A step's box opens the step's own card, Approve and Fix on it, on
+        // the step map (D43); its click again shuts it.
         // The build's box, when its build is a recipe, pressed twice in a
         // short while opens its graph (D57), as a part's is entered.
         bool opensGraph = false;
@@ -2407,9 +2357,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         }
         else
         {
-            bool isOpen = modelling.isStepCardOpen &&
-                          (modelling.chosenStep == clickedBox ||
-                           (isSteps && clickedBox == "build" && modelling.chosenStep == "breakdown"));
+            bool isOpen = modelling.isStepCardOpen && modelling.chosenStep == clickedBox;
             commands->Execute("show_modelling_panel", {{"step", isOpen ? "" : clickedBox}}, "click");
         }
     }
