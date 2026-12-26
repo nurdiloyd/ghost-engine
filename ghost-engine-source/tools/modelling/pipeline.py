@@ -135,7 +135,6 @@ SHEET_SAYS = {
 }
 
 
-VIEWS_UNLESS_SAID = ("front", "left", "back")
 COUNTS = {1: "One view", 2: "Two separate views", 3: "Three separate views"}
 # What a plan's line says after its name: which way round it lies.
 PLAN_LINES = {"top": ": straight down from directly above, its front edge at the bottom of the view, its left end on "
@@ -145,12 +144,13 @@ PLAN_LINES = {"top": ": straight down from directly above, its front edge at the
 
 
 def SheetViews(look):
-    """What the views' prompt says of its views: the look's "views", up to three that matter for the object and that
-    the look does not show, each a line with what the look's own word for it says it shows and hides ("left": "the
+    """What the views' prompt says of its views: the look's "views", up to three, which the object's agent chooses,
+    each a line with what the look's own word for it says it shows and hides ("left": "the
     panel's thin edge")."""
-    views = look.get("views") or VIEWS_UNLESS_SAID
-    if not isinstance(views, (list, tuple)) or not all(isinstance(view, str) for view in views):
-        raise PipelineError("the look's \"views\" is a list of up to three of " + ", ".join(sheetviews.VIEW_NAMES))
+    views = look.get("views")
+    if not views or not isinstance(views, (list, tuple)) or not all(isinstance(view, str) for view in views):
+        raise PipelineError("the look's \"views\" is a list of up to three of {0}, which its agent chooses".format(
+            ", ".join(sheetviews.VIEW_NAMES)))
     try:
         sheetviews.LayoutNamed(",".join(views))
     except SystemExit as error:

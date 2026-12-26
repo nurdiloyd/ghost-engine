@@ -264,19 +264,16 @@ def CutViews(thing):
 
 
 # ---- build and game: the object's build script in Blender, or a set's parts put together
-def RunScript(thing, step, out_key, stats_key, model_key, bake, dry_run, budget=None, joints=None):
+def RunScript(thing, step, out_key, stats_key, model_key, bake, dry_run, budget=None):
     """The build script run into out_key.  With a budget (the game's model, when object.json asks for
     one) it is told --budget N and makes the model the game draws of about so many triangles, its maps baked from the
-    full model; without one (the build) it makes the full model.  With joints (a set's part) it is told --match <the set's
-    joints as a JSON file> and builds the part to them where its drawing differs."""
+    full model; without one (the build) it makes the full model. """
     out = thing.PathOf(out_key)
     stats = thing.PathOf(stats_key)
     command = [Blender(thing.root), "-b", "--factory-startup", "-t", "4", "--python", thing.PathOf("script"), "--",
                "--out", out]
     if budget is not None:
         command += ["--budget", str(int(budget))]
-    if joints is not None:
-        command += ["--match", joints]
     if not bake:
         command += ["--nobake"]
     elif thing.data.get("texture"):
@@ -300,16 +297,8 @@ def RunScript(thing, step, out_key, stats_key, model_key, bake, dry_run, budget=
     return numbers
 
 
-def JointsOf(thing, dry_run=False):
-    """The part's set's joints written where its build script reads them, or None when it has none to meet."""
-    if not thing.HasJoints() or thing.data.get("joined"):
-        return None
-    return WriteJoints(thing, dry_run)
-
-
 def Build(thing, dry_run=False, **unused):
-    return RunScript(thing, "build", "build_folder", "build_stats", "build_model", True, dry_run,
-                     joints=JointsOf(thing, dry_run))
+    return RunScript(thing, "build", "build_folder", "build_stats", "build_model", True, dry_run)
 
 
 def Assemble(thing, dry_run=False, **unused):
@@ -349,26 +338,14 @@ def Prepare(thing, dry_run=False, **unused):
         with open(thing.PathOf("game_stats"), encoding="utf-8") as file:
             numbers = json.load(file)
     else:
-        joints = WriteJoints(thing, dry_run) if thing.HasJoints() else None
         numbers = RunScript(thing, "prepare", "game_folder", "game_stats", "game_model", True, dry_run,
-                            budget=thing.data["budget"], joints=joints)
+                            budget=thing.data["budget"])
     if not dry_run and not os.path.exists(thing.PathOf("game_model")):
         return numbers
     if not dry_run and os.path.exists(thing.PathOf("build_stats")):
         with open(thing.PathOf("build_stats"), encoding="utf-8") as file:
             numbers["full_tris"] = json.load(file).get("tris")
     return numbers
-
-
-def WriteJoints(thing, dry_run=False):
-    """The part's set's joints written where its build script reads them, {drafts}/check/joints.json: its path."""
-    joints = thing.SetJoints()
-    path = thing.PathOf("joints")
-    if not dry_run:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps(joints, indent=1, sort_keys=True) + "\n")
-    return path
 
 
 # ---- place: the game's model into the game's assets; the scene is placed by hand, in an editor
