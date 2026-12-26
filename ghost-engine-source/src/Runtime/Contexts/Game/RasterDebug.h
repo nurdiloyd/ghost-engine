@@ -29,9 +29,9 @@ struct RasterDebugSettings
     // the fill's one colour, as before.
     bool skyCube = true;
     // The world drawn into that cube round the camera, a face a frame: the
-    // ground and the objects a metal and a sky reflection show, under the
-    // horizon too where the cube holds ground (graphics-quality.md M3); off,
-    // the sky alone.
+    // ground, the objects and the sea a metal and a sky reflection show, under
+    // the horizon too where the cube holds ground (graphics-quality.md M3);
+    // off, the sky alone.
     bool worldCube = true;
     // The fill taken from that cube where it holds ground: the light from
     // every way a face looks (graphics-quality.md M5's list); off, the

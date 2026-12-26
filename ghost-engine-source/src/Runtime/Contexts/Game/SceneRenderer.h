@@ -1172,7 +1172,8 @@ private:
     // (graphics-quality.md M3), a face a frame: the sky cube's face, then
     // the ground (WorldCubeGround) and every placed object over it, lit by the sun and the
     // fill and hazed as the picture is, without textures' detail (a
-    // texture's mean colour) or shadows but the ground's far shadow. What a
+    // texture's mean colour) or shadows but the ground's far shadow, and the
+    // sea where it is what lies under the camera (SeaShareUnder). What a
     // metal and a sky reflection read in place of the sky cube once each
     // face has been drawn.
     void UpdateWorldCube(const glm::vec3& cameraEye, const glm::vec3& sunDirection, const glm::vec3& sunLight,
@@ -1255,8 +1256,9 @@ private:
     // How many faces have been drawn since the cube was made: it is read
     // once all six have.
     int worldCubeFacesDrawn = 0;
-    // Whether the last face drawn held ground, so the cube is read under the
-    // horizon too.
+    // Whether the face under the camera held anything when it was last drawn,
+    // so the cube is read under the horizon too and gives the fill: always
+    // over a heightfield's ground and over the sea.
     bool worldCubeHasGround = false;
     GLuint skyCubeTexture = 0;
     GLuint skyCubeFramebuffer = 0;
@@ -1777,6 +1779,16 @@ private:
         float hazeDistance = 1000.0f;
     };
     void DrawSea(int targetWidth, int targetHeight, const SeaFrame& frame);
+    // The scene's sea, its numbers held in range, the frame's own (the view,
+    // the sun, the haze) left as they are; false for a scene with none.
+    static bool ReadSea(const EnvironmentSpec& environment, SeaFrame& outSea);
+    // How much of the ground under the camera the sea is, for the world cube
+    // (UpdateWorldCube): all of it over open water; none over a heightfield's
+    // land, whose light is as it was tuned with the land alone in the cube;
+    // and over the ground a heightfield has under the water the share of it
+    // the water hides there, so the cube goes over from the one to the other
+    // as the camera leaves the shore.
+    float SeaShareUnder(const SeaFrame& sea, const glm::vec3& cameraEye) const;
     bool EnsurePostResources(int targetWidth, int targetHeight);
     void ReleasePostTargets();
     // The light's alpha set back to nothing wherever the frame has drawn

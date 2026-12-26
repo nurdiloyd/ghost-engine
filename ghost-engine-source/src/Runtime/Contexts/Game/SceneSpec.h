@@ -1229,7 +1229,9 @@ struct EnvironmentSpec
     // light the sky over the horizon gives, so the sea darkens as the day
     // goes; the air's haze lies over it as over the ground. `seaGlitter` is
     // how bright the sun's glitter is, times the sky's light, and
-    // `seaReflection` how much of what Fresnel says is reflected.
+    // `seaReflection` how much of what Fresnel says is reflected. Under a
+    // physical sky it counts as ground where it lies under the camera, in
+    // either view: what stands is lit from below by it and mirrors it.
     bool hasSea = false;
     float seaLevel = 0.0f;
     glm::vec3 seaDeepColor = glm::vec3(0.03f, 0.14f, 0.24f);
