@@ -92,7 +92,7 @@ its place step (Sands' G88 f).
 | look | candidate looks drawn from the brief at 1K, four at a time (`ideas/idea-NN.jpg`, laid as `ideas.jpg`); the one picked is copied as the look (`look-crop.jpg`), the only reference from here on | **the user's pick** of one |
 | views | the look from up to three other sides, those that matter for the object ("The sheet's views", below): one Nano Banana edit of it at 4K, each view cut out of it (`views/<view>.jpg`) | a check |
 | build | the build script at full detail, the wear baked to colour, normal, ORM, exported (`{drafts}/build/`); a part of a set with joints is told them (`--match`, below) | its numbers: n-gons, its maps, its materials, a vehicle's wheels, a part's joints |
-| assemble | a set's only, in place of the build: its parts' models put together where its assembly says | its numbers: the parts against one another |
+| assemble | a set's only, in place of the build: its parts' models put together | its numbers: n-gons |
 | review | the model beside the look from the look's own angle (`review-look.jpg`) and beside the views (`review.jpg`) | **the user's words**; a part's, a check |
 | game | the model the game draws (`{drafts}/optimize/`), laid beside the full one (`optimize.jpg`): the full model as it is, or, when `object.json`'s `"budget"` asks for one of so many triangles, the build script again with `--budget`, its maps baked from the full model; a set's is its parts' | its numbers (n-gons, maps, materials), then a check |
 | rig | a character's only: the game's model rigged and animated by the project's rig, outside the pipeline ("A character placed", below) | its numbers: the rigged model is there and made of the game's model as it is now |
@@ -244,7 +244,7 @@ button counting seconds while it runs and the object's other buttons
 resting meanwhile. A drawing step has no Run: it costs money, and Claude
 runs it once the user says so in chat. + New, a node of the objects'
 map, opens a new object's form; a box dragged over a set's passed look opens a new
-part's, with its cut. A set's steps from its assembling to its place show its assembly.
+part's, with its cut.
 Each press runs its command's own function on a thread, via `panel`, is
 logged as `[Command] <name> (panel)`,
 and `get_state`'s `editor.modelling.presses` lists them with their answers.
@@ -336,14 +336,13 @@ part is cut for the game once the user has passed the set's review. The
 set's game passes on its parts'. A vehicle's parts are put in the game by
 the set's own place, through its rig, and have no place of their own.
 
-`assembly.json` (`pipeline.py assemble <set> <part> --at along across up
---turn deg`) says where each part sits (with `--again`, one more place
-for a part that stands more than once, as the campus's forecourt side
-before each wing: its entry becomes a list, and the assembling,
-`place_model` and `view_model` put its model at each). The assembling
-puts the parts' models there as one (`assemble.py`, in Blender), and the
-pairs object.json's `"fit"` names
-are held against one another (`fit.py`). A set is placed as its parts
+The assembling puts the parts' models together as one (`assemble.py`, in
+Blender), each as it was built, at the set's own origin. An agent that
+wants a part elsewhere puts it there: `pipeline.py assemble <set> <part>
+--at along across up --turn deg`, kept in the set's `assembly.json`
+(with `--again`, one more place for a part that stands more than once, as
+the campus's forecourt side before each wing), which the assembling,
+`place_model` and `view_model` follow. A set is placed as its parts
 (the user, 2026-12-06: "tek parça olması yerine, diğer parçaların
 birleşimi olsun"): its place step reads its review, its assembly and each
 part's model in the game (each placed by the part's own step), copies no
@@ -490,31 +489,6 @@ another part's fails the step. object.json's `"wheels"` names the
 steered parts (by default `wheel_f*`) and `lock_degrees` (by default
 45): the inner wheel's at the game's tightest turn, atan(wheelbase /
 (radius - track / 2)) from the game's tightest turn (Sands' Core's `tightTurnRadiusMillimetres`).
-
-## A set's parts against one another
-
-No view of the sheet shows a part sunk into another: Sands' Sand Officer's vest, put on a body modelled
-to the vest's own outline, went 52 mm into its chest, and every step
-passed. A set's assembling also runs `fit.py` on the assembled model: each
-part (the meshes under the empty of its name) against each other, how
-much of each lies inside the other and how deep, and how near the two
-come. A point is inside a part when most rays from it, along the axes
-and to the cube's corners, first meet the part from behind; a point
-outside the part's box is outside it (the nearest face's side alone read
-a body's points far below an eye's open shell as 716 mm inside it).
-Every pair is told in `{drafts}/check/fit.json`, and the status
-line gives the deepest; the pairs object.json's `"fit"` names are judged:
-
-```json
-"fit": {"pairs": [{"parts": ["sand_officer_vest", "sand_officer_body"], "inside_mm": 2},
-                  {"parts": ["sand_officer_eyes", "sand_officer_head"], "gap_mm": [-30, 2]},
-                  {"parts": ["sand_officer_head", "sand_officer_body"], "gap_mm": [18, 42]}]}
-```
-
-`inside_mm` is the deepest the first part may go into the second;
-`gap_mm` the nearest the two may come, at least and at most, less than
-nothing where one goes into the other (eyes set into a head). A pair
-named nowhere is not judged (a campus's forecourt runs under its wings).
 
 ## A vehicle placed
 

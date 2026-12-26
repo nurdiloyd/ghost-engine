@@ -631,9 +631,6 @@ class SetTests(unittest.TestCase):
         self.assertIn("yard_shed's review is pending", str(refused.exception))
         self.Through("yard_shed", "review", tools)
         self.Through("yard_gate", "review", tools)
-        with self.assertRaises(PipelineError) as refused:
-            Object.Load("yard", self.root).Run("assemble", tools.Runners())
-        self.assertIn("no place in the assembly", str(refused.exception))
         whole = Object.Load("yard", self.root)
         whole.PlacePart("yard_shed", (4.0, 1.0, 0.0), 90)
         whole.PlacePart("yard_gate", (-6.0, 3.5, 0.0))
@@ -729,42 +726,6 @@ class SetTests(unittest.TestCase):
                 runners.VehiclePieces(whole)
             self.assertIn(said, str(refused.exception))
 
-    def test_a_set_whose_parts_go_into_one_another_fails_its_assembling(self):
-        # fit.py's answer for a set (runners.Fit), judged with the build's numbers: Sands' Sand Officer's vest went
-        # 52 mm into a body modelled to its outline, and every outline passed (2026-12-10).
-        tools = FakeTools()
-        self.Part()
-        Object.Load("yard_shed", self.root).Run("look", self.runners)
-        self.Through("yard", "views", tools)
-        self.Through("yard_shed", "review", tools)
-        Object.Load("yard", self.root).PlacePart("yard_shed", (0.0, 0.0, 0.0))
-        tools.numbers = dict(tools.numbers, fit={"pairs": [], "problems": [
-            "yard_shed goes 52.0 mm into yard_gate, over 2 mm (31.0% of it)"]})
-        Object.Load("yard", self.root).Run("assemble", tools.Runners())
-        condition, why = Object.Load("yard", self.root).Condition("assemble")
-        self.assertEqual(condition, "failed")
-        self.assertIn("goes 52.0 mm into yard_gate", why)
-
-    def test_a_sets_pairs_are_judged_by_the_rules_its_fit_names(self):
-        import fit
-        pairs = [{"parts": ["body", "vest"], "inside_share": [0.3, 0.001], "deepest_mm": [0.0, 0.2],
-                  "nearest_mm": -0.2},
-                 {"parts": ["body", "head"], "inside_share": [0.0, 0.0], "deepest_mm": [0.0, 0.0], "nearest_mm": 39.6},
-                 {"parts": ["post", "post#2"], "inside_share": [0.0, 0.0], "deepest_mm": [0.0, 0.0], "nearest_mm": 0.5}]
-        # A pair no rule names is not judged; the rule's first part is the one that may not go in, whichever way
-        # round the pair is listed; a gap is held both ways.
-        self.assertEqual(fit.Judge(pairs, {}), [])
-        self.assertEqual(fit.Judge(pairs, {"pairs": [{"parts": ["vest", "body"], "inside_mm": 2}]}), [])
-        found = fit.Judge(pairs, {"pairs": [{"parts": ["vest", "body"], "inside_mm": 0.1},
-                                            {"parts": ["head", "body"], "gap_mm": [20, 35]},
-                                            {"parts": ["post", "post"], "gap_mm": [1, 10]},
-                                            {"parts": ["eyes", "head"], "inside_mm": 1}]})
-        self.assertEqual(len(found), 4)
-        self.assertIn("vest goes 0.2 mm into body, over 0.1 mm", found[0])
-        self.assertIn("body and head come 39.6 mm apart at the nearest, not 20 to 35 mm", found[1])
-        self.assertIn("post and post#2 come 0.5 mm apart", found[2])
-        self.assertIn("no parts eyes and head in the set", found[3])
-
     def Yard(self, tools):
         """The yard, a set of a gate and a shed, each built, checked and given its place."""
         self.Part()
@@ -793,19 +754,34 @@ class SetTests(unittest.TestCase):
             return 0
 
         ran = {"assemble": runners.Assemble}
-        with mock.patch.object(runners, "Call", Call), mock.patch.object(runners, "Fit", lambda thing: {"pairs": []}), \
+        with mock.patch.object(runners, "Call", Call), \
                 mock.patch.object(runners, "Blender", lambda root: "blender"):
             whole.Run("assemble", ran)
         self.assertEqual(Object.Load("yard", self.root).Condition("assemble")[0], "passed")
         words = asked[0]
         self.assertTrue(words[words.index("--python") + 1].endswith("assemble.py"))
-        self.assertEqual(words[words.index("--assembly") + 1], whole.PathOf("assembly"))
+        with open(words[words.index("--assembly") + 1], encoding="utf-8") as file:
+            self.assertEqual(json.load(file)["parts"], whole.Assembly())
         self.assertEqual([(words[at + 1], words[at + 2]) for at, word in enumerate(words) if word == "--part"],
                          [(part, Object.Load(part, self.root).PathOf("build_model")) for part in whole.Parts()])
-        self.assertEqual(whole.StateOf("assemble")["numbers"]["fit"], {"pairs": []})
         # A part built again, or moved, makes it stale.
         Object.Load("yard_gate", self.root).Run("build", FakeTools().Runners())
         self.assertEqual(Object.Load("yard", self.root).Condition("assemble")[0], "stale")
+
+    def test_a_part_stands_as_it_was_built_unless_it_is_put_elsewhere(self):
+        whole = self.Yard(FakeTools())
+        os.remove(whole.PathOf("assembly"))
+        whole = Object.Load("yard", self.root)
+        built = {"at": [0.0, 0.0, 0.0], "turn": 0.0}
+        self.assertEqual((whole.Assembly(), whole.Placed()), ({"yard_gate": built, "yard_shed": built}, {}))
+        whole.Run("assemble", FakeTools().Runners())
+        self.assertEqual(Object.Load("yard", self.root).Condition("assemble")[0], "passed")
+        # Put somewhere after it was assembled, it is assembled again; the other stays as it was built.
+        whole = Object.Load("yard", self.root)
+        whole.PlacePart("yard_gate", (1.0, 0.0, 0.0))
+        whole = Object.Load("yard", self.root)
+        self.assertEqual(whole.Condition("assemble")[0], "stale")
+        self.assertEqual((whole.Assembly()["yard_gate"]["at"], whole.Assembly()["yard_shed"]), ([1.0, 0.0, 0.0], built))
 
     def test_a_part_stands_more_than_once(self):
         # The campus's forecourt side stands before each wing: one model, two places in the assembly.

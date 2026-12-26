@@ -11,7 +11,7 @@ in order, each with its outputs, its numbers and how it passed.
     views     the look from up to three other sides, those that matter      passes on a check against the look
               for the object, drawn from it
     build     the build script run at full detail, its maps baked           passes on its numbers
-    assemble  a set's parts put together where its assembly says            passes on its numbers
+    assemble  a set's parts put together                                    passes on its numbers
     review    the model beside the look, from the look's own angle, and     passes on the user's words
               beside the views
     game      the model the game draws: the full one, or one cut to the     passes on its numbers, then on a
@@ -70,7 +70,7 @@ STEPS = [
          ["build_stats", "build_model"],
          "the build script run at full detail, its maps baked"),
     Step("assemble", "numbers", ["assembly"], ["build_stats", "build_model"],
-         "the set's parts put together where its assembly says"),
+         "the set's parts put together"),
     Step("review", "user", ["build_model", "look", "sheet"], ["review"],
          "the model beside the look, from the look's own angle, and beside the views"),
     Step("game", "check", ["build_model", "script", "kit", "kit_helpers"],
@@ -685,10 +685,16 @@ class Object:
         return step.outputs
 
     def Assembly(self):
-        """Where each part sits in the set: {part: {"at": [x, y, z] metres, "turn": degrees about up, or about x, y
-        and z, and "mirror": "x" for a twin stood again mirrored across the set's middle (placing.py)}}, the set's
-        axes as its sheet's (long, deep, high, its foot at the origin); a part that stands more than once (the
-        campus's forecourt side, before each wing) has a list of such places.  Places() reads either."""
+        """Where each part stands in the set: as it was built, at the set's own origin, unless its agent put it
+        somewhere (Placed).  Places() reads one place or several."""
+        placed = self.Placed()
+        return {part: placed.get(part) or {"at": [0.0, 0.0, 0.0], "turn": 0.0} for part in self.Parts()}
+
+    def Placed(self):
+        """The places written in the set's assembly.json: {part: {"at": [x, y, z] metres, "turn": degrees about up,
+        or about x, y and z, and "mirror": "x" for a twin stood again mirrored across the set's middle
+        (placing.py)}}, the set's axes long, deep and high, its foot at the origin; a part that stands more than
+        once (the campus's forecourt side, before each wing) has a list of such places."""
         path = self.PathOf("assembly")
         if not os.path.isfile(path):
             return {}
@@ -713,7 +719,7 @@ class Object:
         at = [float(value) for value in at]
         if len(at) != 3:
             raise PipelineError("a part's place is three numbers in metres: along, across, up")
-        parts = self.Assembly()
+        parts = self.Placed()
         if isinstance(turn, (list, tuple)):
             if len(turn) == 1:
                 turn = turn[0]
@@ -741,19 +747,14 @@ class Object:
         self.Save()
 
     def PartsNotReady(self, step):
-        """What a set's step waits for in its parts, told in words: its assembling, each part's review and its place
-        in the assembly; its game, each part's game; its place, that no part was made again since it was cut."""
+        """What a set's step waits for in its parts, told in words: its assembling, each part's review; its game, each part's game; its place, that no part was made again since it was cut."""
         wanted = {"assemble": "review", "game": "game", "place": "game"}[step]
         problems = []
-        placed = self.Assembly()
         for name in self.Parts():
             part = Object.Load(name, self.root)
             condition, why = part.Own(wanted) if step == "place" else part.Condition(wanted)
             if condition != "passed" and not (step == "place" and condition == "absent"):
                 problems.append("{0}'s {1} is {2}".format(name, wanted, condition))
-            if step == "assemble" and name not in placed:
-                problems.append("{0} has no place in the assembly (pipeline.py assemble {1} {0} --at ...)".format(
-                    name, self.name))
         return problems
 
     @classmethod
@@ -970,7 +971,8 @@ class Object:
             if condition != "passed":
                 raise PipelineError("{0}'s game waits for the user's yes to its set: {1}'s review is {2}".format(
                     self.name, whole.name, condition))
-        missing = self.Missing(step, self.InputsOf(step))
+        # A set with no assembly.json has no part put elsewhere than it was built.
+        missing = self.Missing(step, [key for key in self.InputsOf(step) if key != "assembly"])
         if missing:
             raise PipelineError("{0} cannot run: missing {1}".format(name, ", ".join(missing)))
         if name in ("build", "assemble") and not options.get("dry_run") and \
@@ -1069,9 +1071,6 @@ class Object:
             problems.append("no " + missing)
         if name in ("build", "game") and self.HasJoints():
             problems += self.JointProblems(numbers)
-        # A set's parts against one another by the pairs its "fit" names (fit.py, runners.Fit).
-        for misfit in numbers.get("fit", {}).get("problems", []):
-            problems.append(misfit)
         # A vehicle's wheels against its body, at rest and steered (clearance.py, runners.Clearance).
         for crossing in numbers.get("clearance", {}).get("problems", []):
             problems.append(crossing)

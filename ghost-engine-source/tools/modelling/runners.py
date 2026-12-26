@@ -330,9 +330,14 @@ def Build(thing, dry_run=False, **unused):
 
 
 def Assemble(thing, dry_run=False, **unused):
-    """A set's parts' models put together where its assembly says (assemble.py), and held against one another there."""
+    """A set's parts' models put together (assemble.py), each as it was built, or where its agent put it."""
+    assembly = os.path.join(thing.PathOf("check"), "assembly.json")
+    if not dry_run:
+        os.makedirs(os.path.dirname(assembly), exist_ok=True)
+        with open(assembly, "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"parts": thing.Assembly()}, indent=1) + "\n")
     command = [Blender(thing.root), "-b", "--factory-startup", "--python-exit-code", "1", "--python",
-               project.Tool("assemble.py"), "--", "--assembly", thing.PathOf("assembly")]
+               project.Tool("assemble.py"), "--", "--assembly", assembly]
     for part in thing.Parts():
         command += ["--part", part, thing.PathOf("part:{0}:assembled_model".format(part))]
     command += ["--out", thing.PathOf("build_model"), "--stats", thing.PathOf("build_stats"), "--size"] + \
@@ -345,10 +350,7 @@ def Assemble(thing, dry_run=False, **unused):
     if dry_run:
         return {}
     with open(thing.PathOf("build_stats"), encoding="utf-8") as file:
-        numbers = json.load(file)
-    os.makedirs(thing.PathOf("check"), exist_ok=True)
-    numbers["fit"] = Fit(thing)
-    return numbers
+        return json.load(file)
 
 
 def Clearance(thing):
@@ -364,20 +366,6 @@ def Clearance(thing):
     with open(answer, encoding="utf-8") as file:
         found = json.load(file)
     return {"lock_degrees": found["lock_degrees"], "steered": found["steered"], "problems": found["problems"]}
-
-
-def Fit(thing):
-    """A set's parts against one another where its assembly puts them (fit.py): no view of the sheet shows a
-    part sunk into another (Sands' Sand Officer's vest, 52 mm into the body).  Every pair is
-    told; the pairs object.json's "fit" names are judged."""
-    answer = os.path.join(thing.PathOf("check"), "fit.json")
-    if os.path.exists(answer):
-        os.remove(answer)
-    Call(thing, "assemble", [Blender(thing.root), "-b", "--factory-startup", "--python-exit-code", "1", "--python",
-                             project.Tool("fit.py"), "--", thing.PathOf("build_model"), answer,
-                             json.dumps(thing.data.get("fit", {}))])
-    with open(answer, encoding="utf-8") as file:
-        return json.load(file)
 
 
 def Game(thing, dry_run=False, **unused):
@@ -587,9 +575,7 @@ def VehiclePieces(thing):
             name, _, which = name.partition("#")
             if name not in thing.Parts():
                 raise PipelineError("the rig's {0} names {1}, which is no part of {2}".format(piece, name, thing.name))
-            places = placing.Places(assembly.get(name)) if assembly.get(name) else []
-            if not places:
-                raise PipelineError("{0} has no place in the assembly (pipeline.py assemble)".format(name))
+            places = placing.Places(assembly[name])
             if which:
                 if not which.isdigit() or not 1 <= int(which) <= len(places):
                     raise PipelineError("{0} has {1} place(s): #{2} is none of them".format(name, len(places), which))

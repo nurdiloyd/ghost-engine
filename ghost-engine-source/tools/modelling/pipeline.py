@@ -57,12 +57,10 @@ def ShowStatus(thing, as_json):
                                             else "cut {0} of its look".format(summary["cut"])))
     if summary["parts"]:
         print("  a set of " + ", ".join(summary["parts"]))
-        for part in summary["parts"]:
-            places = Object.Places(summary["assembly"].get(part))
+        for part, places in thing.Placed().items():
             print("    {0:<20} {1}".format(part, "; ".join("at {0} m, turned {1} degrees{2}".format(
                 place["at"], place.get("turn", 0.0), ", and its mirrored twin" if place.get("mirror") else "")
-                for place in places) if places
-                else "no place yet (pipeline.py assemble)"))
+                for place in Object.Places(places))))
     for row in summary["steps"]:
         line = "  [{0}] {1:<9} {2:<8}".format(MARKS[row["condition"]], row["step"], row["condition"])
         if row["passed"] and row["condition"] == "passed":
@@ -84,12 +82,6 @@ def ShowStatus(thing, as_json):
                 line += " approved in the " + passed["via"]
             elif row["numbers"].get("tris") is not None:
                 line += " {0} triangles".format(row["numbers"]["tris"])
-                if row["numbers"].get("fit", {}).get("pairs"):
-                    # A set's parts against one another: the deepest any goes into another, and the nearest pair.
-                    pairs = row["numbers"]["fit"]["pairs"]
-                    deepest = max(pairs, key=lambda pair: max(pair["deepest_mm"]))
-                    line += "; parts in one another {0} mm at most ({1})".format(
-                        max(deepest["deepest_mm"]), " and ".join(deepest["parts"]))
         elif row["why"]:
             line += " " + row["why"]
         print(line)
@@ -318,7 +310,8 @@ def Main(argv):
     adopt = commands.add_parser("adopt", help="an object made on its own, its design its own, taken in as a set's part")
     adopt.add_argument("set")
     adopt.add_argument("name")
-    assemble = commands.add_parser("assemble", help="where a part sits in its set: the set's assembly.json")
+    assemble = commands.add_parser("assemble", help="a part put somewhere in its set, when its agent wants it elsewhere than it was "
+                                              "built (the set's assembly.json)")
     assemble.add_argument("set")
     assemble.add_argument("part")
     assemble.add_argument("--at", type=float, nargs=3, required=True, metavar=("ALONG", "ACROSS", "UP"),
