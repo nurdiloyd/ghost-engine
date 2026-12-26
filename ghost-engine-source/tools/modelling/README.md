@@ -90,7 +90,7 @@ its place step (Sands' G88 f).
 |---|---|---|
 | design | two makes: **brief**, what the object is, written from the game's documents and the user's answers (`brief.md`, from `templates/brief.md`), every heading of its template answered; **look**, candidate looks drawn from it at 1K, four at a time (`ideas/idea-NN.jpg`, laid as `ideas.jpg`), which costs. The one picked is copied as the look (`look-crop.jpg`), the only reference from here on. A run judges the brief; with `--spend` it draws | **the user's pick** of an idea; a part's, a cut of its set's look, its numbers |
 | model | four makes: **views**, the look from up to three other sides, those that matter for the object ("The sheet's views", below), one Nano Banana edit of it at 4K, each view cut out of it (`views/<view>.jpg`) and the look itself kept beside them (`views/original.jpg`), which the build, the review and a part's cut read in the look's place; **build**, the build script at full detail, the wear baked to colour, normal, ORM, exported (`{drafts}/build/`), a part of a set with joints told them (`--match`, below), a set's its parts' models put together; **review**, the model beside the look, turned as the look is (`review-look.jpg`), and beside the views (`review.jpg`); **prepare**, the model the game draws (`{drafts}/optimize/`), laid beside the full one (`optimize.jpg`): the full model as it is, or, when `object.json`'s `"budget"` asks for one of so many triangles, the build script again with `--budget`, its maps baked from the full model. A part has no review, its set is reviewed whole; a set prepares nothing, its game model is its parts'. A run makes all but the views; with `--spend` it draws them | its build's and its game model's numbers (n-gons, their maps, their materials, a vehicle's wheels, a part's joints), then **the user's words**; a part's, its numbers |
-| place | the game's model copied into the project's models, finished, a character's as the project's rig made it ("A character placed", below): putting it in the scene is the AI's, in the chat (`place_model`; the engine's D64) | **the user's words**; a part's, its numbers |
+| place | the game's model copied into the project's models, finished, a character's as the project's rig made it ("A character placed", below) | **the user's words**; a part's, its numbers |
 
 The user is asked three times: for the design, for the model, and for the
 model in the game. A make is one run of its step, by itself when asked
@@ -252,9 +252,7 @@ stage's own camera, put on it once for a new object and moved so it stands
 in the middle of what the panel leaves. The game, its objects and its
 Scene camera come back as they were when another step, object or form is
 shown or the panel shuts; `get_state`'s `editor.modelling.view` says what
-is shown. The place step puts nothing in the game's scene since the
-engine's D64: its card has no "Place it in the scene", and the AI does it
-in the chat (`place_model`).
+is shown.
 
 Modelling's maps are boxes on the project map's ground: the node's
 objects, a set's parts, and an object's steps (the engine's D43, D45). A
@@ -337,13 +335,11 @@ wants a part elsewhere puts it there: `pipeline.py assemble <set> <part>
 --at along across up --turn deg`, kept in the set's `assembly.json`
 (with `--again`, one more place for a part that stands more than once, as
 the campus's forecourt side before each wing), which its build,
-`place_model` and `view_model` follow. A set is placed as its parts
-(the user, 2026-12-06: "tek parça olması yerine, diğer parçaların
-birleşimi olsun"): its place step reads its review, its assembly and each
-part's model in the game (each placed by the part's own step), copies no
-model of one piece and lists the parts and their places; `place_model`
-puts the parts under one object (or loose, at the top of the scene) where
-the assembly says, and the panel shows the parts' builds there.
+`place_model` and `view_model` follow. Its place step reads its review,
+its assembly and each part's model in the game (each placed by the part's
+own step) and lists the parts and their places; `place_model` puts them
+under one object (or loose, at the top of the scene) where the assembly
+says, and the panel shows the parts' builds there.
 
 ### A set's joints
 
@@ -546,8 +542,6 @@ project), `"height"` (metres), and may say `"front"` (`+x`, Tripo's,
 unless said; `-x`, `+z`, `-z`) and `"options"` (the tool's other words,
 a list). The step refuses a project without the tool, a `"character"`
 it cannot read, an asset the tool does not write, a rigged model
-missing or older than the game's model (it was rigged of another
-model), and a
-run that wrote nothing. Checked on Sands' Desert Sweeper: its Tripo
+missing, and a run that wrote nothing. Checked on Sands' Desert Sweeper: its Tripo
 `animated.glb` placed so gave the game's `character-desert-sweeper.glb`
 byte for byte.

@@ -680,22 +680,6 @@ class Object:
         """Whether the object's game model is rigged: a character's, a set of one as a whole."""
         return self.data.get("kind") == "character" and not self.data.get("parent")
 
-    def RigProblem(self):
-        """What is wrong with a character's rigged and animated model, told in words, or None: written by the project's
-        rig outside the pipeline (Sands' Tripo: each animation the user's choice, each task billed) where
-        object.json's "character" says, and made of the game's model as it is now."""
-        said = self.data.get("character")
-        if not isinstance(said, dict) or not isinstance(said.get("animated"), str):
-            return ("a character is rigged by the project's rig: say where it wrote the model, object.json's "
-                    "\"character\": {\"animated\": \"<its .glb>\", \"height\": <metres>}")
-        animated, made = self.PathOf("rigged"), self.PathOf("game_model")
-        if not os.path.isfile(animated):
-            return "no rigged model at {0}: rig {1} first".format(said["animated"], self.FileOf("game_model"))
-        if os.path.isfile(made) and os.path.getmtime(animated) < os.path.getmtime(made):
-            return "{0} is older than the game's model ({1}): it was rigged of another model; rig it again".format(
-                said["animated"], self.FileOf("game_model"))
-        return None
-
     def Gate(self, name):
         """What passes a step of this object: the user, but for a part of a set, whose steps pass on their numbers."""
         if self.data.get("parent") and (name != "design" or self.SetsDesign()):
@@ -862,16 +846,10 @@ class Object:
                  mirror=bool(mirror), places=len(places))
         self.Save()
 
-    def PartsNotReady(self, step):
-        """What a set's step waits for in its parts, told in words: its build, each part's model; its place, that no
-        part was made again since it was prepared."""
-        problems = []
-        for name in self.Parts():
-            part = Object.Load(name, self.root)
-            condition, why = part.Own("model") if step == "place" else part.Condition("model")
-            if condition != "passed" and not (step == "place" and condition == "absent"):
-                problems.append("{0}'s model is {1}".format(name, condition))
-        return problems
+    def PartsNotReady(self):
+        """What a set's build waits for, told in words: each part's model."""
+        conditions = {name: Object.Load(name, self.root).Condition("model")[0] for name in self.Parts()}
+        return ["{0}'s model is {1}".format(name, condition) for name, condition in conditions.items() if condition != "passed"]
 
     @classmethod
     def All(cls, root=None):
@@ -1088,10 +1066,6 @@ class Object:
             raise PipelineError("{0} is made in one run: --only is the design's and the model's".format(name))
         if name not in runners:
             raise PipelineError("{0} has no tool to run".format(name))
-        if self.IsSet():
-            problems = self.PartsNotReady(name)
-            if problems:
-                raise PipelineError("the set's {0} waits for its parts: {1}".format(name, "; ".join(problems)))
         # A set with no assembly.json has no part put elsewhere than it was built.
         missing = self.Missing(step, [key for key in self.InputsOf(step) if key not in ("assembly", "rigged")])
         if missing:
@@ -1154,7 +1128,7 @@ class Object:
                     make, unmade, " (run {0} {1} --only views --spend)".format(self.name, name)
                     if unmade.startswith("its views") else ""))
             if make == "build" and self.IsSet():
-                problems = self.PartsNotReady(name)
+                problems = self.PartsNotReady()
                 if problems:
                     raise PipelineError("the set's build waits for its parts: {0}".format("; ".join(problems)))
             # A set with no assembly.json has no part put elsewhere than it was built.

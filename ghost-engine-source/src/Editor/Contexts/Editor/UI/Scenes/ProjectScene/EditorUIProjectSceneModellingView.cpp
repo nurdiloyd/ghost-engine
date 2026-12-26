@@ -902,15 +902,12 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
         {
             model = fileOf("game_model");
         }
-        // A set is placed as its parts (the user, 2026-12-06), no model of
-        // one piece: its parts' builds stand where its assembly puts them.
+        // A set's place shows its parts' builds where its assembly puts them.
         bool isSetsPlace = stepName == "place" && !detail.value("parent", nlohmann::json()).is_string() &&
                            !detail.value("part_rows", nlohmann::json::array()).empty();
         if (isSetsPlace)
         {
-            wrapped("A set is finished as its parts, each its own model, standing where its assembly puts them: "
-                    "no model of one piece.",
-                    textX, textWidth, dim);
+            wrapped("Its parts, each its own model, where its assembly puts them.", textX, textWidth, dim);
             if (!modelling.viewProblem.empty())
             {
                 wrapped("They are not shown on the model stage: " + modelling.viewProblem, textX, textWidth,
@@ -959,12 +956,8 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
         }
         if (stepName == "place")
         {
-            // The model is finished here; putting it in the game's scene is
-            // the AI session's (combined-modelling.md D64).
             y += 6.0f;
-            wrapped("Approve finishes the model: it is the project's to use. Putting it in the game's scene is "
-                    "the AI's, in the chat.",
-                    textX, textWidth, Theme::TextGray);
+            wrapped("Approve finishes the model: it is the project's to use.", textX, textWidth, Theme::TextGray);
         }
     }
     else
