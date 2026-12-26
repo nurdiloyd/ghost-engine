@@ -807,9 +807,12 @@ class SheetViewsTests(unittest.TestCase):
     def test_the_sheet_drawn_is_cut_into_its_views(self):
         from unittest import mock
         from PIL import Image
+        import pipeline
         import runners
         import sheetviews
         thing = Object.Create("crate", "the crate", "crate", None, (1.2, 0.6, 0.9), root=self.root)
+        with self.assertRaises(PipelineError):
+            pipeline.SheetViews({})                                   # its agent chooses the views: none is drawn unsaid
         self.Said(thing, views=["left", "back", "top"])
         # A view of an earlier draw, which this one has not.
         Write(self.root, thing.FileOf("views") + "/front.jpg", "drawn before")

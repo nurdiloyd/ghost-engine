@@ -349,11 +349,10 @@ opened in a browser; the panel does all it did, and it was removed.
 ## The sheet's views
 
 The sheet is up to three views of the object side by side in one row
-(`templates/sheet.txt`): those that matter for it and that the look does
-not show. `object.json`'s `"look"` names them in `"views"`, in the order
+(`templates/sheet.txt`), which the object's agent chooses. `object.json`'s
+`"look"` names them in `"views"`, in the order
 they are drawn (`["left", "back", "top"]`), of `front`, `left`, `back`,
-`right`, `top` and `bottom`, an elevation among them; its front, left and
-back when it names none. Each is a true orthographic projection, the
+`right`, `top` and `bottom`, an elevation among them. Each is a true orthographic projection, the
 elevations on one ground line, a plan seen from straight above (its front
 at the bottom of the view) or straight below (its front at the top).
 
