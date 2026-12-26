@@ -97,9 +97,10 @@ public:
     // that when the manifest has a "version" ("Desert Sweepers 12 - Dev").
     static std::filesystem::path HostExportPath(const std::string& projectDirectory, const std::string& title,
                                                 bool development);
-    // That application's own name, for `platform` as export_project names it.
-    static std::string ExportFileName(const std::string& projectDirectory, const std::string& title,
-                                      const std::string& platform, bool development);
+    // That application's own name, for `platform` as export_project names it,
+    // of a game with that title and version (0 for none).
+    static std::string ExportFileName(const std::string& title, int version, const std::string& platform,
+                                      bool development);
     // The program to start in that application: its Contents/MacOS/GhostPlayer,
     // or its <title>.exe.
     static std::filesystem::path HostExportExecutable(const std::filesystem::path& application,

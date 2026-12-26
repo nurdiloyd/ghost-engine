@@ -75,7 +75,11 @@ The editor asks for no key: it carries no AI of its own since 2026-12-13, and an
   `DrawProjectSettings` in `EditorUIProjectSceneSettings.cpp`), opened by the gear
   beside the project's name on its map, the Export popup's Project Settings
   button and `show_project_settings`: the game's name, version, company and icon,
-  which an export gives the game's executable (BUILD.md, "Export on Windows").
+  which an export gives the game's executable (BUILD.md, "Export on Windows"), and
+  under them, to read, the project's dev and prod exports: the name each gets, by
+  the name and version as they are typed, and what the manifest's `"exports"` puts
+  into it alone (`ExportSettings::Describe`; BUILD.md, "Dev and prod"), or why
+  nothing can be exported by it.
   Save or Enter writes them into `project.json` (`ProjectService::ChangeGameSettings`,
   as `set_project_settings` does) and says why when it cannot; Cancel and Escape
   leave it as it was, and a click beside the popup closes nothing, so nothing
@@ -84,10 +88,9 @@ The editor asks for no key: it carries no AI of its own since 2026-12-13, and an
 - **Export**: the project map's Export node (no button of the top bar's since 2026-12-13) opens the Export popup first (`OpenExportPopup`,
   `DrawExportPopup`, the `show_export_popup` command): over a dimmed window, in a
   layer of its own as the Adjust popup is, the project's title, the platform
-  (macOS or Windows, this machine's as it opens), Dev and Prod side by side, each
-  with the folder it makes and what the project's manifest puts into it alone
-  under it (`ExportSettings::Describe`; BUILD.md, "Dev and prod"), Project
-  Settings and Cancel. An export this editor cannot make, or a manifest it does
+  (macOS or Windows, this machine's as it opens), Dev and Prod side by side, Project
+  Settings and Cancel; what each of the two makes and holds is the Project Settings
+  popup's to say. An export this editor cannot make, or a manifest it does
   not understand, dims Dev or Prod with why under it (`KindUnavailability`). A platform this editor cannot export for is dimmed, takes no click and
   says why under the two (`EditorUIExportScene::PlatformUnavailability`, read as the
   popup opens): Windows from a Mac that carries no Windows player or has no
@@ -217,7 +220,7 @@ no Settings button of its own.
 | Play / Stop | `(win_w / 2, 20)`, in Game's bar only; the log prints `Play button toggled: ON|OFF` |
 | Mute | `(win_w − 116, 20)`, the speaker left of Adjust (`(win_w − 253.5, 20)` on Windows), filled and crossed while muted, as the editor opens (`AudioService::SetMuted`, `set_audio_muted`, Cmd+Shift+M); the log prints `Mute button toggled: ON|OFF`. Like Play, it takes no click while the game holds the pointer (`game.pointerCaptured`): Escape gives it back |
 | Window controls (Windows) | `(win_w − 115, 17)` minimise, `(win_w − 69, 17)` maximise or restore, `(win_w − 23, 17)` close — the system's own design, drawn by `EditorUI::DrawWindowControls` on every screen over any popup: 46 wide, square, flush with the window's top and right edges, 34 tall (to the bar's card's bottom), Windows' own glyphs (Segoe Fluent Icons through GDI, `BendGUI::LoadSystemIconGlyph`), a 6 % wash under the pointer and the close button #C42B1C. The system's title bar is gone (`BendGUI::UseOwnTitleBar`): the bar's empty part, and the band around its card, answer the window's hit test as its caption, so a press there is the system's drag (and never reaches the editor), and the strip along the window's top, the frame's width (8 points at 100 %), resizes it while it is not maximised |
-| Project → Export | The project map's Export node, or `show_export_popup` (the top bar's Export button, at `(win_w - 28, 20)`, is gone since 2026-12-13, Adjust standing at the bar's right end in its place). It opens the Export popup the frame after the click, 540 points wide and centred in the window, as tall as the notes under its two buttons need: the two platforms in a row, then Dev and Prod, each 240 × 40, side by side 12 apart, Cancel at its bottom right. In a 1280 × 716 window on Windows, with three lines under Dev, that is `(494, 301)` macOS, `(582, 301)` Windows, `(514, 372)` Dev, `(766, 372)` Prod and `(850, 501)` Cancel (`get_state`'s `editor.popup` is `"export"`; `editor.exportPlatforms` and `editor.exportKinds` say which can be chosen). Escape (GLFW 256) or a click outside closes it, a dimmed one ignores the click, and Dev and Prod really export |
+| Project → Export | The project map's Export node, or `show_export_popup` (the top bar's Export button, at `(win_w - 28, 20)`, is gone since 2026-12-13, Adjust standing at the bar's right end in its place). It opens the Export popup the frame after the click, 540 points wide and centred in the window, as tall as why one of its buttons cannot be pressed needs: the two platforms in a row, then Dev and Prod, each 240 × 40, side by side 12 apart, Cancel at its bottom right. In a 1280 × 716 window on Windows that is `(494, 337)` macOS, `(582, 337)` Windows, `(514, 408)` Dev, `(766, 408)` Prod and `(850, 465)` Cancel (`get_state`'s `editor.popup` is `"export"`; `editor.exportPlatforms` and `editor.exportKinds` say which can be chosen). Escape (GLFW 256) or a click outside closes it, a dimmed one ignores the click, and Dev and Prod really export |
 | Project → Project Settings | The gear beside the project's name on its map, `flow.bar.buttons.settings`, or `show_project_settings`; its fields and buttons are in `get_state`'s `editor.projectSettings.areas`, by name, as x, y, width and height |
 
 Apply a scene (opening a project) only while Play is off, and expect

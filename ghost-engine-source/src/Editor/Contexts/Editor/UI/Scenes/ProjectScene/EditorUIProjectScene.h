@@ -336,11 +336,11 @@ private:
     // The Export popup, opened by the Export button: the Adjust popup's frame,
     // its dim a button as the Adjust popup's is, the project's title, the
     // platform it is for (this machine's as it opens), and Dev and Prod as two
-    // buttons, each with the folder it makes and what the project puts into it
-    // alone under it. A platform this editor cannot export for is dimmed and
-    // takes no click, with why under the two
+    // buttons; what each makes and holds is the Project Settings popup's to
+    // say (the user, 2026-12-26). A platform this editor cannot export for is
+    // dimmed and takes no click, with why under the two
     // (EditorUIExportScene::PlatformUnavailability); so is an export it cannot
-    // make (KindUnavailability). Dev or Prod closes it and calls StartExport,
+    // make, with why under it (KindUnavailability). Dev or Prod closes it and calls StartExport,
     // as export_project does; Cancel, Escape or a click outside closes it
     // without exporting.
     void DrawExportPopup(int win_w, int win_h);
@@ -1927,6 +1927,18 @@ private:
         std::string iconProblem;
         std::string problem;
         bool isChoosingIcon = false;
+        // The project's two exports, dev and prod, as its manifest has them
+        // (ExportSettings), shown and not changed here; none for a project
+        // that makes its own by a build command.
+        struct ExportRow
+        {
+            const char* label = "";
+            bool isDevelopment = false;
+            // What it holds of its own, or why nothing can be exported.
+            std::string holds;
+            bool isProblem = false;
+        };
+        std::vector<ExportRow> exports;
         // Where its fields and buttons were drawn last, by name.
         std::map<std::string, std::array<float, 4>> areas;
     };
@@ -1935,6 +1947,8 @@ private:
     // What Save and set_project_settings do: false with the reason, a
     // sentence, when nothing was written.
     bool ChangeProjectSettings(const ProjectService::GameSettings& settings, std::string& outReason);
+    // An export's folder or bundle, by the name and version as they are typed.
+    std::string SettingsExportName(const ProjectSettingsPopup::ExportRow& row) const;
     // Closes it with nothing written, and its file picker with it.
     void CloseProjectSettings();
     // What Save does: true when it was written, and the popup is closed.
