@@ -9,7 +9,7 @@ import re
 
 from core import Object, PipelineError, STATE, STEPS, STEP_NAMES
 
-FREE = {"brief", "build", "review", "game", "place"}
+FREE = {"brief", "model", "prepare", "place"}
 
 
 class Spaces:
@@ -49,7 +49,7 @@ def Detail(thing, jobs=None):
         files = []
         # What it makes, what else is shown of it when it is there, and the model and pictures it reads.
         keys = list(thing.OutputsOf(step))
-        keys += [key for key in {"review": ["review_look"]}.get(step.name, [])
+        keys += [key for key in {"model": ["review_look"]}.get(step.name, [])
                  if os.path.isfile(thing.PathOf(key))]
         keys += [key for key in thing.InputsOf(step)
                  if key in ("look", "sheet", "build_model", "game_model") and key not in keys]

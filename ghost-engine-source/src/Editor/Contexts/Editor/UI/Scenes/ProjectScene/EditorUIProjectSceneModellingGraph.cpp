@@ -178,7 +178,7 @@ namespace
         std::string why;
         // An object's steps' conditions, as its row of dots.
         std::vector<std::string> dots;
-        // A set's build step's box: its double click opens the map of the
+        // A set's model step's box: its double click opens the map of the
         // set's parts.
         bool opensParts = false;
         // A box of the objects' map (D45): an object or + New, the
@@ -796,7 +796,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         if (node.contains("step") && node["step"].is_object())
         {
             box.isStep = true;
-            box.opensParts = id == "build" && IsModellingSet(modelling.chosenObject);
+            box.opensParts = id == "model" && IsModellingSet(modelling.chosenObject);
             box.isTurn = node["step"].value("turn", false);
             box.isMade = node["step"].value("made", false);
         }
@@ -1915,7 +1915,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     {
         // A step's box opens the step's own card, Approve and Fix on it, on
         // the step map (D43); its click again shuts it.
-        // A set's build, pressed twice in a short while, opens the map of
+        // A set's model, pressed twice in a short while, opens the map of
         // its parts.
         bool opensParts = false;
         for (const GraphBox& box : boxes)

@@ -967,7 +967,7 @@ private:
         float enteredZoom = 1.0f;
         float enteredPan = 0.0f;
         float enteredScroll = 0.0f;
-        // The box last pressed that a second press opens, a set's build
+        // The box last pressed that a second press opens, a set's model
         // on its step map, and when.
         std::string lastPressedBox;
         std::chrono::steady_clock::time_point lastPressedBoxAt;
