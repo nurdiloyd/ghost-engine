@@ -344,8 +344,8 @@ def Main(argv):
     run.add_argument("--from", dest="source", help="look: draw each idea as an edit of this idea (idea-NN), the prompt "
                                                    "saying what to change")
     run.add_argument("--only", choices=list(MAKES), help="one of the step's makes alone (the design's brief or look, the "
-                                                         "model's views, build, review, prepare or rig, a "
-                                                         "character's rigged model taken in); all the pipeline makes "
+                                                         "model's views, build, review, prepare or rig, "
+                                                         "its rigged model taken in); all the pipeline makes "
                                                          "for nothing when left out, or the drawn one with --spend")
     run.add_argument("--angle", type=float, nargs="+", action="append", metavar="DEGREES",
                      help="model: where it is seen from beside the look, turned until it stands as the look "

@@ -483,7 +483,7 @@ def BesideLook(thing, model, angles, dry_run=False):
 
 # ---- place: the game's model into the game's assets; the scene is placed by hand, in an editor
 def Place(thing, dry_run=False, **unused):
-    source, target = thing.PathOf("game_model"), thing.PathOf("asset")
+    model, target = "rigged" if thing.IsRigged() else "game_model", thing.PathOf("asset")
     if thing.data.get("kind") == "vehicle":
         return PlaceVehicle(thing, dry_run)
     if thing.data.get("kind") == "tool":
@@ -493,10 +493,10 @@ def Place(thing, dry_run=False, **unused):
     if thing.IsSet():
         return PlaceSet(thing, dry_run)
     if dry_run:
-        print("would copy {0} to {1}".format(thing.FileOf("game_model"), thing.FileOf("asset")))
+        print("would copy {0} to {1}".format(thing.FileOf(model), thing.FileOf("asset")))
         return {}
     os.makedirs(os.path.dirname(target), exist_ok=True)
-    shutil.copyfile(source, target)
+    shutil.copyfile(thing.PathOf(model), target)
     return {"bytes": os.path.getsize(target)}
 
 

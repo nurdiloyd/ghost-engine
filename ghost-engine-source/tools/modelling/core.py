@@ -13,8 +13,8 @@ in order, each with its outputs, its numbers and how it passed.
               together (build); the model beside the look, turned as the
               look is, and beside the views (review); the model the
               game draws, the full one or one cut to the triangles its
-              agent asked for (prepare); and a character's, rigged and
-              animated (rig)
+              agent asked for (prepare); and that model rigged and
+              animated, where it needs it (rig)
     place     the model in the game                                         passes on the user's words
 
 The user's word is asked three times, once a step.  A set's parts have their set's design, cut from its look, and are
@@ -86,11 +86,12 @@ MAKES = {
                     ["game_stats", "game_model", "game_review"],
                     "the model the game draws, beside the full one: the full one itself, or one cut to the triangles "
                     "object.json's \"budget\" asks for"),
-    "rig": Make("model", ["game_model"], ["rigged"], "that model rigged and animated by the project's rig"),
+    "rig": Make("model", ["game_model"], ["rigged"], "that model rigged and animated by the project's rig, where it needs it"),
 }
 # The makes a paid model draws: run only when the user has allowed it.
 DRAWN = ("look", "views")
-# The make no tool of the pipeline's makes: its files, made outside, are taken in when it is asked by name.
+# The make no tool of the pipeline's makes: its file, made outside, is named in object.json and taken in when the make
+# is asked by name.  It stands by itself while none is named.
 OUTSIDE = ("rig",)
 
 # ---- an object.json of the steps before (format 1), carried over as it is read
@@ -278,6 +279,7 @@ DEFAULT_FILES = {
     "game_model": "{drafts}/optimize/{asset}.glb",
     "game_review": "{images}/optimize.jpg",
     "laid": "{drafts}/check/laid.json",
+    "rigged": "{drafts}/rigged.glb",
     "review": "{images}/review.jpg",
     "review_look": "{images}/review-look.jpg",
     "assembly": "{object}/assembly.json",
@@ -621,11 +623,10 @@ class Object:
 
     # ---- what a step is made of
     def Makes(self, step):
-        """What one of the object's steps makes, in order.  A part has its set's brief; it has no review, its set is
-        reviewed whole; a set prepares nothing, its game model is its parts'; and only a character is rigged."""
+        """What one of the object's steps makes, in order.  A part has its set's brief; it has no review and no rig, its
+        set is reviewed and rigged whole; and a set prepares nothing, its game model is its parts'."""
         none = {"brief"} if self.SetsDesign() else set()
-        none |= set() if self.IsRigged() else {"rig"}
-        none |= {"review"} if self.data.get("parent") else {"prepare"} if self.IsSet() else set()
+        none |= {"review", "rig"} if self.data.get("parent") else {"prepare"} if self.IsSet() else set()
         return [name for name, make in MAKES.items() if make.step == step and name not in none]
 
     def IsDrawn(self, make):
@@ -664,6 +665,8 @@ class Object:
 
     def MadeNow(self, make):
         """Whether a make stands as it was made: 'passed', 'pending' (not made yet), 'stale' or 'absent', and why."""
+        if make in OUTSIDE and not self.IsRigged():
+            return "passed", ""
         stored = self.StateOf(MAKES[make].step).get("made", {}).get(make)
         if stored is None:
             return "pending", "not made yet"
@@ -684,8 +687,14 @@ class Object:
         return "; ".join(said.get(make, MAKES[make].says) for make in self.Makes(step.name)) or step.says
 
     def IsRigged(self):
-        """Whether the object's game model is rigged: a character's, a set of one as a whole."""
-        return self.data.get("kind") == "character" and not self.data.get("parent")
+        """Whether a rigged model is named for the object: a character's in its "character", any other's among its
+        files (pipeline.py file <name> rigged <path>)."""
+        return bool(self.data["files"].get("rigged") or self.Animated())
+
+    def Animated(self):
+        """The file object.json's "character" says its rig wrote, or None."""
+        said = self.data.get("character")
+        return said.get("animated") if isinstance(said, dict) else None
 
     def Gate(self, name):
         """What passes a step of this object: the user, but for a part of a set, whose steps pass on their numbers."""
@@ -904,11 +913,8 @@ class Object:
             # What its set puts together and its game is cut from: its build, or an older part's model made again
             # to its set's joints.
             return self.FileOf("joined_model" if self.data.get("joined") else "build_model")
-        if key == "rigged":
-            # The model the project's rig wrote (object.json's "character").
-            said = self.data.get("character")
-            return (said.get("animated") if isinstance(said, dict) else None) or \
-                "{drafts}/rigged.glb".format(**self.Folders())
+        if key == "rigged" and self.Animated():
+            return self.Animated()
         pattern = self.data["files"].get(key, DEFAULT_FILES.get(key))
         if pattern is None:
             raise PipelineError("no file named '{0}'".format(key))
@@ -984,7 +990,9 @@ class Object:
         return digest
 
     def Missing(self, step, keys):
-        return [self.FileOf(key) for key in keys if not os.path.isfile(self.PathOf(key))]
+        """The files among these that are not there; a rigged model only where one is named."""
+        return [self.FileOf(key) for key in keys if not os.path.isfile(self.PathOf(key)) and
+                not (key == "rigged" and not self.IsRigged())]
 
     def Condition(self, name):
         """'pending', 'passed', 'stale', 'absent', 'failed' or 'rejected', and why: a step that passed is stale when
@@ -1126,6 +1134,9 @@ class Object:
         for make in wanted:
             if make not in runners and make not in OUTSIDE:
                 raise PipelineError("the {0}'s {1} has no tool to run".format(name, make))
+            if make in OUTSIDE and not self.IsRigged():
+                raise PipelineError("{0} names no rigged model to take in: pipeline.py file {0} rigged <its path>".format(
+                    self.name))
             needed = set(self.MadeOf(make)[0]) | ({"build_model"} if "assembled_model" in self.MadeOf(make)[0] else set())
             before = [earlier for earlier in makes[:makes.index(make)] if needed & set(self.MadeOf(earlier)[1]) and
                       not (dry_run and earlier in wanted)]

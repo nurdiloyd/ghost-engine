@@ -129,9 +129,21 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(summary["next"], "design")
 
     def test_a_character_is_placed_as_it_was_rigged_of_its_model(self):
-        self.thing.data["kind"] = "character"
+        # Any object's model step ends in its rig, which stands by itself while no rigged model is named.
+        self.assertEqual(self.thing.Makes("model")[-1], "rig")
+        self.assertEqual(self.thing.InputsOf(STEPS[STEP_NAMES.index("place")]), ["game_model"])
+        self.assertEqual(self.thing.MadeNow("rig")[0], "passed")
+        self.ThroughModel()
+        with self.assertRaises(PipelineError) as refused:
+            self.thing.Run("model", self.runners, only="rig")
+        self.assertIn("names no rigged model", str(refused.exception))
+        self.thing.data["files"]["rigged"] = "{drafts}/skeleton.glb"
+        self.assertEqual((self.thing.IsRigged(), self.thing.FileOf("rigged")), (True, "modelling/drafts/crate/skeleton.glb"))
+        Write(self.root, "modelling/drafts/crate/skeleton.glb", "rigged")
         self.thing.Save()
-        self.assertEqual(self.thing.FileOf("rigged"), "modelling/drafts/crate/rigged.glb")
+        self.assertEqual(self.Condition("model"), "stale")                          # passed with none, it has one now
+        del self.thing.data["files"]["rigged"]
+        self.thing.data["character"] = {"animated": "art/crate/animated.glb"}
         self.assertEqual(self.thing.InputsOf(STEPS[STEP_NAMES.index("place")]), ["game_model", "rigged"])
         self.ThroughViews()
         self.thing.Run("model", self.runners)
@@ -139,7 +151,6 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(self.thing.Condition("model"), ("pending", "its rig is pending: not made yet"))
         with self.assertRaises(PipelineError):
             self.thing.Approve("model", "olur")
-        self.thing.data["character"] = {"animated": "art/crate/animated.glb"}
         with self.assertRaises(PipelineError) as refused:
             self.thing.Run("model", self.runners, only="rig")
         self.assertIn("missing art/crate/animated.glb", str(refused.exception))
@@ -337,7 +348,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual((self.Condition("design"), self.Condition("model")), ("passed", "stale"))
         self.assertEqual({make: self.thing.MadeNow(make)[0] for make in self.thing.Makes("design") + self.thing.Makes("model")},
                          {"brief": "passed", "look": "passed", "views": "passed", "build": "stale", "review": "passed",
-                          "prepare": "stale"})
+                          "prepare": "stale", "rig": "passed"})
         with self.assertRaises(PipelineError):
             self.thing.Run("model", self.runners, only="review")
 
@@ -683,19 +694,19 @@ class SetTests(unittest.TestCase):
     def test_a_sets_build_puts_its_parts_together(self):
         whole = Object.Load("yard", self.root)
         self.assertEqual((whole.Makes("model"), whole.MadeOf("build")),             # one model until it is cut
-                         (["views", "build", "review", "prepare"], (MAKES["build"].inputs, MAKES["build"].outputs)))
+                         (["views", "build", "review", "prepare", "rig"], (MAKES["build"].inputs, MAKES["build"].outputs)))
         self.Part()
         whole = Object.Load("yard", self.root)
-        self.assertEqual((whole.Steps(), whole.Makes("model")), (["design", "model", "place"], ["views", "build", "review"]))
+        self.assertEqual((whole.Steps(), whole.Makes("model")), (["design", "model", "place"], ["views", "build", "review", "rig"]))
         self.assertEqual(whole.MadeOf("build")[0], ["assembly", "part:yard_shed:assembled_model"])
         self.assertEqual(Object.Load("yard_shed", self.root).Makes("model"), ["views", "build", "prepare"])
         with self.assertRaises(PipelineError):
             whole.Run("model", self.runners, only="build")
-        # A vehicle's parts go into the game with its set, by its rig; a character of parts is rigged whole.
+        # A vehicle's parts go into the game with its set, by its rig; what is made of parts is rigged whole.
         whole.data["kind"] = "vehicle"
         whole.Save()
         self.assertEqual(Object.Load("yard_shed", self.root).Steps(), ["design", "model"])
-        whole.data["kind"] = "character"
+        whole.data["files"]["rigged"] = "art/yard/rigged.glb"
         whole.Save()
         whole = Object.Load("yard", self.root)
         self.assertEqual(whole.InputsOf(STEPS[STEP_NAMES.index("place")])[-1], "rigged")
@@ -734,9 +745,13 @@ class SetTests(unittest.TestCase):
 
     def Through(self, name, last, tools, first="views"):
         """Walk an object's steps from first to last, each make by itself, all by the fake tools; approved at a step's
-        last where it is the user's."""
+        last where it is the user's.  A rig is walked only where one is named."""
         whole = Object.Load(name, self.root)
-        steps = [make for step in whole.Steps() for make in whole.Makes(step) or [step]]
+
+        def Makes(step):
+            return [make for make in whole.Makes(step) if make != "rig" or whole.IsRigged()]
+
+        steps = [make for step in whole.Steps() for make in Makes(step) or [step]]
         for step in steps[steps.index(first):steps.index(last) + 1]:
             thing = Object.Load(name, self.root)
             for key in ("sheet_prompt", "script", "measures", "kit", "kit_helpers"):
@@ -745,7 +760,7 @@ class SetTests(unittest.TestCase):
             if step in MAKES:
                 make, step = step, MAKES[step].step
                 thing.Run(step, tools.Runners(), only=make)
-                if make != whole.Makes(step)[-1]:
+                if make != Makes(step)[-1]:
                     continue
             else:
                 thing.Run(step, tools.Runners())
@@ -821,6 +836,7 @@ class SetTests(unittest.TestCase):
         self.Part()
         whole = Object.Load("yard", self.root)
         whole.data["kind"] = "character"
+        whole.data["character"] = {"animated": "art/yard/animated.glb"}
         whole.Save()
         Object.Load("yard_shed", self.root).Run("design", self.runners, only="look")
         self.Through("yard", "views", tools)
@@ -1809,7 +1825,7 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(list(rows), list(thing.Steps()))
         self.assertEqual([port["port"] for port in rows["model"]["makes"]],
                          ["original", "sheet_full", "sheet", "build_stats", "build_model", "review", "game_stats", "game_model",
-                          "game_review"])
+                          "game_review", "rigged"])
         self.assertIn({"port": "look", "from": "design", "kind": "image"}, rows["model"]["reads"])
         self.assertEqual([(port["port"], port["from"]) for port in rows["place"]["reads"]], [("game_model", "model")])
         self.assertEqual({row["at"] is None for row in rows.values()}, {True})

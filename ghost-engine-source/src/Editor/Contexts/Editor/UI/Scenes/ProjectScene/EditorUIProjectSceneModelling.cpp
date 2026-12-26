@@ -1437,7 +1437,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                    {"enum", {"brief", "look", "views", "build", "review", "prepare", "rig"}},
                    {"description", "One of the step's makes alone: the design's brief or its look (drawn, with "
                                    "spend); the model's views (drawn, with spend), its build, its review, prepare, "
-                                   "the model the game draws, or rig, a character's rigged model taken in. All "
+                                   "the model the game draws, or rig, its rigged model taken in. All "
                                    "the pipeline makes for nothing when left out."}}},
          {"spend", Property("boolean", "Let a drawing step draw, which costs money: only on the user's go-ahead.")}},
         {"object", "step"});
