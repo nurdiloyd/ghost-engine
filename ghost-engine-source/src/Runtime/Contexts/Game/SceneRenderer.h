@@ -1173,9 +1173,11 @@ private:
     // the ground (WorldCubeGround) and every placed object over it, lit by the sun and the
     // fill and hazed as the picture is, without textures' detail (a
     // texture's mean colour) or shadows but the ground's far shadow, and the
-    // sea where it is what lies under the camera (SeaShareUnder). What a
-    // metal and a sky reflection read in place of the sky cube once each
-    // face has been drawn.
+    // sea where it is what lies under the camera (SeaShareUnder); in a world
+    // with neither a heightfield nor a sea over a level ground of the scene's
+    // bounceColor, or the sky's own. What a metal and a sky reflection read
+    // in place of the sky cube, and what stands takes its fill from, once
+    // each face has been drawn.
     void UpdateWorldCube(const glm::vec3& cameraEye, const glm::vec3& sunDirection, const glm::vec3& sunLight,
                          const glm::vec3& ambient, float fillStrength, bool hasTerrainShadow);
     void ReleaseWorldCube();
@@ -1256,10 +1258,6 @@ private:
     // How many faces have been drawn since the cube was made: it is read
     // once all six have.
     int worldCubeFacesDrawn = 0;
-    // Whether the face under the camera held anything when it was last drawn,
-    // so the cube is read under the horizon too and gives the fill: always
-    // over a heightfield's ground and over the sea.
-    bool worldCubeHasGround = false;
     GLuint skyCubeTexture = 0;
     GLuint skyCubeFramebuffer = 0;
     int skyCubeFramesKept = 0;

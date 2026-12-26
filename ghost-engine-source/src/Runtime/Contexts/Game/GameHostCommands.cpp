@@ -1611,7 +1611,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
         "stands in it and on itself; off, none), `contactShadows` (the shadow of what stands on or just "
         "over a surface, read a short way toward the sun through the frame's depth; off, none), `cullBackFaces` (a closed mesh's back faces left out; off, all drawn), `reversedDepth` (the picture's depth "
         "near at 1 and far at 0, finer far away; off, the GL's own), `uiAtWindowPixels` (a game's UI drawn at "
-        "the window's own pixels when the picture is shown larger than it is drawn; off, made larger with it), `cubeFill` (the fill taken from the world cube where it holds ground, the light from every way a face "
+        "the window's own pixels when the picture is shown larger than it is drawn; off, made larger with it), `cubeFill` (the fill taken from the world cube, the light from every way a face "
         "looks; off, the scene's own fill), `lampGlow` and `sunShafts` (the haze's light: each lamp's glow along the view, and the sun's thrown forward "
         "where its cascades say it reaches; off, none), `worldCube` (the ground, the objects and the sea round the camera drawn into that cube, a face a frame, so a "
         "reflection shows the world, under the horizon too; off, the sky alone), `skyCube` (a "

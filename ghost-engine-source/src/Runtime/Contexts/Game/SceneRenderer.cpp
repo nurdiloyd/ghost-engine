@@ -6086,11 +6086,11 @@ void main()
     constexpr int kWorldCubeGroundFaces = 60;
     constexpr int kWorldCubeGroundRound = 6;
     constexpr float kWorldCubeGroundMovedMetres = 0.75f;
-    // The sea in the world cube: how far out from the camera its plane goes,
-    // inside the cube's far plane, and how far under a camera that is at the
-    // water or in it the plane is laid, past the cube's near one.
-    constexpr float kWorldCubeSeaMetres = 29000.0f;
-    constexpr float kWorldCubeSeaUnderMetres = 0.5f;
+    // A plane in the world cube, the sea or a level ground: how far out from
+    // the camera it goes, inside the cube's far plane, and how far under a
+    // camera that is at it or below it it is laid, past the cube's near one.
+    constexpr float kWorldCubePlaneMetres = 29000.0f;
+    constexpr float kWorldCubePlaneUnderMetres = 0.5f;
 
     // What a surface reflects of the sky (graphics-quality.md M3): the sky
     // toward where it looks, from the cube, a coarser level the rougher it
@@ -8890,8 +8890,8 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
     terrainShadow.Use(shaderProgram, kTerrainShadowUnit, hasTerrainShadow && !isTraced);
     dustShadow.Use(shaderProgram, kDustShadowUnit, hasDustShadow && !isTraced);
     glUniform1i(glGetUniformLocation(shaderProgram, "u_hasSkyCube"), (hasSkyCube && !isTraced) ? 1 : 0);
-    glUniform1i(glGetUniformLocation(shaderProgram, "u_skyCubeHasGround"),
-                (isWorldInCube && worldCubeHasGround) ? 1 : 0);
+    // With the world in it the cube always holds ground (UpdateWorldCube).
+    glUniform1i(glGetUniformLocation(shaderProgram, "u_skyCubeHasGround"), isWorldInCube ? 1 : 0);
     glUniform1i(glGetUniformLocation(shaderProgram, "u_cubeFill"), debug.cubeFill ? 1 : 0);
     glUniform1f(glGetUniformLocation(shaderProgram, "u_weathering"), style.weatheringAmount);
     glUniform1f(glGetUniformLocation(shaderProgram, "u_coat"), style.coatAmount);
@@ -15574,10 +15574,32 @@ void SceneRenderer::UpdateWorldCube(const glm::vec3& cameraEye, const glm::vec3&
         }
     };
 
-    // Whether anything of the world is drawn into this face: the face under
-    // the camera with anything in it is the cube's ground, read under the
-    // horizon then (SkyLight's ReflectedLight).
-    bool hasDrawnAny = false;
+    // A plane without end at a height, or under a camera that is not over it.
+    auto planeAt = [&cameraEye](float height)
+    {
+        const float laid = std::min(height, cameraEye.y - kWorldCubePlaneUnderMetres);
+        glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(cameraEye.x, laid, cameraEye.z));
+        return glm::scale(model, glm::vec3(kWorldCubePlaneMetres, 1.0f, kWorldCubePlaneMetres));
+    };
+    const EnvironmentSpec& environment = scene.AuthoredScene().environment;
+    SeaFrame sea;
+    const bool hasSea = ReadSea(environment, sea);
+    // The cube always holds ground, and is read under the horizon and gives
+    // the fill whatever the camera is over: told by whether anything was
+    // drawn under it, a bird passing there changed the light of all that
+    // stands in one frame. A world with neither a heightfield nor a sea
+    // stands on level ground at 0 of the colour its light names for the
+    // ground (bounceColor), behind everything else drawn here; one that
+    // names none on the sky's own, which the picture shows under its horizon
+    // and the face holds already.
+    glm::vec3 groundColor(1.0f);
+    if (placedHeightfields.empty() && !hasSea && !environment.bounceColorHex.empty() &&
+        ParseHexColor(environment.bounceColorHex, groundColor))
+    {
+        glDepthMask(GL_FALSE);
+        drawObject(&meshLibrary.Ground(), nullptr, nullptr, planeAt(0.0f), glm::vec4(groundColor, 1.0f), 0);
+        glDepthMask(GL_TRUE);
+    }
     // The ground, each heightfield by its grid, made again now and then as
     // its sand moves.
     for (WorldCubeGround& ground : worldCubeGrounds)
@@ -15629,7 +15651,6 @@ void SceneRenderer::UpdateWorldCube(const glm::vec3& cameraEye, const glm::vec3&
         glUniformMatrix3fv(locNormalMatrixHere, 1, GL_FALSE, glm::value_ptr(unturned));
         glBindVertexArray(ground->vertexArray);
         glDrawElements(GL_TRIANGLES, ground->indexCount, GL_UNSIGNED_INT, nullptr);
-        hasDrawnAny = true;
     }
     // A ground no longer in the scene goes.
     for (size_t index = worldCubeGrounds.size(); index > 0; --index)
@@ -15668,7 +15689,6 @@ void SceneRenderer::UpdateWorldCube(const glm::vec3& cameraEye, const glm::vec3&
         const GeneratedMesh* made = (placed->generated != nullptr) ? placed->generated->mesh.get() : nullptr;
         drawObject(placed->mesh, uploaded, made, model, HexToColor(render.colorHex),
                    assets->TextureForName(render.textureName));
-        hasDrawnAny = true;
     }
     for (const ObjectCopy& copy : objectCopies)
     {
@@ -15687,23 +15707,16 @@ void SceneRenderer::UpdateWorldCube(const glm::vec3& cameraEye, const glm::vec3&
             continue;
         }
         glm::vec4 color(copy.copy.tint, 1.0f);
-        hasDrawnAny = true;
         drawObject(coarsest.mesh, coarsest.generatedMesh, coarsest.made, copy.copy.model, color,
                    assets->TextureForName(group.meshRenderer->textureName));
     }
     // The sea, once what stands in it is drawn: level water out to the
-    // horizon, over as much of what lies under it as it hides there. It is
-    // ground: over open water every cube holds some, so what comes under the
-    // camera changes the cube by what is seen of it, and not whether the cube
-    // is read. In either view, since the light is one, though only the Game
-    // view draws the water.
-    SeaFrame sea;
-    const float seaShare = ReadSea(scene.AuthoredScene().environment, sea) ? SeaShareUnder(sea, cameraEye) : 0.0f;
+    // horizon, over as much of what lies under it as it hides there. In
+    // either view, since the light is one, though only the Game view draws
+    // the water.
+    const float seaShare = hasSea ? SeaShareUnder(sea, cameraEye) : 0.0f;
     if (seaShare > 0.0f)
     {
-        const float seaHeight = std::min(sea.level, cameraEye.y - kWorldCubeSeaUnderMetres);
-        glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(cameraEye.x, seaHeight, cameraEye.z));
-        model = glm::scale(model, glm::vec3(kWorldCubeSeaMetres, 1.0f, kWorldCubeSeaMetres));
         glUniform1i(locationOf("u_isSea"), 1);
         glUniform3fv(locationOf("u_seaDeep"), 1, glm::value_ptr(sea.deepColor));
         glUniform1f(locationOf("u_seaReflection"), sea.reflection);
@@ -15718,11 +15731,10 @@ void SceneRenderer::UpdateWorldCube(const glm::vec3& cameraEye, const glm::vec3&
         glGetIntegerv(GL_BLEND_DST_ALPHA, &blendDestinationAlpha);
         glEnable(GL_BLEND);
         glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-        drawObject(&meshLibrary.Ground(), nullptr, nullptr, model, glm::vec4(1.0f), 0);
+        drawObject(&meshLibrary.Ground(), nullptr, nullptr, planeAt(sea.level), glm::vec4(1.0f), 0);
         glDisable(GL_BLEND);
         glBlendFuncSeparate(static_cast<GLenum>(blendSource), static_cast<GLenum>(blendDestination),
                             static_cast<GLenum>(blendSourceAlpha), static_cast<GLenum>(blendDestinationAlpha));
-        hasDrawnAny = true;
     }
     glBindVertexArray(0);
     glBindTexture(GL_TEXTURE_2D, 0);
@@ -15731,10 +15743,6 @@ void SceneRenderer::UpdateWorldCube(const glm::vec3& cameraEye, const glm::vec3&
     glGenerateMipmap(GL_TEXTURE_CUBE_MAP);
     glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
     worldCubeFacesDrawn = std::min(worldCubeFacesDrawn + 1, 6);
-    if (face == 3)
-    {
-        worldCubeHasGround = hasDrawnAny;
-    }
 
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(drawFramebuffer));
     glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(readFramebuffer));
@@ -15892,7 +15900,6 @@ void SceneRenderer::ReleaseWorldCube()
     worldCubeReadFramebuffer = 0;
     worldCubeProgram = 0;
     worldCubeFacesDrawn = 0;
-    worldCubeHasGround = false;
 }
 
 namespace

@@ -847,6 +847,8 @@ struct EnvironmentSpec
     // "bounceColor": the ground's colour. The fill is then the sky's above
     // and the sunlit ground's below, a face lit by each as far as it looks up
     // or down (a metal by where it reflects), not the same from every side.
+    // Under a physical sky the fill is taken from the world round the camera,
+    // and this is the ground of a world with neither a heightfield nor a sea.
     std::string bounceColorHex = "";
     // "shadeColor" and "shadeAmount" (0 to 1): the share of what a surface
     // sends back that the fill gave it, tinted that far by this hue (the
