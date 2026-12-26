@@ -87,7 +87,7 @@ its place step (Sands' G88 f).
 | Step | What it makes | Passes on |
 |---|---|---|
 | design | two makes: **brief**, what the object is, written from the game's documents and the user's answers (`brief.md`, from `templates/brief.md`), every heading of its template answered; **look**, candidate looks drawn from it at 1K, four at a time (`ideas/idea-NN.jpg`, laid as `ideas.jpg`), which costs. The one picked is copied as the look (`look-crop.jpg`), the only reference from here on. A run judges the brief; with `--spend` it draws | **the user's pick** of an idea; a part's, a cut of its set's look, once it is made |
-| model | up to four makes: **views**, the look from up to three other sides, those that matter for the object ("The sheet's views", below), one Nano Banana edit of it at 4K, each view cut out of it (`views/<view>.jpg`) and the look itself kept beside them (`views/original.jpg`), which the build and a part's cut read in the look's place; **build**, the build script at full detail, the wear baked to colour, normal, ORM, exported (`{drafts}/build/`), a part of a set with joints told them (`--match`, below); **assemble**, a set's alone and in the build's place, its parts' models put together; **prepare**, the model the game draws (`{drafts}/optimize/`): the full model as it is, or, when `object.json`'s `"budget"` asks for one of so many triangles, the build script again with `--budget`, its maps baked from the full model; and that model rigged and animated, where the object needs it ("A model rigged", below). A set prepares nothing but a rig of it whole, its game model is its parts'. A run makes what costs nothing; with `--spend` it draws the views | **the user's words**, once its files are made; a part's, once they are |
+| model | its **shape**, the same for the whole and for each part: **views**, the look from up to three other sides, those that matter for the object ("The sheet's views", below), one Nano Banana edit of it at 4K, each view cut out of it (`views/<view>.jpg`) and the look itself kept beside them (`views/original.jpg`), which the build and a part's cut read in the look's place; its modelling, of one part or several: of one, **build**, the build script at full detail, the wear baked to colour, normal, ORM, exported (`{drafts}/build/`), a part of several with joints told them (`--match`, below); of several, each part's own shape, and **assemble**, those put together. Then **prepare**, the model the game draws (`{drafts}/optimize/`): the full model as it is, or, when `object.json`'s `"budget"` asks for one of so many triangles, the build script again with `--budget`, its maps baked from the full model; and that model rigged and animated, where the object needs it ("A model rigged", below). A set's prepare is its parts', each made for the game once the whole has been put together, and a rig of it whole. A run makes what costs nothing; with `--spend` it draws the views | **the user's words**, once its files are made; a part's, once they are |
 | place | the game's model copied into the project's models, finished, or its rigged one | **the user's words**; a part's, once it is made |
 
 The user is asked three times: for the design, for the model, and for the
@@ -95,9 +95,9 @@ model in the game. A make stands until a file it saw changes: a run makes
 what does not stand, or all of it again when all does, and what the user
 passed stays passed as long as a run again changes none of its files.
 
-A set is not built: its parts are, and are put together (assemble). A part has its set's
-brief, its look is a cut of its set's, and the user passes its set, not
-the part ("Sets", below).
+Every model is made of parts: one, the object itself, or several, each
+an object of its own that goes through the same shape and may be of
+several parts too ("Parts", below).
 
 An **older object**, its `object.json` of format 1, 2 or 3, is read as
 these steps and written so at its next change (`core.Carried`,
@@ -303,19 +303,30 @@ every build puts in its Resources; and a Python 3 with Pillow and numpy at
 (macOS). The pipeline runs on a thread of its own; a second change of one
 object while one runs is refused.
 
-## Sets
+## Parts
 
-A set is one look made of several models (G82 k): each part is an object
-whose look is a box cut from the set's look, its brief the set's
-(`pipeline.py part <set> <name> --cut ...`, or a box dragged over the
-look in the design step's card). An object is one model until a part is
-cut from its look, and a set from then on, built of them. Its
-parts stand under it in the list.
+Every model is made of parts, and only how many is decided. Of one, the
+object is that part, and is built. Of several (G82 k) it is a **set**:
+each part is an object whose look is a box cut from the set's look, its
+brief the set's (`pipeline.py part <set> <name> --cut ...`, or a box
+dragged over the look in the design step's card), and it stands under it
+in the list.
 
-The user passes the set, never a part: a part's look, its model and its
-place pass once they are made. A
-set is put together once every part's model has passed, its game model made too,
-and prepares none of its own: it is placed as its parts. A vehicle's
+A model's shape is its views, its modelling and its parts put together
+(`core.SHAPE`). The modelling of an object of several parts is the shape
+of each of them, so a part may be of several parts itself, as deep as
+needed: `run <set> model` goes down through every part that does not
+stand, builds it, and puts each set together on the way up
+(`ShapeParts`). What costs is not drawn on the way: it tells which
+parts' views or scripts it still waits for, all at once.
+
+The user passes the whole, never a part: a part's look, its model and its
+place pass once they are made. Once the whole is put together, its run
+prepares each part for the game: a part alone waits with that for the
+whole. A set has no
+model of its own for the game, it is placed as the parts that are built,
+each where it stands in the whole (`Stood`), and `status --json` tells
+those as its `"assembly"`. A vehicle's
 parts are put in the game by the set's own place, through its rig, and
 have no place of their own.
 

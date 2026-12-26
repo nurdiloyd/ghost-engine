@@ -393,9 +393,8 @@ def Place(thing, dry_run=False, **unused):
 def PlaceSet(thing, dry_run):
     """A set in the game: its parts' models, each placed by its own step, and where the assembly puts them."""
     from core import Object
-    assembly = thing.Assembly()
     parts = [{"name": name, "asset": thing.FileOf("part:{0}:asset".format(name)),
-              "places": len(Object.Places(assembly.get(name)))} for name in thing.Parts()]
+              "places": len(Object.Places(places))} for name, places in thing.Stood().items()]
     if dry_run:
         for part in parts:
             print("{0}: {1} at {2} place(s)".format(part["name"], part["asset"], part["places"]))
@@ -423,13 +422,13 @@ def VehiclePieces(thing):
     lacking = [piece for piece in ("body", "nozzle", "steering", "wheel") if not pieces.get(piece)]
     if lacking:
         raise PipelineError("the rig's pieces have no {0}".format(", ".join(lacking)))
-    assembly = thing.Assembly()
+    assembly = thing.Stood()
     answer = {}
     for piece, entries in pieces.items():
         for entry in entries if isinstance(entries, list) else [entries]:
             name, _, wanted = entry.partition("/")
             name, _, which = name.partition("#")
-            if name not in thing.Parts():
+            if name not in assembly:
                 raise PipelineError("the rig's {0} names {1}, which is no part of {2}".format(piece, name, thing.name))
             places = placing.Places(assembly[name])
             if which:

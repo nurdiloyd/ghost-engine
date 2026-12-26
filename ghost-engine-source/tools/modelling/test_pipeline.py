@@ -641,7 +641,7 @@ class SetTests(unittest.TestCase):
                          (["views", "build", "prepare"], (MAKES["build"].inputs, MAKES["build"].outputs)))
         self.Part()
         whole = Object.Load("yard", self.root)
-        self.assertEqual((whole.Steps(), whole.Makes("model")), (["design", "model", "place"], ["views", "assemble"]))
+        self.assertEqual((whole.Steps(), whole.Makes("model")), (["design", "model", "place"], ["views", "assemble", "prepare"]))
         self.assertEqual(whole.MadeOf("assemble")[0], ["assembly", "part:yard_shed:assembled_model"])
         self.assertEqual(Object.Load("yard_shed", self.root).Makes("model"), ["views", "build", "prepare"])
         with self.assertRaises(PipelineError):
@@ -698,7 +698,7 @@ class SetTests(unittest.TestCase):
             if step in MAKES:
                 make, step = step, MAKES[step].step
                 is_last = make == whole.Makes(step)[-1]
-                if thing.IsDrawn(make) or is_last:
+                if thing.IsDrawn(make) or make == last or is_last:
                     thing.Run(step, tools.Runners(), spend=thing.IsDrawn(make))
                 if not is_last:
                     continue
@@ -720,9 +720,11 @@ class SetTests(unittest.TestCase):
         whole = Object.Load("yard", self.root)
         with self.assertRaises(PipelineError) as refused:
             whole.Run("model", tools.Runners())
-        self.assertIn("yard_shed's model is pending", str(refused.exception))
-        self.Through("yard_shed", "prepare", tools)
-        self.Through("yard_gate", "prepare", tools)
+        # What each part still waits for is told of all of them at once.
+        self.assertIn("yard is put together once its parts are modelled; yard_gate: its build cannot run: its views are "
+                      "pending: not made yet (run yard_gate model --spend); yard_shed: ", str(refused.exception))
+        self.Through("yard_shed", "build", tools)
+        self.Through("yard_gate", "build", tools)
         whole = Object.Load("yard", self.root)
         whole.PlacePart("yard_shed", (4.0, 1.0, 0.0), 90)
         whole.PlacePart("yard_gate", (-6.0, 3.5, 0.0))
@@ -751,25 +753,124 @@ class SetTests(unittest.TestCase):
         self.assertEqual(condition, "stale")
         self.assertIn("yard_lamp", why)
 
-    def test_a_parts_model_is_ready_for_the_game_before_its_set_is_put_together(self):
+    def test_a_set_is_put_together_before_its_parts_are_prepared_for_the_game(self):
         tools = FakeTools()
         self.Part()
         Object.Load("yard_shed", self.root).Run("design", self.runners)
         self.Through("yard", "views", tools)
         self.Through("yard_shed", "views", tools)
-        self.Through("yard_shed", "prepare", tools, first="build")
+        # A part is built, and its game's model waits until the whole has been put together.
+        self.Through("yard_shed", "build", tools, first="build")
+        shed = Object.Load("yard_shed", self.root)
+        self.assertEqual((tools.calls[-1], shed.Condition("model")), ("build", ("pending", "its prepare is pending: not made yet")))
+        with self.assertRaises(PipelineError) as refused:
+            shed.Run("model", tools.Runners())
+        self.assertIn("its set, yard, is put together first (run yard model)", str(refused.exception))
+        whole = Object.Load("yard", self.root)
+        whole.PlacePart("yard_shed", (4.0, 1.0, 0.0), 90)
+        whole.PlacePart("yard_shed", (-4.0, 1.0, 0.0), 270, again=True)
+        # The set's run puts it together and then makes each part's: the whole waits for the user once both are done.
+        whole = Object.Load("yard", self.root)
+        whole.Run("model", tools.Runners())
+        self.assertEqual(tools.calls[-2:], ["assemble", "prepare"])
+        self.assertEqual(whole.StateOf("model")["numbers"]["game"], {"tris": 1800, "full_tris": 900})
         shed = Object.Load("yard_shed", self.root)
         self.assertEqual((shed.Condition("model")[0], shed.StateOf("model")["passed"]["by"]), ("passed", "numbers"))
-        Object.Load("yard", self.root).PlacePart("yard_shed", (4.0, 1.0, 0.0), 90)
-        self.Through("yard", "assemble", tools, first="assemble")
-        self.assertEqual(Object.Load("yard", self.root).Condition("model")[0], "passed")
+        whole = Object.Load("yard", self.root)
+        self.assertEqual(whole.Condition("model")[0], "pending")
+        whole.Approve("model", "olur")
         self.Through("yard_shed", "place", tools, first="place")
         # A part prepared again is no reason for its set to wait: what the set passed on stands.
         shed = Object.Load("yard_shed", self.root)
         shed.data["budget"] = 900
         shed.Run("model", tools.Runners())
+        self.assertEqual((tools.calls[-1], Object.Load("yard", self.root).Condition("model")[0]), ("prepare", "passed"))
         self.Through("yard", "place", tools, first="place")
         self.assertIsNone(Object.Load("yard", self.root).Summary()["next"])
+        # Built again, a part is of another whole: that is put together again first, and then its game's model is made.
+        Write(self.root, shed.FileOf("script"), "mended")
+        shed = Object.Load("yard_shed", self.root)
+        shed.Run("model", tools.Runners())
+        self.assertEqual((tools.calls[-1], shed.Condition("model")[0]), ("build", "pending"))
+        Object.Load("yard", self.root).Run("model", tools.Runners())
+        self.assertEqual(tools.calls[-2:], ["assemble", "prepare"])
+
+    def Drawn(self, name, tools):
+        """A part's look cut, its views drawn and its build script written: what its modelling asks before it."""
+        thing = Object.Load(name, self.root)
+        for key in ("sheet_prompt", "script", "measures", "kit", "kit_helpers"):
+            if not os.path.exists(thing.PathOf(key)):
+                Write(self.root, thing.FileOf(key), "{}")
+        if thing.Condition("design")[0] != "passed":
+            thing.Run("design", self.runners)
+        Object.Load(name, self.root).Run("model", tools.Runners(), spend=True)
+
+    def test_a_models_modelling_is_the_same_shape_again_for_each_of_its_parts(self):
+        tools = FakeTools()
+        self.Part()
+        self.Through("yard", "views", tools)
+        self.Drawn("yard_shed", tools)
+        # The shed is of two parts itself, cut from its own look: a door, and its walls, which stand twice.
+        for name, cut in (("yard_shed_door", (0, 0, 40, 100)), ("yard_shed_wall", (40, 0, 100, 100))):
+            Object.CreatePart("yard_shed", name, name, cut, (1.0, 0.1, 2.0), root=self.root)
+            self.Drawn(name, tools)
+        shed = Object.Load("yard_shed", self.root)
+        self.assertEqual((shed.IsSet(), shed.Makes("model"), shed.Gate("model"), shed.Top().name),
+                         (True, ["views", "assemble", "prepare"], "numbers", "yard"))
+        shed.PlacePart("yard_shed_wall", (0.0, 1.0, 0.0))
+        shed.PlacePart("yard_shed_wall", (0.0, -1.0, 0.0), 180, again=True)
+        whole = Object.Load("yard", self.root)
+        whole.PlacePart("yard_shed", (4.0, 0.0, 0.5), 90)
+        # One run of the whole: the shed's parts are built and put together, then the yard, then each is prepared.
+        tools.calls.clear()
+        whole = Object.Load("yard", self.root)
+        whole.Run("model", tools.Runners())
+        self.assertEqual(tools.calls, ["build", "build", "assemble", "assemble", "prepare", "prepare"])
+        self.assertEqual([Object.Load(name, self.root).Condition("model")[0]
+                          for name in ("yard_shed_door", "yard_shed_wall", "yard_shed", "yard")],
+                         ["passed", "passed", "passed", "pending"])
+        self.assertEqual(whole.StateOf("model")["numbers"]["game"]["tris"], 2700)
+        # Its models stand in the yard as they stand in the shed, moved as that is.
+        self.assertEqual(whole.Stood(), {
+            "yard_shed_door": {"at": [4.0, 0.0, 0.5], "turn": 90.0},
+            "yard_shed_wall": [{"at": [3.0, 0.0, 0.5], "turn": 90.0}, {"at": [5.0, 0.0, 0.5], "turn": -90.0}]})
+        self.assertEqual(whole.Summary()["assembly"], whole.Stood())
+        self.assertEqual(whole.InputsOf(STEPS[STEP_NAMES.index("place")]),
+                         ["assembly", "part:yard_shed:assembly", "part:yard_shed_door:asset", "part:yard_shed_wall:asset"])
+        whole.Approve("model", "olur")
+        for name in ("yard_shed_door", "yard_shed_wall", "yard_shed", "yard"):
+            self.Through(name, "place", tools, first="place")
+        self.assertIsNone(Object.Load("yard", self.root).Summary()["next"])
+        # A part's part mended: the whole's run builds that alone, and puts together what stands on it.
+        Write(self.root, Object.Load("yard_shed_door", self.root).FileOf("script"), "mended")
+        self.assertEqual(Object.Load("yard", self.root).MadeNow("assemble"), ("stale", "modelled again first: yard_shed"))
+        tools.calls.clear()
+        Object.Load("yard", self.root).Run("model", tools.Runners())
+        self.assertEqual(tools.calls, ["build", "assemble", "assemble", "prepare"])
+
+    def test_a_part_whose_drafts_are_elsewhere_is_not_built_again_for_its_set(self):
+        import shutil
+        tools = FakeTools()
+        self.Yard(tools).Run("model", tools.Runners())
+        shed = Object.Load("yard_shed", self.root)
+        shutil.rmtree(os.path.join(self.root, *shed.FileOf("build_folder").split("/")))
+        tools.calls.clear()
+        with self.assertRaises(PipelineError) as refused:
+            Object.Load("yard", self.root).Run("model", tools.Runners())
+        self.assertIn("yard_shed: copy ", str(refused.exception))
+        self.assertEqual(tools.calls, [])
+
+    def test_a_set_is_taken_in_as_a_part_but_never_into_itself(self):
+        self.Part()
+        site = Object.Create("site", "the site", "site", "prop-site", (30.0, 30.0, 9.0), root=self.root)
+        Object.Adopt("site", "yard", root=self.root)
+        yard = Object.Load("yard", self.root)
+        self.assertEqual((yard.IsSet(), yard.Top().name, Object.Load("yard_shed", self.root).Top().name),
+                         (True, "site", "site"))
+        self.assertEqual(Object.Load("site", self.root).SetsWithin(), ["yard"])
+        for holder in ("yard", "yard_shed", "site"):
+            with self.assertRaises(PipelineError):
+                Object.Adopt(holder, "site", root=self.root)
 
     def test_a_character_of_parts_is_rigged_whole(self):
         tools = FakeTools()
@@ -780,7 +881,7 @@ class SetTests(unittest.TestCase):
         whole.Save()
         Object.Load("yard_shed", self.root).Run("design", self.runners)
         self.Through("yard", "views", tools)
-        self.Through("yard_shed", "place", tools)                # a part has no rig of its own
+        self.Through("yard_shed", "build", tools)
         self.assertEqual((Object.Load("yard", self.root).Makes("model"), whole.MadeOf("prepare")),
                          (["views", "assemble", "prepare"], (["build_model"], ["rigged"])))
         self.assertNotIn("rigged", Object.Load("yard_shed", self.root).MadeOf("prepare")[1])
@@ -836,8 +937,8 @@ class SetTests(unittest.TestCase):
         for part in ("yard_shed", "yard_gate"):
             Object.Load(part, self.root).Run("design", self.runners)
         self.Through("yard", "views", tools)
-        self.Through("yard_shed", "prepare", tools)
-        self.Through("yard_gate", "prepare", tools)
+        self.Through("yard_shed", "build", tools)
+        self.Through("yard_gate", "build", tools)
         whole = Object.Load("yard", self.root)
         whole.PlacePart("yard_shed", (4.0, 1.0, 0.0), 90)
         whole.PlacePart("yard_gate", (-6.0, 3.5, 0.0))
@@ -855,7 +956,7 @@ class SetTests(unittest.TestCase):
             Write(self.root, thing.FileOf("build_stats"), json.dumps({"tris": 48, "ngons": 0, "missing": []}))
             return 0
 
-        ran = {"assemble": runners.Assemble}
+        ran = dict(FakeTools().Runners(), assemble=runners.Assemble)
         with mock.patch.object(runners, "Call", Call), \
                 mock.patch.object(runners, "Blender", lambda root: "blender"):
             whole.Run("model", ran)
@@ -948,13 +1049,14 @@ class SetTests(unittest.TestCase):
                 Object.Adopt(set_name, name, root=self.root)
 
     def test_a_sets_game_is_its_parts(self):
-        # A set prepares nothing for the game: its place waits for its parts' models, each made for the game by its own.
+        # A set has no model of its own for the game: its parts have theirs, which it waits for.
         self.Part()
         Object.Load("yard", self.root).PlacePart("yard_shed", (4.0, 1.0, 0.0), 90)
         whole = Object.Load("yard", self.root)
         self.assertNotIn("game_model", whole.OutputsOf(STEPS[STEP_NAMES.index("model")]))
         self.assertEqual(whole.FileOf("part:yard_shed:game_model"), Object.Load("yard_shed", self.root).FileOf("game_model"))
-        self.assertEqual(whole.PartsNotReady(), ["yard_shed's model is pending"])
+        self.assertEqual((whole.PartsWithout("build"), whole.MadeNow("prepare")),
+                         (["yard_shed"], ("pending", "not made yet for yard_shed")))
 
     def SetWithJoints(self, tools, joints):
         """The yard with joints its parts meet, its views and its shed's checked."""
@@ -987,6 +1089,7 @@ class SetTests(unittest.TestCase):
         self.assertEqual(whole.Joints(), {"kerb_height": 0.06, "bed_height": 0.02})
         # Its joints changed make it stale.
         Object.Load("yard_shed", self.root).Run("model", tools.Runners())
+        Object.Load("yard", self.root).Run("model", tools.Runners())
         self.assertEqual(Object.Load("yard_shed", self.root).Condition("model")[0], "passed")
         self.Joined({"kerb_height": 0.025, "bed_height": 0.02})
         condition, why = Object.Load("yard_shed", self.root).Condition("model")
@@ -1038,7 +1141,7 @@ class SetTests(unittest.TestCase):
         shed.Run("model", tools.Runners())
         shed = Object.Load("yard_shed", self.root)
         self.assertEqual((shed.FileOf("assembled_model"), shed.Condition("model")),
-                         (shed.FileOf("build_model"), ("passed", "")))
+                         (shed.FileOf("build_model"), ("pending", "its prepare is pending: not made yet")))
 
     def test_a_set_is_placed_as_its_parts(self):
         import runners
@@ -1731,6 +1834,23 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual([(place["index"], place["mirror"]) for place in places], [(0, False), (0, True), (1, False)])
         self.assertEqual(Carried(places[1]["matrix"], [0.2, 0.0, 0.0]), [-0.2, 0.0, 0.0])
         self.assertEqual(placing.Places({"at": [0, 0, 0]})[0]["matrix"], placing.Matrix([0, 0, 0]))
+
+    def test_a_place_within_a_place_stands_where_both_put_it(self):
+        import placing
+        outer = {"at": [4.0, -1.0, 0.5], "turn": [10.0, 20.0, 30.0], "mirror": "x"}
+        inner = [{"at": [0.0, 1.0, 0.0], "turn": 0.0}, {"at": [0.3, 0.2, 0.1], "turn": [5.0, -40.0, 100.0], "mirror": "x"}]
+        told = placing.Within(outer, inner)
+        asked = [placing.Product(one["matrix"], other["matrix"])
+                 for one in placing.Places(outer) for other in placing.Places(inner)]
+        # Every one of them is one place again, the mirrored ones alone: read back, each stands where it was asked.
+        self.assertEqual([place.get("mirror") for place in told], [None, None, "only", "only", "only", None])
+        for place, matrix in zip(told, asked):
+            stands = placing.Places(place)
+            self.assertEqual(len(stands), 1)
+            for row in range(4):
+                for column in range(4):
+                    self.assertAlmostEqual(stands[0]["matrix"][row][column], matrix[row][column], places=4)
+        self.assertEqual(placing.PlaceOf(placing.Matrix([1, 2, 3], [0, 90, 25]))["at"], [1.0, 2.0, 3.0])
 
     def test_the_editors_panel_presses(self):
         # The panel's presses (modelling-pipeline M4 c): a press is the user's yes, and an approval told in chat keeps
