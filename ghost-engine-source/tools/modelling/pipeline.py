@@ -154,23 +154,36 @@ SHEET_SAYS = {
 }
 
 
-# The sheet's views besides the front that an object's "look" may say what each shows and hides of it, each set in
-# brackets beside its own view in templates/sheet.txt, and left out when it says nothing (modelling-pipeline.md
-# D13): the Observer's wing wrote its side and plan views' rules into "front", inside the front elevation's
-# brackets, and its two drawings after that still misread the side and plan views.
-SHEET_VIEWS = ("left", "back", "right", "top", "bottom")
+VIEWS_UNLESS_SAID = ("front", "left", "back")
+COUNTS = {1: "One view", 2: "Two separate views", 3: "Three separate views"}
+# What a plan's line says after its name: which way round it lies.
+PLAN_LINES = {"top": ": straight down from directly above, its front edge at the bottom of the view, its left end on "
+                     "the left",
+              "bottom": ": its underside, straight up from directly below, its front edge at the top of the view, its "
+                        "left end on the left"}
 
 
-def SheetViewWords(look):
-    """The look's words for the sheet's views besides the front, each " (what it shows)" or nothing."""
-    words = {}
-    for view in SHEET_VIEWS:
+def SheetViews(look):
+    """What the views' prompt says of its views: the look's "views", up to three that matter for the object and that
+    the look does not show, each a line with what the look's own word for it says it shows and hides ("left": "the
+    panel's thin edge")."""
+    views = look.get("views") or VIEWS_UNLESS_SAID
+    if not isinstance(views, (list, tuple)) or not all(isinstance(view, str) for view in views):
+        raise PipelineError("the look's \"views\" is a list of up to three of " + ", ".join(sheetviews.VIEW_NAMES))
+    try:
+        sheetviews.LayoutNamed(",".join(views))
+    except SystemExit as error:
+        raise PipelineError("the look's \"views\": {0}".format(error))
+    lines = []
+    for view in views:
         said = look.get(view) or ""
         if not isinstance(said, str):
             raise PipelineError("the look's \"{0}\" is what the {0} view shows, in words, not {1!r}".format(view, said))
         said = said.strip().rstrip(".").strip()
-        words[view] = " ({0})".format(said) if said else ""
-    return words
+        lines.append("- " + sheetviews.VIEW_NAMES[view] + (" ({0})".format(said) if said else "") +
+                     PLAN_LINES.get(view, ""))
+    return {"count": COUNTS[len(views)], "views": "\n".join(lines),
+            "plans": "; a plan stands on no ground and casts no shadow" if set(views) & set(PLAN_LINES) else ""}
 
 
 def Prompt(thing, which, force):
@@ -198,7 +211,7 @@ def Prompt(thing, which, force):
     kind = (whole.data if whole else thing.data).get("kind", "prop")
     for key, value in SHEET_SAYS.get(kind, SHEET_SAYS["prop"]).items():
         look.setdefault(key, value)
-    look.update(SheetViewWords(look))
+    look.update(SheetViews(look))
     WritePrompt(thing.PathOf("sheet_prompt"), Fill("sheet.txt", look, "the views' prompt"), force)
 
 
@@ -349,13 +362,12 @@ def Main(argv):
     placed.add_argument("key", choices=sorted(DEFAULT_FILES))
     placed.add_argument("path", help="relative to the project, forward slashes; may use {images}, {drafts}, "
                                      "{object}, {slug}, {asset}")
-    views = commands.add_parser("views", help="the overall sheet's views (six, or eight with the bottom plan), their "
-                                              "boxes in its full-size pixels")
+    views = commands.add_parser("views", help="the sheet's views, their boxes in its full-size pixels and their scale")
     views.add_argument("name")
-    views.add_argument("--layout", choices=sheetviews.LAYOUTS,
+    views.add_argument("--layout", type=sheetviews.LayoutNamed,
                        help="record how the sheet lays its views (object.json's \"sheet_layout\"), for a sheet "
-                            "placed by hand: 3x2, six views, or 4x2, eight with the bottom plan; the sheet step "
-                            "records it from the prompt it drew with")
+                            "placed by hand: their names in one row, front,left,back; the views step records it from "
+                            "the prompt it drew with")
     outline = commands.add_parser("outline", help="half widths of a round part off one elevation, for a lathe")
     outline.add_argument("name")
     outline.add_argument("--view", nargs="+", default=["front"], choices=["front", "left", "back", "right"],
@@ -588,7 +600,7 @@ def Main(argv):
         print("{0}: {1} x {2} pixels, {3} views ({4})".format(
             thing.FileOf("sheet_full"), sheet.width, sheet.height, len(boxes),
             thing.data.get("sheet_layout") or "layout read by their count"))
-        for view, box in zip(sheetviews.ViewsOf(boxes), boxes):
+        for view, box in zip(sheetviews.ViewsOf(boxes, thing.data.get("sheet_layout")), boxes):
             if box is None:
                 print("  {0:<12} hidden by its set".format(view))
             elif view in found:

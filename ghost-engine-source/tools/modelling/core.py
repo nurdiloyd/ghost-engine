@@ -8,8 +8,8 @@ in order, each with its outputs, its numbers and how it passed.
               the user's answers
     look      candidate looks drawn from the brief; the one the user        passes on the user's pick
               picks is the only reference from here on
-    views     the look from the front, the left, the back, the right,       passes on a check against the look
-              above and below, drawn from it
+    views     the look from up to three other sides, those that matter      passes on a check against the look
+              for the object, drawn from it
     build     the build script run at full detail, its maps baked           passes on its numbers
     assemble  a set's parts put together where its assembly says            passes on its numbers
     review    the model beside the look, from the look's own angle, and     passes on the user's words
@@ -64,8 +64,8 @@ STEPS = [
          "candidate looks drawn from the brief at 1K, the object alone; the one the user picks is the look, the only "
          "reference from here on"),
     Step("views", "check", ["look", "sheet_prompt"], ["sheet_full", "sheet"],
-         "the look from the front, the left, the back and the right, from above and from below, drawn from it on one "
-         "sheet and each cut out as a picture of its own"),
+         "the look from up to three other sides, those that matter for the object, drawn from it on one sheet and "
+         "each cut out as a picture of its own"),
     Step("build", "numbers", ["look", "sheet", "measures", "script", "kit", "kit_helpers"],
          ["build_stats", "build_model"],
          "the build script run at full detail, its maps baked"),

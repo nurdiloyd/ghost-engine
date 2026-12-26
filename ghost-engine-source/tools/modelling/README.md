@@ -91,7 +91,7 @@ its place step (Sands' G88 f).
 |---|---|---|
 | brief | what the object is, written from the game's documents and the user's answers (`brief.md`, from `templates/brief.md`) | its numbers: every heading of its template answered |
 | look | candidate looks drawn from the brief at 1K, four at a time (`ideas/idea-NN.jpg`, laid as `ideas.jpg`); the one picked is copied as the look (`look-crop.jpg`), the only reference from here on | **the user's pick** of one |
-| views | the look from the front, the left, the back, the right, above and below ("The sheet's views", below): one Nano Banana edit of it at 4K, each view cut out of it (`views/<view>.jpg`) | a check |
+| views | the look from up to three other sides, those that matter for the object ("The sheet's views", below): one Nano Banana edit of it at 4K, each view cut out of it (`views/<view>.jpg`) | a check |
 | build | the build script at full detail, the wear baked to colour, normal, ORM, exported (`{drafts}/build/`); a part of a set with joints is told them (`--match`, below); with a `recipe.json`, its graph ("A recipe", below) | its numbers: n-gons, its maps, its materials, a vehicle's wheels, a part's joints |
 | assemble | a set's only, in place of the build: its parts' models put together where its assembly says | its numbers: the parts against one another |
 | review | the model beside the look from the look's own angle (`review-look.jpg`) and beside the views (`review.jpg`) | **the user's words**; a part's, a check |
@@ -680,44 +680,29 @@ whose node is made again before it was reviewed is closed with none.
 
 ## The sheet's views
 
-Since 2026-12-20 (the engine's plan, D11) the overall sheet is eight
-views in four columns (`templates/sheet.txt`): top row the front, left,
-back and right elevations, standing on a common ground line; bottom row
-the top plan, the bottom plan, and three-quarter views from the front
-and from the back, a little above. The plans are asked for as true
-orthographic projections standing on no ground, the top looking straight
-down with the front edge at the bottom of the view, the bottom looking
-straight up at the underside with the front edge at the top, the left
-end on the left in both, as in the front view (the Observer body's top
-plan, asked as one of five views "standing on a common ground line", was
-drawn three times in perspective, on the ground, its front face showing).
+The sheet is up to three views of the object side by side in one row
+(`templates/sheet.txt`): those that matter for it and that the look does
+not show. `object.json`'s `"look"` names them in `"views"`, in the order
+they are drawn (`["left", "back", "top"]`), of `front`, `left`, `back`,
+`right`, `top` and `bottom`, an elevation among them; its front, left and
+back when it names none. Each is a true orthographic projection, the
+elevations on one ground line, a plan seen from straight above (its front
+at the bottom of the view) or straight below (its front at the top).
 
-A sheet drawn before is six views in three columns (the top plan and the
-front three-quarter view under the right elevation) and is read as it
-always was. The views step records which a sheet is from the prompt it
-drew with (object.json's `"sheet_layout"`, `3x2` or `4x2`), and every
-reader (the views, the review) reads it so; a sheet
-with none recorded is read by how many views are found apart, and by its
-cells as a six-view sheet. `pipeline.py views <name> --layout 4x2`
-records it for a sheet placed by hand. An object whose prompt was
+What a view shows and what it hides may be said in the look's own word
+for it, set in brackets beside it (`"left": "the panel's thin edge; the
+arm and hub are hidden behind it"`); `"front"` holds what the front
+elevation is and nothing else.
+
+The views step records which views a sheet has from the prompt it drew
+with (object.json's `"sheet_layout"`, `left,back,top`), and every reader
+(the views, the review) reads it so; `pipeline.py views <name> --layout
+left,back,top` records it for a sheet placed by hand. A sheet drawn
+before 2026-12-26 is six views in three columns (`3x2`: the four
+elevations, the top plan and a three-quarter view) or eight in four
+(`4x2`: a bottom plan and a second three-quarter view more), and is read
+as it was, by its count when none is recorded. An object whose prompt was
 written before keeps it until `prompt <name> views --force`.
-
-### What each view shows
-
-Since 2026-12-21 (the engine's plan, D13) each view has its own words.
-`object.json`'s `"look"` says the front elevation's in `"front"`, as it
-always did, and may say any of `"left"`, `"back"`, `"right"`, `"top"`
-and `"bottom"`: what that view shows and what it hides, set in brackets
-beside its own view in the prompt (`left side elevation (the panel's thin
-edge; the arm and hub are hidden behind it)`). A view the look says
-nothing of is left out, with no brackets. `"front"` holds what the front
-elevation is and nothing else: the Observer's wing wrote its side and
-plan views' rules into it, inside the front elevation's brackets, and its
-two drawings after that still misread them. The template also says, for every object, that a
-view shows only what is seen from its own direction, that the two side
-elevations have the same outline mirrored, that the plans stand side by
-side, and that the bottom plan is the underside, never the top plan turned
-over.
 
 ## The model beside the look
 

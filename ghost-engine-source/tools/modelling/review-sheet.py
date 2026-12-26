@@ -8,8 +8,10 @@ it looks (github.com/apekshik/anymachine, MIT).
         --out <its pictures>/hose-reel/review.jpg
 
 The sheet is a turnaround as `nano_banana.py` draws one, on a plain light
-background, in one of two layouts (LAYOUTS, the modelling pipeline's D11):
-since 2026-12-20 eight views in four columns, top row the front, left end,
+background: since 2026-12-26 up to three views chosen for the object, side by
+side in one row (a layout is then their names, "front,left,back"); before it
+one of two layouts (LAYOUTS, the modelling pipeline's D11):
+from 2026-12-20 eight views in four columns, top row the front, left end,
 back and right end elevations, bottom row the top plan, the bottom plan and
 three-quarter views from the front and from the back, a little above; before
 it six in three columns, top row the front, left end and back elevations,
@@ -41,9 +43,10 @@ import subprocess
 import sys
 import tempfile
 
-# The sheet's layouts (modelling-pipeline.md D11): how many columns its two rows have and its views in reading
-# order.  A sheet drawn before 2026-12-20 is "3x2", six views; one drawn since is "4x2", eight: the four
-# elevations over the top and bottom plans and a three-quarter view from the front and one from the back.
+# The older sheets' layouts (modelling-pipeline.md D11): how many columns their two rows have and their views in
+# reading order.  A sheet drawn before 2026-12-20 is "3x2", six views; one drawn until 2026-12-26 is "4x2", eight:
+# the four elevations over the top and bottom plans and a three-quarter view from the front and one from the back.
+# One drawn since is one row of up to MOST_VIEWS orthographic views, its layout their names in order.
 LAYOUTS = {
     "3x2": (3, ["front", "left", "back", "right", "top", "threequarter"]),
     "4x2": (4, ["front", "left", "back", "right", "top", "bottom", "threequarter", "rearquarter"]),
@@ -52,10 +55,32 @@ VIEWS = LAYOUTS["4x2"][1]
 PLANS = ("top", "bottom")                       # orthographic, seen from above and from below: no ground line
 QUARTERS = ("threequarter", "rearquarter")      # in perspective, fitted to their views
 ORTHOGRAPHIC = [view for view in VIEWS if view not in QUARTERS]
+MOST_VIEWS = 3
 
 
-def ViewsOf(boxes):
-    """The views of a sheet whose boxes SheetViews found, in its order: the layout with as many."""
+def Layout(layout):
+    """A layout's rows, its columns and its views in reading order."""
+    if layout in LAYOUTS:
+        return (2,) + LAYOUTS[layout]
+    views = layout.split(",")
+    if not 1 <= len(views) <= MOST_VIEWS or len(set(views)) != len(views) or not set(views) <= set(ORTHOGRAPHIC) or \
+            set(views) <= set(PLANS):
+        raise SystemExit("no layout '{0}': one is up to {1} of {2}, an elevation among them, or {3}".format(
+            layout, MOST_VIEWS, ", ".join(ORTHOGRAPHIC), " or ".join(LAYOUTS)))
+    return 1, len(views), views
+
+
+def LayoutNamed(layout):
+    """The layout as it was named, once it is one."""
+    Layout(layout)
+    return layout
+
+
+def ViewsOf(boxes, layout=None):
+    """The views of a sheet whose boxes SheetViews found, in its order: its layout's, or, with none said, those of
+    the older layout with as many."""
+    if layout is not None:
+        return Layout(layout)[2]
     for _, views in LAYOUTS.values():
         if len(views) == len(boxes):
             return views
@@ -279,7 +304,7 @@ def SheetViews(sheet, hidden=(), layout=None):
     """The views' boxes on the sheet, in its order (ViewsOf names them), and its background.  A view the object's
     set hides (Sands' Sand Officer's eyes from behind, under its head: object.json's "hidden_views") has no box,
     None in its place: its cell is read by the layout alone, empty or not, and every other cell as it would be.
-    layout is the sheet's (LAYOUTS: object.json's "sheet_layout", which the sheet step records from the prompt it
+    layout is the sheet's (Layout: object.json's "sheet_layout", which the sheet step records from the prompt it
     drew with); with none, a sheet whose views are found apart is read by their count, six or eight, and one read
     by its cells is read as the six-view sheets drawn before the bottom plan was asked for."""
     import numpy
@@ -327,7 +352,7 @@ def SheetViews(sheet, hidden=(), layout=None):
     # Found apart, the views are the layout's when there are as many as it has; with no layout given, six in any
     # rows are the six-view sheet's, as they always were, and eight in two rows of four the eight-view sheet's.
     if layout is not None:
-        found = len(boxes) == len(LAYOUTS[layout][1])
+        found = len(boxes) == len(Layout(layout)[2])
     else:
         found = len(boxes) == 6 or counts == [4, 4]
     if not found:
@@ -337,13 +362,13 @@ def SheetViews(sheet, hidden=(), layout=None):
         # whose views the bands of rows cannot tell apart.
         boxes = []
         height, width = drawn.shape
-        across, views = LAYOUTS[layout or "3x2"]
-        for row in range(2):
+        down, across, views = Layout(layout or "3x2")
+        for row in range(down):
             for column in range(across):
                 if views[row * across + column] in hidden:
                     boxes.append(None)
                     continue
-                top, bottom = row * height // 2, (row + 1) * height // 2
+                top, bottom = row * height // down, (row + 1) * height // down
                 left, right = column * width // across, (column + 1) * width // across
                 cell = pixels[top:bottom, left:right]
                 edge = numpy.concatenate([cell[:12].reshape(-1, 3), cell[-12:].reshape(-1, 3),
@@ -377,26 +402,26 @@ def Compose(sheet_path, folder, out, given_boxes=None, fit_top=False, laid_path=
     if laid_path:
         with open(laid_path, encoding="utf-8") as file:
             placed = json.load(file)
-    laid = Lay(sheet, boxes, background, folder, fit_top, placed)
-    left = sheet if against is None else Lay(sheet, boxes, background, against, fit_top, placed)
+    named = dict(zip(ViewsOf(boxes, layout), boxes))
+    laid = Lay(sheet, named, background, folder, fit_top, placed)
+    left = sheet if against is None else Lay(sheet, named, background, against, fit_top, placed)
     review = Image.new("RGB", (sheet.width * 2 + 8, sheet.height), (200, 40, 40))
     review.paste(left, (0, 0))
     review.paste(laid, (sheet.width + 8, 0))
     review.save(out, quality=90)
-    print(json.dumps({"saved": str(out), "views": dict(zip(ViewsOf(boxes), boxes)),
+    print(json.dumps({"saved": str(out), "views": named,
                       "against": bool(against)}))
 
 
-def Lay(sheet, boxes, background, folder, fit_top, places):
+def Lay(sheet, named, background, folder, fit_top, places):
     """The renders in folder laid on a picture the sheet's size, each where its view is on the sheet, or where
     sheetviews.Lay found the model on it (places)."""
     from PIL import Image
 
     with open(os.path.join(folder, "views.json")) as file:
         rendered = json.load(file)
-    # The front's height is the object's, or, where its set hides the front, the first elevation's that is drawn.
-    named = dict(zip(ViewsOf(boxes), boxes))
-    front_box = next(named[view] for view in ("front", "back", "left", "right") if named[view] is not None)
+    # The front's height is the object's, or, on a sheet without the front, the first elevation's that is drawn.
+    front_box = next(named[view] for view in ("front", "back", "left", "right") if named.get(view) is not None)
     sheet_pixels_per_metre = (front_box[3] - front_box[1]) / rendered["height"]
     laid = Image.new("RGB", sheet.size, background)
     for view, box in named.items():
@@ -445,12 +470,12 @@ def Main():
     parser.add_argument("--out", required=True)
     parser.add_argument("--vehicle", action="store_true",
                         help="the sheet is a vehicle's: its left side its own left, its plan's front at the top")
-    parser.add_argument("--boxes", help="the views' boxes on the sheet in its order, six or eight, read by hand "
+    parser.add_argument("--boxes", help="the views' boxes on the sheet in its order, read by hand "
                                         "where the background is too shaded to find them: x0,y0,x1,y1;... in its "
                                         "pixels")
-    parser.add_argument("--layout", choices=sorted(LAYOUTS),
-                        help="how the sheet lays its views (object.json's \"sheet_layout\"): 3x2, six views, or "
-                             "4x2, eight, the bottom plan and a back three-quarter view among them; read by the "
+    parser.add_argument("--layout", type=LayoutNamed,
+                        help="how the sheet lays its views (object.json's \"sheet_layout\"): their names in one row, "
+                             "front,left,back; or an older sheet's, 3x2, six views, or 4x2, eight, read by the "
                              "views' count when left out")
     parser.add_argument("--swap-ends", action="store_true",
                         help="the sheet calls the other end its left: its left view is rendered from the right")
@@ -466,8 +491,8 @@ def Main():
     boxes = None
     if options.boxes:
         boxes = [tuple(int(value) for value in box.split(",")) for box in options.boxes.split(";")]
-        if len(boxes) not in [len(views) for _, views in LAYOUTS.values()]:
-            raise SystemExit("--boxes needs six boxes or eight")
+        if len(boxes) != len(ViewsOf(boxes, options.layout)):
+            raise SystemExit("--boxes needs a box for each of the layout's views")
     with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as against:
         extra = (["--vehicle"] if options.vehicle else []) + (["--swap-ends"] if options.swap_ends else [])
         if options.laid:
@@ -475,7 +500,7 @@ def Main():
         # Only the views the sheet draws are rendered: read its layout first.
         from PIL import Image
         found = boxes or SheetViews(Image.open(options.sheet).convert("RGB"), options.hidden, options.layout)[0]
-        extra += ["--views", ",".join(ViewsOf(found))]
+        extra += ["--views", ",".join(ViewsOf(found, options.layout))]
         for model, into in [(options.model, folder)] + ([(options.against, against)] if options.against else []):
             done = subprocess.run([options.blender, "-b", "--factory-startup", "--python-exit-code", "1", "--python",
                                    str(pathlib.Path(__file__).resolve()), "--", "--render",

@@ -1478,28 +1478,17 @@ class EightViewSheetTests(unittest.TestCase):
         self.assertEqual(sorted(sheetviews.Calibrate(sheet, (1.8, 0.6, 3.0), layout="3x2")),
                          ["back", "front", "left", "right", "top"])
 
-    def test_the_sheet_step_records_the_layout_its_prompt_asked_for(self):
+    def test_an_older_prompt_keeps_the_layout_it_asked_for(self):
         import runners
-        template = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "sheet.txt")
-        self.assertEqual(runners.SheetLayout(template), "4x2")
         with tempfile.TemporaryDirectory() as folder:
             old = os.path.join(folder, "sheet.txt")
-            with open(old, "w", encoding="utf-8") as file:
-                file.write("Layout: six separate views ... Bottom row: right side elevation, top plan view, "
-                           "three-quarter view from the front and slightly above.")
-            self.assertEqual(runners.SheetLayout(old), "3x2")
-
-    def test_the_prompt_asks_for_true_plans_from_above_and_below(self):
-        # The top plan came out in perspective, standing on the ground, its front face and lens seen at both ends.
-        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "sheet.txt"),
-                  encoding="utf-8") as file:
-            text = file.read()
-        for words in ("four equal columns and two rows", "top plan view{top}, bottom plan view{bottom}",
-                      "looks straight down on the object from directly above",
-                      "looks straight up at its underside from directly below", "stand on no ground",
-                      "front edge is at the bottom of the view", "its front edge is at the top"):
-            self.assertIn(words, text)
-        self.assertNotIn("five elevation and plan views", text)
+            for said, layout in (("Top row: front elevation, left side elevation ... top plan view, bottom plan view, "
+                                  "three-quarter view", "4x2"),
+                                 ("Layout: six separate views ... Bottom row: right side elevation, top plan view, "
+                                  "three-quarter view from the front and slightly above.", "3x2")):
+                with open(old, "w", encoding="utf-8") as file:
+                    file.write(said)
+                self.assertEqual(runners.SheetLayout(old), layout)
 
     def test_the_review_renders_the_bottom_plan_and_the_back_three_quarter_view(self):
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "review-sheet.py")
@@ -1536,79 +1525,69 @@ class SheetViewsTests(unittest.TestCase):
         self.folder.cleanup()
 
     def Sheet(self, path):
-        """Eight cells, four by two, 400 by 450 pixels, of a box 1.2 m long, 0.6 deep and 0.9 high at 100 pixels a
-        metre: the front and back elevations 120 by 90 pixels, the sides 60 by 90, the plans 120 by 60, and the two
-        three-quarter views a square 100 across."""
+        """A side, a back and a plan side by side in one row, 100 pixels a metre, of a box 1.2 m long, 0.6 deep and
+        0.9 high: 60 by 90, 120 by 90 on one ground line, and 120 by 60."""
         import numpy
         from PIL import Image
-        pixels = numpy.zeros((900, 1600, 3), dtype=numpy.uint8)
+        pixels = numpy.zeros((450, 1200, 3), dtype=numpy.uint8)
         pixels[:, :] = self.BACKGROUND
-        widths = {0: 120, 1: 60, 2: 120, 3: 60}
-        for column in range(4):
-            x = 400 * column + 200
-            half = widths[column] // 2
-            pixels[310:400, x - half:x + half] = (40, 90, 160)
-        for column in (0, 1):
-            pixels[645:705, 400 * column + 140:400 * column + 260] = (40, 90, 160)
-        for column in (2, 3):
-            x = 400 * column + 200
-            pixels[750:850, x - 50:x + 50] = (40, 90, 160)
+        pixels[200:290, 170:230] = pixels[200:290, 540:660] = pixels[195:255, 940:1060] = (40, 90, 160)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         Image.fromarray(pixels).save(path)
 
-    def test_each_view_has_its_own_words_beside_it(self):
-        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "sheet.txt"),
-                  encoding="utf-8") as file:
-            text = file.read()
-        for words in ("front elevation ({front}), left side elevation{left}, back elevation{back}, right side "
-                      "elevation{right}.", "top plan view{top}, bottom plan view{bottom}, three-quarter view",
-                      "a part hidden behind the object from that side is not drawn in it",
-                      "the left and right side elevations have the same outline, mirrored",
-                      "never the top plan view turned over", "side by side and never stacked in one column"):
-            self.assertIn(words, text)
+    def Wing(self):
+        return Object.Create("wing", "the wing", "wing", None, (0.22, 0.03, 0.13), root=self.root)
 
-    def test_a_view_the_look_says_nothing_of_is_left_out(self):
+    def Said(self, thing, **said):
         import pipeline
+        thing.data["look"] = dict(self.LOOK, **said)
+        pipeline.Prompt(thing, "views", force=True)
+        with open(thing.PathOf("sheet_prompt"), encoding="utf-8") as file:
+            return file.read()
+
+    def test_the_views_are_the_ones_that_matter_for_the_object(self):
         import runners
-        thing = Object.Create("wing", "the wing", "wing", None, (0.22, 0.03, 0.13), 3000, root=self.root)
-
-        def Said(**views):
-            thing.data["look"] = dict(self.LOOK, **views)
-            pipeline.Prompt(thing, "views", force=True)
-            with open(thing.PathOf("sheet_prompt"), encoding="utf-8") as file:
-                return file.read()
-
-        said = Said()
-        self.assertIn("front elevation (looking at its nozzle), left side elevation, back elevation, right side "
-                      "elevation. Bottom row", said)
-        self.assertIn("top plan view, bottom plan view, three-quarter view", said)
-        self.assertNotIn("()", said)
+        thing = self.Wing()
+        said = self.Said(thing)
+        self.assertIn("Three separate views of that one object", said)
+        self.assertIn("\n- front elevation (looking at its nozzle)\n- left side elevation\n- back elevation\n", said)
+        self.assertEqual(runners.SheetLayout(thing.PathOf("sheet_prompt")), "front,left,back")
+        said = self.Said(thing, views=["left", "bottom"], left="the panel's thin edge; the arm is hidden behind it.",
+                         bottom="  ")
+        self.assertIn("Two separate views", said)
+        self.assertIn("\n- left side elevation (the panel's thin edge; the arm is hidden behind it)\n- bottom plan view: "
+                      "its underside", said)
+        self.assertIn("a plan stands on no ground", said)
+        self.assertNotIn("front elevation", said)
         self.assertNotIn("{", said)
-        self.assertEqual(runners.SheetLayout(thing.PathOf("sheet_prompt")), "4x2")
-        # The wing's rules for its side and plan views, each beside its own view, the front's brackets its own.
-        said = Said(left="the panel's thin edge; the arm and hub are hidden behind it.", right="  ",
-                    bottom="its plain back as a thin bar, the hub at its right end")
-        self.assertIn("front elevation (looking at its nozzle), left side elevation (the panel's thin edge; the arm "
-                      "and hub are hidden behind it), back elevation, right side elevation. Bottom row", said)
-        self.assertIn("top plan view, bottom plan view (its plain back as a thin bar, the hub at its right end), "
-                      "three-quarter view", said)
-        self.assertEqual(runners.SheetLayout(thing.PathOf("sheet_prompt")), "4x2")
+        self.assertEqual(runners.SheetLayout(thing.PathOf("sheet_prompt")), "left,bottom")
+
+    def test_more_than_three_views_are_refused(self):
+        thing = self.Wing()
+        for wrong in (["front", "left", "back", "top"], ["left", "left"], ["threequarter"], ["top"], "left", [1]):
+            with self.assertRaises(PipelineError, msg=str(wrong)):
+                self.Said(thing, views=wrong)
         with self.assertRaises(PipelineError):
-            Said(top=["the thin edge"])
+            self.Said(thing, views=["left"], left=["the thin edge"])
 
     def test_the_sheet_drawn_is_cut_into_its_views(self):
         from unittest import mock
         from PIL import Image
         import runners
+        import sheetviews
         thing = Object.Create("crate", "the crate", "crate", None, (1.2, 0.6, 0.9), root=self.root)
-        Write(self.root, thing.FileOf("sheet_prompt"), "top plan view, bottom plan view")
+        self.Said(thing, views=["left", "back", "top"])
+        # A view of an earlier draw, which this one has not.
+        Write(self.root, thing.FileOf("views") + "/front.jpg", "drawn before")
         with mock.patch.object(runners, "Draw", lambda thing, step, look, prompt, out, *rest: self.Sheet(out)):
             numbers = runners.Views(thing, spend=True)
-        names = ["front", "left", "back", "right", "top", "bottom", "threequarter", "rearquarter"]
-        self.assertEqual((numbers["layout"], numbers["views"]), ("4x2", names))
-        for name in names:
-            with Image.open(os.path.join(thing.PathOf("views"), name + ".jpg")) as picture:
-                self.assertGreater(picture.width, 50)
+        self.assertEqual((numbers["layout"], numbers["views"]), ("left,back,top", ["left", "back", "top"]))
+        self.assertEqual(sorted(os.listdir(thing.PathOf("views"))), ["back.jpg", "left.jpg", "top.jpg"])
+        sheet = Image.open(thing.PathOf("sheet_full")).convert("RGB")
+        found = sheetviews.Calibrate(sheet, thing.data["size"], **sheetviews.ReadAs(thing.data))
+        self.assertEqual(list(found), ["left", "back", "top"])
+        for view in found:
+            self.assertAlmostEqual(found[view]["pixelsPerMetre"], 100.0, delta=2.0)
         with self.assertRaises(PipelineError):
             runners.Views(thing)                                      # drawing costs: never without the go-ahead
 

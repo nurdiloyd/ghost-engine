@@ -126,17 +126,24 @@ def ReviewSheet():
 
 
 def SheetViews(sheet, hidden=(), layout=None):
-    """review-sheet.py's view finding, the boxes in the sheet's order (six or eight, ViewsOf names them), None for
+    """review-sheet.py's view finding, the boxes in the sheet's order (ViewsOf names them), None for
     a view the object's set hides."""
     return ReviewSheet()["SheetViews"](sheet, hidden, layout)
 
 
-def ViewsOf(boxes):
-    """The views of the boxes SheetViews found, in the sheet's order (review-sheet.py's LAYOUTS)."""
-    return ReviewSheet()["ViewsOf"](boxes)
+def ViewsOf(boxes, layout=None):
+    """The views of the boxes SheetViews found, in the sheet's order (review-sheet.py's Layout)."""
+    return ReviewSheet()["ViewsOf"](boxes, layout)
 
 
-LAYOUTS = ("3x2", "4x2")     # review-sheet.py's: six views, and eight with the bottom plan (D11)
+def LayoutNamed(layout):
+    """A layout as it was named, refused when it is none (review-sheet.py's Layout)."""
+    return ReviewSheet()["LayoutNamed"](layout)
+
+
+# What the prompt of a sheet calls each view, one a line (templates/sheet.txt).
+VIEW_NAMES = {"front": "front elevation", "left": "left side elevation", "back": "back elevation",
+              "right": "right side elevation", "top": "top plan view", "bottom": "bottom plan view"}
 
 
 def ReadAs(data):
@@ -169,7 +176,7 @@ def Calibrate(sheet, size, *, drawn_threshold=DRAWN, hole_differs=None, whole=Fa
     pixels = numpy.asarray(sheet.convert("RGB")).astype(int)
     length, depth, height = size
     views = {}
-    for view, box in zip(ViewsOf(boxes), boxes):
+    for view, box in zip(ViewsOf(boxes, layout), boxes):
         if view not in ELEVATIONS or box is None:
             continue
         x0, y0, x1, y1 = box

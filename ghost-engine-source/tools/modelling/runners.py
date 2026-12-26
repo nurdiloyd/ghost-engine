@@ -199,13 +199,19 @@ def CutLook(thing, dry_run=False):
             "size": [cut[2] - cut[0], cut[3] - cut[1]]}
 
 
-# ---- views: the look from each side, one draw of it at 4K, each view cut out of it
+# ---- views: the look from up to three other sides, one draw of them at 4K, each cut out of it
 def SheetLayout(prompt_path):
-    """How a sheet drawn from this prompt lays its views (review-sheet.py's LAYOUTS, modelling-pipeline.md D11):
-    eight in four columns when it asks for the bottom plan (templates/sheet.txt since 2026-12-20), else six in
-    three, as every prompt written before asked."""
+    """How a sheet drawn from this prompt lays its views (review-sheet.py's Layout): the views it asks for, one a
+    line, in one row; or, a prompt written before 2026-12-26, eight in four columns when it asks for the bottom
+    plan, else six in three."""
+    import sheetviews
     with open(prompt_path, encoding="utf-8") as file:
-        return "4x2" if "bottom plan view" in file.read() else "3x2"
+        text = file.read()
+    lines = [line[2:] for line in text.split("\n") if line.startswith("- ")]
+    views = [view for line in lines for view, name in sheetviews.VIEW_NAMES.items() if line.startswith(name)]
+    if views:
+        return sheetviews.LayoutNamed(",".join(views))
+    return "4x2" if "bottom plan view" in text else "3x2"
 
 
 def Views(thing, spend=False, dry_run=False, **unused):
@@ -235,8 +241,12 @@ def CutViews(thing):
         print("the views could not be told apart: {0}".format(error))
         return []
     os.makedirs(folder, exist_ok=True)
+    for view in sheetviews.VIEW_NAMES:
+        # A view another draw of the sheet had is no view of this one.
+        if os.path.exists(os.path.join(folder, view + ".jpg")):
+            os.remove(os.path.join(folder, view + ".jpg"))
     cut = []
-    for view, box in zip(sheetviews.ViewsOf(boxes), boxes):
+    for view, box in zip(sheetviews.ViewsOf(boxes, thing.data.get("sheet_layout")), boxes):
         if box is None:
             continue
         margin = max(8, round(0.04 * max(box[2] - box[0], box[3] - box[1])))
