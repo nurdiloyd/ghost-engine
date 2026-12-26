@@ -377,8 +377,7 @@ def Clearance(thing):
 
 def Prepare(thing, dry_run=False, **unused):
     """The model the game draws: the full one as it is, or, when object.json's "budget" says how many triangles its
-    agent wants, its build script run again for them, its maps baked from the full model.  The two are laid side by
-    side (game_review)."""
+    agent wants, its build script run again for them, its maps baked from the full model."""
     if not thing.data.get("budget"):
         if dry_run:
             print("would take {0} as {1}".format(thing.FileOf("assembled_model"), thing.FileOf("game_model")))
@@ -397,13 +396,6 @@ def Prepare(thing, dry_run=False, **unused):
                             budget=thing.data["budget"], joints=joints)
     if not dry_run and not os.path.exists(thing.PathOf("game_model")):
         return numbers
-    # The cut model beside the full one, from the review's directions: the full model's renders on the left, the
-    # cut one's on the right, each laid where the review laid it on the sheet.
-    full = thing.PathOf("assembled_model")
-    Call(thing, "prepare", [sys.executable, "-I", project.Tool("review-sheet.py"), "--model",
-                         thing.PathOf("game_model"), "--against", full,
-                         "--sheet", thing.PathOf("sheet"), "--out", thing.PathOf("game_review")] +
-         ReviewViews(thing, full, again=bool(thing.data.get("parent")), dry_run=dry_run), dry_run)
     if not dry_run and os.path.exists(thing.PathOf("build_stats")):
         with open(thing.PathOf("build_stats"), encoding="utf-8") as file:
             numbers["full_tris"] = json.load(file).get("tris")
@@ -440,12 +432,11 @@ def Lay(thing, model):
         return None
 
 
-def ReviewViews(thing, model, again=False, dry_run=False):
+def ReviewViews(thing, model, dry_run=False):
     """How review-sheet.py renders and lays the object's views, as its arguments: from where each view sees the
-    model, and where it lies there (Lay), found for the review and read again by the game's (a part has no review: found
-    there)."""
+    model, and where it lies there (Lay)."""
     views = []
-    if not dry_run and (again or not os.path.exists(thing.PathOf("laid"))):
+    if not dry_run:
         Lay(thing, model)
     if os.path.exists(thing.PathOf("laid")):
         views = ["--laid", thing.PathOf("laid")]
@@ -465,7 +456,7 @@ def Review(thing, dry_run=False, angle=None, **unused):
     numbers = {"angles": BesideLook(thing, model, angle, dry_run)}
     Call(thing, "review", [sys.executable, "-I", tool, "--model", model, "--sheet", thing.PathOf("sheet"),
                            "--out", thing.PathOf("review")] +
-         ReviewViews(thing, model, again=True, dry_run=dry_run), dry_run)
+         ReviewViews(thing, model, dry_run), dry_run)
     return numbers
 
 

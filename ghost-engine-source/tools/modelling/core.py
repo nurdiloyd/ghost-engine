@@ -83,9 +83,9 @@ MAKES = {
     "review": Make("model", ["build_model", "original", "sheet"], ["review"],
                    "the model beside the look, turned as the look is, and beside the views"),
     "prepare": Make("model", ["assembled_model", "script", "kit", "kit_helpers"],
-                    ["game_stats", "game_model", "game_review"],
-                    "the model the game draws, beside the full one: the full one itself, or one cut to the triangles "
-                    "object.json's \"budget\" asks for"),
+                    ["game_stats", "game_model"],
+                    "the model the game draws: the full one itself, or one cut to the triangles object.json's "
+                    "\"budget\" asks for"),
     "rig": Make("model", ["game_model"], ["rigged"], "that model rigged and animated by the project's rig, where it needs it"),
 }
 # The makes a paid model draws: run only when the user has allowed it.
@@ -98,7 +98,7 @@ OUTSIDE = ("rig",)
 # Its files' names then and now.
 CARRIED_FILES = {"bake": "build_folder", "bake_stats": "build_stats", "bake_model": "build_model",
                  "optimize": "game_folder", "optimize_stats": "game_stats", "optimize_model": "game_model",
-                 "optimize_review": "game_review", "parts": "breakdown"}
+                 "parts": "breakdown"}
 # What its log says of these steps is kept under the step that does their work now; of the others, dropped.
 CARRIED_STEPS = {"ideas": "look", "sheet": "views", "bake": "build", "optimize": "game"}
 
@@ -277,7 +277,6 @@ DEFAULT_FILES = {
     "game_folder": "{drafts}/optimize",
     "game_stats": "{drafts}/optimize/stats.json",
     "game_model": "{drafts}/optimize/{asset}.glb",
-    "game_review": "{images}/optimize.jpg",
     "laid": "{drafts}/check/laid.json",
     "rigged": "{drafts}/rigged.glb",
     "review": "{images}/review.jpg",
@@ -1019,13 +1018,13 @@ class Object:
         if state["status"] != "passed":
             unmade = self.Unmade(self.Makes(name)) if state["status"] == "pending" else None
             return state["status"], unmade or state.get("why", "")
-        # An older object's review passed on close-ups too, which nothing reads now.
-        stored = {key: value for key, value in state.get("fingerprint", {}).items() if key != "closeups"}
-        return self.Since(stored, self.Fingerprint(step, stored.keys()))
+        return self.Since(state.get("fingerprint", {}), self.Fingerprint(step, state.get("fingerprint", {}).keys()))
 
     def Since(self, stored, now):
         """Whether files stand as they were ('passed'), have changed ('stale') or are drafts this worktree lacks
         ('absent'), and why: their prints as stored, and now."""
+        # Pictures older objects passed on too, which nothing makes or reads now.
+        stored = {key: digest for key, digest in stored.items() if key not in ("closeups", "game_review", "optimize_review")}
         # A file it passed on that it reads no more: it passed by another way of making it, and is done again.
         gone = [key for key in stored if key not in now and not key.startswith("part:")]
         if gone:

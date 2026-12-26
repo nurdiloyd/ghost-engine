@@ -948,18 +948,12 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
         if (stepName == "model" && game.is_object() && game.contains("tris"))
         {
             // What the game draws of it: the model itself, or one of fewer
-            // triangles its agent asked for, laid beside it.
+            // triangles its agent asked for.
             y += 6.0f;
-            if (game["tris"] == game.value("full_tris", game["tris"]))
-            {
-                wrapped("The game draws this model as it is.", textX, textWidth, Theme::TextGray);
-            }
-            else
-            {
-                wrapped("The game draws it at " + NumberText(game["tris"]) + " triangles.", textX, textWidth,
-                        Theme::TextGray);
-                figure(fileOf("game_review"), "the full model on the left, the one the game draws on the right");
-            }
+            bool isFull = game["tris"] == game.value("full_tris", game["tris"]);
+            wrapped(isFull ? "The game draws this model as it is."
+                           : "The game draws it at " + NumberText(game["tris"]) + " triangles.",
+                    textX, textWidth, Theme::TextGray);
         }
         if (stepName == "place")
         {

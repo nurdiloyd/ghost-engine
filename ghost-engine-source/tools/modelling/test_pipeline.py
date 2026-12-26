@@ -62,7 +62,7 @@ class FakeTools:
             "views": self.Views,
             "build": self.Writer("build", ["build_stats", "build_model"]),
             "review": self.Writer("review", ["review", "review_look"]),
-            "prepare": self.Writer("prepare", ["game_stats", "game_model", "game_review"]),
+            "prepare": self.Writer("prepare", ["game_stats", "game_model"]),
             "place": lambda thing, **options: {} if thing.IsSet() else self.Writer("place", ["asset"])(thing),
         }
 
@@ -423,20 +423,20 @@ class PipelineTests(unittest.TestCase):
         self.ThroughModel()
         files = {key: self.thing.FileOf(key) for key in (
             "brief", "ideas_prompt", "ideas", "look", "sheet_prompt", "sheet_full", "sheet", "script", "kit",
-            "kit_helpers", "measures", "build_stats", "build_model", "game_stats", "game_model", "game_review",
+            "kit_helpers", "measures", "build_stats", "build_model", "game_stats", "game_model",
             "review", "asset")}
         Write(self.root, self.thing.FileOf("breakdown"), "the parts")
-        for key in ("game_stats", "game_model", "game_review", "asset"):
+        for key in ("game_stats", "game_model", "asset"):
             Write(self.root, files[key], key)
         for name, key in (("check_model", "modelling/drafts/crate/check/prop-crate.glb"),
+                          ("optimize_review", "modelling/crate/optimize.jpg"),
                           ("breakdown", self.thing.FileOf("breakdown"))):
             Write(self.root, key, name)
             files[name] = key
 
         def Files(*names):
             return {name: files[{"build_model": "build_model", "bake_stats": "build_stats",
-                                 "optimize_model": "game_model", "optimize_stats": "game_stats",
-                                 "optimize_review": "game_review"}.get(name, name)] for name in names}
+                                 "optimize_model": "game_model", "optimize_stats": "game_stats"}.get(name, name)] for name in names}
 
         def Step(*names, **said):
             return Passed(self.root, self.thing, Files(*names), **said)
@@ -1797,25 +1797,24 @@ class CommandLineTests(unittest.TestCase):
         thing = Object.Load("crate", self.root)
         Write(self.root, thing.FileOf("build_model"), "full")
         Write(self.root, thing.FileOf("build_stats"), json.dumps({"tris": 250000, "ngons": 0}))
-        with mock.patch.object(runners, "Call", Call), mock.patch.object(runners, "ReviewViews", lambda *a, **k: []), \
-                mock.patch.object(runners, "Blender", lambda root: "blender"):
+        with mock.patch.object(runners, "Call", Call), mock.patch.object(runners, "Blender", lambda root: "blender"):
             thing.data.pop("budget", None)
             numbers = runners.Prepare(thing)
             with open(thing.PathOf("game_model"), encoding="utf-8") as file:
                 self.assertEqual(file.read(), "full")
-            self.assertEqual((numbers["tris"], numbers["full_tris"], len(ran)), (250000, 250000, 1))
+            self.assertEqual((numbers["tris"], numbers["full_tris"], len(ran)), (250000, 250000, 0))
             self.assertEqual(thing.Judge("prepare", numbers), [])
             thing.data["budget"] = 800
             numbers = runners.Prepare(thing)
             with open(thing.PathOf("game_model"), encoding="utf-8") as file:
                 self.assertEqual(file.read(), "cut")
             self.assertEqual((numbers["tris"], numbers["full_tris"]), (700, 250000))
-            self.assertIn("800", ran[1])
+            self.assertIn("800", ran[0])
             # Its maps are as large as its script makes them, unless object.json says a size.
-            self.assertFalse({"--size", "--nobake"} & set(ran[1]))
+            self.assertFalse({"--size", "--nobake"} & set(ran[0]))
             thing.data["texture"] = 512
             runners.Prepare(thing)
-            self.assertEqual(ran[3][ran[3].index("--size") + 1], "512")
+            self.assertEqual(ran[1][ran[1].index("--size") + 1], "512")
 
     def test_the_step_map_is_told_as_boxes_and_they_are_moved(self):
         # Each step a box, its ports what it makes and what it reads that another makes, its places in steps-map.json.
@@ -1825,7 +1824,7 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(list(rows), list(thing.Steps()))
         self.assertEqual([port["port"] for port in rows["model"]["makes"]],
                          ["original", "sheet_full", "sheet", "build_stats", "build_model", "review", "game_stats", "game_model",
-                          "game_review", "rigged"])
+                          "rigged"])
         self.assertIn({"port": "look", "from": "design", "kind": "image"}, rows["model"]["reads"])
         self.assertEqual([(port["port"], port["from"]) for port in rows["place"]["reads"]], [("game_model", "model")])
         self.assertEqual({row["at"] is None for row in rows.values()}, {True})
