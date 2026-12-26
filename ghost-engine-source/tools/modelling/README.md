@@ -313,15 +313,13 @@ brief the set's (`pipeline.py part <set> <name> --cut ...`, or a box
 dragged over the look in the design step's card), and it stands under it
 in the list.
 
-A model's shape is its modelling and its parts put together
-(`core.SHAPE`). The modelling of an object of one part is its views and
-its build; that of an object of several is the shape
-of each of them, and no views are drawn of the whole (one passed on views
-drawn of it before it had parts keeps them until it is made again). So a part may be of several parts itself, as deep as
-needed: `run <set> model` goes down through every part that does not
-stand, builds it, and puts each set together on the way up
-(`ShapeParts`). What costs is not drawn on the way: it tells which
-parts' views or scripts it still waits for, all at once.
+A model's shape is its modelling and its parts put together. The
+modelling of an object of one part is its views and its build; that of an
+object of several is the shape of each of them, and no views are drawn of
+the whole (one passed on views drawn of it before it had parts keeps them
+until it is made again). So a part may be of several parts itself, as
+deep as needed. Each is modelled by its own run, `run <part> model`, and
+one of several parts is put together once they are.
 
 The user passes the whole, never a part: a part's look, its model and its
 place pass once they are made. Once the whole is put together, its run

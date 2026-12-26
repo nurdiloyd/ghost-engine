@@ -86,10 +86,6 @@ MAKES = {
                     "the model the game draws: the full one itself, or one cut to the triangles object.json's "
                     "\"budget\" asks for, rigged and animated by the project's rig where it needs it"),
 }
-# What a model's shape is made of, the whole's and each part's alike: its modelling, its parts put together.  Of one
-# part it is modelled from views drawn of it; the modelling of an object of several is the shape of each of them, and
-# no views are drawn of the whole.
-SHAPE = ("views", "build", "assemble")
 # The makes a paid model draws: run only when the user has allowed it.
 DRAWN = ("look", "views")
 
@@ -705,14 +701,14 @@ class Object:
         return self.MadeNow("assemble" if self.IsSet() else "build")
 
     def WaitsForItsSet(self, make):
-        """Whether a part's make waits for its set to be put together, and the sets that one is a part of, of its shape
-        as it is now: what the game draws of it is made once the whole has been seen to fit."""
+        """The set a part's make waits for to be put together, its own or one that is a part of, of its shape as it is
+        now, or None: what the game draws of it is made once the whole has been seen to fit."""
         whole = self.Whole() if make == "prepare" else None
         while whole:
             if whole.MadeNow("assemble")[0] != "passed":
-                return True
+                return whole.name
             whole = whole.Whole()
-        return False
+        return None
 
     def GameStands(self):
         """Whether the model the game draws stands as it was made, whatever is said of its rig: a set's is its parts'."""
@@ -1189,11 +1185,10 @@ class Object:
         state.pop("fingerprint", None)
         self.Save()
 
-    def RunMakes(self, name, runners, spend=False, shape=False, **options):
+    def RunMakes(self, name, runners, spend=False, **options):
         """A step made of several: what a paid model draws of it (spend), or what the pipeline makes for nothing, each
-        that does not stand, or all of them again when all do; or its shape alone.  One that writes no model fails
-        the step."""
-        makes = [make for make in self.Makes(name) if make in SHAPE or not shape]
+        that does not stand, or all of them again when all do.  One that writes no model fails the step."""
+        makes = self.Makes(name)
         state, dry_run = self.StateOf(name), options.get("dry_run")
         wanted = [make for make in makes if self.IsDrawn(make) == bool(spend)]
         if not wanted:
@@ -1204,10 +1199,11 @@ class Object:
         for make in wanted:
             if not again and not self.Unmade([make]):
                 continue
-            if self.WaitsForItsSet(make):
+            waited = self.WaitsForItsSet(make)
+            if waited:
                 if not ran:
                     raise PipelineError("its {0} waits: its set, {1}, is put together first (run {1} model)".format(
-                        make, self.Top().name))
+                        make, waited))
                 continue
             if make not in runners:
                 raise PipelineError("the {0}'s {1} has no tool to run".format(name, make))
@@ -1220,7 +1216,10 @@ class Object:
                     make, unmade, " (run {0} {1} --spend)".format(self.name, name)
                     if unmade.startswith("its views") else ""))
             if make == "assemble":
-                self.ShapeParts(runners, **options)
+                waiting = self.PartsWithout("build")
+                if waiting:
+                    raise PipelineError("{0} is put together once its parts are modelled: {1} {2} not".format(
+                        self.name, ", ".join(waiting), "is" if len(waiting) == 1 else "are"))
             # A set with no assembly.json has no part put elsewhere than it was built.
             missing = [self.FileOf(key) for key in self.MadeOf(make)[0] if key != "assembly" and
                        not (dry_run and key.split(":")[-1] in ("build_model", "assembled_model")) and
@@ -1274,32 +1273,6 @@ class Object:
             return {"dry_run": True}
         self.Settle(name)
         return state["numbers"]
-
-    def ShapeParts(self, runners, **options):
-        """The modelling of an object of several parts: the shape of each that does not stand, its look cut first.  What
-        a part still waits for (its views drawn, its build script written, its drafts, which another worktree has) is
-        told of all of them at once."""
-        waiting = []
-        for name in self.PartsWithout("build"):
-            try:
-                part = Object.Load(name, self.root)
-                for condition, why in (part.Condition("model"), part.Shaped()):
-                    if condition == "absent":
-                        raise PipelineError(why)
-                if part.Gate("design") == "numbers" and part.Condition("design")[0] != "passed":
-                    part.Run("design", runners, **options)
-                    part = Object.Load(name, self.root)
-                part.Run("model", runners, shape=True, **options)
-            except PipelineError as problem:
-                waiting.append("{0}: {1}".format(name, problem))
-                continue
-            condition, why = part.Shaped()
-            if condition != "passed" and not options.get("dry_run"):
-                waiting.append("{0}: {1}".format(name, part.StateOf("model").get("why") or why))
-        if waiting:
-            raise PipelineError("{0} is put together once its parts are modelled; {1}".format(
-                self.name, "; ".join(waiting)))
-        self.loaded = {}
 
     def PrepareParts(self, runners, **options):
         """A set's prepare: each part's own that does not stand.  Answers how many triangles the game draws of the whole,
