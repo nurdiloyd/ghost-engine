@@ -3464,7 +3464,7 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
             !detail["part_rows"].empty())
         {
             // A set's parts (combined-modelling.md D38), which this step
-            // puts together: how many are through it, and each one's steps
+            // puts together and then prepares: how many are through it, and each one's steps
             // as a row of dots with the step it is at.
             const nlohmann::json& parts = detail["part_rows"];
             int through = 0;
@@ -3480,7 +3480,7 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
             }
             y += 6.0f;
             line(std::to_string(through) + " of " + std::to_string(parts.size()) +
-                     (parts.size() == 1 ? " part built" : " parts built"),
+                     (parts.size() == 1 ? " part ready for the game" : " parts ready for the game"),
                  textX, smallScale, Theme::TextLightGray);
             for (const nlohmann::json& part : parts)
             {

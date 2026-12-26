@@ -619,10 +619,9 @@ class Object:
     # ---- what a step is made of
     def Makes(self, step):
         """What one of the object's steps makes, in order.  A part has its set's brief; a set is not built, its parts
-        are put together, and its game model is theirs: it prepares only what it was rigged as, whole."""
+        are put together, and then its parts are prepared for the game: its game model is theirs."""
         none = {"brief"} if self.SetsDesign() else set()
         none |= {"build"} if self.IsSet() else {"assemble"}
-        none |= {"prepare"} if self.IsSet() and not self.IsRigged() else set()
         return [name for name, make in MAKES.items() if make.step == step and name not in none]
 
     def IsDrawn(self, make):
@@ -654,7 +653,7 @@ class Object:
         if make == "build" and self.HasJoints():
             # Built to its set's joints: the joints changed, it is built again.
             prints["joints"] = self.JointsPrint()
-        if make == "prepare" and self.data.get("budget"):
+        if make == "prepare" and self.data.get("budget") and not self.IsSet():
             prints["budget"] = str(self.data["budget"])
         return prints
 
@@ -664,6 +663,10 @@ class Object:
     def MadeNow(self, make):
         """Whether a make stands as it was made: 'passed', 'pending' (not made yet), 'stale' or 'absent', and why."""
         made = self.StateOf(MAKES[make].step).get("made", {})
+        if make == "prepare" and self.IsSet():
+            waiting = self.PartsWithout("prepare")
+            if waiting or not self.IsRigged():
+                return ("pending", "not made yet for " + ", ".join(waiting)) if waiting else ("passed", "")
         # A set's parts were put together by its build once.
         stored = made.get("build" if make == "assemble" and make not in made else make)
         if stored is None:
@@ -674,6 +677,11 @@ class Object:
             return "stale", "its rigged model, {0}, is not taken in yet: run it once the game's model is rigged".format(
                 self.FileOf("rigged"))
         return condition, why
+
+    def WaitsForItsSet(self, make):
+        """Whether a part's make waits for its set to be put together, of its build as it is now: what the game draws
+        of it is made once the whole has been seen to fit."""
+        return make == "prepare" and bool(self.data.get("parent")) and self.Whole().MadeNow("assemble")[0] != "passed"
 
     def GameStands(self):
         """Whether the model the game draws stands as it was made, whatever is said of its rig: a set's is its parts'."""
@@ -870,10 +878,10 @@ class Object:
                  mirror=bool(mirror), places=len(places))
         self.Save()
 
-    def PartsNotReady(self):
-        """What putting a set together waits for, told in words: each part's model."""
-        conditions = {name: Object.Load(name, self.root).Condition("model")[0] for name in self.Parts()}
-        return ["{0}'s model is {1}".format(name, condition) for name, condition in conditions.items() if condition != "passed"]
+    def PartsWithout(self, make):
+        """The parts of a set one of whose makes does not stand; one that passed before stands as it passed."""
+        parts = [Object.Load(name, self.root) for name in self.Parts()]
+        return [part.name for part in parts if part.Condition("model")[0] != "passed" and part.MadeNow(make)[0] != "passed"]
 
     @classmethod
     def All(cls, root=None):
@@ -1137,6 +1145,11 @@ class Object:
         for make in wanted:
             if not again and not self.Unmade([make]):
                 continue
+            if self.WaitsForItsSet(make):
+                if not ran:
+                    raise PipelineError("its {0} waits: its set, {1}, is put together first (run {1} model)".format(
+                        make, self.data["parent"]))
+                continue
             if make not in runners:
                 raise PipelineError("the {0}'s {1} has no tool to run".format(name, make))
             needed = set(self.MadeOf(make)[0]) | ({"build_model"} if "assembled_model" in self.MadeOf(make)[0] else set())
@@ -1148,9 +1161,10 @@ class Object:
                     make, unmade, " (run {0} {1} --spend)".format(self.name, name)
                     if unmade.startswith("its views") else ""))
             if make == "assemble":
-                problems = self.PartsNotReady()
-                if problems:
-                    raise PipelineError("the set is put together once its parts are made: {0}".format("; ".join(problems)))
+                waiting = self.PartsWithout("build")
+                if waiting:
+                    raise PipelineError("the set is put together once its parts are built: {0} {1} not".format(
+                        ", ".join(waiting), "is" if len(waiting) == 1 else "are"))
             # A set with no assembly.json has no part put elsewhere than it was built.
             missing = [self.FileOf(key) for key in self.MadeOf(make)[0] if key != "assembly" and
                        not (dry_run and key in ("build_model", "assembled_model")) and
@@ -1177,7 +1191,10 @@ class Object:
             self.Log(name, "run", run=state["runs"], makes=make)
             self.Save()
             held = state.get("numbers", {})
-            answer = runners[make](self, spend=spend, **options) or {} if is_made else held.get("game", {})
+            if make == "prepare" and self.IsSet():
+                answer = self.PrepareParts(runners, **options)
+            else:
+                answer = runners[make](self, spend=spend, **options) or {} if is_made else held.get("game", {})
             if make in ("views", "prepare"):
                 held = dict(held, **{"sheet" if make == "views" else "game": answer})
             elif make in ("build", "assemble"):
@@ -1201,6 +1218,23 @@ class Object:
             return {"dry_run": True}
         self.Settle(name)
         return state["numbers"]
+
+    def PrepareParts(self, runners, **options):
+        """A set's prepare: each part's own that does not stand.  Answers how many triangles the game draws of the whole,
+        each part as often as it stands in the set, beside the full models'."""
+        for name in self.PartsWithout("prepare"):
+            part = Object.Load(name, self.root)
+            part.Run("model", runners, **options)
+            condition, why = part.Condition("model")
+            if condition != "passed":
+                raise PipelineError("{0}'s model is {1}: {2}".format(name, condition, why))
+        drawn = [(Object.Load(name, self.root).StateOf("model").get("numbers", {}).get("game", {}).get("tris"),
+                  sum(2 if place.get("mirror") else 1 for place in self.Places(places)))
+                 for name, places in self.Assembly().items()]
+        if any(tris is None for tris, _ in drawn):
+            return {}
+        return {"tris": sum(tris * places for tris, places in drawn),
+                "full_tris": self.StateOf("model").get("numbers", {}).get("tris")}
 
     def IsItsStep(self, name):
         """Refuses a step that is none, or a part's that is its set's."""
