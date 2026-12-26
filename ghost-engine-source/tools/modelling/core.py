@@ -226,8 +226,8 @@ def Carried(data):
         new["game"] = {"status": "passed", "runs": (optimize or Blank())["runs"], "why": "",
                        "fingerprint": {}, "numbers": (optimize or {}).get("numbers", {}),
                        "passed": {"by": "history", "date": ((optimize or built).get("passed") or {}).get("date", Today())}}
-    # A set's part whose model was made twice, as drawn and then to the set's joints: the second is the one its set
-    # and its game took.
+    # A set's part whose model was made twice, as drawn and then to fit its set: the second is the one its set and its
+    # game took.
     match = old.get("match") or Blank()
     if part and match["status"] == "passed" and (match.get("passed") or {}).get("by") != "history" and \
             (match.get("passed") or {}).get("choice") != "none":
@@ -269,7 +269,6 @@ DEFAULT_FILES = {
     "kit_helpers": "{kit_helpers}",
     "logs": "{drafts}/logs",
     "check": "{drafts}/check",
-    "joints": "{drafts}/check/joints.json",
     "joined_model": "{drafts}/match/{asset}.glb",
     "build_folder": "{drafts}/build",
     "build_stats": "{drafts}/build/stats.json",
@@ -286,8 +285,6 @@ DEFAULT_FILES = {
 # A part's design files, which are its set's (G82 k).
 SET_FILES = ("brief", "ideas_prompt", "ideas", "ideas_folder")
 
-# The heading of an older set's breakdown under which its joints are written, as a ```json block (Joints).
-JOINTS_HEADING = "Joints"
 
 
 class PipelineError(Exception):
@@ -390,7 +387,7 @@ class Object:
                 state["fingerprint"] = {key: digest for key, digest in state["fingerprint"].items()
                                         if key in known or key.startswith("choice:")}
             for make, prints in state.get("made", {}).items():
-                known = [key for keys in self.MadeOf(make) for key in keys] + ["cut"] + (["joints"] if was > 1 else [])
+                known = [key for keys in self.MadeOf(make) for key in keys] + ["cut"]
                 state["made"][make] = {key: digest for key, digest in prints.items() if key in known}
 
     @classmethod
@@ -658,15 +655,11 @@ class Object:
         return inputs, outputs + rigged if make == "prepare" else outputs
 
     def MadePrints(self, make):
-        """The SHA-1 of each file a make reads and writes, of the cut a part's look is and of the joints a part is
-        built to."""
+        """The SHA-1 of each file a make reads and writes, and of the cut a part's look is."""
         inputs, outputs = self.MadeOf(make)
         prints = {key: self.HashOf(self.PathOf(key)) for key in inputs + outputs}
         if make == "look" and self.SetsDesign() and self.data.get("cut"):
             prints["cut"] = self.CutPrint()
-        if make == "build" and self.HasJoints():
-            # Built to its set's joints: the joints changed, it is built again.
-            prints["joints"] = self.JointsPrint()
         if make == "prepare" and self.data.get("budget") and not self.IsSet():
             prints["budget"] = str(self.data["budget"])
         return prints
@@ -744,79 +737,6 @@ class Object:
         if self.data.get("parent") and (name != "design" or self.SetsDesign()):
             return "numbers"
         return STEPS[STEP_NAMES.index(name)].gate
-
-    def HasJoints(self):
-        """Whether the object is a part of a set that has joints: its build script is told them (--match)."""
-        if not self.data.get("parent"):
-            return False
-        return self.Whole().Joints() is not None
-
-    def Joints(self):
-        """A set's joints: the numbers every part meets where it joins another (a scale, a kerb's height, a bed's
-        level, in metres), written once in its assembly.json under "joints" (an older set's, in its breakdown as a
-        ```json block under a heading "Joints").  None when it has none."""
-        path = self.PathOf("assembly")
-        if os.path.isfile(path):
-            with open(path, encoding="utf-8") as file:
-                joints = json.load(file).get("joints")
-            if joints is not None:
-                if not isinstance(joints, dict) or not joints:
-                    raise PipelineError("{0}'s joints are a JSON object of named numbers: {1}".format(
-                        self.name, self.FileOf("assembly")))
-                return joints
-        path = self.PathOf("breakdown")
-        if not os.path.isfile(path):
-            return None
-        with open(path, encoding="utf-8") as file:
-            lines = file.read().splitlines()
-        heading = None
-        for number, line in enumerate(lines):
-            stripped = line.strip()
-            if stripped.startswith("#") and stripped.lstrip("#").strip().split(" ")[0].rstrip(":") == JOINTS_HEADING:
-                heading = number
-                break
-        if heading is None:
-            return None
-        block = None
-        for number in range(heading + 1, len(lines)):
-            stripped = lines[number].strip()
-            if stripped.startswith("#") and not stripped.startswith("#!"):
-                break
-            if stripped.startswith("```"):
-                if block is None:
-                    block = []
-                    continue
-                break
-            if block is not None:
-                block.append(lines[number])
-        if block is None:
-            raise PipelineError("{0}'s breakdown has a \"{1}\" heading with no ```json block under it: {2}".format(
-                self.name, JOINTS_HEADING, self.FileOf("breakdown")))
-        try:
-            joints = json.loads("\n".join(block))
-        except ValueError as error:
-            raise PipelineError("{0}'s joints are not JSON ({1}): {2}".format(self.name, error, self.FileOf("breakdown")))
-        if not isinstance(joints, dict) or not joints:
-            raise PipelineError("{0}'s joints are a JSON object of named numbers: {1}".format(
-                self.name, self.FileOf("breakdown")))
-        return joints
-
-    def SetJoints(self):
-        """A part's set's joints, which it is built to; refused while the set has none."""
-        whole = self.Whole()
-        joints = whole.Joints() if whole else None
-        if joints is None:
-            raise PipelineError("{0} is no part of a set with joints: they are written in the set's assembly.json, "
-                                "under \"joints\"".format(self.name))
-        return joints
-
-    def JointsPrint(self):
-        """The set's joints as one SHA-1, which a part built to them is watched for."""
-        try:
-            joints = self.SetJoints()
-        except PipelineError:
-            joints = None
-        return hashlib.sha1(json.dumps(joints, sort_keys=True).encode("utf-8")).hexdigest()
 
     def InputsOf(self, step):
         """A step's input files: what its makes read that none of them writes.  A set is put in the game as its parts,
@@ -913,14 +833,8 @@ class Object:
         parts[part] = places[0] if len(places) == 1 else places
         path = self.PathOf("assembly")
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        held = {}
-        if os.path.isfile(path):
-            with open(path, encoding="utf-8") as file:
-                held = json.load(file)
         with open(path, "w", encoding="utf-8", newline="\n") as file:
-            joints = {"joints": held["joints"]} if "joints" in held else {}
-            file.write(json.dumps(dict({"parts": {name: parts[name] for name in sorted(parts)}}, **joints), indent=1) +
-                       "\n")
+            file.write(json.dumps({"parts": {name: parts[name] for name in sorted(parts)}}, indent=1) + "\n")
         self.Log("assembly", ("placed again " if again else "placed ") + part, at=place["at"], turn=place["turn"],
                  mirror=bool(mirror), places=len(places))
         self.Save()
@@ -979,7 +893,7 @@ class Object:
             return self.FileOf("build_model")
         if key == "assembled_model":
             # What its set puts together and its game is cut from: its build, or an older part's model made again
-            # to its set's joints.
+            # to fit its set.
             return self.FileOf("joined_model" if self.data.get("joined") else "build_model")
         if key == "rigged" and self.Animated():
             return self.Animated()
@@ -1022,8 +936,6 @@ class Object:
                 prints[key] = self.HashOf(self.PathOfKey(key))
         if step.name == "design" and self.SetsDesign() and self.data.get("cut"):
             prints["cut"] = self.CutPrint()
-        if step.name == "model" and self.HasJoints():
-            prints["joints"] = self.JointsPrint()
         return prints
 
     def PathOfKey(self, key):
@@ -1037,8 +949,6 @@ class Object:
             return self.FileOf("ideas_folder") + "/" + key.split(":", 1)[1] + ".jpg"
         if key == "cut":
             return "its cut of " + self.data.get("parent", "the set") + "'s look"
-        if key == "joints":
-            return "its set's joints"
         if key == "budget":
             return "its budget"
         return self.FileOf(key)
@@ -1093,9 +1003,9 @@ class Object:
     def Since(self, stored, now):
         """Whether files stand as they were ('passed'), have changed ('stale') or are drafts this worktree lacks
         ('absent'), and why: their prints as stored, and now."""
-        # Pictures older objects passed on too, which nothing makes or reads now.
+        # What older objects passed on too, which nothing makes or reads now.
         stored = {key: digest for key, digest in stored.items()
-                  if key not in ("closeups", "review", "game_review", "optimize_review")}
+                  if key not in ("closeups", "review", "game_review", "optimize_review", "joints")}
         # A file it passed on that it reads no more: it passed by another way of making it, and is done again.
         gone = [key for key, digest in stored.items() if digest is not None and key not in now and
                 not key.startswith("part:")]

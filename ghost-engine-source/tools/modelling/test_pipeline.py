@@ -705,45 +705,6 @@ class SetTests(unittest.TestCase):
             with self.assertRaises(PipelineError):
                 Object.Adopt(set_name, name, root=self.root)
 
-    def SetWithJoints(self, tools, joints):
-        """The yard with joints its parts meet, its views and its shed's checked."""
-        self.Part()
-        Object.Load("yard_shed", self.root).Run("design", self.runners)
-        whole = Object.Load("yard", self.root)
-        whole.PlacePart("yard_shed", (4.0, 1.0, 0.0), 90)
-        self.Joined(joints)
-        self.Through("yard_shed", "views", tools)
-        return Object.Load("yard_shed", self.root)
-
-    def Joined(self, joints):
-        """The joints written in the yard's assembly.json."""
-        path = Object.Load("yard", self.root).PathOf("assembly")
-        WriteJson(path, dict(ReadJson(path), joints=joints))
-
-    def test_a_part_is_built_to_its_sets_joints(self):
-        import runners
-        tools = FakeTools()
-        shed = self.SetWithJoints(tools, {"kerb_height": 0.06, "bed_height": 0.02})
-        for key in ("script", "measures", "kit", "kit_helpers"):
-            Write(self.root, shed.FileOf(key), "{}")
-        self.assertTrue(shed.HasJoints())
-        with open(runners.JointsOf(shed), encoding="utf-8") as file:
-            self.assertEqual(json.load(file), {"bed_height": 0.02, "kerb_height": 0.06})
-        # A part placed again keeps the joints beside the places.
-        whole = Object.Load("yard", self.root)
-        whole.PlacePart("yard_shed", (5.0, 1.0, 0.0), 90)
-        self.assertEqual(whole.Joints(), {"kerb_height": 0.06, "bed_height": 0.02})
-        # Its joints changed make it stale.
-        Object.Load("yard_shed", self.root).Run("model", tools.Runners())
-        Object.Load("yard", self.root).Run("model", tools.Runners())
-        self.assertEqual(Object.Load("yard_shed", self.root).Condition("model")[0], "passed")
-        self.Joined({"kerb_height": 0.025, "bed_height": 0.02})
-        condition, why = Object.Load("yard_shed", self.root).Condition("model")
-        self.assertEqual(condition, "stale")
-        self.assertIn("its set's joints", why)
-        self.Joined([])
-        with self.assertRaises(PipelineError):
-            Object.Load("yard", self.root).Joints()
 
 class ViewFindingTests(unittest.TestCase):
     """The sheet's views found and calibrated by sheetviews.py, on a drawn stand-in: a mast with a
