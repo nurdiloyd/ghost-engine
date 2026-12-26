@@ -1,5 +1,4 @@
 """The tools each step runs (modelling-pipeline.md; made in Sands, its plan D244, G82), handed to core.Object.Run.
-The build of an object with a recipe.json is combine.py's (combined-modelling.md).
 
 Each runner takes the object and its options and answers the numbers the step keeps; what it writes are the
 step's outputs (core.STEPS).  A drawing costs money (the project's drawing tool, modelling.json's "draw": Sands'
@@ -199,13 +198,19 @@ def CutLook(thing, dry_run=False):
             "size": [cut[2] - cut[0], cut[3] - cut[1]]}
 
 
-# ---- views: the look from each side, one draw of it at 4K, each view cut out of it
+# ---- views: the look from up to three other sides, one draw of them at 4K, each cut out of it
 def SheetLayout(prompt_path):
-    """How a sheet drawn from this prompt lays its views (review-sheet.py's LAYOUTS, modelling-pipeline.md D11):
-    eight in four columns when it asks for the bottom plan (templates/sheet.txt since 2026-12-20), else six in
-    three, as every prompt written before asked."""
+    """How a sheet drawn from this prompt lays its views (review-sheet.py's Layout): the views it asks for, one a
+    line, in one row; or, a prompt written before 2026-12-26, eight in four columns when it asks for the bottom
+    plan, else six in three."""
+    import sheetviews
     with open(prompt_path, encoding="utf-8") as file:
-        return "4x2" if "bottom plan view" in file.read() else "3x2"
+        text = file.read()
+    lines = [line[2:] for line in text.split("\n") if line.startswith("- ")]
+    views = [view for line in lines for view, name in sheetviews.VIEW_NAMES.items() if line.startswith(name)]
+    if views:
+        return sheetviews.LayoutNamed(",".join(views))
+    return "4x2" if "bottom plan view" in text else "3x2"
 
 
 def Views(thing, spend=False, dry_run=False, **unused):
@@ -235,8 +240,12 @@ def CutViews(thing):
         print("the views could not be told apart: {0}".format(error))
         return []
     os.makedirs(folder, exist_ok=True)
+    for view in sheetviews.VIEW_NAMES:
+        # A view another draw of the sheet had is no view of this one.
+        if os.path.exists(os.path.join(folder, view + ".jpg")):
+            os.remove(os.path.join(folder, view + ".jpg"))
     cut = []
-    for view, box in zip(sheetviews.ViewsOf(boxes), boxes):
+    for view, box in zip(sheetviews.ViewsOf(boxes, thing.data.get("sheet_layout")), boxes):
         if box is None:
             continue
         margin = max(8, round(0.04 * max(box[2] - box[0], box[3] - box[1])))
@@ -249,7 +258,7 @@ def CutViews(thing):
     return cut
 
 
-# ---- build, assemble and game: the object's build script in Blender, or its graph
+# ---- build, assemble and game: the object's build script in Blender, or a set's parts put together
 def RunScript(thing, step, out_key, stats_key, model_key, bake, dry_run, budget=None, joints=None):
     """The build script run into out_key.  With a budget (the game's model, when object.json asks for
     one) it is told --budget N and makes the model the game draws of about so many triangles, its maps baked from the
@@ -263,10 +272,11 @@ def RunScript(thing, step, out_key, stats_key, model_key, bake, dry_run, budget=
         command += ["--budget", str(int(budget))]
     if joints is not None:
         command += ["--match", joints]
-    if bake:
-        command += ["--size", str(thing.data["texture"])]
-    else:
+    if not bake:
         command += ["--nobake"]
+    elif thing.data.get("texture"):
+        # Else its maps are as large as the script makes them.
+        command += ["--size", str(thing.data["texture"])]
     if dry_run:
         Call(thing, step, command, dry_run=True)
         return {}
@@ -306,35 +316,41 @@ def Materials(thing, model_key):
 
 def JointsOf(thing, dry_run=False):
     """The part's set's joints written where its build script reads them, or None when it has none to meet."""
-    if not thing.HasJoints() or thing.HasRecipe() or thing.data.get("joined"):
+    if not thing.HasJoints() or thing.data.get("joined"):
         return None
     return WriteJoints(thing, dry_run)
 
 
 def Build(thing, dry_run=False, **unused):
-    if thing.HasRecipe():
-        # A recipe's build is its graph run to its model (combined-modelling.md D1, D13), and spends nothing
-        # whatever the run was allowed (D9).
-        import combine
-        numbers = combine.Build(thing, dry_run=dry_run)
-    else:
-        numbers = RunScript(thing, "build", "build_folder", "build_stats", "build_model", True, dry_run,
-                            joints=JointsOf(thing, dry_run))
+    numbers = RunScript(thing, "build", "build_folder", "build_stats", "build_model", True, dry_run,
+                        joints=JointsOf(thing, dry_run))
     if thing.data.get("kind") == "vehicle" and not dry_run and os.path.exists(thing.PathOf("build_model")):
         numbers["clearance"] = Clearance(thing)
     return numbers
 
 
 def Assemble(thing, dry_run=False, **unused):
-    """A set's parts' models put together by its graph where its assembly says (combined-modelling.md D37), and held
-    against one another there."""
-    import combine
-    numbers = combine.Build(thing, dry_run=dry_run)
-    if dry_run or not os.path.exists(thing.PathOf("build_model")):
-        return numbers
-    os.makedirs(thing.PathOf("check"), exist_ok=True)
-    numbers["fit"] = Fit(thing)
-    return numbers
+    """A set's parts' models put together (assemble.py), each as it was built, or where its agent put it."""
+    assembly = os.path.join(thing.PathOf("check"), "assembly.json")
+    if not dry_run:
+        os.makedirs(os.path.dirname(assembly), exist_ok=True)
+        with open(assembly, "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"parts": thing.Assembly()}, indent=1) + "\n")
+    command = [Blender(thing.root), "-b", "--factory-startup", "--python-exit-code", "1", "--python",
+               project.Tool("assemble.py"), "--", "--assembly", assembly]
+    for part in thing.Parts():
+        command += ["--part", part, thing.PathOf("part:{0}:assembled_model".format(part))]
+    command += ["--out", thing.PathOf("build_model"), "--stats", thing.PathOf("build_stats"), "--size"] + \
+        [repr(float(value)) for value in thing.data["size"]]
+    if not dry_run:
+        for key in ("build_model", "build_stats"):
+            if os.path.exists(thing.PathOf(key)):
+                os.remove(thing.PathOf(key))
+    Call(thing, "assemble", command, dry_run)
+    if dry_run:
+        return {}
+    with open(thing.PathOf("build_stats"), encoding="utf-8") as file:
+        return json.load(file)
 
 
 def Clearance(thing):
@@ -352,31 +368,17 @@ def Clearance(thing):
     return {"lock_degrees": found["lock_degrees"], "steered": found["steered"], "problems": found["problems"]}
 
 
-def Fit(thing):
-    """A set's parts against one another where its assembly puts them (fit.py): no view of the sheet shows a
-    part sunk into another (Sands' Sand Officer's vest, 52 mm into the body).  Every pair is
-    told; the pairs object.json's "fit" names are judged."""
-    answer = os.path.join(thing.PathOf("check"), "fit.json")
-    if os.path.exists(answer):
-        os.remove(answer)
-    Call(thing, "assemble", [Blender(thing.root), "-b", "--factory-startup", "--python-exit-code", "1", "--python",
-                             project.Tool("fit.py"), "--", thing.PathOf("build_model"), answer,
-                             json.dumps(thing.data.get("fit", {}))])
-    with open(answer, encoding="utf-8") as file:
-        return json.load(file)
-
-
 def Game(thing, dry_run=False, **unused):
     """The model the game draws, once the user has passed the model at full detail: that model as it is, or, when
     object.json's "budget" says how many triangles its agent wants, its build script run again for them, its maps
     baked from the full model.  The two are laid side by side (game_review) for the check.  A set's is its parts',
-    and nothing is run.  A recipe's is its build, taken as it is."""
+    and nothing is run."""
     if thing.IsSet():
         if dry_run:
             print("would pass on its parts' game: " + ", ".join(thing.Parts()))
             return {}
         return {"parts": thing.Parts()}
-    if thing.HasRecipe() or not thing.data.get("budget"):
+    if not thing.data.get("budget"):
         if dry_run:
             print("would take {0} as {1}".format(thing.FileOf("assembled_model"), thing.FileOf("game_model")))
             return {}
@@ -386,7 +388,7 @@ def Game(thing, dry_run=False, **unused):
         with open(thing.PathOf("game_stats"), encoding="utf-8") as file:
             numbers = json.load(file)
         held = Materials(thing, "game_model")
-        if held is not None and not thing.HasRecipe():
+        if held is not None:
             numbers["materials"] = held
     else:
         joints = WriteJoints(thing, dry_run) if thing.HasJoints() else None
@@ -573,9 +575,7 @@ def VehiclePieces(thing):
             name, _, which = name.partition("#")
             if name not in thing.Parts():
                 raise PipelineError("the rig's {0} names {1}, which is no part of {2}".format(piece, name, thing.name))
-            places = placing.Places(assembly.get(name)) if assembly.get(name) else []
-            if not places:
-                raise PipelineError("{0} has no place in the assembly (pipeline.py assemble)".format(name))
+            places = placing.Places(assembly[name])
             if which:
                 if not which.isdigit() or not 1 <= int(which) <= len(places):
                     raise PipelineError("{0} has {1} place(s): #{2} is none of them".format(name, len(places), which))
@@ -743,7 +743,8 @@ def PlaceCharacter(thing, dry_run):
     Call(thing, "place", [Blender(thing.root), "-b", "--factory-startup", "--python-exit-code", "1", "--python", tool,
                           "--",
                           "--model", animated, "--name", name, "--height", repr(float(said["height"])),
-                          "--front", front, "--texture-size", str(thing.data.get("texture", 1024))] + options,
+                          "--front", front] +
+         (["--texture-size", str(thing.data["texture"])] if thing.data.get("texture") else []) + options,
          dry_run)
     if dry_run:
         return {}

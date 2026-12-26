@@ -1,25 +1,15 @@
-// THE BUILD'S GRAPH (combined-modelling.md G3, D15): an object built by a
-// recipe has its build as a graph of typed nodes, written in recipe.json and
-// only shown here, read only. Everything drawn is `pipeline.py recipe <object>
-// --json`'s answer, read on a thread (UpdateModellingReadings): a box for each
-// of the recipe's own nodes with its type, its state as the pipeline tells it,
-// its inputs on its left and its outputs on its right; a wire for each `in`,
-// coloured by the kind it carries and dashed into a setting; a group folded
-// into one box that opens into its inner nodes. The boxes stand by the wires:
-// each to the right of what it reads, a column a depth, the nodes a column
-// reads from as late as they can be, the columns ordered to cross few wires.
-// A node's card beside its box says what is set and wired, its note, what its
-// last run told and its log. A node that makes something to look at shows it
-// in its box, under its name: a mesh's picture as the session rendered it, an
-// image itself, small (the answer's "picture"). Nothing here writes the recipe
-// or runs a node: every press is show_modelling_panel's (graph, graphCard,
-// group). The map is zoomed by the wheel, about the pointer, and by the
-// heading's - and + (graphZoom), and moved by a drag begun outside the boxes
-// (graphAt); the size that fits is where it starts (G5). A box dragged puts
-// its node where it is let go (move_graph_node), kept beside the recipe in
-// recipe-map.json and told back with the graph; the heading's "tidy" gives
-// every node back to the layout (G6).
-
+// MODELLING'S MAPS (combined-modelling.md D43, D45): the objects of a
+// Modelling node, a set's parts, and an object's steps, each drawn as boxes
+// across the window. A step's box has what it reads on its left and what it
+// makes on its right, a wire for each, coloured by the kind it carries; an
+// object's box shows its model (its look until it has one) and its steps as
+// dots. The boxes stand by the wires: each to the right of what it reads, a
+// column a depth, the columns ordered to cross few wires. The map is zoomed
+// by the wheel, about the pointer, and by its - and + (graphZoom), and moved
+// by a drag begun outside the boxes (graphAt); the size that fits is where
+// it starts (G5). A box dragged stands where it is let go (move_graph_node),
+// kept in steps-map.json or objects-map.json and told back with the reading;
+// "tidy" gives every box back to the layout (G6).
 #include "Contexts/Editor/UI/Scenes/ProjectScene/EditorUIProjectScene.h"
 
 #include "BendGUI.h"
@@ -52,45 +42,10 @@ namespace
         return object[key].get<std::string>();
     }
 
-    // A value as the card says it: a number short, a list by its items.
-    std::string ValueText(const nlohmann::json& value)
-    {
-        if (value.is_string())
-        {
-            return value.get<std::string>();
-        }
-        if (value.is_number_float())
-        {
-            char written[32];
-            std::snprintf(written, sizeof(written), "%g", value.get<double>());
-            return written;
-        }
-        if (value.is_array())
-        {
-            std::string joined;
-            for (const nlohmann::json& item : value)
-            {
-                joined += (joined.empty() ? "" : ", ") + ValueText(item);
-            }
-            return "[" + joined + "]";
-        }
-        if (value.is_object())
-        {
-            std::string joined;
-            for (auto entry = value.begin(); entry != value.end(); ++entry)
-            {
-                joined += (joined.empty() ? "" : ", ") + entry.key() + " " + ValueText(entry.value());
-            }
-            return "{" + joined + "}";
-        }
-        return value.dump();
-    }
-
-    // What flows along a wire, told apart (the plan's "Kinds"): the meshes and
-    // solids, a picture, values, a place; a single value dimmer.
+    // What flows along a wire, told apart: a mesh, a picture, values.
     bool IsWireKind(const std::string& kind)
     {
-        return kind == "mesh" || kind == "solid" || kind == "image" || kind == "values" || kind == "place";
+        return kind == "mesh" || kind == "image" || kind == "values";
     }
 
     glm::vec4 KindColor(const std::string& kind)
@@ -98,10 +53,6 @@ namespace
         if (kind == "mesh")
         {
             return Theme::AxisZ;
-        }
-        if (kind == "solid")
-        {
-            return Theme::AxisX;
         }
         if (kind == "image")
         {
@@ -111,20 +62,13 @@ namespace
         {
             return Theme::AxisY;
         }
-        if (kind == "place")
-        {
-            return Theme::GizmoHeld;
-        }
         return Theme::TextGray;
     }
 
-    // A node's state as the pipeline words it, in the steps' colours: made
-    // and as it was made green, made from what has changed amber, a file not
-    // there or a refusal red, never run or waiting grey.
+    // A box's word in the steps' colours.
     glm::vec4 StateColor(const std::string& state)
     {
-        // A node's states, and a step's words.
-        if (state == "fresh" || state == "kept" || state == "set" || state == "passed" || state == "passed elsewhere")
+        if (state == "passed" || state == "passed elsewhere")
         {
             return Theme::StatusConnected;
         }
@@ -132,7 +76,7 @@ namespace
         {
             return Theme::StatusWaiting;
         }
-        if (state == "missing" || state == "refused" || state == "failed" || state == "to mend")
+        if (state == "failed" || state == "to mend")
         {
             return Theme::StatusDown;
         }
@@ -147,13 +91,7 @@ namespace
     void DrawStateDot(float x, float y, float size, const std::string& state)
     {
         glm::vec4 color = StateColor(state);
-        if (state == "set")
-        {
-            // A place written in the recipe: nothing made, nothing to go stale.
-            BendGUI::DrawPanel(x, y, size, size, glm::vec4(0.0f), size * 0.5f, 1.5f, color);
-            return;
-        }
-        if (state == "new" || state == "waits" || state == "pending" || state == "next, to make")
+        if (state == "pending" || state == "next, to make")
         {
             color.a *= 0.45f;
         }
@@ -231,28 +169,18 @@ namespace
         glm::vec2 at = glm::vec2(0.0f);
     };
 
-    // A box: one of the recipe's own nodes (a group folded), or a node inside
-    // a group that is open.
+    // A box: an object, or one of an object's steps.
     struct GraphBox
     {
         std::string id;
         std::string type;
-        std::string kind;
-        std::string group;
         std::string state;
         std::string why;
-        // A set's part (combined-modelling.md D38): the object it is, the
-        // step it is at, each of its steps' conditions as its row of dots,
-        // and whether its build is a recipe of its own, which enter shows
-        // (D42; nothing opens it in the set's graph since D60).
-        bool isPart = false;
-        std::string partObject;
-        std::string partNext;
+        // An object's steps' conditions, as its row of dots.
         std::vector<std::string> dots;
-        bool hasRecipe = false;
-        // The build step's box on the step map (D43), when its build is a
-        // recipe: its double click opens that graph (D57).
-        bool opensGraph = false;
+        // A set's assemble step's box: its double click opens the map of the
+        // set's parts.
+        bool opensParts = false;
         // A box of the objects' map (D45): an object or + New, the
         // name it shows when it is not its id, its state as the map says it
         // (waiting, working, failed, placed, next) and its word.
@@ -269,8 +197,6 @@ namespace
         bool isMade = false;
         std::vector<GraphPort> inputs;
         std::vector<GraphPort> outputs;
-        bool isModel = false;
-        bool isRefused = false;
         std::vector<int> readsFrom;
         std::vector<int> readBy;
         int rank = 0;
@@ -315,14 +241,10 @@ namespace
         int toBox = -1;
         std::string input;
         std::string kind;
-        std::string key;
-        bool isSetting = false;
     };
 
-    // The ports a node's box draws, from its row of the answer: its inputs in
-    // the order its type declares them, those a wire carries (a mesh, a
-    // solid, a picture, values, a place) always and a setting only when it is
-    // wired; then its outputs.
+    // The ports a step's box draws, from its row: what it reads, then what it
+    // makes.
     void PortsOf(const nlohmann::json& row, const std::vector<std::string>& wiredInputs, GraphBox& box)
     {
         const nlohmann::json kinds = row.value("inputs", nlohmann::json::object());
@@ -421,33 +343,22 @@ namespace
             }
             return "pending";
         }
-        return box.isRefused ? std::string("refused") : box.state;
+        return box.state;
     }
 
-    // The second line of a box: its type, a group's how many inside, and its
-    // state's word.
-    std::string BoxSubtitle(const GraphBox& box, size_t insideCount)
+    // The second line of a box: its type and its state's word.
+    std::string BoxSubtitle(const GraphBox& box)
     {
         if (box.isObject)
         {
             // An object's kind and its word, as the objects' map said them.
             return box.objectWord.empty() ? box.type : box.type + "  -  " + box.objectWord;
         }
-        std::string type = box.type;
-        if (box.kind == "group")
-        {
-            type += ", a group of " + std::to_string(insideCount);
-        }
-        if (box.isPart)
-        {
-            // Where the part's own work stands: the step it is at.
-            type += box.partNext.empty() ? std::string(", through") : ", at " + box.partNext;
-        }
-        return type + "  -  " + BoxWord(box);
+        return box.type + "  -  " + BoxWord(box);
     }
 
     // The box's sizes at a scale; its width is its map's (ObjectBoxCells,
-    // StepBoxCells, GraphBoxCells).
+    // StepBoxCells).
     struct GraphMeasure
     {
         float scale = 1.0f;
@@ -479,10 +390,6 @@ namespace
     // A step map's box's, the same way (D69): what a step reads and makes
     // are the same files in every object, and 10 cells hold their names.
     const float StepBoxCells = 10.0f;
-
-    // A build's graph's box's (D70): 7 cells hold the names the recipes give
-    // their nodes and the node types their ports.
-    const float GraphBoxCells = 7.0f;
 
     // A step's condition in the steps' colours, as the step map's nodes are.
     glm::vec4 StepColor(const std::string& condition)
@@ -588,25 +495,27 @@ namespace
     }
 }
 
-bool EditorUIProjectScene::ModellingObjectHasRecipe() const
+bool EditorUIProjectScene::IsModellingSet(const std::string& name) const
 {
-    if (!modelling.hasDetail || TextAt(modelling.detail, "name") != modelling.chosenObject)
+    for (const nlohmann::json& object : modelling.objects)
     {
-        return false;
+        if (!name.empty() && TextAt(object, "parent") == name)
+        {
+            return true;
+        }
     }
-    return modelling.detail.contains("recipe") && modelling.detail["recipe"].is_string() &&
-           !modelling.detail["recipe"].get<std::string>().empty();
+    return false;
 }
 
 nlohmann::json EditorUIProjectScene::ModellingStepsGraph() const
 {
-    // The step map told as the build's graph is (combined-modelling.md D43):
-    // each step a node of type step, the ports and wires the pipeline tells
+    // The step map told as boxes and wires (combined-modelling.md D43): each
+    // step a node of type step, the ports and wires the pipeline tells
     // (steps_graph: what a step makes, and what it reads that another step
     // makes), its condition, turn and picture as the detail reads them.
     const nlohmann::json& detail = modelling.detail;
     nlohmann::json told = {{"object", modelling.chosenObject},
-                           {"recipe", "steps"},
+                           {"map", "steps"},
                            {"nodes", nlohmann::json::array()},
                            {"wires", nlohmann::json::array()}};
     if (!detail.is_object())
@@ -656,8 +565,6 @@ nlohmann::json EditorUIProjectScene::ModellingStepsGraph() const
         }
         nlohmann::json node = {{"id", id},
                                {"type", "step"},
-                               {"runs", "step"},
-                               {"of", "step"},
                                {"condition", condition},
                                {"condition_why", why},
                                {"step", {{"name", id}, {"turn", isTurn}, {"made", isMade}}},
@@ -665,7 +572,6 @@ nlohmann::json EditorUIProjectScene::ModellingStepsGraph() const
                                {"outputs", outputs},
                                {"ports", {{"in", inOrder}, {"out", outOrder}}},
                                {"in", in},
-                               {"plain", nlohmann::json::array()},
                                {"at", row.contains("at") ? row["at"] : nlohmann::json()}};
         nlohmann::json picture = ModellingStepPicture(step);
         if (picture.is_object())
@@ -681,14 +587,15 @@ nlohmann::json EditorUIProjectScene::ModellingStepsGraph() const
 
 nlohmann::json EditorUIProjectScene::ModellingObjectsGraph()
 {
-    // The Modelling node's map of its objects told as the build's graph is
-    // (combined-modelling.md D45): an object a box, a set's parts folded into
-    // it, its model drawn (its look until it has one), its steps as dots and
+    // The Modelling node's map of its objects told as boxes (combined-modelling.md
+    // D45), or, once a set's parts are shown, the map of them: an object a
+    // box, a set's parts folded into it on the objects' map, its model drawn (its look until it has one), its steps as dots and
     // its word; and + New, where an object is begun. No Assets, no ports and
     // no wires: Modelling only makes models, and they are put into the game
     // in a session with the AI (D65).
-    nlohmann::json told = {{"object", ""},
-                           {"recipe", "objects"},
+    const std::string set = modelling.isPartsShown ? modelling.chosenObject : std::string();
+    nlohmann::json told = {{"object", set},
+                           {"map", set.empty() ? "objects" : "parts"},
                            {"nodes", nlohmann::json::array()},
                            {"wires", nlohmann::json::array()}};
     const nlohmann::json& places = modelling.objectsPlaces;
@@ -706,7 +613,7 @@ nlohmann::json EditorUIProjectScene::ModellingObjectsGraph()
     for (const nlohmann::json& object : objects)
     {
         std::string parent = TextAt(object, "parent");
-        if (!parent.empty() && names.count(parent) > 0)
+        if (set.empty() ? !parent.empty() && names.count(parent) > 0 : parent != set)
         {
             continue;
         }
@@ -743,6 +650,11 @@ nlohmann::json EditorUIProjectScene::ModellingObjectsGraph()
             }
         }
         std::string title = TextAt(object, "title");
+        if (!set.empty() && name.compare(0, set.size() + 1, set + "_") == 0)
+        {
+            // A part by its own name, not its set's before it.
+            title = name.substr(set.size() + 1);
+        }
         nlohmann::json said = {{"label", title.empty() ? name : title},
                                {"state", state},
                                {"word", word},
@@ -765,30 +677,29 @@ nlohmann::json EditorUIProjectScene::ModellingObjectsGraph()
         }
         told["nodes"].push_back({{"id", name},
                                  {"type", parts > 0 ? "set of " + std::to_string(parts) + " parts" : "object"},
-                                 {"runs", "object"},
                                  {"condition", state},
                                  {"object", said},
                                  {"ports", {{"in", nlohmann::json::array()}, {"out", nlohmann::json::array()}}},
                                  {"in", nlohmann::json::object()},
-                                 {"plain", nlohmann::json::array()},
                                  {"at", placeOf(name)}});
+    }
+    if (!set.empty())
+    {
+        return told;
     }
     told["nodes"].push_back({{"id", "new"},
                              {"type", "a brief first"},
-                             {"runs", "object"},
                              {"object", {{"label", "+ New object"}}},
                              {"ports", {{"in", nlohmann::json::array()}, {"out", nlohmann::json::array()}}},
                              {"in", nlohmann::json::object()},
-                             {"plain", nlohmann::json::array()},
                              {"at", placeOf("new")}});
     return told;
 }
 
-void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, float bottom, bool isSteps,
-                                              bool isObjects)
+void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, float bottom, bool isObjects)
 {
-    // Every map of Modelling, the objects', an object's steps and the
-    // build's recipe, stands on the project map's ground, with no card,
+    // Every map of Modelling, the objects', a set's parts and an object's
+    // steps, stands on the project map's ground, with no card,
     // under the bar too, and its cell is the dots' (D46 to D48, D52, D53,
     // D58).
     const float graphGrid = ModellingPanel::MapGrid;
@@ -830,16 +741,11 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     sidePanelCards.push_back({x, top, width, height});
     modelling.graphRect = glm::vec4(x, top, width, height);
 
-    const nlohmann::json told = isSteps     ? ModellingStepsGraph()
-                                : isObjects ? ModellingObjectsGraph()
-                                            : nlohmann::json();
-    const nlohmann::json& graph = isSteps || isObjects ? told : modelling.graph;
+    const nlohmann::json graph = isObjects ? ModellingObjectsGraph() : ModellingStepsGraph();
     bool isRead = isObjects ? modelling.hasList
-                  : isSteps ? modelling.hasDetail && TextAt(modelling.detail, "name") == modelling.chosenObject &&
-                                  modelling.detail.contains("steps_graph")
-                            : modelling.hasGraph && TextAt(graph, "object") == modelling.chosenObject;
-    bool hasRecipe = isRead && graph.contains("recipe") && graph["recipe"].is_string();
-    if (!isRead || !hasRecipe)
+                            : modelling.hasDetail && TextAt(modelling.detail, "name") == modelling.chosenObject &&
+                                  modelling.detail.contains("steps_graph");
+    if (!isRead)
     {
         // Its dots up to the window's top while it is read, as after, out
         // of the map's clip, which begins under the bar.
@@ -848,27 +754,17 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
                         0.09f, true, 0.0f);
         BendGUI::BeginRoundedClip(x, top, width, height, 0.0f);
         std::string said = isObjects ? std::string("Reading the objects...")
-                                     : "Reading " + modelling.chosenObject + (isSteps ? "'s steps..." : "'s recipe...");
+                                     : "Reading " + modelling.chosenObject + "'s steps...";
         glm::vec4 color = Theme::TextGray;
         if (isObjects && !modelling.listProblem.empty())
         {
             said = modelling.listProblem;
             color = Theme::StatusDown;
         }
-        else if (isSteps && !modelling.detailProblem.empty())
+        else if (!isObjects && !modelling.detailProblem.empty())
         {
             said = modelling.detailProblem;
             color = Theme::StatusDown;
-        }
-        else if (!isSteps && !modelling.graphProblem.empty())
-        {
-            said = modelling.graphProblem;
-            color = Theme::StatusDown;
-        }
-        else if (isRead)
-        {
-            said = modelling.chosenObject + " has no recipe: its build is " + TextAt(graph, "script") +
-                   " alone, and its build step's card is its.";
         }
         float room = width - inset * 2.0f;
         std::vector<std::string> lines = BendGUI::WrapText(said, room, labelScale);
@@ -879,70 +775,28 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
                               labelScale, color);
         }
         EndSidePanelCard();
-        modelling.graphExtras = {{"read", isRead}, {"recipe", hasRecipe}, {"problem", modelling.graphProblem}};
+        modelling.graphExtras = {{"read", false}};
         return;
     }
 
-    // THE BOXES. The recipe's own nodes, a group open by its inner ones.
+    // THE BOXES.
     const nlohmann::json nodes = graph.value("nodes", nlohmann::json::array());
-    auto isOpenGroup = [this](const nlohmann::json& node)
-    {
-        return TextAt(node, "runs") == "group" &&
-               std::find(modelling.openGroups.begin(), modelling.openGroups.end(), TextAt(node, "id")) !=
-                   modelling.openGroups.end();
-    };
     std::vector<GraphBox> boxes;
     const std::string pictureRoot =
         modelling.detail.contains("where") ? TextAt(modelling.detail["where"], "root") : std::string();
     std::map<std::string, int> boxOf;
-    std::map<std::string, std::string> topOf;
-    std::map<std::string, const nlohmann::json*> rowOf;
-    std::map<std::string, size_t> insideCount;
     for (const nlohmann::json& node : nodes)
     {
         std::string id = TextAt(node, "id");
-        rowOf[id] = &node;
-        const nlohmann::json plains = node.value("plain", nlohmann::json::array());
-        insideCount[id] = plains.size();
-        for (const nlohmann::json& plain : plains)
-        {
-            topOf[TextAt(plain, "id")] = id;
-        }
-        if (isOpenGroup(node))
-        {
-            for (const nlohmann::json& plain : plains)
-            {
-                GraphBox box;
-                box.id = TextAt(plain, "id");
-                box.type = TextAt(plain, "type");
-                box.kind = "inner";
-                box.group = id;
-                box.state = TextAt(plain, "condition");
-                box.why = TextAt(plain, "condition_why");
-                std::vector<std::string> wired;
-                for (const nlohmann::json& wire : plain.value("in", nlohmann::json::array()))
-                {
-                    wired.push_back(TextAt(wire, "input"));
-                }
-                PortsOf(plain, wired, box);
-                PictureOf(plain, pictureRoot, box);
-                PlaceOf(plain, graphGrid, box);
-                boxOf[box.id] = (int)boxes.size();
-                boxes.push_back(box);
-            }
-            continue;
-        }
         GraphBox box;
         box.id = id;
         box.type = TextAt(node, "type");
-        box.kind = TextAt(node, "runs") == "group" ? "group" : "node";
-        box.group = box.kind == "group" ? id : "";
         box.state = TextAt(node, "condition");
         box.why = TextAt(node, "condition_why");
         if (node.contains("step") && node["step"].is_object())
         {
             box.isStep = true;
-            box.opensGraph = isSteps && (id == "build" || id == "assemble") && ModellingObjectHasRecipe();
+            box.opensParts = id == "assemble" && IsModellingSet(modelling.chosenObject);
             box.isTurn = node["step"].value("turn", false);
             box.isMade = node["step"].value("made", false);
         }
@@ -979,54 +833,11 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
                 box.pictureOf = "image";
             }
         }
-        if (node.contains("part") && node["part"].is_object())
-        {
-            // A SET'S PART (D38): its steps as dots, and its look until its
-            // model is drawn.
-            const nlohmann::json& part = node["part"];
-            box.isPart = true;
-            box.partObject = TextAt(part, "object");
-            box.partNext = TextAt(part, "next");
-            if (part.contains("steps") && part["steps"].is_array())
-            {
-                for (const nlohmann::json& step : part["steps"])
-                {
-                    box.dots.push_back(TextAt(step, "condition"));
-                }
-            }
-            box.hasRecipe = part.contains("recipe") && part["recipe"].is_string();
-            if (box.picturePath.empty() && part.contains("look") && part["look"].is_object() && !pictureRoot.empty())
-            {
-                box.picturePath = pictureRoot + "/" + TextAt(part["look"], "path");
-                box.pictureVersion = part["look"].contains("version") ? part["look"]["version"].dump() : "0";
-                box.pictureOf = "image";
-            }
-        }
         boxOf[id] = (int)boxes.size();
         boxes.push_back(box);
     }
-    // THE WIRES: the recipe's own between boxes of its own nodes, and the
-    // plain ones into an open group's nodes; a wire out of an open group
-    // leaves the inner node its output is, one out of a shut group's inner
-    // node leaves the group's output it is.
+    // THE WIRES.
     std::vector<GraphWire> wires;
-    auto exposedAs = [&](const std::string& group, const std::string& plainNode, const std::string& output)
-    {
-        const nlohmann::json* row = rowOf.count(group) > 0 ? rowOf[group] : nullptr;
-        if (row == nullptr)
-        {
-            return std::string();
-        }
-        const nlohmann::json exposes = row->value("exposes", nlohmann::json::object());
-        for (auto entry = exposes.begin(); entry != exposes.end(); ++entry)
-        {
-            if (TextAt(entry.value(), "node") == plainNode && TextAt(entry.value(), "output") == output)
-            {
-                return entry.key();
-            }
-        }
-        return std::string();
-    };
     auto finishWire = [&](GraphWire wire)
     {
         if (wire.fromBox < 0 || wire.toBox < 0 || wire.fromBox == wire.toBox)
@@ -1048,7 +859,6 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
             if (port.name == wire.input)
             {
                 port.isWired = true;
-                wire.isSetting = !IsWireKind(port.kind);
             }
         }
         if (std::find(to.readsFrom.begin(), to.readsFrom.end(), wire.fromBox) == to.readsFrom.end())
@@ -1058,92 +868,16 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         }
         wires.push_back(wire);
     };
-    auto keyText = [](const nlohmann::json& wire)
-    {
-        std::string key;
-        for (const nlohmann::json& part : wire.value("key", nlohmann::json::array()))
-        {
-            key += (key.empty() ? "" : ".") + (part.is_string() ? part.get<std::string>() : part.dump());
-        }
-        return key;
-    };
     for (const nlohmann::json& written : graph.value("wires", nlohmann::json::array()))
     {
-        std::string to = TextAt(written, "to");
-        std::string from = TextAt(written, "from");
-        if (rowOf.count(to) == 0 || rowOf.count(from) == 0 || isOpenGroup(*rowOf[to]))
-        {
-            continue;
-        }
+        auto from = boxOf.find(TextAt(written, "from"));
+        auto to = boxOf.find(TextAt(written, "to"));
         GraphWire wire;
-        wire.toBox = boxOf[to];
+        wire.fromBox = from == boxOf.end() ? -1 : from->second;
+        wire.toBox = to == boxOf.end() ? -1 : to->second;
         wire.input = TextAt(written, "input");
-        wire.key = keyText(written);
-        std::string port = TextAt(written, "port");
-        if (port.empty())
-        {
-            port = TextAt(written, "output");
-        }
-        if (isOpenGroup(*rowOf[from]))
-        {
-            const nlohmann::json exposed =
-                rowOf[from]->value("exposes", nlohmann::json::object()).value(port, nlohmann::json::object());
-            std::string inner = TextAt(exposed, "node");
-            wire.fromBox = boxOf.count(inner) > 0 ? boxOf[inner] : -1;
-            wire.output = TextAt(exposed, "output");
-        }
-        else
-        {
-            wire.fromBox = boxOf[from];
-            wire.output = port;
-        }
+        wire.output = TextAt(written, "port");
         finishWire(wire);
-    }
-    for (const nlohmann::json& written : graph.value("plain_wires", nlohmann::json::array()))
-    {
-        std::string to = TextAt(written, "to");
-        std::string from = TextAt(written, "from");
-        if (topOf.count(to) == 0 || topOf.count(from) == 0 || !isOpenGroup(*rowOf[topOf[to]]))
-        {
-            continue;
-        }
-        GraphWire wire;
-        wire.toBox = boxOf.count(to) > 0 ? boxOf[to] : -1;
-        wire.input = TextAt(written, "input");
-        wire.key = keyText(written);
-        std::string fromTop = topOf[from];
-        if (boxOf.count(from) > 0)
-        {
-            wire.fromBox = boxOf[from];
-            wire.output = TextAt(written, "output");
-        }
-        else
-        {
-            wire.output = exposedAs(fromTop, from, TextAt(written, "output"));
-            wire.fromBox = wire.output.empty() ? -1 : boxOf[fromTop];
-        }
-        finishWire(wire);
-    }
-
-    // The model's node, and the node the last session refused at.
-    const nlohmann::json model = graph.value("model", nlohmann::json::object());
-    std::string modelWire = TextAt(model, "wire");
-    std::string modelTop = modelWire.substr(0, modelWire.find('.'));
-    std::string modelBox = rowOf.count(modelTop) > 0 && isOpenGroup(*rowOf[modelTop]) ? TextAt(model, "node") : modelTop;
-    if (boxOf.count(modelBox) > 0)
-    {
-        boxes[boxOf[modelBox]].isModel = true;
-    }
-    const nlohmann::json refused = graph.value("refused", nlohmann::json());
-    std::string refusedBox;
-    if (refused.is_object())
-    {
-        std::string of = TextAt(refused, "of");
-        refusedBox = rowOf.count(of) > 0 && isOpenGroup(*rowOf[of]) ? TextAt(refused, "node") : of;
-        if (boxOf.count(refusedBox) > 0)
-        {
-            boxes[boxOf[refusedBox]].isRefused = true;
-        }
     }
 
     // THE COLUMNS. Each box is right of every box it reads (its depth), then
@@ -1232,25 +966,9 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     };
     std::vector<std::vector<int>> columns = columnsOf();
 
-    // THE HEADING, at the card's top left, only while it has something to
-    // hold: each open group's shut, and a refusal. The object's name is the
-    // top bar's path's, and the graph has no title of its own (G10).
     float headingRoom = width - inset * 2.0f;
-    std::vector<std::string> refusalLines;
-    if (refused.is_object())
-    {
-        refusalLines = BendGUI::WrapText("refused: " + TextAt(refused, "said"), headingRoom, smallScale);
-    }
-    bool isGroupOpen = false;
-    for (const std::string& group : modelling.openGroups)
-    {
-        isGroupOpen = isGroupOpen || rowOf.count(group) > 0;
-    }
-    const float headingLine = 18.0f;
-    float headingRows = (isGroupOpen ? 1.0f : 0.0f) + (float)refusalLines.size();
-    float headingHeight = headingRows > 0.0f ? headingLine * headingRows + 12.0f : 0.0f;
     const float legendHeight = 22.0f;
-    float areaTop = top + inset + headingHeight;
+    float areaTop = top + inset;
     float areaBottom = bottom - inset - legendHeight;
     float areaWidth = width - inset * 2.0f;
     float areaHeight = std::max(areaBottom - areaTop, 40.0f);
@@ -1279,19 +997,15 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         if (outcome == 1 && !move->second.isReadAgain)
         {
             // Read again at once: the list tells the objects' map's places,
-            // the detail the step map's, the graph the recipe's.
+            // the detail the step map's.
             move->second.isReadAgain = true;
             if (isObjects)
             {
                 modelling.listStarted = std::chrono::steady_clock::time_point();
             }
-            else if (isSteps)
-            {
-                modelling.detailStarted = std::chrono::steady_clock::time_point();
-            }
             else
             {
-                modelling.graphStarted = std::chrono::steady_clock::time_point();
+                modelling.detailStarted = std::chrono::steady_clock::time_point();
             }
         }
         if (isShown)
@@ -1330,23 +1044,19 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     // became a drag is the box's click.
     float areaLeft = x + inset;
     glm::vec2 pointerNow((float)BendGUI::PointerX(), (float)BendGUI::PointerY());
-    // A node's card, or a step's card over the map.
-    bool isPointerOverCard = (modelling.graphCardRect.z > 0.0f &&
-                              IsInside(RectJson(modelling.graphCardRect.x, modelling.graphCardRect.y,
-                                                modelling.graphCardRect.z, modelling.graphCardRect.w),
-                                       pointerNow.x, pointerNow.y)) ||
-                             (modelling.stepCardRect.z > 0.0f &&
-                              IsInside(RectJson(modelling.stepCardRect.x, modelling.stepCardRect.y,
-                                                modelling.stepCardRect.z, modelling.stepCardRect.w),
-                                       pointerNow.x, pointerNow.y));
-    // The map is the whole card (G9), under its heading and its legend: the
-    // pointer is the map's wherever neither stands, nor a node's card.
+    // A step's card over the map.
+    bool isPointerOverCard = modelling.stepCardRect.z > 0.0f &&
+                             IsInside(RectJson(modelling.stepCardRect.x, modelling.stepCardRect.y,
+                                               modelling.stepCardRect.z, modelling.stepCardRect.w),
+                                      pointerNow.x, pointerNow.y);
+    // The map is the whole window (G9), under its legend: the pointer is the
+    // map's wherever neither it nor a step's card stands.
     auto isPointerOn = [&](const glm::vec4& rect)
     {
         return rect.z > 0.0f && IsInside(RectJson(rect.x, rect.y, rect.z, rect.w), pointerNow.x, pointerNow.y);
     };
     bool isPointerOverArea = BendGUI::IsPointerOver(x, top, width, height) && !isPointerOverCard &&
-                             !isPointerOn(modelling.graphHeadingRect) && !isPointerOn(modelling.graphLegendRect) &&
+                             !isPointerOn(modelling.graphLegendRect) &&
                              !isPointerOn(modelling.graphZoomRect);
     float scaleBefore = std::max(modelling.graphScale, 0.01f);
     if (modelling.graphHeldBox.empty() && isPointerOverArea && BendGUI::WasLeftMousePressed())
@@ -1478,7 +1188,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         {
             MeasureBox(box, measure);
         }
-        float cellsWide = isObjects ? ObjectBoxCells : isSteps ? StepBoxCells : GraphBoxCells;
+        float cellsWide = isObjects ? ObjectBoxCells : StepBoxCells;
         float widthInUnits = cellsWide * grid;
         float boxWidth = std::round(widthInUnits * scale);
         for (GraphBox& box : boxes)
@@ -1695,10 +1405,6 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     float pointerX = (float)BendGUI::PointerX();
     float pointerY = (float)BendGUI::PointerY();
     bool isPointerOverMap = BendGUI::IsPointerOver(x, top, width, height) &&
-                            !(modelling.graphCardRect.z > 0.0f &&
-                              IsInside(RectJson(modelling.graphCardRect.x, modelling.graphCardRect.y,
-                                                modelling.graphCardRect.z, modelling.graphCardRect.w),
-                                       pointerX, pointerY)) &&
                             !(modelling.stepCardRect.z > 0.0f &&
                               IsInside(RectJson(modelling.stepCardRect.x, modelling.stepCardRect.y,
                                                 modelling.stepCardRect.z, modelling.stepCardRect.w),
@@ -1748,20 +1454,16 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         float reach = std::max(std::abs(end.x - start.x) * 0.45f, 24.0f * scale);
         glm::vec4 color = KindColor(wire.kind);
         color.a *= 0.85f;
-        BendGUI::DrawCurve(start, start + glm::vec2(reach, 0.0f), end - glm::vec2(reach, 0.0f), end, 1.5f, color,
-                           wire.isSetting ? 4.0f : 0.0f, wire.isSetting ? 4.0f : 0.0f);
-        std::string kindName = !wire.isSetting ? wire.kind : "a setting";
-        if (std::find(kindsShown.begin(), kindsShown.end(), kindName) == kindsShown.end())
+        BendGUI::DrawCurve(start, start + glm::vec2(reach, 0.0f), end - glm::vec2(reach, 0.0f), end, 1.5f, color);
+        if (std::find(kindsShown.begin(), kindsShown.end(), wire.kind) == kindsShown.end())
         {
-            kindsShown.push_back(kindName);
+            kindsShown.push_back(wire.kind);
         }
         modelling.graphWires.push_back({{"from", from.id},
                                         {"output", wire.output},
                                         {"to", to.id},
                                         {"input", wire.input},
-                                        {"key", wire.key},
                                         {"kind", wire.kind},
-                                        {"setting", wire.isSetting},
                                         {"start", {start.x, start.y}},
                                         {"end", {end.x, end.y}}});
     }
@@ -1813,13 +1515,11 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
 
     // The boxes.
     std::string clickedBox;
-    std::string toggledGroup;
     for (GraphBox& box : boxes)
     {
         // A step's box is chosen while its card is open.
         bool isChosen = box.isStep ? modelling.chosenStep == box.id && modelling.isStepCardOpen
-                        : isObjects ? box.id == "new" && modelling.form == ModellingPanel::Form::Object
-                                    : box.id == modelling.graphCard;
+                                    : box.id == "new" && modelling.form == ModellingPanel::Form::Object;
         glm::vec4 stroke = Theme::Border;
         float strokeWidth = Theme::StrokeRegular;
         std::string word = BoxWord(box);
@@ -1828,7 +1528,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
             stroke = Theme::StatusWaiting;
             strokeWidth = 1.5f;
         }
-        else if (word == "missing" || word == "refused" || word == "failed" || word == "to mend")
+        else if (word == "failed" || word == "to mend")
         {
             stroke = Theme::StatusDown;
             strokeWidth = 1.5f;
@@ -1844,68 +1544,20 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
             stroke = Theme::Selection;
             strokeWidth = 1.5f;
         }
-        glm::vec4 fill = isChosen || box.kind == "inner" ? Theme::ButtonHover : Theme::Button;
+        glm::vec4 fill = isChosen ? Theme::ButtonHover : Theme::Button;
         bool isBoxPressed = BendGUI::DrawButton(box.x, box.y, box.width, box.height, fill, Theme::ButtonHover,
                                                 Theme::RadiusButton, strokeWidth, stroke) &&
                             isPointerOverArea && !isBandBusy;
-        if (box.kind == "group")
-        {
-            // A group's box drawn as a stack: one more edge under it.
-            BendGUI::DrawPanel(box.x + 3.0f * scale, box.y + box.height, box.width - 6.0f * scale, 2.0f * scale,
-                               Theme::BorderLight, Theme::RadiusButtonSmall);
-        }
-        if (box.kind == "inner")
-        {
-            // A node of an open group: its group's mark down its left edge.
-            BendGUI::DrawPanel(box.x + 1.0f, box.y + 6.0f * scale, 3.0f * scale, box.height - 12.0f * scale,
-                               WithAlphaOf(Theme::AppSign, 0.7f), 1.5f * scale);
-        }
         float padding = measure.padding;
         float lineOne = box.y + padding + 8.0f * scale;
         float lineTwo = lineOne + 15.0f * scale;
         DrawStateDot(box.x + padding, lineOne - 3.5f * scale, 7.0f * scale, word);
         float idX = box.x + padding + 12.0f * scale;
         float titleRight = box.x + box.width - padding;
-        // Its chips at the right of its first line: a group's open, and
-        // model. A set's part has none: its double click enters it (D62).
-        nlohmann::json groupChip;
-        if (box.kind == "group")
-        {
-            // A group's open; a set's part has none (D60, D62): it is entered
-            // by a double click.
-            const std::string openWord = "open";
-            float openWidth = ChipWidth(openWord, measure.smallScale, 5.0f * scale);
-            float openHeight = std::round(14.0f * scale);
-            float openX = titleRight - openWidth;
-            float openY = lineOne - openHeight * 0.5f;
-            if (BendGUI::DrawButton(openX, openY, openWidth, openHeight, Theme::Background, Theme::ButtonHover,
-                                    Theme::RadiusButtonSmall, Theme::StrokeRegular, Theme::BorderLight) &&
-                isPointerOverArea)
-            {
-                toggledGroup = box.id;
-            }
-            BendGUI::DrawText(openWord, openX + 5.0f * scale, BendGUI::GetCenteredTextBaseline(lineOne, measure.smallScale),
-                              measure.smallScale, Theme::TextLightGray);
-            groupChip = RectJson(openX, openY, openWidth, openHeight);
-            titleRight = openX - 6.0f * scale;
-        }
-        if (box.isModel)
-        {
-            float modelWidth = ChipWidth("model", measure.smallScale, 4.0f * scale);
-            float modelHeight = std::round(14.0f * scale);
-            float modelX = titleRight - modelWidth;
-            BendGUI::DrawPanel(modelX, lineOne - modelHeight * 0.5f, modelWidth, modelHeight,
-                               WithAlphaOf(Theme::AppSign, 0.25f), Theme::RadiusButtonSmall, Theme::StrokeRegular,
-                               Theme::AppSign);
-            BendGUI::DrawText("model", modelX + 4.0f * scale, BendGUI::GetCenteredTextBaseline(lineOne, measure.smallScale),
-                              measure.smallScale, Theme::TextLightGray);
-            titleRight = modelX - 6.0f * scale;
-        }
         text(BoxLabel(box), idX, lineOne, measure.labelScale, Theme::TextLightGray, titleRight - idX);
-        text(BoxSubtitle(box, box.kind == "group" ? insideCount[box.id] : 0), box.x + padding, lineTwo,
-             measure.smallScale, StateColor(word) * glm::vec4(1.0f, 1.0f, 1.0f, word == "new" ? 0.8f : 1.0f),
+        text(BoxSubtitle(box), box.x + padding, lineTwo, measure.smallScale, StateColor(word),
              box.width - padding * 2.0f);
-        // A part's steps, a dot each in the step's colour, under its two
+        // An object's steps, a dot each in the step's colour, under its two
         // lines.
         nlohmann::json dotsShown;
         if (box.dotsHeight > 0.0f)
@@ -1969,29 +1621,20 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         }
         nlohmann::json shown = {{"id", box.id},
                                 {"type", box.type},
-                                {"kind", box.kind},
-                                {"group", box.group},
                                 {"condition", box.state},
                                 {"why", box.why},
                                 {"word", word},
                                 {"rank", box.rank},
                                 {"rect", RectJson(box.x, box.y, box.width, box.height)},
-                                {"model", box.isModel},
-                                {"refused", box.isRefused},
                                 {"step", box.isStep},
                                 {"chosen", isChosen},
                                 {"selected", isBoxSelected},
                                 {"cells", {box.cellsWide, box.cellsHigh}},
                                 {"inputs", inputs},
                                 {"outputs", outputs}};
-        if (box.kind == "group")
+        if (box.opensParts)
         {
-            shown["inside"] = insideCount[box.id];
-            shown["open"] = groupChip;
-        }
-        if (box.opensGraph)
-        {
-            shown["opensGraph"] = true;
+            shown["opensParts"] = true;
         }
         if (box.isObject)
         {
@@ -2000,18 +1643,9 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
             shown["object"] = {{"label", BoxLabel(box)},
                                {"state", box.objectState},
                                {"word", box.objectWord},
-                               {"subtitle", BoxSubtitle(box, 0)},
+                               {"subtitle", BoxSubtitle(box)},
                                {"steps", box.dots},
                                {"dots", dotsShown}};
-        }
-        if (box.isPart)
-        {
-            // A set's part: the object, the step it is at, its steps'
-            // conditions and where their dots are, and whether its build is
-            // a recipe; its double click enters it, into its steps (D62).
-            shown["part"] = {{"object", box.partObject}, {"next", box.partNext}, {"steps", box.dots},
-                             {"dots", dotsShown},        {"recipe", box.hasRecipe}};
-            shown["entersByDoubleClick"] = true;
         }
         if (!pictureShown.is_null())
         {
@@ -2029,16 +1663,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         BendGUI::DrawPanel(bandRect.x, bandRect.y, bandRect.z, bandRect.w, WithAlphaOf(Theme::Selection, 0.12f), 2.0f,
                            1.0f, WithAlphaOf(Theme::Selection, 0.8f));
     }
-    // The heading, drawn over the map: the card's colour behind its words,
-    // where they stood last frame, so a box moved under them is not read
-    // through them.
-    if (modelling.graphHeadingRect.z > 0.0f)
-    {
-        BendGUI::DrawPanel(modelling.graphHeadingRect.x, modelling.graphHeadingRect.y, modelling.graphHeadingRect.z,
-                           modelling.graphHeadingRect.w, WithAlphaOf(Theme::SceneBackground, 0.88f), Theme::RadiusButton);
-    }
-    float headingY = top + inset;
-    float aboutY = headingY + headingLine * 0.5f;
+    float aboutY = bottom - inset - legendHeight * 0.5f;
     float aboutX = x + inset;
     const float chipHeight = 18.0f;
     std::string pressed;
@@ -2067,42 +1692,12 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
                          {"rect", RectJson(aboutX, chipY, chipWidth, chipHeight)}});
         aboutX += chipWidth + 6.0f;
     };
-    // The way back to the build step is the top bar's path (G10), and the
-    // zoom and tidy are at the card's bottom right.
     int placedCount = 0;
     for (const GraphBox& box : boxes)
     {
         placedCount += box.isPlaced ? 1 : 0;
     }
     bool isTidyPressed = false;
-    for (const std::string& group : modelling.openGroups)
-    {
-        if (rowOf.count(group) > 0)
-        {
-            chip("shut " + group, Theme::TextLightGray, {{"group", group}, {"groupOpen", false}}, "shut");
-        }
-    }
-    float refusalY = aboutY + (isGroupOpen ? headingLine : 0.0f);
-    for (const std::string& line : refusalLines)
-    {
-        text(line, x + inset, refusalY, smallScale, Theme::StatusDown, headingRoom);
-        refusalY += headingLine;
-    }
-    modelling.graphHeadingRect = glm::vec4(0.0f);
-    if (headingRows > 0.0f)
-    {
-        float widest = aboutX - (x + inset);
-        for (const std::string& line : refusalLines)
-        {
-            widest = std::max(widest, std::min(BendGUI::GetTextWidth(line, smallScale), headingRoom));
-        }
-        const float around = 6.0f;
-        float headingTop = top + 2.0f;
-        float headingBottom = headingY + headingLine * headingRows + around;
-        modelling.graphHeadingRect =
-            glm::vec4(x + 2.0f, headingTop, x + inset + widest + around - (x + 2.0f), headingBottom - headingTop);
-    }
-
     // Boxes that overlap: none, when it reads whole.
     for (size_t first = 0; first < boxes.size(); ++first)
     {
@@ -2167,12 +1762,11 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     for (size_t index = 0; index < legendCount; index++)
     {
         const std::string& kind = kindsShown[index];
-        bool isDashed = kind == "a setting";
-        glm::vec4 color = KindColor(isDashed ? std::string() : kind);
+        glm::vec4 color = KindColor(kind);
         float kindWidth = BendGUI::GetTextWidth(kind, smallScale);
         glm::vec2 start(legendX, legendY);
         glm::vec2 end(legendX + legendLine, legendY);
-        BendGUI::DrawCurve(start, start, end, end, 1.5f, color, isDashed ? 4.0f : 0.0f, isDashed ? 3.0f : 0.0f);
+        BendGUI::DrawCurve(start, start, end, end, 1.5f, color);
         text(kind, legendX + legendLine + 5.0f, legendY, smallScale, Theme::TextGray, kindWidth + 1.0f);
         legend.push_back(kind);
         legendX += legendLine + 5.0f + kindWidth + legendGap;
@@ -2191,8 +1785,6 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         float zoomOut = std::max(modelling.graphZoom / ModellingPanel::GraphZoomStep, ModellingPanel::GraphZoomLeast);
         float zoomIn = std::min(modelling.graphZoom * ModellingPanel::GraphZoomStep, ModellingPanel::GraphZoomMost);
         glm::vec4 atEnd = dim;
-        float headingAboutX = aboutX;
-        float headingAboutY = aboutY;
         aboutX = groupLeft;
         aboutY = legendY;
         if (placedCount > 0)
@@ -2213,8 +1805,6 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
              isAsItFits ? atEnd : glm::vec4(Theme::TextLightGray), {{"graphZoom", 1.0}}, "zoomFit", percentWidth);
         chip("+", zoomIn > modelling.graphZoom ? glm::vec4(Theme::TextLightGray) : atEnd, {{"graphZoom", zoomIn}},
              "zoomIn");
-        aboutX = headingAboutX;
-        aboutY = headingAboutY;
         float zoomTop = legendY - legendHeight * 0.5f;
         modelling.graphZoomRect =
             glm::vec4(groupLeft - 6.0f, zoomTop, x + width - 2.0f - (groupLeft - 6.0f), bottom - 2.0f - zoomTop);
@@ -2222,20 +1812,14 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     EndSidePanelCard();
 
     modelling.graphExtras = {{"read", true},
-                             {"recipe", graph["recipe"]},
+                             {"map", graph["map"]},
                              {"object", modelling.chosenObject},
-                             {"model", {{"wire", modelWire}, {"box", modelBox}, {"condition", TextAt(model, "condition")}}},
-                             {"refused", refused.is_object() ? nlohmann::json({{"said", TextAt(refused, "said")},
-                                                                               {"box", refusedBox}})
-                                                             : nlohmann::json()},
                              {"columns", columns.size()},
                              {"content", {contentWidth, contentHeight}},
                              {"area", RectJson(x + inset, areaTop, areaWidth, areaHeight)},
                              {"scrolls", isScrolling},
                              {"origin", {originX, originY}},
                              {"placed", placedCount},
-                             {"heading", RectJson(modelling.graphHeadingRect.x, modelling.graphHeadingRect.y,
-                                                  modelling.graphHeadingRect.z, modelling.graphHeadingRect.w)},
                              {"legendRect", RectJson(modelling.graphLegendRect.x, modelling.graphLegendRect.y,
                                                      modelling.graphLegendRect.z, modelling.graphLegendRect.w)},
                              {"zoomRect", RectJson(modelling.graphZoomRect.x, modelling.graphZoomRect.y,
@@ -2251,8 +1835,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
                              {"chips", chips},
                              {"legend", legend}};
 
-    // Presses: a group's open, a heading's chip, a box (its card, or shut
-    // when it is open), and the map outside the boxes (the card shut).
+    // Presses: a chip, a box, and the map outside the boxes.
     CommandRegistry* commands = Contexts::Get<CommandRegistry>();
     auto isStepBox = [&boxes](const std::string& id)
     {
@@ -2268,7 +1851,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     if (!droppedPlaces.empty())
     {
         // The chosen let go after a drag: each stands where it was taken.
-        commands->Execute("move_graph_node", {{"places", droppedPlaces}, {"steps", isSteps}, {"objects", isObjects}},
+        commands->Execute("move_graph_node", {{"places", droppedPlaces}, {"objects", isObjects}},
                           "drag");
     }
     else if (!droppedBox.empty())
@@ -2278,17 +1861,12 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         commands->Execute("move_graph_node",
                           {{"graphNode", droppedBox},
                            {"at", {droppedAt.x, droppedAt.y}},
-                           {"steps", isSteps},
                            {"objects", isObjects}},
                           "drag");
     }
     else if (isTidyPressed)
     {
-        commands->Execute("move_graph_node", {{"auto", true}, {"steps", isSteps}, {"objects", isObjects}}, "click");
-    }
-    else if (!toggledGroup.empty())
-    {
-        commands->Execute("show_modelling_panel", {{"group", toggledGroup}, {"groupOpen", true}}, "click");
+        commands->Execute("move_graph_node", {{"auto", true}, {"objects", isObjects}}, "click");
     }
     else if (!pressed.empty())
     {
@@ -2321,72 +1899,45 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
     }
     else if (!clickedBox.empty() && !isDragLetGo && isObjects)
     {
-        // A box of the objects' map (D45): an object's opens its own map,
-        // + New its form.
+        // A box of the objects' map (D45): an object's opens its own map, a
+        // set's part is entered from the set's, + New its form.
         if (clickedBox == "new")
         {
             PressModelling({{"kind", modelling.form == ModellingPanel::Form::Object ? "cancel" : "new"}});
         }
         else
         {
-            commands->Execute("show_modelling_panel", {{"object", clickedBox}}, "click");
+            commands->Execute("show_modelling_panel",
+                              {{modelling.isPartsShown ? "enter" : "object", clickedBox}}, "click");
         }
     }
     else if (!clickedBox.empty() && !isDragLetGo && isStepBox(clickedBox))
     {
         // A step's box opens the step's own card, Approve and Fix on it, on
         // the step map (D43); its click again shuts it.
-        // The build's box, when its build is a recipe, pressed twice in a
-        // short while opens its graph (D57), as a part's is entered.
-        bool opensGraph = false;
+        // A set's assemble, pressed twice in a short while, opens the map of
+        // its parts.
+        bool opensParts = false;
         for (const GraphBox& box : boxes)
         {
-            if (box.id == clickedBox && box.opensGraph)
+            if (box.id == clickedBox && box.opensParts)
             {
-                opensGraph = true;
+                opensParts = true;
             }
         }
         auto now = std::chrono::steady_clock::now();
-        bool isSecondPress = opensGraph && modelling.lastPressedPart == clickedBox &&
-                             now - modelling.lastPressedPartAt < std::chrono::milliseconds(400);
-        modelling.lastPressedPart = opensGraph && !isSecondPress ? clickedBox : std::string();
-        modelling.lastPressedPartAt = now;
+        bool isSecondPress = opensParts && modelling.lastPressedBox == clickedBox &&
+                             now - modelling.lastPressedBoxAt < std::chrono::milliseconds(400);
+        modelling.lastPressedBox = opensParts && !isSecondPress ? clickedBox : std::string();
+        modelling.lastPressedBoxAt = now;
         if (isSecondPress)
         {
-            commands->Execute("show_modelling_panel", {{"graph", true}}, "double click");
+            commands->Execute("show_modelling_panel", {{"parts", true}}, "double click");
         }
         else
         {
             bool isOpen = modelling.isStepCardOpen && modelling.chosenStep == clickedBox;
             commands->Execute("show_modelling_panel", {{"step", isOpen ? "" : clickedBox}}, "click");
-        }
-    }
-    else if (!clickedBox.empty() && !isDragLetGo)
-    {
-        // A part's box pressed twice in a short while is entered, into its
-        // steps (D42, D62); the first press opened its card, as any box's
-        // does.
-        bool isPart = false;
-        for (const GraphBox& box : boxes)
-        {
-            if (box.id == clickedBox && box.isPart)
-            {
-                isPart = true;
-            }
-        }
-        auto now = std::chrono::steady_clock::now();
-        bool isSecondPress = isPart && modelling.lastPressedPart == clickedBox &&
-                             now - modelling.lastPressedPartAt < std::chrono::milliseconds(400);
-        modelling.lastPressedPart = isPart && !isSecondPress ? clickedBox : std::string();
-        modelling.lastPressedPartAt = now;
-        if (isSecondPress)
-        {
-            commands->Execute("show_modelling_panel", {{"enter", clickedBox}}, "double click");
-        }
-        else
-        {
-            commands->Execute("show_modelling_panel",
-                              {{"graphCard", clickedBox == modelling.graphCard ? "" : clickedBox}}, "click");
         }
     }
     else if (isPointerOverMap && BendGUI::WasLeftMousePressed())
@@ -2411,362 +1962,20 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
             modelling.graphBandFrom = pointerNow;
             modelling.graphBandFromOnMap = (pointerNow - modelling.graphOrigin) / std::max(modelling.graphScale, 0.01f);
         }
-        if (!isOnBox && !modelling.graphCard.empty())
-        {
-            commands->Execute("show_modelling_panel", {{"graphCard", ""}}, "click");
-        }
     }
-}
-
-void EditorUIProjectScene::DrawModellingGraphCard(float leftX, float rightX, float top, float bottom)
-{
-    modelling.graphCardRect = glm::vec4(0.0f);
-    if (modelling.graphCard.empty())
-    {
-        return;
-    }
-    // The box it is of, as drawn this frame.
-    nlohmann::json anchor;
-    for (const nlohmann::json& shown : modelling.graphBoxes)
-    {
-        if (TextAt(shown, "id") == modelling.graphCard)
-        {
-            anchor = shown;
-        }
-    }
-    if (!anchor.is_object())
-    {
-        return;
-    }
-    // What it is of in the reading: a recipe's own node, or a node inside a
-    // group, and the row that holds what it last ran. Pointers into the
-    // reading itself, never into a copy (value() hands one back), so they
-    // hold for the whole of this frame.
-    if (!modelling.graph.contains("nodes") || !modelling.graph["nodes"].is_array())
-    {
-        return;
-    }
-    const nlohmann::json& readNodes = modelling.graph["nodes"];
-    const nlohmann::json* row = nullptr;
-    const nlohmann::json* plain = nullptr;
-    for (const nlohmann::json& node : readNodes)
-    {
-        if (TextAt(node, "id") == modelling.graphCard)
-        {
-            row = &node;
-        }
-        if (!node.contains("plain"))
-        {
-            continue;
-        }
-        for (const nlohmann::json& inner : node["plain"])
-        {
-            if (TextAt(inner, "id") == modelling.graphCard)
-            {
-                plain = &inner;
-            }
-        }
-    }
-    if (row == nullptr && plain == nullptr)
-    {
-        return;
-    }
-    bool isGroup = row != nullptr && TextAt(*row, "runs") == "group";
-    // A set's part: its card says where the part's own work stands; its
-    // box's enter leads to it (D42).
-    const nlohmann::json* partOf =
-        row != nullptr && row->contains("part") && (*row)["part"].is_object() ? &(*row)["part"] : nullptr;
-    const nlohmann::json& said = row != nullptr ? *row : *plain;
-
-    float cardWidth = modelling.drawnPanelWidth > 0.0f ? modelling.drawnPanelWidth : 380.0f;
-    float inset = Theme::CardPadding();
-    float labelScale = Theme::LabelScale;
-    float smallScale = Theme::LabelScale * 0.85f;
-    float textX = inset + Theme::TextInset;
-    float textWidth = cardWidth - (inset + Theme::TextInset) * 2.0f;
-    const float headHeight = 36.0f;
-
-    // Its lines, laid out again when the node, the reading or the width
-    // changes.
-    std::string key = modelling.graphCard + "|" + std::to_string(modelling.graphVersion) + "|" +
-                      std::to_string((int)std::round(cardWidth));
-    if (key != modelling.graphCardKey)
-    {
-        modelling.graphCardKey = key;
-        std::vector<ModellingPanel::GraphCardLine>& lines = modelling.graphCardLines;
-        lines.clear();
-        float y = 0.0f;
-        glm::vec4 dim = Theme::TextGray;
-        dim.a *= 0.75f;
-        auto add = [&](const std::string& words, float indent, float scale, const glm::vec4& color)
-        {
-            float lineHeight = std::round(scale / labelScale * 17.0f);
-            for (const std::string& line : BendGUI::WrapText(words, textWidth - indent, scale))
-            {
-                lines.push_back({line, color, scale, textX + indent, y, lineHeight});
-                y += lineHeight;
-            }
-        };
-        auto heading = [&](const std::string& words)
-        {
-            y += 8.0f;
-            add(words, 0.0f, labelScale, Theme::TextLightGray);
-            y += 2.0f;
-        };
-        auto pair = [&](const std::string& name, const std::string& value)
-        {
-            add(name + "   " + value, 8.0f, smallScale, Theme::TextGray);
-        };
-        std::string condition = TextAt(said, "condition");
-        std::string why = TextAt(said, "condition_why");
-        add(TextAt(said, "type") + (isGroup ? ", a group" : "") + ": " + TextAt(said, "does"), 0.0f, smallScale, dim);
-        y += 4.0f;
-        add(condition + (why.empty() ? "" : ": " + why), 0.0f, labelScale, StateColor(condition));
-        const nlohmann::json refused = modelling.graph.value("refused", nlohmann::json());
-        if (refused.is_object() && (TextAt(refused, "node") == modelling.graphCard || TextAt(refused, "of") == modelling.graphCard))
-        {
-            add("refused: " + TextAt(refused, "said"), 0.0f, labelScale, Theme::StatusDown);
-        }
-        if (anchor.value("model", false))
-        {
-            add("the model: the object's build is this node's output.", 0.0f, smallScale, Theme::TextLightGray);
-        }
-        if (partOf != nullptr)
-        {
-            heading("Part");
-            pair("object", TextAt(*partOf, "object"));
-            pair("title", TextAt(*partOf, "title"));
-            std::string next = TextAt(*partOf, "next");
-            pair("stands", next.empty() ? std::string("through every step") : "at " + next);
-            std::string waiting;
-            if (partOf->contains("steps") && (*partOf)["steps"].is_array())
-            {
-                for (const nlohmann::json& step : (*partOf)["steps"])
-                {
-                    if (TextAt(step, "condition") != "passed")
-                    {
-                        waiting += (waiting.empty() ? "" : ", ") + TextAt(step, "step") + " " + TextAt(step, "condition");
-                    }
-                }
-            }
-            if (!waiting.empty())
-            {
-                pair("not passed", waiting);
-            }
-            bool hasOwnRecipe = partOf->contains("recipe") && (*partOf)["recipe"].is_string();
-            pair("build", hasOwnRecipe ? TextAt(*partOf, "recipe") + ", shown by enter"
-                                       : std::string("a script of its own"));
-        }
-
-        // What is wired: as the recipe writes it for one of its own nodes, as
-        // laid open for a node inside a group.
-        heading("Wired");
-        bool isAnyWired = false;
-        if (row != nullptr)
-        {
-            const nlohmann::json in = row->value("in", nlohmann::json::object());
-            for (auto entry = in.begin(); entry != in.end(); ++entry)
-            {
-                pair(entry.key(), "from " + ValueText(entry.value()));
-                isAnyWired = true;
-            }
-        }
-        else
-        {
-            for (const nlohmann::json& wire : plain->value("in", nlohmann::json::array()))
-            {
-                std::string from = TextAt(wire, "from") + "." + TextAt(wire, "output");
-                for (const nlohmann::json& part : wire.value("key", nlohmann::json::array()))
-                {
-                    from += "." + (part.is_string() ? part.get<std::string>() : part.dump());
-                }
-                pair(TextAt(wire, "input"), "from " + from);
-                isAnyWired = true;
-            }
-        }
-        if (!isAnyWired)
-        {
-            add("nothing: it reads no other node.", 8.0f, smallScale, dim);
-        }
-        heading("Set");
-        const nlohmann::json set = said.value("set", nlohmann::json::object());
-        for (auto entry = set.begin(); entry != set.end(); ++entry)
-        {
-            pair(entry.key(), ValueText(entry.value()));
-        }
-        if (set.empty())
-        {
-            add("nothing: its type's defaults.", 8.0f, smallScale, dim);
-        }
-        const nlohmann::json note = said.value("note", nlohmann::json::object());
-        if (note.is_object() && !note.empty())
-        {
-            heading("Note");
-            for (auto entry = note.begin(); entry != note.end(); ++entry)
-            {
-                pair(entry.key(), ValueText(entry.value()));
-            }
-        }
-        // A group: the nodes inside it, each as it stands.
-        if (isGroup)
-        {
-            heading("Inside");
-            for (const nlohmann::json& inner : row->value("plain", nlohmann::json::array()))
-            {
-                std::string innerWhy = TextAt(inner, "condition_why");
-                add(TextAt(inner, "id") + "  " + TextAt(inner, "type") + "  " + TextAt(inner, "condition") +
-                        (innerWhy.empty() ? "" : ": " + innerWhy),
-                    8.0f, smallScale, StateColor(TextAt(inner, "condition")));
-            }
-        }
-        // What its last run told, and its log: a node of its own is one plain
-        // node, whose run it is.
-        const nlohmann::json* ran = plain;
-        if (ran == nullptr && !isGroup && row->contains("plain") && !(*row)["plain"].empty())
-        {
-            ran = &(*row)["plain"][0];
-        }
-        if (ran != nullptr)
-        {
-            heading("Last told");
-            const nlohmann::json last = ran->value("ran", nlohmann::json::object());
-            if (last.empty())
-            {
-                add("never run", 8.0f, smallScale, dim);
-            }
-            else
-            {
-                char seconds[32];
-                std::snprintf(seconds, sizeof(seconds), "%g", last.value("seconds", 0.0));
-                add("run " + std::to_string(last.value("runs", 0)) + ", " + TextAt(last, "time") + ", " + seconds + " s, " +
-                        TextAt(*ran, "runs"),
-                    8.0f, smallScale, Theme::TextGray);
-                const nlohmann::json told = last.value("told", nlohmann::json::object());
-                for (auto entry = told.begin(); entry != told.end(); ++entry)
-                {
-                    pair(entry.key(), ValueText(entry.value()));
-                }
-            }
-            const nlohmann::json wrote = ran->value("wrote", nlohmann::json::object());
-            for (auto entry = wrote.begin(); entry != wrote.end(); ++entry)
-            {
-                pair("wrote " + entry.key(), ValueText(entry.value()));
-            }
-            std::string log = TextAt(*ran, "log");
-            heading("Log");
-            if (log.empty())
-            {
-                add("none: it has not run, or runs in no program of its own.", 8.0f, smallScale, dim);
-            }
-            else
-            {
-                add(log, 8.0f, smallScale, dim);
-                const std::string& logText =
-                    ModellingFileText(modelling.project + "/" + log, TextAt(last, "time") + "|" + log);
-                std::vector<std::string> logLines;
-                std::istringstream reading(logText);
-                std::string read;
-                while (std::getline(reading, read))
-                {
-                    if (!read.empty() && read.back() == '\r')
-                    {
-                        read.pop_back();
-                    }
-                    logLines.push_back(read);
-                }
-                const size_t most = 40;
-                size_t first = logLines.size() > most ? logLines.size() - most : 0;
-                if (first > 0)
-                {
-                    add("(its last " + std::to_string(most) + " lines of " + std::to_string(logLines.size()) + ")", 8.0f,
-                        smallScale, dim);
-                }
-                for (size_t line = first; line < logLines.size(); ++line)
-                {
-                    add(logLines[line].empty() ? " " : logLines[line], 8.0f, smallScale * 0.95f, Theme::TextGray);
-                }
-            }
-        }
-        modelling.graphCardContent = y;
-    }
-
-    // Where it stands: beside its box, right of it, else left of it, never
-    // over it, its top at the box's as the window lets it be.
-    float boxX = anchor["rect"][0].get<float>();
-    float boxY = anchor["rect"][1].get<float>();
-    float boxWidth = anchor["rect"][2].get<float>();
-    const float gap = 14.0f;
-    float wanted = headHeight + modelling.graphCardContent + inset * 2.0f;
-    float cardHeight = std::min(std::max(wanted, 160.0f), bottom - top);
-    float cardX = rightX - cardWidth;
-    if (boxX + boxWidth + gap + cardWidth <= rightX)
-    {
-        cardX = boxX + boxWidth + gap;
-    }
-    else if (boxX - gap - cardWidth >= leftX)
-    {
-        cardX = boxX - gap - cardWidth;
-    }
-    float cardY = std::clamp(boxY, top, std::max(top, bottom - cardHeight));
-    glm::vec4 card(cardX, cardY, cardWidth, cardHeight);
-    modelling.graphCardRect = card;
-
-    BendGUI::BeginLayer("editor.modelling-graph-card");
-    BendGUI::OccupyRect(card.x, card.y, card.z, card.w);
-    BendGUI::DrawDropShadow(card.x, card.y, card.z, card.w, Theme::MenuShadow, 18.0f, 6.0f, Theme::RadiusPanel);
-    BendGUI::DrawPanel(card.x, card.y, card.z, card.w, Theme::Background, Theme::RadiusPanel, Theme::StrokeRegular,
-                       Theme::BorderLight);
-    // Its head: the state's dot and the node's id. Escape, a click on its
-    // box again or on the bare map shut it.
-    float headY = card.y + headHeight * 0.5f + 2.0f;
-    float titleX = card.x + inset + Theme::TextInset;
-    DrawStateDot(titleX, headY - 4.0f, 8.0f, TextAt(anchor, "word"));
-    float titleScale = Theme::LabelScale * 1.1f;
-    float titleRoom = card.x + card.z - inset - Theme::TextInset - (titleX + 14.0f);
-    std::vector<std::string> shownTitle = BendGUI::WrapText(modelling.graphCard, std::max(titleRoom, 20.0f), titleScale,
-                                                            BendGUI::TextWrapMode::Ellipsis);
-    BendGUI::DrawText(shownTitle.empty() ? std::string() : shownTitle.front(), titleX + 14.0f,
-                      BendGUI::GetCenteredTextBaseline(headY, titleScale), titleScale, Theme::TextLightGray);
-
-    // Its lines, scrolling inside it.
-    float contentTop = card.y + headHeight;
-    float contentHeight = card.y + card.w - contentTop;
-    float fullHeight = modelling.graphCardContent + inset * 2.0f;
-    modelling.graphCardScroll = std::clamp(modelling.graphCardScroll, std::min(contentHeight - fullHeight, 0.0f), 0.0f);
-    BendGUI::BeginScrollView(card.x, contentTop, card.z, contentHeight, modelling.graphCardScroll,
-                             std::max(fullHeight, contentHeight));
-    float originY = contentTop + inset * 0.5f + modelling.graphCardScroll;
-    for (const ModellingPanel::GraphCardLine& line : modelling.graphCardLines)
-    {
-        float lineTop = originY + line.y;
-        if (lineTop + line.height < contentTop || lineTop > card.y + card.w)
-        {
-            continue;
-        }
-        BendGUI::DrawText(line.text, card.x + line.x, BendGUI::GetCenteredTextBaseline(lineTop + line.height * 0.5f, line.scale),
-                          line.scale, line.color);
-    }
-    BendGUI::EndScrollView();
-    BendGUI::EndLayer();
 }
 
 nlohmann::json EditorUIProjectScene::ModellingGraphState() const
 {
-    // What the graph showed last frame (combined-modelling.md G3), so it is
-    // checked without a picture: the object, each box with its ports and
-    // where they stand, each wire, the groups open, the card, and the texts
-    // cut and the boxes overlapping (both 0 when it reads whole).
+    // What the map showed last frame, so it is checked without a picture: each
+    // box with its ports and where they stand, each wire, and the texts cut
+    // and the boxes overlapping (both 0 when it reads whole).
     auto rect = [](const glm::vec4& value) { return nlohmann::json::array({value.x, value.y, value.z, value.w}); };
     nlohmann::json state = modelling.graphExtras;
-    state["shown"] = modelling.isGraphShown;
-    state["asked"] = modelling.isGraphAsked;
+    state["parts"] = modelling.isPartsShown;
     state["rect"] = rect(modelling.graphRect);
     state["boxes"] = modelling.graphBoxes;
     state["wires"] = modelling.graphWires;
-    state["openGroups"] = modelling.openGroups;
-    state["card"] = modelling.graphCard;
-    state["cardRect"] = rect(modelling.graphCardRect);
-    state["cardLines"] = modelling.graphCardLines.size();
     state["scale"] = modelling.graphScale;
     state["scroll"] = modelling.graphScroll;
     // The zoom over the size that fits, how far the boxes are moved across
@@ -2786,12 +1995,5 @@ nlohmann::json EditorUIProjectScene::ModellingGraphState() const
     state["dragged"] = modelling.isGraphDragged;
     state["shortened"] = modelling.graphShortened;
     state["overlaps"] = modelling.graphOverlaps;
-    state["problem"] = modelling.graphProblem;
-    state["seconds"] = modelling.graphSeconds;
-    if (modelling.hasGraph)
-    {
-        state["ageSeconds"] =
-            std::chrono::duration<double>(std::chrono::steady_clock::now() - modelling.graphReadAt).count();
-    }
     return state;
 }

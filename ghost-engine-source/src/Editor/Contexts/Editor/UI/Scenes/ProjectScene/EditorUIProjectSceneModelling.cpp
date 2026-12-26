@@ -1210,39 +1210,36 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
     CommandSpec moveGraphNode;
     moveGraphNode.name = "move_graph_node";
     moveGraphNode.description =
-        "Put a node of an object's build graph where it is to stand on the graph's map, as dragging its box does, "
-        "several at once (places, as dragging chosen boxes together does: all of them, or none when one cannot "
-        "be), or give it back to the layout (combined-modelling.md G6, G11). The place is kept beside the recipe, in the "
-        "object's recipe-map.json, by `pipeline.py recipe <name> move`: it is no part of the build, and no node "
-        "is made again for it. With steps, a box of the object's step map, drawn as its graph is (D43), its place "
-        "kept in its steps-map.json (`recipe <name> move --steps`). With objects, a box of the Modelling node's map "
-        "of its objects (D45: an object's name, new or assets), its place kept in objects-map.json beside the "
-        "objects (`objects-map`). Answers every place kept.";
+        "Put a box of one of Modelling's maps where it is to stand, as dragging it does, several at once (places, as "
+        "dragging chosen boxes together does: all of them, or none when one cannot be), or give it back to the "
+        "layout (combined-modelling.md G6, G11). A step's box on an object's step map is kept in the object's "
+        "steps-map.json (`pipeline.py steps-map`); with objects, an object's on the Modelling node's map of its "
+        "objects (or new), or a set's part's on the map of its parts, in objects-map.json beside the objects "
+        "(`objects-map`). Answers every place kept.";
     moveGraphNode.category = "project";
     moveGraphNode.inputSchema = Schema(
         {{"object", Property("string", "The object, as list_models names it. Default: the one the workspace shows.")},
-         {"graphNode", Property("string", "The node: a recipe node's id, or an inner node's (<group>/<inner>). "
-                                          "Left out with auto, every node of the object's own is given back.")},
+         {"graphNode", Property("string", "The box: a step's name, or an object's. Left out with auto, every box of "
+                                          "the map is given back.")},
          {"at", Property("array", "[across, down]: where its box's corner stands, in the map's units, points at "
                                   "the boxes' own size from the laid-out graph's corner (get_state's "
                                   "layout.graph boxes tell each box's at). Taken to the nearest point of the "
                                   "map's grid, 16 units a cell.")},
-         {"places", Property("object", "Several nodes at once: each node's id and its [across, down], as at is "
+         {"places", Property("object", "Several boxes at once: each box's name and its [across, down], as at is "
                                        "(taken to the grid). Not with graphNode, at or auto.")},
-         {"auto", Property("boolean", "true: the node stands where the layout puts it again.")},
-         {"steps", Property("boolean", "true: a box of the step map, by its step's name (graphNode, places), not "
-                                       "a node of the recipe. Default: whether the object's step map is shown.")},
-         {"objects", Property("boolean", "true: a box of the objects' map, by its object's name or new "
-                                         "(graphNode, places). Default: whether the objects' map is shown and no "
-                                         "object is named.")}});
+         {"auto", Property("boolean", "true: the box stands where the layout puts it again.")},
+         {"objects", Property("boolean", "true: a box of the objects' map or of a set's parts, by its object's name "
+                                         "or new (graphNode, places), not a step's. Default: whether such a map is "
+                                         "shown and no object is named.")}});
     add(moveGraphNode, [this](const nlohmann::json& args, CommandReply reply)
     {
         std::string object = args.contains("object") && args["object"].is_string() ? args["object"].get<std::string>()
                                                                                     : modelling.chosenObject;
-        // The objects' map's boxes (D45), or one object's.
+        // The objects' map's boxes (D45), a set's parts' among them, or one
+        // object's steps.
         bool isObjects = args.contains("objects") && args["objects"].is_boolean()
                              ? args["objects"].get<bool>()
-                             : !args.contains("object") && modelling.chosenObject.empty();
+                             : !args.contains("object") && (modelling.chosenObject.empty() || modelling.isPartsShown);
         if (isObjects)
         {
             object.clear();
@@ -1252,10 +1249,11 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
             reply.Fail("No object is chosen: name one (object), or move a box of the objects' map (objects).");
             return;
         }
-        // The step map's boxes (D43), or the recipe's nodes.
-        bool isStepMapShown = object == modelling.chosenObject && !modelling.isGraphShown && !modelling.isGraphAsked;
-        bool isSteps = args.contains("steps") && args["steps"].is_boolean() ? args["steps"].get<bool>()
-                                                                           : isStepMapShown;
+        bool isMapShown = isObjects ? modelling.chosenObject.empty() || modelling.isPartsShown
+                                    : object == modelling.chosenObject && !modelling.isPartsShown;
+        // The set whose parts' map is shown: tidied, it gives back its own
+        // boxes alone.
+        std::string set = isObjects && modelling.isPartsShown ? modelling.chosenObject : std::string();
         bool isAuto = args.contains("auto") && args["auto"].is_boolean() && args["auto"].get<bool>();
         bool hasPlace = args.contains("at");
         std::string graphNode = args.contains("graphNode") && args["graphNode"].is_string()
@@ -1310,7 +1308,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         // The move is laid over the reading at once, when it is the graph
         // shown, and let go when the reading holds it or the write fails.
         std::shared_ptr<std::atomic<int>> outcome = std::make_shared<std::atomic<int>>(0);
-        if (object == modelling.chosenObject)
+        if (isMapShown)
         {
             ModellingPanel::GraphMove move;
             move.isAuto = isAuto;
@@ -1340,26 +1338,15 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                         rows.push_back({{"id", entry.key()}, {"at", entry.value()}});
                     }
                 }
-                else if (isSteps)
+                else
                 {
                     rows = modelling.detail.value("steps_graph", nlohmann::json::array());
-                }
-                else if (modelling.hasGraph)
-                {
-                    rows = modelling.graph.value("nodes", nlohmann::json::array());
                 }
                 for (const nlohmann::json& row : rows)
                 {
                     if (row.contains("at") && row["at"].is_array())
                     {
                         placed.push_back(StringOf(row, "id"));
-                    }
-                    for (const nlohmann::json& plain : row.value("plain", nlohmann::json::array()))
-                    {
-                        if (plain.contains("at") && plain["at"].is_array())
-                        {
-                            placed.push_back(StringOf(plain, "id"));
-                        }
                     }
                 }
                 for (const auto& entry : modelling.graphMoves)
@@ -1372,49 +1359,21 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                 }
             }
         }
-        std::vector<std::vector<std::string>> calls;
-        if (isObjects)
+        std::vector<std::string> arguments = isObjects ? std::vector<std::string>{"objects-map", "--json"}
+                                                       : std::vector<std::string>{"steps-map", object, "--json"};
+        if (hasPlaces)
         {
-            std::vector<std::string> arguments = {"objects-map", "--json"};
-            if (hasPlaces)
-            {
-                arguments.insert(arguments.end(), {"--places", placesAsked.dump()});
-            }
-            else
-            {
-                if (!graphNode.empty())
-                {
-                    arguments.insert(arguments.end(), {"--id", graphNode});
-                }
-                if (isAuto)
-                {
-                    arguments.push_back("--auto");
-                }
-                else
-                {
-                    arguments.insert(arguments.end(), {"--at", NumberArgument(place.x), NumberArgument(place.y)});
-                }
-            }
-            calls.push_back(arguments);
-        }
-        else if (hasPlaces)
-        {
-            calls.push_back({"recipe", object, "move", "--json", "--places", placesAsked.dump()});
-            if (isSteps)
-            {
-                calls.back().push_back("--steps");
-            }
+            arguments.insert(arguments.end(), {"--places", placesAsked.dump()});
         }
         else
         {
-            std::vector<std::string> arguments = {"recipe", object, "move", "--json"};
-            if (isSteps)
-            {
-                arguments.push_back("--steps");
-            }
             if (!graphNode.empty())
             {
                 arguments.insert(arguments.end(), {"--id", graphNode});
+            }
+            else if (!set.empty())
+            {
+                arguments.insert(arguments.end(), {"--of", set});
             }
             if (isAuto)
             {
@@ -1424,28 +1383,20 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
             {
                 arguments.insert(arguments.end(), {"--at", NumberArgument(place.x), NumberArgument(place.y)});
             }
-            calls.push_back(arguments);
         }
         std::string projectDirectory = OpenProjectDirectory();
         std::string node = pipelineNode;
         size_t placesCount = places.size();
         std::string whose = isObjects ? std::string("the objects' map") : object;
-        std::string everyOne = isObjects ? std::string("Every box of the objects' map") : "Every node of " + object + "'s graph";
-        std::thread([reply, projectDirectory, node, calls, outcome, whose, everyOne, graphNode, isAuto, placesCount]() mutable
+        std::string everyOne = "Every box of " + (set.empty() ? whose : set + "'s parts");
+        std::thread([reply, projectDirectory, node, arguments, outcome, whose, everyOne, graphNode, isAuto, placesCount]() mutable
         {
             // One at a time: each reads the map's file and writes it whole.
             static std::mutex writing;
             PipelineAnswer found;
             {
                 std::lock_guard<std::mutex> one(writing);
-                for (const std::vector<std::string>& arguments : calls)
-                {
-                    found = RunPipeline(projectDirectory, node, arguments);
-                    if (!found.problem.empty())
-                    {
-                        break;
-                    }
-                }
+                found = RunPipeline(projectDirectory, node, arguments);
             }
             outcome->store(found.problem.empty() ? 1 : 2);
             WindowService::WakeMainLoop();
@@ -1456,7 +1407,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
             }
             if (placesCount > 0)
             {
-                reply.Succeed(std::to_string(placesCount) + " of " + whose + "'s nodes stand where they were put.",
+                reply.Succeed(std::to_string(placesCount) + " of " + whose + "'s boxes stand where they were put.",
                               found.json);
                 return;
             }
@@ -2257,8 +2208,8 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         "Open or shut Modelling's workspace (modelling-pipeline.md M4, project-flow.md M5, M6), in the Modelling "
         "node node names (D18: each node its own objects, the one shown until another is named): with no object "
         "chosen, the objects' map, every object of the modelling pipeline in the open project's own folder (no "
-        "other worktree of its repository) a box of a graph (combined-modelling.md D45), a set's parts folded into its box, "
-        "+ New and Assets beside them; an object chosen, its steps as boxes of a graph (D43); as the top bar's cube and "
+        "other worktree of its repository) a box (combined-modelling.md D45), a set's parts folded into its box, "
+        "+ New beside them; an object chosen, its steps as boxes (D43); as the top bar's cube and "
         "Cmd+Shift+O (Ctrl+Shift+O on Windows) do. show says which, and it flips when left out and nothing else is "
         "given; object chooses an object, as a click on its node does (\"\" goes back to the objects' map, as the "
         "bar's Modelling and Escape do), its step map shown with no card open; step opens a step's card over the "
@@ -2272,19 +2223,11 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         "two buttons do. picture opens one of the step's pictures over the map beside the card, by its path as the step lists "
         "it, as a click on it does (\"\" or Escape shuts it); "
         "review shows the review's sheet and model wiped, blended or alone, wipe "
-        "where its line stands. An object built by a recipe (combined-modelling.md G3) has its build's graph: graph "
-        "true shows it in the step map's place, as a click on the build step's node does (false, Escape or the "
-        "top bar's path go back), read only, a box a node of recipe.json with its type, state, inputs left and "
-        "outputs right, a wire for each in, a group folded into one box; group opens a group's box into its inner "
-        "nodes (groupOpen false shuts it, as the box's open and its shut at the top left do). A set's build is a "
-        "graph too (D37, D38): each part a box with its steps as dots, opened by nothing there (D60): enter shows "
-        "its own recipe; its card's buttons lead to the part's steps and graph. "
-        "enter goes into a part (D42), as its box's enter or its double click does: the part "
-        "chosen, its graph shown when its build is a recipe, its steps when it is not; leave, as Escape there "
-        "does, comes back to the set's graph as it was zoomed and moved. graphCard opens a node's "
-        "card beside its box, what is set and wired, its note, what it last told and its log, as a click on the box "
-        "does (\"\" shuts it, as Escape or a click outside do); graphSelected chooses nodes together, as a "
-        "rectangle drawn on the map does, for move_graph_node's places. Nothing in it edits the recipe or runs a node. "
+        "where its line stands. parts true shows the chosen set's parts as boxes in its step map's place, as a "
+        "double click on its assemble step's box does (false, Escape or the top bar's path go back); enter goes into "
+        "one (D42), as a click on its box does: the part chosen, its steps shown; leave, as Escape there does, comes "
+        "back to the map of the set's parts as it was zoomed and moved. graphSelected chooses boxes together, as a "
+        "rectangle drawn on the map does, for move_graph_node's places. "
         "get_state's editor.modelling says what it read and drew, its layout.graph each box, port and wire where it "
         "is drawn, and its pictures' memory.";
     showModellingPanel.category = "project";
@@ -2308,32 +2251,21 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                 {"textures", Property("boolean", "Whether the model stage draws the model in its own colours and "
                                                  "images (true) or in one plain grey, its shape alone (false), as "
                                                  "its Textures button does. Kept from one object to the next.")},
-                {"graph", Property("boolean", "The chosen object's build graph (its recipe.json) shown in the step "
-                                              "map's place (true), or the step map again (false). Refused for an "
-                                              "object whose build is a build script alone.")},
-                {"graphCard", Property("string", "A node of the graph whose card to open beside its box: a recipe "
-                                                 "node's id, or an inner node's (<group>/<inner>) while its group is "
-                                                 "open; \"\" shuts the card. Shows the graph.")},
-                {"group", Property("string", "A group node of the graph (a node whose type is a group) to open into "
-                                             "its inner nodes, or to shut with groupOpen false (a set's part is "
-                                             "entered, not opened). Shows the graph.")},
-                {"groupOpen", Property("boolean", "With group: open it (true, the default) or shut it (false).")},
-                {"enter", Property("string", "A set's part's node of the graph shown, to go into, as its box's "
-                                             "double click does: the part chosen, its step map shown.")},
-                {"leave", Property("boolean", "true: out of the part entered, back to its set's graph as it was "
-                                              "zoomed and moved.")},
-                {"graphZoom", Property("number", "How large the graph is drawn over the size that fits its map: 1 "
+                {"parts", Property("boolean", "The chosen set's parts shown in the step map's place (true), or the "
+                                              "step map again (false). Refused for an object with no parts.")},
+                {"enter", Property("string", "A part of the set whose parts are shown, by its object's name, to go "
+                                             "into, as a click on its box does.")},
+                {"leave", Property("boolean", "true: out of the part entered, back to its set's parts as their map "
+                                              "was zoomed and moved.")},
+                {"graphZoom", Property("number", "How large the map is drawn over the size that fits its map: 1 "
                                                  "fits, 0.4 to 4, about the map's middle or the point graphAt names. "
-                                                 "1 with no graphAt is the whole graph in the map's middle again, "
-                                                 "wherever it was moved. Shows the graph.")},
-                {"graphAt", Property("array", "[across, down], each 0 to 1: the point of the graph's boxes to stand "
-                                              "at the middle of its map ([0.5, 0.5] their middle). Shows the "
-                                              "graph.")},
-                {"graphSelected", Property("array", "The graph's nodes chosen together, by id (an inner node's "
-                                                    "<group>/<inner> while its group is open), as a rectangle "
-                                                    "drawn on the map with the left button chooses the boxes it "
-                                                    "touches; [] chooses none. A chosen box's drag moves them all. "
-                                                    "Shows the graph.")}});
+                                                 "1 with no graphAt is all of it in the middle again, wherever it was "
+                                                 "moved.")},
+                {"graphAt", Property("array", "[across, down], each 0 to 1: the point of the map's boxes to stand "
+                                              "at its middle ([0.5, 0.5] their middle).")},
+                {"graphSelected", Property("array", "The map's boxes chosen together, by name, as a rectangle "
+                                                    "drawn on it with the left button chooses the boxes it "
+                                                    "touches; [] chooses none. A chosen box's drag moves them all.")}});
     plainAdd(showModellingPanel, [this](const nlohmann::json& args, CommandReply reply)
     {
         bool shown = args.contains("show") ? args["show"].get<bool>() : !modelling.isOpen;
@@ -2341,8 +2273,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         if (args.contains("object") || args.contains("step") || args.contains("picture") ||
             args.contains("review") || args.contains("wipe") || args.contains("stage") || args.contains("wire") ||
             args.contains("textures") || args.contains("node") ||
-            args.contains("graph") || args.contains("graphCard") || args.contains("group") ||
-            args.contains("graphZoom") || args.contains("graphAt") || args.contains("graphSelected") ||
+            args.contains("parts") || args.contains("graphZoom") || args.contains("graphAt") || args.contains("graphSelected") ||
             args.contains("enter") || args.contains("leave"))
         {
             shown = args.contains("show") ? shown : true;
@@ -2375,42 +2306,32 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         }
         if (args.contains("enter"))
         {
-            // Into a set's part (D42), its inside: its step map, never its
-            // build's graph, which its build box's double click opens (D62).
-            // The set's graph's view kept for the way back.
-            std::string id = args["enter"].get<std::string>();
-            const nlohmann::json* part = nullptr;
-            if (modelling.isGraphShown && modelling.graph.contains("nodes") && modelling.graph["nodes"].is_array())
+            // Into a set's part (D42): its step map. The view of the map of
+            // the set's parts is kept for the way back.
+            std::string part = args["enter"].get<std::string>();
+            std::string set = modelling.chosenObject;
+            bool isPart = false;
+            for (const nlohmann::json& object : modelling.objects)
             {
-                for (const nlohmann::json& node : modelling.graph["nodes"])
-                {
-                    if (StringOf(node, "id") == id && node.contains("part") && node["part"].is_object())
-                    {
-                        part = &node["part"];
-                    }
-                }
+                isPart = isPart || (StringOf(object, "name") == part && StringOf(object, "parent") == set);
             }
-            if (part == nullptr || StringOf(*part, "object").empty())
+            if (!modelling.isPartsShown || !isPart)
             {
-                reply.Fail("\"" + id + "\" is no part of the graph shown: enter takes a set's part's node while "
-                           "the set's graph is shown.",
+                reply.Fail("\"" + part + "\" is no part shown: enter takes a part of the set whose parts are shown "
+                           "(parts).",
                            ModellingPanelState());
                 return;
             }
-            std::string partObject = StringOf(*part, "object");
-            std::string set = modelling.chosenObject;
             float zoom = modelling.graphZoom;
             float pan = modelling.graphPan;
             float scroll = modelling.graphScroll;
-            ChooseModellingObject(partObject);
-            modelling.enteredPart = partObject;
+            ChooseModellingObject(part);
+            modelling.enteredPart = part;
             modelling.enteredFromSet = set;
             modelling.enteredZoom = zoom;
             modelling.enteredPan = pan;
             modelling.enteredScroll = scroll;
-            modelling.isGraphAsked = false;
-            reply.Succeed("Entered " + partObject + " from " + set + "'s graph: its steps, Escape or leave comes "
-                          "back.",
+            reply.Succeed("Entered " + part + " from " + set + "'s parts: its steps, Escape or leave comes back.",
                           ModellingPanelState());
             return;
         }
@@ -2418,7 +2339,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         {
             if (modelling.enteredPart.empty() || modelling.enteredPart != modelling.chosenObject)
             {
-                reply.Fail("No part was entered from a set's graph (enter).", ModellingPanelState());
+                reply.Fail("No part was entered from a set's parts (enter).", ModellingPanelState());
                 return;
             }
             std::string part = modelling.enteredPart;
@@ -2427,13 +2348,11 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
             float pan = modelling.enteredPan;
             float scroll = modelling.enteredScroll;
             ChooseModellingObject(set);
-            modelling.isGraphAsked = true;
-            // Put back once the set's graph is read and shown.
-            modelling.enteredZoom = zoom;
-            modelling.enteredPan = pan;
-            modelling.enteredScroll = scroll;
-            modelling.isEnteredViewKept = true;
-            reply.Succeed("Left " + part + ": " + set + "'s graph again.", ModellingPanelState());
+            modelling.isPartsShown = true;
+            modelling.graphZoom = zoom;
+            modelling.graphPan = pan;
+            modelling.graphScroll = scroll;
+            reply.Succeed("Left " + part + ": " + set + "'s parts again.", ModellingPanelState());
             return;
         }
         if (args.contains("stage"))
@@ -2480,23 +2399,30 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
             // The stage is the card's: laid over or put back, it is open.
             modelling.isStepCardOpen = true;
         }
-        // The build's graph (combined-modelling.md G3). A step's card opened
-        // goes back to the step map; the graph, a node's card or a group asked
-        // for shows the graph, which shuts the step's card.
-        bool isGraphUp = modelling.isGraphShown || modelling.isGraphAsked;
-        if (args.contains("step") && !args.contains("graph"))
+        // The map of a set's parts, in its step map's place; a step's card
+        // opened goes back to the step map.
+        if (args.contains("parts") && args["parts"].get<bool>() && !IsModellingSet(modelling.chosenObject))
         {
-            modelling.isGraphShown = false;
-            modelling.isGraphAsked = false;
-            modelling.graphCard.clear();
+            reply.Fail(modelling.chosenObject.empty() ? std::string("No object is chosen: a set's parts are shown once "
+                                                                    "it is (object).")
+                                                      : modelling.chosenObject + " has no parts.",
+                       ModellingPanelState());
+            return;
         }
-        // The step map and the objects' map are drawn as a graph (D43, D45):
-        // their zoom, place and choice are their own, and ask for no
-        // recipe's graph.
-        bool isStepMapUp = !isGraphUp && !args.value("graph", false);
-        bool wantsGraph = args.value("graph", false) || args.contains("graphCard") || args.contains("group") ||
-                          (!isStepMapUp &&
-                           (args.contains("graphZoom") || args.contains("graphAt") || args.contains("graphSelected")));
+        bool isPartsWanted = args.contains("parts") ? args["parts"].get<bool>()
+                                                    : modelling.isPartsShown && !args.contains("step");
+        if (isPartsWanted != modelling.isPartsShown)
+        {
+            ResetModellingGraphView();
+            modelling.graphMoves.clear();
+            modelling.isPartsShown = isPartsWanted;
+        }
+        if (isPartsWanted)
+        {
+            modelling.isStepCardOpen = false;
+            modelling.hasOpenPicture = false;
+            modelling.isStageLaidOver = false;
+        }
         if (args.contains("graphSelected"))
         {
             bool isList = args["graphSelected"].is_array();
@@ -2506,7 +2432,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
             }
             if (!isList)
             {
-                reply.Fail("graphSelected is a list of the graph's nodes' ids ([] for none).", ModellingPanelState());
+                reply.Fail("graphSelected is a list of the map's boxes' names ([] for none).", ModellingPanelState());
                 return;
             }
         }
@@ -2521,135 +2447,6 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         {
             reply.Fail("graphAt is [across, down], two numbers from 0 to 1.", ModellingPanelState());
             return;
-        }
-        // Whether the graph waits for the object's detail: a step's card is
-        // opened before it is read and filled once it is, and so is the graph,
-        // but only an object whose detail names a recipe has one, so nothing
-        // is shown on a guess.
-        bool isGraphWaiting = false;
-        if (args.contains("graph") && !args["graph"].get<bool>())
-        {
-            // Back to the step map, at the size that fits (D43).
-            if (modelling.isGraphShown || modelling.isGraphAsked)
-            {
-                ResetModellingGraphView();
-            }
-            modelling.isGraphShown = false;
-            modelling.isGraphAsked = false;
-            modelling.graphCard.clear();
-        }
-        else if (wantsGraph)
-        {
-            if (modelling.chosenObject.empty())
-            {
-                reply.Fail("No object is chosen: its graph is shown once one is (object).", ModellingPanelState());
-                return;
-            }
-            bool isDetailOfIt = modelling.hasDetail && StringOf(modelling.detail, "name") == modelling.chosenObject;
-            if (isDetailOfIt && !ModellingObjectHasRecipe())
-            {
-                modelling.isGraphShown = false;
-                modelling.isGraphAsked = false;
-                modelling.graphCard.clear();
-                reply.Fail(modelling.chosenObject + " has no recipe: its build is its build script alone, and the "
-                           "build step's card is its (step build).", ModellingPanelState());
-                return;
-            }
-            if (!modelling.isGraphShown)
-            {
-                ResetModellingGraphView();
-            }
-            modelling.isGraphShown = isDetailOfIt;
-            modelling.isGraphAsked = !isDetailOfIt;
-            isGraphWaiting = !isDetailOfIt;
-            modelling.isStepCardOpen = false;
-            modelling.hasOpenPicture = false;
-            modelling.isStageLaidOver = false;
-        }
-        if (args.contains("group"))
-        {
-            // A group the reading has: one of the recipe's own nodes whose
-            // type runs as a group. Before the graph is read, it is kept.
-            std::string group = args["group"].get<std::string>();
-            bool isOpening = args.value("groupOpen", true);
-            if (modelling.hasGraph)
-            {
-                std::string groups;
-                bool isGroup = false;
-                for (const nlohmann::json& node : modelling.graph.value("nodes", nlohmann::json::array()))
-                {
-                    // A group; a set's part is not opened here, but entered
-                    // (combined-modelling.md D60).
-                    if (StringOf(node, "runs") == "group")
-                    {
-                        groups += (groups.empty() ? "" : ", ") + StringOf(node, "id");
-                        isGroup = isGroup || StringOf(node, "id") == group;
-                    }
-                }
-                if (!isGroup)
-                {
-                    reply.Fail("The graph has no group " + group + " (a set's part is entered, not opened: enter " +
-                                   group + "); the groups it has are " +
-                                   (groups.empty() ? std::string("none") : groups) + ".",
-                               ModellingPanelState());
-                    return;
-                }
-            }
-            std::vector<std::string>& open = modelling.openGroups;
-            bool isOpen = std::find(open.begin(), open.end(), group) != open.end();
-            if (isOpening && !isOpen)
-            {
-                open.push_back(group);
-            }
-            else if (!isOpening && isOpen)
-            {
-                open.erase(std::remove(open.begin(), open.end(), group), open.end());
-                // A card of a node inside it goes with it.
-                if (modelling.graphCard.compare(0, group.size() + 1, group + "/") == 0)
-                {
-                    modelling.graphCard.clear();
-                }
-            }
-        }
-        if (args.contains("graphCard"))
-        {
-            std::string card = args["graphCard"].get<std::string>();
-            if (!card.empty() && modelling.hasGraph)
-            {
-                // A box drawn now: a recipe node's, or an open group's inner one.
-                bool isBox = false;
-                std::string boxes;
-                for (const nlohmann::json& node : modelling.graph.value("nodes", nlohmann::json::array()))
-                {
-                    std::string id = StringOf(node, "id");
-                    bool isOpenGroup = StringOf(node, "runs") == "group" &&
-                                       std::find(modelling.openGroups.begin(), modelling.openGroups.end(), id) !=
-                                           modelling.openGroups.end();
-                    if (!isOpenGroup)
-                    {
-                        isBox = isBox || id == card;
-                        boxes += (boxes.empty() ? "" : ", ") + id;
-                        continue;
-                    }
-                    for (const nlohmann::json& plain : node.value("plain", nlohmann::json::array()))
-                    {
-                        isBox = isBox || StringOf(plain, "id") == card;
-                        boxes += (boxes.empty() ? "" : ", ") + StringOf(plain, "id");
-                    }
-                }
-                if (!isBox)
-                {
-                    reply.Fail("The graph shows no node " + card + ": it shows " + boxes +
-                                   " (a group's inner nodes once it is open).",
-                               ModellingPanelState());
-                    return;
-                }
-            }
-            if (card != modelling.graphCard)
-            {
-                modelling.graphCardScroll = 0.0f;
-            }
-            modelling.graphCard = card;
         }
         if (args.contains("graphSelected"))
         {
@@ -2754,11 +2551,6 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         {
             said += ", and drawn once the Scene view is shown";
         }
-        if (isGraphWaiting)
-        {
-            said += "; " + modelling.chosenObject + "'s graph is asked for: it is shown once its detail is read and "
-                    "names a recipe, and let go if it names none (layout.graph.asked)";
-        }
         reply.Succeed(said + ".", ModellingPanelState());
     }, nullptr);
 }
@@ -2789,15 +2581,6 @@ struct EditorUIProjectScene::ModellingReadings
     nlohmann::json detail;
     std::string detailProblem;
     double detailSeconds = 0.0;
-    // The build's graph (combined-modelling.md G3): `recipe <object>
-    // --json`, for the object asked, landing as the detail does.
-    bool isGraphRunning = false;
-    int graphGeneration = 0;
-    std::string graphObject;
-    std::string graphLandedObject;
-    nlohmann::json graph;
-    std::string graphProblem;
-    double graphSeconds = 0.0;
 };
 
 namespace
@@ -2979,7 +2762,6 @@ void EditorUIProjectScene::ChooseModellingObject(const std::string& name)
     modelling.chosenStep.clear();
     // A part entered is left by choosing anything else (D42).
     modelling.enteredPart.clear();
-    modelling.isEnteredViewKept = false;
     // An object opens on its step map across the window (M6 b), its log
     // folded (M6 c).
     modelling.isStepCardOpen = false;
@@ -2993,23 +2775,14 @@ void EditorUIProjectScene::ChooseModellingObject(const std::string& name)
     modelling.detailProblem.clear();
     modelling.detailScroll = 0.0f;
     modelling.detailStarted = std::chrono::steady_clock::time_point();
-    // Another object's graph is its own: shut, read anew when it is opened.
-    modelling.isGraphShown = false;
-    modelling.isGraphAsked = false;
-    modelling.hasGraph = false;
-    modelling.graph = nlohmann::json();
-    modelling.graphProblem.clear();
-    modelling.graphStarted = std::chrono::steady_clock::time_point();
-    modelling.openGroups.clear();
-    modelling.graphCard.clear();
+    modelling.isPartsShown = false;
     modelling.graphMoves.clear();
     ResetModellingGraphView();
-    modelling.graphCardScroll = 0.0f;
 }
 
 void EditorUIProjectScene::ResetModellingGraphView()
 {
-    // A graph shown anew starts at the size that fits, where it fits.
+    // A map shown anew starts at the size that fits, where it fits.
     modelling.graphScroll = 0.0f;
     modelling.graphPan = 0.0f;
     modelling.graphZoom = 1.0f;
@@ -3119,49 +2892,6 @@ void EditorUIProjectScene::UpdateModellingReadings()
             }
             modelling.hasDetail = true;
             modelling.detailReadAt = now;
-            // The graph (G3) is the object's only while its detail names a
-            // recipe: one asked for before the detail was read is shown now,
-            // or let go, and one shown is shut once the recipe is gone.
-            if (modelling.isGraphAsked || modelling.isGraphShown)
-            {
-                bool hasRecipe = ModellingObjectHasRecipe();
-                if (modelling.isGraphAsked && hasRecipe)
-                {
-                    modelling.isGraphShown = true;
-                    ResetModellingGraphView();
-                    if (modelling.isEnteredViewKept)
-                    {
-                        // Back from a part (D42): the set's graph as it was.
-                        modelling.graphZoom = modelling.enteredZoom;
-                        modelling.graphPan = modelling.enteredPan;
-                        modelling.graphScroll = modelling.enteredScroll;
-                    }
-                }
-                else if (!hasRecipe)
-                {
-                    modelling.isGraphShown = false;
-                    modelling.graphCard.clear();
-                }
-                modelling.isGraphAsked = false;
-                modelling.isEnteredViewKept = false;
-            }
-        }
-    }
-    if (shared->graphGeneration != modelling.graphSeen && shared->graphLandedObject == modelling.chosenObject)
-    {
-        modelling.graphSeen = shared->graphGeneration;
-        modelling.graphSeconds = shared->graphSeconds;
-        if (modelling.graphProblem != shared->graphProblem ||
-            (shared->graphProblem.empty() && (!modelling.hasGraph || shared->graph != modelling.graph)))
-        {
-            modelling.graphVersion++;
-        }
-        modelling.graphProblem = shared->graphProblem;
-        if (shared->graphProblem.empty())
-        {
-            modelling.graph = shared->graph;
-            modelling.hasGraph = true;
-            modelling.graphReadAt = now;
         }
     }
     // The step shown: the one chosen while the object has it, else its next,
@@ -3236,37 +2966,6 @@ void EditorUIProjectScene::UpdateModellingReadings()
             WindowService::WakeMainLoop();
         }).detach();
     }
-    // The build's graph, while it is shown (combined-modelling.md G3), as
-    // often as the detail.
-    if (modelling.isOpen && modelling.isGraphShown && !modelling.chosenObject.empty() && !shared->isGraphRunning &&
-        (shared->graphObject != modelling.chosenObject || modelling.graphStarted == std::chrono::steady_clock::time_point() ||
-         now - modelling.graphStarted > ModellingDetailEvery))
-    {
-        shared->isGraphRunning = true;
-        shared->graphObject = modelling.chosenObject;
-        modelling.graphStarted = now;
-        std::string object = modelling.chosenObject;
-        std::thread([shared, project, node, object]()
-        {
-            std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
-            std::vector<std::string> asked = {"recipe", object, "--json"};
-            PipelineAnswer answer = RunPipeline(project, node, asked);
-            double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-            {
-                std::lock_guard<std::mutex> landing(shared->lock);
-                shared->graphProblem = answer.problem;
-                shared->graphLandedObject = object;
-                if (answer.problem.empty())
-                {
-                    shared->graph = answer.json;
-                }
-                shared->graphSeconds = seconds;
-                shared->graphGeneration++;
-                shared->isGraphRunning = false;
-            }
-            WindowService::WakeMainLoop();
-        }).detach();
-    }
 }
 
 float EditorUIProjectScene::DrawModellingButton(float endX, float buttonY, float buttonWidth, float buttonHeight)
@@ -3314,13 +3013,10 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
     modelling.drawnPanelWidth = cardWidth;
     bool isObjectsMap = modelling.chosenObject.empty();
     bool hasForm = modelling.form != ModellingPanel::Form::None;
-    // The build's graph in the step map's place (combined-modelling.md G3),
-    // its node's card its own; no step's card stands over it.
-    // One asked for and not yet shown (a part entered, D42) is the graph
-    // already, read as it is, so the map does not show the steps' reading
-    // first and the recipe's after (D61).
-    bool isGraph = !isObjectsMap && (modelling.isGraphShown || modelling.isGraphAsked) && !hasForm;
-    bool hasCard = hasForm || (!isObjectsMap && !isGraph && modelling.isStepCardOpen);
+    // The map of a set's parts in the step map's place; no step's card
+    // stands over it.
+    bool isPartsMap = !isObjectsMap && modelling.isPartsShown && !hasForm;
+    bool hasCard = hasForm || (!isObjectsMap && !isPartsMap && modelling.isStepCardOpen);
 
     // Escape shuts what is open, the last opened first: a picture, the stage
     // laid over the map, a form, the step's card; else it goes up a level (M6
@@ -3362,17 +3058,14 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
     modelling.objectsMapRect = glm::vec4(0.0f);
     modelling.objectsNodes = nlohmann::json::array();
     modelling.objectsExtras = nlohmann::json::object();
-    // The step map is drawn as the build's graph is (combined-modelling.md
-    // D43): its boxes are the step map's cards for the card beside them and
-    // for get_state. So is the
-    // objects' map (D45): its boxes are its nodes for get_state, + New's
-    // the form's anchor.
-    bool isStepsGraph = !isObjectsMap && !isGraph && !isLaidOver;
+    // The step map's boxes (combined-modelling.md D43) are its cards for the
+    // card beside them and for get_state; the objects' map's (D45) its nodes
+    // for get_state, + New's the form's anchor.
+    bool isStepsMap = !isObjectsMap && !isPartsMap && !isLaidOver;
     if (isObjectsMap)
     {
         // On the project map's ground, edge to edge under the bar (D46).
-        DrawModellingGraph(0.0f, window, (float)topOffset, (float)win_h, false, true);
-        modelling.graphCardRect = glm::vec4(0.0f);
+        DrawModellingGraph(0.0f, window, (float)topOffset, (float)win_h, true);
         modelling.objectsMapRect = modelling.graphRect;
         modelling.objectsShortened = modelling.graphShortened;
         for (const nlohmann::json& box : modelling.graphBoxes)
@@ -3395,17 +3088,14 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
                                               {"picture", box.value("picture", nlohmann::json())}});
         }
     }
-    else if (isGraph)
+    else if (isPartsMap)
     {
-        // On the project map's ground too, as the step map (D58).
-        DrawModellingGraph(0.0f, window, (float)topOffset, (float)win_h);
-        DrawModellingGraphCard(leftX, rightX, top, bottom);
+        DrawModellingGraph(0.0f, window, (float)topOffset, (float)win_h, true);
     }
-    else if (isStepsGraph)
+    else if (isStepsMap)
     {
         // On the project map's ground too, as the objects' map (D53).
-        DrawModellingGraph(0.0f, window, (float)topOffset, (float)win_h, true);
-        modelling.graphCardRect = glm::vec4(0.0f);
+        DrawModellingGraph(0.0f, window, (float)topOffset, (float)win_h, false);
         modelling.mapRect = modelling.graphRect;
         for (const nlohmann::json& box : modelling.graphBoxes)
         {
@@ -3415,13 +3105,12 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
                                           {"condition", StringOf(box, "condition")},
                                           {"state", StringOf(box, "state")},
                                           {"chosen", box.value("chosen", false)},
-                                          {"opensGraph", box.value("opensGraph", false)}});
+                                          {"opensParts", box.value("opensParts", false)}});
         }
     }
     else
     {
         modelling.graphRect = glm::vec4(0.0f);
-        modelling.graphCardRect = glm::vec4(0.0f);
         modelling.graphBoxes = nlohmann::json::array();
         modelling.graphWires = nlohmann::json::array();
         modelling.graphExtras = nlohmann::json::object();
@@ -3643,27 +3332,22 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
     {
         Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"step", ""}}, "key Escape");
     }
-    else if (pressedEscape && isGraph && !modelling.graphCard.empty())
-    {
-        Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"graphCard", ""}}, "key Escape");
-    }
     else if (pressedEscape && !hasForm && !modelling.graphSelected.empty())
     {
         Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"graphSelected", nlohmann::json::array()}},
                                                   "key Escape");
     }
-    else if (pressedEscape && !isGraph && !modelling.enteredPart.empty() &&
+    else if (pressedEscape && !modelling.enteredPart.empty() &&
              modelling.enteredPart == modelling.chosenObject)
     {
-        // Out of a part entered from its set's graph, back to that graph
-        // (D42), from its steps: from its own build's graph Escape is back
-        // to its steps first (D62).
+        // Out of a part entered from the map of its set's parts, back to it
+        // (D42).
         Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"leave", true}}, "key Escape");
     }
-    else if (pressedEscape && isGraph)
+    else if (pressedEscape && isPartsMap)
     {
-        // Out of the graph, back to the object's steps.
-        Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"graph", false}}, "key Escape");
+        // Out of the parts, back to the set's steps.
+        Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"parts", false}}, "key Escape");
     }
     else if (pressedEscape && isObjectsMap)
     {
@@ -4507,7 +4191,7 @@ nlohmann::json EditorUIProjectScene::ModellingPanelState() const
     objectsMap["rect"] = rect(modelling.objectsMapRect);
     objectsMap["nodes"] = modelling.objectsNodes;
     objectsMap["shortened"] = modelling.objectsShortened;
-    std::string level = modelling.chosenObject.empty() ? "objects" : (modelling.isGraphShown ? "graph" : "object");
+    std::string level = modelling.chosenObject.empty() ? "objects" : (modelling.isPartsShown ? "parts" : "object");
     state["layout"] = {{"level", level},
                        {"objects", objectsMap},
                        {"map", rect(modelling.mapRect)},

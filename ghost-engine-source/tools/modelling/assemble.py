@@ -1,8 +1,7 @@
-"""A set's model of its parts' models (plan D244, G82 k c), run by Blender in the background, for a node of the
-type `assemble` (node_types/assemble.py, combined-modelling.md D37), which a set's assembling is:
+"""A set's model of its parts' models (plan D244, G82 k c), run by Blender in the background:
 
     blender -b --factory-startup --python assemble.py -- --assembly <assembly.json> --part <name> <part.glb> ...
-        --out <set.glb> --stats <stats.json> --size LONG DEEP HIGH --budget N
+        --out <set.glb> --stats <stats.json> --size LONG DEEP HIGH
 
 Each part's model is imported as Blender imports the game's glTF (up is +Z), set where the assembly says (a place
 as placing.py reads one: its "at" in metres, its "turn" in degrees about up, or about x, y and z in that order, and
@@ -106,7 +105,7 @@ def Main():
              "min": [round(value, 4) for value in low], "max": [round(value, 4) for value in high],
              "box": [round(value, 4) for value in box], "size": [round(value, 4) for value in box],
              "bbox_err_mm": round(max(abs(box[axis] - size[axis]) for axis in range(3)) * 1000, 1),
-             "budget": int(options.get("budget", 0)), "parts": per_part, "missing": []}
+             "parts": per_part, "missing": []}
     os.makedirs(os.path.dirname(options["out"]), exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=options["out"], export_format="GLB", export_apply=True,
                               export_yup=True, export_extras=True)

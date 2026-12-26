@@ -976,99 +976,17 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
         wrapped("Nothing made for this step yet.", textX, textWidth, dim);
     }
 
-    // A set's assembly (the browser app's): where each part sits, metres from the
-    // set's foot (along, across, up) and its turn, on the steps built of it.
-    const nlohmann::json partRows = detail.value("part_rows", nlohmann::json::array());
-    if (!partRows.empty() && (stepName == "assemble" || stepName == "review" || stepName == "place"))
+    // A set's parts' triangles, on the steps built of them.
+    const nlohmann::json numbers = step.value("numbers", nlohmann::json::object());
+    if (numbers.contains("parts") && numbers["parts"].is_object())
     {
+        std::string said = "triangles:";
+        for (auto part = numbers["parts"].begin(); part != numbers["parts"].end(); ++part)
+        {
+            said += " " + part.key() + " " + NumberText(part.value());
+        }
         y += 10.0f;
-        wrapped("assembly", textX, textWidth, Theme::TextLightGray);
-        wrapped("Where each part sits in the set, metres from its foot (along, across, up), and its turn about up. "
-                "The set's assembling puts the parts' models there as one.",
-                textX, textWidth, dim);
-        const nlohmann::json assembly = detail.value("assembly", nlohmann::json::object());
-        // Each column's text cut to its room, a part named without its set's
-        // name before it (the step's card is narrower than the panel was, M5 a, M6 c).
-        float columns[4] = {textX, textX + textWidth * 0.5f, textX + textWidth * 0.82f, textX + textWidth};
-        std::string setPrefix = TextOf(detail, "name") + "_";
-        auto row = [&](const std::string& part, const std::string& at, const std::string& turn, glm::vec4 color,
-                       glm::vec4 atColor)
-        {
-            std::string shortPart = part.compare(0, setPrefix.size(), setPrefix) == 0 && part.size() > setPrefix.size()
-                                        ? part.substr(setPrefix.size())
-                                        : part;
-            std::string texts[3] = {shortPart, at, turn};
-            for (int column = 0; column < 3; ++column)
-            {
-                float room = columns[column + 1] - columns[column] - Theme::TextInset;
-                if (BendGUI::GetTextWidth(texts[column], smallScale) > room)
-                {
-                    std::vector<std::string> cut =
-                        BendGUI::WrapText(texts[column], std::max(room, 20.0f), smallScale, BendGUI::TextWrapMode::Ellipsis);
-                    texts[column] = cut.empty() ? std::string() : cut.front();
-                }
-                Line laid;
-                laid.text = texts[column];
-                laid.x = columns[column];
-                laid.y = y;
-                laid.height = lineHeight;
-                laid.scale = smallScale;
-                laid.color = column == 1 ? atColor : color;
-                lines.push_back(laid);
-            }
-            y += lineHeight;
-        };
-        y += 4.0f;
-        row("part", "at (m)", "turn", Theme::TextLightGray, Theme::TextLightGray);
-        for (const nlohmann::json& part : partRows)
-        {
-            std::string partName = TextOf(part, "name");
-            nlohmann::json entry = assembly.contains(partName) ? assembly[partName] : nlohmann::json();
-            std::vector<nlohmann::json> places;
-            if (entry.is_array())
-            {
-                places = entry.get<std::vector<nlohmann::json>>();
-            }
-            else if (entry.is_object())
-            {
-                places.push_back(entry);
-            }
-            if (places.empty())
-            {
-                row(partName, "not placed", "", Theme::TextGray, Theme::StatusDown);
-                continue;
-            }
-            for (size_t index = 0; index < places.size(); ++index)
-            {
-                const nlohmann::json at = places[index].value("at", nlohmann::json::array());
-                std::string said;
-                for (const nlohmann::json& value : at)
-                {
-                    said += (said.empty() ? "" : ", ") + NumberText(value);
-                }
-                // A turn of one number (about up) or three (about x, y and z), and a mirrored twin's word.
-                const nlohmann::json turn = places[index].value("turn", nlohmann::json(0));
-                std::string turned;
-                for (const nlohmann::json& value : turn.is_array() ? turn : nlohmann::json::array({turn}))
-                {
-                    turned += (turned.empty() ? "" : ", ") + NumberText(value);
-                }
-                bool mirrored = places[index].contains("mirror") && !places[index]["mirror"].is_null() &&
-                                places[index]["mirror"] != false;
-                row(partName + (index > 0 ? " #" + std::to_string(index + 1) : ""), said,
-                    turned + " deg" + (mirrored ? ", and mirrored" : ""), Theme::TextGray, Theme::TextLightGray);
-            }
-        }
-        const nlohmann::json numbers = step.value("numbers", nlohmann::json::object());
-        if (numbers.contains("parts") && numbers["parts"].is_object())
-        {
-            std::string said = "triangles:";
-            for (auto part = numbers["parts"].begin(); part != numbers["parts"].end(); ++part)
-            {
-                said += " " + part.key() + " " + NumberText(part.value());
-            }
-            wrapped(said, textX, textWidth, dim);
-        }
+        wrapped(said, textX, textWidth, dim);
     }
 }
 

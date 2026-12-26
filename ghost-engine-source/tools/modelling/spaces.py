@@ -72,13 +72,9 @@ def Detail(thing, jobs=None):
                                           "version": int(os.path.getmtime(path))})
         row["notes"] = thing.StateOf(row["step"])["notes"]
         row["free"] = row["step"] in FREE or row["gate"] == "numbers"
-    # Whether its build is a recipe's graph, which the build step's node opens in the editor (combined-modelling.md
-    # G3): the recipe's path, or None for a build script alone.  A set's build is one always (D37), its recipe
-    # written there or reckoned from its parts.
-    summary["recipe"] = thing.FileOf("recipe") if thing.HasGraph() else None
-    # The step map's boxes, ports and places, which the editor draws as it draws the build's graph (D43).
-    import combine
-    summary["steps_graph"] = combine.StepsGraph(thing)
+    # The step map's boxes, ports and places.
+    import maps
+    summary["steps_graph"] = maps.Steps(thing)
     summary["log"] = thing.data["log"][-40:]
     summary["jobs"] = jobs.Of(thing.name) if jobs else []
     return summary
@@ -119,7 +115,7 @@ def Listing(spaces):
     return found
 
 
-# ---- the objects' map as a graph (combined-modelling.md D45)
+# ---- the objects' map
 # Where the user put the boxes of the Modelling node's map of its objects: beside the objects, in their folder.
 OBJECTS_MAP = "objects-map.json"
 # The map's boxes that are no object: + New and Assets.
@@ -132,65 +128,33 @@ def ObjectsMapPath(root):
 
 
 def ObjectsMapNames(spaces):
-    """The boxes of the objects' map: every object that is no listed set's part (a set's parts are folded into its
-    box), then + New and Assets."""
-    names = spaces.Names()
-    return [name for name in names if spaces.ParentOf(name) not in names] + list(MAP_BOXES)
+    """The boxes of the objects' map: every object, a set's parts among them (they stand on the set's own map of its
+    parts), then + New and Assets."""
+    return list(spaces.Names()) + list(MAP_BOXES)
 
 
 def ReadObjectsMap(root):
-    """Where the user put the objects' map's boxes ({box: [across, down]}, in the map's units, as a recipe's map
-    keeps its nodes'); a file that does not read is no places."""
-    import combine
-    try:
-        with open(ObjectsMapPath(root), encoding="utf-8") as file:
-            said = json.load(file)
-    except (OSError, ValueError):
-        return {}
-    places = said.get("at") if isinstance(said, dict) else None
-    if not isinstance(places, dict):
-        return {}
-    return {name: [float(place[0]), float(place[1])] for name, place in places.items() if combine.IsPlaceOnMap(place)}
+    """Where the user put the objects' map's boxes ({box: [across, down]}, in the map's units)."""
+    import maps
+    return maps.Read(ObjectsMapPath(root))
 
 
-def MoveOnObjectsMap(spaces, places=None, name=None, at=None):
-    """Boxes of the objects' map put where they were dragged (places: each box's name and its [across, down], all of
-    them or none), one put somewhere or given back to the layout (name, at None), or, with neither, every box given
-    back.  Places of boxes no longer on the map are let go as it is written.  Answers the boxes moved and every
-    place kept."""
-    import combine
-    names = ObjectsMapNames(spaces)
-    kept = {box: place for box, place in ReadObjectsMap(spaces.root).items() if box in names}
-    if places is not None:
-        if not isinstance(places, dict) or not places:
-            raise PipelineError("places are boxes and where each stands: {\"<box>\": [across, down], ...}")
-        for box in places:
-            if box not in names:
-                raise PipelineError("no box {0!r} on the objects' map: its boxes are {1}".format(box, ", ".join(names)))
-        asked = {box: combine.PlaceOnMap(names, box, place) for box, place in places.items()}
-        kept.update(asked)
-        moved = [box for box in names if box in asked]
-    elif name is None:
-        if at is not None:
-            raise PipelineError("a place is a box's: say which box stands there")
-        moved, kept = sorted(kept), {}
-    elif name not in names:
-        raise PipelineError("no box {0!r} on the objects' map: its boxes are {1}".format(name, ", ".join(names)))
-    elif at is None:
-        moved = [name] if name in kept else []
-        kept.pop(name, None)
-    else:
-        kept[name] = combine.PlaceOnMap(names, name, at)
-        moved = [name]
+def MoveOnObjectsMap(spaces, places=None, name=None, at=None, of=None):
+    """Boxes of the objects' map moved (maps.Move); every one given back is that map's own, or, with of, the ones of
+    that set's parts, on the set's map of them."""
+    import maps
     path = ObjectsMapPath(spaces.root)
-    if kept:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"format": 1, "at": {box: kept[box] for box in names if box in kept}}, indent=1) +
-                       "\n")
-    elif os.path.isfile(path):
-        os.remove(path)
-    return {"map": os.path.relpath(path, spaces.root).replace(os.sep, "/"), "moved": moved, "at": kept}
+    names = ObjectsMapNames(spaces)
+    if places is None and name is None and at is None:
+        parts = {box for box in names if box not in MAP_BOXES and spaces.ParentOf(box) in names}
+        back = [box for box in maps.Read(path)
+                if (box in parts and spaces.ParentOf(box) == of if of else box not in parts)]
+        moved = {"moved": sorted(box for box in back if box in names), "at": maps.Read(path)}
+        for box in back:
+            moved["at"] = maps.Move(path, names + back, name=box)["at"]
+        return dict(moved, map=os.path.relpath(path, spaces.root).replace(os.sep, "/"))
+    return dict(maps.Move(path, names, places, name, at),
+                map=os.path.relpath(path, spaces.root).replace(os.sep, "/"))
 
 
 def ModelOf(thing):

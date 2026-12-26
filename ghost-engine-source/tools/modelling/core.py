@@ -1,17 +1,17 @@
 """The modelling pipeline's core: an object made in steps, each with its gate.
 
 An object is a folder beside its build script, <the project's objects>/<name>/ (project.py), and a state file there,
-object.json: what the object is (its size and texture), where each of its files lies, and its steps
+object.json: what the object is (its size), where each of its files lies, and its steps
 in order, each with its outputs, its numbers and how it passed.
 
     brief     what the object is, written from the game's documents and     passes once it is written
               the user's answers
     look      candidate looks drawn from the brief; the one the user        passes on the user's pick
               picks is the only reference from here on
-    views     the look from the front, the left, the back, the right,       passes on a check against the look
-              above and below, drawn from it
+    views     the look from up to three other sides, those that matter      passes on a check against the look
+              for the object, drawn from it
     build     the build script run at full detail, its maps baked           passes on its numbers
-    assemble  a set's parts put together where its assembly says            passes on its numbers
+    assemble  a set's parts put together                                    passes on its numbers
     review    the model beside the look, from the look's own angle, and     passes on the user's words
               beside the views
     game      the model the game draws: the full one, or one cut to the     passes on its numbers, then on a
@@ -64,13 +64,13 @@ STEPS = [
          "candidate looks drawn from the brief at 1K, the object alone; the one the user picks is the look, the only "
          "reference from here on"),
     Step("views", "check", ["look", "sheet_prompt"], ["sheet_full", "sheet"],
-         "the look from the front, the left, the back and the right, from above and from below, drawn from it on one "
-         "sheet and each cut out as a picture of its own"),
+         "the look from up to three other sides, those that matter for the object, drawn from it on one sheet and "
+         "each cut out as a picture of its own"),
     Step("build", "numbers", ["look", "sheet", "measures", "script", "kit", "kit_helpers"],
          ["build_stats", "build_model"],
          "the build script run at full detail, its maps baked"),
     Step("assemble", "numbers", ["assembly"], ["build_stats", "build_model"],
-         "the set's parts put together where its assembly says"),
+         "the set's parts put together"),
     Step("review", "user", ["build_model", "look", "sheet"], ["review"],
          "the model beside the look, from the look's own angle, and beside the views"),
     Step("game", "check", ["build_model", "script", "kit", "kit_helpers"],
@@ -205,11 +205,7 @@ DEFAULT_FILES = {
     "views": "{images}/views",
     "breakdown": "{concepts}/{slug}-parts.md",
     "script": "{object}/build.py",
-    "recipe": "{object}/recipe.json",
-    "recipe_map": "{object}/recipe-map.json",
     "steps_map": "{object}/steps-map.json",
-    "records": "{object}/records.json",
-    "combine": "{drafts}/combine",
     "measures": "{object}/measures.json",
     "kit": "{kit}",
     "kit_helpers": "{kit_helpers}",
@@ -348,10 +344,10 @@ class Object:
     def Create(cls, name, title, slug, asset, size, budget=None, texture=None, tolerance=5.0, root=None, brief=True,
                kind="prop"):
         """A new object at its brief.  Its kind (Sands' D249, G88 b) says what it starts with: its model's name
-        when none is given (AssetOf), its maps' size when none is given, its brief's headings and its ideas'
+        when none is given (AssetOf), its brief's headings and its ideas'
         style and light (modelling.json's "kinds"); a vehicle's model is placed as its parts, its body the
-        asset (place_vehicle.py).  A budget is its agent's own choice, written when one is given: how many triangles
-        its game step cuts it to."""
+        asset (place_vehicle.py).  A budget and a texture are its agent's own choice, written when one is given:
+        how many triangles its game step cuts it to, and its maps' size, its build script's own unless said."""
         root = root or project.Root()
         if kind not in project.KINDS:
             raise PipelineError("no kind '{0}': the kinds are {1}".format(kind, ", ".join(project.KINDS)))
@@ -360,8 +356,6 @@ class Object:
         if kind == "vehicle" and not asset.startswith("vehicle-"):
             raise PipelineError("a vehicle's model is vehicle-<its name>, as its place step writes its parts "
                                 "(vehicle-<name>-body.glb ...): not '{0}'".format(asset))
-        if texture is None:
-            texture = said.get("texture", 1024)
         template = cls.BriefTemplate(kind, root)
         if said.get("brief") and not os.path.isfile(template):
             raise PipelineError("modelling.json's kinds.{0}.brief names {1}, which is not there".format(
@@ -377,7 +371,6 @@ class Object:
             "slug": slug,
             "asset": asset,
             "size": [float(value) for value in size],
-            "texture": int(texture),
             "tolerance_mm": float(tolerance),
             "files": {},
             "steps": {step.name: Blank() for step in STEPS},
@@ -385,6 +378,8 @@ class Object:
         }
         if budget:
             data["budget"] = int(budget)
+        if texture:
+            data["texture"] = int(texture)
         if kind == "vehicle":
             # The game draws a vehicle of parts (body, wheel, broom, steering, glass): its body is its asset.
             data["files"]["asset"] = "{models}/{asset}-body.glb"
@@ -451,7 +446,7 @@ class Object:
 
     # ---- a set and its parts (G82 k): one look, several models
     @classmethod
-    def CreatePart(cls, set_name, name, title, cut, size, budget=None, texture=1024, tolerance=5.0, root=None,
+    def CreatePart(cls, set_name, name, title, cut, size, budget=None, texture=None, tolerance=5.0, root=None,
                    look=None):
         """A part of a set: an object of its own, whose look is a cut of the set's look, or (look) a picture of its
         own the user approved outside the pipeline (the office campus's buildings, each drawn and approved alone).
@@ -660,22 +655,13 @@ class Object:
             return ["look_source"]
         if name == "look" and self.data.get("parent") and self.data.get("cut"):
             return ["set_look"]
-        if name in ("build", "assemble") and self.HasGraph():
-            # Its graph's run (combined-modelling.md D13, D37): one model's recipe, or a set's, written or reckoned
-            # from its parts.
-            read = ["assembly"] + ["part:{0}:assembled_model".format(part) for part in self.Parts()] \
-                if self.IsSet() else ["look", "sheet"]
-            if os.path.isfile(self.PathOf("recipe")):
-                import recipe
-                read += ["recipe"] + ["path:" + pattern for pattern in recipe.Watched(self)]
-            return read
+        if name == "assemble":
+            return ["assembly"] + ["part:{0}:assembled_model".format(part) for part in self.Parts()]
         if name == "game":
             if self.data.get("game_is_build"):
                 return [] if self.IsSet() else ["build_model"]
             if self.IsSet():
                 return ["part:{0}:game_model".format(part) for part in self.Parts()]
-            if self.HasRecipe():
-                return ["build_model"]
             return ["assembled_model", "script", "kit", "kit_helpers"]
         if name == "rig" and self.IsSet():
             return ["part:{0}:game_model".format(part) for part in self.Parts()]
@@ -686,16 +672,6 @@ class Object:
             if self.data.get("kind") == "character":
                 return ["game_model", "rigged"]
         return step.inputs
-
-    def HasRecipe(self):
-        """Whether the object is one model built by a recipe (recipe.json in its folder) in place of build.py
-        alone."""
-        return os.path.isfile(self.PathOf("recipe")) and not self.IsSet()
-
-    def HasGraph(self):
-        """Whether its build is a graph's run: one model's with a recipe, and every set's (combined-modelling.md
-        D37), whose recipe is written or reckoned from its parts."""
-        return self.IsSet() or self.HasRecipe()
 
     def OutputsOf(self, step):
         """A step's output files: a set's game and place are its parts', and a build that is the game's model itself
@@ -709,10 +685,16 @@ class Object:
         return step.outputs
 
     def Assembly(self):
-        """Where each part sits in the set: {part: {"at": [x, y, z] metres, "turn": degrees about up, or about x, y
-        and z, and "mirror": "x" for a twin stood again mirrored across the set's middle (placing.py)}}, the set's
-        axes as its sheet's (long, deep, high, its foot at the origin); a part that stands more than once (the
-        campus's forecourt side, before each wing) has a list of such places.  Places() reads either."""
+        """Where each part stands in the set: as it was built, at the set's own origin, unless its agent put it
+        somewhere (Placed).  Places() reads one place or several."""
+        placed = self.Placed()
+        return {part: placed.get(part) or {"at": [0.0, 0.0, 0.0], "turn": 0.0} for part in self.Parts()}
+
+    def Placed(self):
+        """The places written in the set's assembly.json: {part: {"at": [x, y, z] metres, "turn": degrees about up,
+        or about x, y and z, and "mirror": "x" for a twin stood again mirrored across the set's middle
+        (placing.py)}}, the set's axes long, deep and high, its foot at the origin; a part that stands more than
+        once (the campus's forecourt side, before each wing) has a list of such places."""
         path = self.PathOf("assembly")
         if not os.path.isfile(path):
             return {}
@@ -737,7 +719,7 @@ class Object:
         at = [float(value) for value in at]
         if len(at) != 3:
             raise PipelineError("a part's place is three numbers in metres: along, across, up")
-        parts = self.Assembly()
+        parts = self.Placed()
         if isinstance(turn, (list, tuple)):
             if len(turn) == 1:
                 turn = turn[0]
@@ -765,19 +747,14 @@ class Object:
         self.Save()
 
     def PartsNotReady(self, step):
-        """What a set's step waits for in its parts, told in words: its assembling, each part's review and its place
-        in the assembly; its game, each part's game; its place, that no part was made again since it was cut."""
+        """What a set's step waits for in its parts, told in words: its assembling, each part's review; its game, each part's game; its place, that no part was made again since it was cut."""
         wanted = {"assemble": "review", "game": "game", "place": "game"}[step]
         problems = []
-        placed = self.Assembly()
         for name in self.Parts():
             part = Object.Load(name, self.root)
             condition, why = part.Own(wanted) if step == "place" else part.Condition(wanted)
             if condition != "passed" and not (step == "place" and condition == "absent"):
                 problems.append("{0}'s {1} is {2}".format(name, wanted, condition))
-            if step == "assemble" and name not in placed:
-                problems.append("{0} has no place in the assembly (pipeline.py assemble {1} {0} --at ...)".format(
-                    name, self.name))
         return problems
 
     @classmethod
@@ -815,9 +792,6 @@ class Object:
             if name not in self.loaded:
                 self.loaded[name] = Object.Load(name, self.root)
             return self.loaded[name].FileOf(inner)
-        if key.startswith("path:"):
-            # A path a recipe writes: "path:<as written>".
-            return self.Resolve(key[len("path:"):])
         if key == "game_model" and self.data.get("game_is_build"):
             # An older object's build is the model the game takes.
             return self.FileOf("build_model")
@@ -843,27 +817,7 @@ class Object:
                 "drafts": settings["drafts"] + "/" + self.data["slug"],
                 "concepts": settings["concepts"], "models": settings["models"],
                 "kit": settings["kit"], "kit_helpers": settings["kit_helpers"],
-                # Where the project's own node types lie (combined-modelling.md D16): beside its objects' folder.
-                "types": (os.path.dirname(settings["objects"]) + "/types").lstrip("/"),
                 "slug": self.data["slug"], "asset": self.data["asset"]}
-
-    def Resolve(self, pattern):
-        """A path as a recipe writes it (a node's script, its file, a file it reads), relative to the project,
-        forward slashes: under the object's folder unless it starts from one of the project's ({drafts}/...,
-        {images}/..., {object}/...).  Never an absolute path and never one that climbs out of the project."""
-        written = str(pattern).replace("\\", "/").strip()
-        if not written:
-            raise PipelineError("a path is empty")
-        if "{" not in written:
-            written = "{object}/" + written
-        try:
-            found = written.format(**self.Folders())
-        except (KeyError, IndexError, ValueError):
-            raise PipelineError("it may start from {0}, and from nothing else in braces".format(
-                ", ".join("{" + name + "}" for name in sorted(self.Folders()))))
-        if found.startswith("/") or ":" in found or ".." in found.split("/"):
-            raise PipelineError("a recipe's path lies in the project: not an absolute one, and none with ..")
-        return found
 
     def PathOf(self, key):
         return os.path.join(self.root, *self.FileOf(key).split("/"))
@@ -965,9 +919,6 @@ class Object:
         joined = sorted(set(key for key in now if key.startswith("part:")) ^ set(key for key in stored if key.startswith("part:")))
         if joined:
             return "stale", "its parts changed since it passed: " + ", ".join(key.split(":")[1] for key in joined)
-        if "recipe" in now and "recipe" not in stored:
-            # It passed by another build: a script's, or a set's graph reckoned from its parts.
-            return "stale", "its recipe was written since it passed: " + self.FileOf("recipe")
         if not changed:
             return "passed", ""
         # A draft that is not here at all has not changed: this worktree never had it (drafts are not in git).
@@ -1020,7 +971,8 @@ class Object:
             if condition != "passed":
                 raise PipelineError("{0}'s game waits for the user's yes to its set: {1}'s review is {2}".format(
                     self.name, whole.name, condition))
-        missing = self.Missing(step, self.InputsOf(step))
+        # A set with no assembly.json has no part put elsewhere than it was built.
+        missing = self.Missing(step, [key for key in self.InputsOf(step) if key != "assembly"])
         if missing:
             raise PipelineError("{0} cannot run: missing {1}".format(name, ", ".join(missing)))
         if name in ("build", "assemble") and not options.get("dry_run") and \
@@ -1117,11 +1069,8 @@ class Object:
             problems.append("{0} n-gons".format(numbers["ngons"]))
         for missing in numbers.get("missing", []):
             problems.append("no " + missing)
-        if name in ("build", "game") and self.HasJoints() and not self.HasRecipe():
+        if name in ("build", "game") and self.HasJoints():
             problems += self.JointProblems(numbers)
-        # A set's parts against one another by the pairs its "fit" names (fit.py, runners.Fit).
-        for misfit in numbers.get("fit", {}).get("problems", []):
-            problems.append(misfit)
         # A vehicle's wheels against its body, at rest and steered (clearance.py, runners.Clearance).
         for crossing in numbers.get("clearance", {}).get("problems", []):
             problems.append(crossing)
@@ -1231,10 +1180,6 @@ class Object:
             if os.path.exists(source + ".prompt.txt"):
                 shutil.copyfile(source + ".prompt.txt", target + ".prompt.txt")
         self.Pass(name, by="user", words=words, date=date, via=via, choice=choice)
-        if name == "review" and self.HasGraph():
-            # What the user said of the model is kept with what each node was made by (combined-modelling.md D6).
-            import recipe
-            recipe.Reviewed(self, words, date, via)
 
     def Reject(self, name, note, date=None):
         """The user's no, with what to mend; it stays open until the step passes again."""
@@ -1279,7 +1224,7 @@ class Object:
                 "wall": bool(self.data.get("wall")),
                 "place": project.Kind(self.data.get("kind", "prop"), self.root).get("place", {}),
                 "asset": self.data["asset"],
-                "size": self.data["size"], "budget": self.data.get("budget"), "texture": self.data["texture"],
+                "size": self.data["size"], "budget": self.data.get("budget"), "texture": self.data.get("texture"),
                 "tolerance_mm": self.data["tolerance_mm"], "next": following, "steps": rows,
                 "parent": self.data.get("parent"), "cut": self.data.get("cut"),
                 "look_source": self.data.get("look_source"), "own_design": bool(self.data.get("own_design")),

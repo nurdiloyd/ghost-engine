@@ -955,44 +955,23 @@ private:
         std::vector<double> drawMilliseconds;
         size_t drawMillisecondsNext = 0;
 
-        // THE BUILD'S GRAPH (combined-modelling.md G3, D15; drawn in
-        // EditorUIProjectSceneModellingGraph.cpp): the chosen object's
-        // recipe.json as boxes and wires across the window, in the step map's
-        // place, read only. Its reading is `pipeline.py recipe <object>
-        // --json`, every five seconds while it is shown, on a thread as the
-        // detail is. The groups shown open, by their node's id, and the node
-        // whose card is open ("" none).
-        bool isGraphShown = false;
-        // The graph asked for before the object's detail was read: shown
-        // once it is read and names a recipe, let go when it names none.
-        bool isGraphAsked = false;
-        nlohmann::json graph;
-        bool hasGraph = false;
-        std::string graphProblem;
-        double graphSeconds = 0.0;
-        int graphSeen = 0;
-        int graphVersion = 0;
-        std::chrono::steady_clock::time_point graphReadAt;
-        std::chrono::steady_clock::time_point graphStarted;
-        std::vector<std::string> openGroups;
-        // A set's part entered from the set's graph (combined-modelling.md
-        // D42): the part, the set it was entered from, and how the set's
-        // graph was zoomed and moved, put back when Escape leaves the part;
-        // and the last press on a part's box, whose second one soon after
-        // enters it.
+        // MODELLING'S MAPS (drawn in EditorUIProjectSceneModellingGraph.cpp):
+        // the chosen set's parts as boxes, in its step map's place.
+        bool isPartsShown = false;
+        // A set's part entered from the map of its set's parts
+        // (combined-modelling.md D42): the part, the set it was entered
+        // from, and how that map was zoomed and moved, put back when Escape
+        // leaves the part.
         std::string enteredPart;
         std::string enteredFromSet;
         float enteredZoom = 1.0f;
         float enteredPan = 0.0f;
         float enteredScroll = 0.0f;
-        bool isEnteredViewKept = false;
-        // The box last pressed that a second press opens, a set's part
-        // (D42) or the build's box on the step map (D57), and when.
-        std::string lastPressedPart;
-        std::chrono::steady_clock::time_point lastPressedPartAt;
-        std::string graphCard;
+        // The box last pressed that a second press opens, a set's assemble
+        // on its step map, and when.
+        std::string lastPressedBox;
+        std::chrono::steady_clock::time_point lastPressedBoxAt;
         float graphScroll = 0.0f;
-        float graphCardScroll = 0.0f;
         // The graph zoomed and moved (combined-modelling.md G5): how large it
         // is drawn over the size that fits its map (1), and how far its boxes
         // are moved across from standing in the map's middle (graphScroll is
@@ -1005,9 +984,7 @@ private:
         // every box's corner stands on it, laid out or put there by hand,
         // and every box is as wide as the widest, taken up to it (G7). It is
         // the project map's dots' spacing, which every map draws (D46), so
-        // every box is whole cells of the dots it stands on: the objects'
-        // map's and the step map's since D48 and D53, the recipe's graph's
-        // since D58, which had 16.
+        // every box is whole cells of the dots it stands on.
         static constexpr float MapGrid = 22.0f;
         static constexpr float GraphZoomLeast = 0.4f;
         static constexpr float GraphZoomMost = 4.0f;
@@ -1029,17 +1006,16 @@ private:
         glm::vec2 graphOrigin = glm::vec2(0.0f);
         glm::vec2 graphContent = glm::vec2(0.0f);
         glm::vec4 graphArea = glm::vec4(0.0f);
-        // Where the heading's words and the legend stood last frame (G9):
-        // the map is drawn under both, to the card's edges, so each has the
-        // card's colour behind it and the boxes under it take no pointer.
-        glm::vec4 graphHeadingRect = glm::vec4(0.0f);
+        // Where the legend stood last frame (G9): the map is drawn under it,
+        // so it has the map's colour behind it and the boxes under it take
+        // no pointer.
         glm::vec4 graphLegendRect = glm::vec4(0.0f);
         // The zoom's three buttons, at the card's bottom right (G10).
         glm::vec4 graphZoomRect = glm::vec4(0.0f);
         // Nodes put where the user wants them (combined-modelling.md G6). A
         // place is a box's corner in the map's units: points at the boxes'
         // own size, from where the laid-out graph's corner is. The reading
-        // tells each node's ("at", kept in the object's recipe-map.json); a
+        // tells each node's ("at", kept in steps-map.json or objects-map.json); a
         // move made here (move_graph_node, a box's drag let go) is laid over
         // it until the reading holds it: 0 while the pipeline writes it, 1
         // written, 2 refused, set by the command's thread.
@@ -1080,46 +1056,25 @@ private:
         // buttons, the scale it was drawn at, and the texts it cut and the
         // boxes that overlap (both 0 when it reads whole).
         glm::vec4 graphRect = glm::vec4(0.0f);
-        glm::vec4 graphCardRect = glm::vec4(0.0f);
         nlohmann::json graphBoxes = nlohmann::json::array();
         nlohmann::json graphWires = nlohmann::json::array();
         nlohmann::json graphExtras = nlohmann::json::object();
         int graphShortened = 0;
         int graphOverlaps = 0;
         float graphScale = 1.0f;
-        // The node's card laid out: its lines from the card's content top,
-        // made again only when the node, the reading or the width changes.
-        struct GraphCardLine
-        {
-            std::string text;
-            glm::vec4 color = glm::vec4(1.0f);
-            float scale = 0.0f;
-            float x = 0.0f;
-            float y = 0.0f;
-            float height = 0.0f;
-        };
-        std::vector<GraphCardLine> graphCardLines;
-        std::string graphCardKey;
-        float graphCardContent = 0.0f;
     };
     ModellingPanel modelling;
-    // The build's graph (combined-modelling.md G3): drawn across the map's
-    // place, its node's card beside the box it is of, and what get_state
-    // says of both.
-    // With isSteps, the chosen object's step map, drawn as its build's
-    // graph is (combined-modelling.md D43): a box a step, from the detail.
-    // The build's graph, the step map drawn as it is (D43) or the objects'
-    // map drawn as it is (D45).
-    void DrawModellingGraph(float x, float width, float top, float bottom, bool isSteps = false,
-                            bool isObjects = false);
+    // One of Modelling's maps drawn across the window: the chosen object's
+    // step map (combined-modelling.md D43), a box a step, from the detail;
+    // or, with isObjects, the objects' map (D45) or a set's parts', from the
+    // list.
+    void DrawModellingGraph(float x, float width, float top, float bottom, bool isObjects);
     nlohmann::json ModellingStepsGraph() const;
     nlohmann::json ModellingObjectsGraph();
     void ResetModellingGraphView();
-    void DrawModellingGraphCard(float leftX, float rightX, float top, float bottom);
     nlohmann::json ModellingGraphState() const;
-    // Whether the chosen object's build is a recipe, as its detail reads it:
-    // the build step's node then opens the graph.
-    bool ModellingObjectHasRecipe() const;
+    // Whether an object is a set: another names it as its set.
+    bool IsModellingSet(const std::string& name) const;
     bool isModellingButtonHovered = false;
     void SetModellingPanelShown(bool shown);
     // The Modelling node the workspace shows (D18): another starts its
