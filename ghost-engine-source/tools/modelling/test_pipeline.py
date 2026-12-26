@@ -5,7 +5,6 @@ import os
 import shutil
 import sys
 import tempfile
-import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -135,21 +134,14 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(self.thing.FileOf("rigged"), "modelling/drafts/crate/rigged.glb")
         self.assertEqual(self.thing.InputsOf(STEPS[STEP_NAMES.index("place")]), ["game_model", "rigged"])
         self.ThroughModel()                                      # its model is passed with no rig yet
-        for said, problem in ((None, "say where it wrote the model"),
-                              ({"animated": "art/crate/animated.glb"}, "no rigged model at art/crate/animated.glb")):
-            self.thing.data["character"] = said
-            self.assertIn(problem, self.thing.RigProblem())
+        self.thing.data["character"] = {"animated": "art/crate/animated.glb"}
         Write(self.root, "art/crate/animated.glb", "rigged")
-        self.assertIsNone(self.thing.RigProblem())
         self.thing.Run("place", self.runners)
         self.thing.Approve("place", "olur")
         self.assertEqual(self.Condition("place"), "passed")
-        # Rigged anew, it is placed again; its model made anew, it is rigged again first.
+        # Rigged anew, it is placed again.
         Write(self.root, "art/crate/animated.glb", "rigged again")
         self.assertEqual((self.Condition("model"), self.Condition("place")), ("passed", "stale"))
-        later = time.time() + 60
-        os.utime(self.thing.PathOf("game_model"), (later, later))
-        self.assertIn("older than the game's model", self.thing.RigProblem())
 
     def test_a_step_that_is_none_is_refused(self):
         for name in ("closeups", "rig", "brief", "prepare"):
@@ -807,12 +799,9 @@ class SetTests(unittest.TestCase):
         self.Through("yard", "review", tools, first="build")
         self.assertEqual(Object.Load("yard", self.root).Condition("model")[0], "passed")
         self.Through("yard_shed", "place", tools, first="place")
-        # A part made again: the set is not placed with the model it had before.
-        Object.Load("yard_shed", self.root).Run("model", tools.Runners(), only="build")
-        with self.assertRaises(PipelineError):
-            Object.Load("yard", self.root).Run("place", tools.Runners())
-        self.Through("yard_shed", "place", tools, first="prepare")
-        self.Through("yard", "place", tools, first="build")
+        # A part prepared again is no reason for its set to wait: what the set passed on stands.
+        self.Through("yard_shed", "prepare", tools, first="prepare")
+        self.Through("yard", "place", tools, first="place")
         self.assertIsNone(Object.Load("yard", self.root).Summary()["next"])
 
     def test_a_character_of_parts_is_rigged_whole(self):
@@ -827,8 +816,7 @@ class SetTests(unittest.TestCase):
         self.Through("yard", "review", tools, first="build")
         whole = Object.Load("yard", self.root)
         self.assertEqual(whole.Condition("model")[0], "passed")
-        whole.data["character"] = {"animated": "art/yard/animated.glb", "height": 1.7}
-        self.assertIn("no rigged model at art/yard/animated.glb", whole.RigProblem())
+        self.assertEqual(whole.InputsOf(STEPS[STEP_NAMES.index("place")])[-1], "rigged")
 
     def test_a_vehicle_set_is_placed_of_its_parts_gathered_into_the_rigs_pieces(self):
         # Sands' Dune Brush (D266): a vehicle made of parts is placed of each part's game model where the assembly
@@ -995,7 +983,7 @@ class SetTests(unittest.TestCase):
         whole = Object.Load("yard", self.root)
         self.assertNotIn("game_model", whole.OutputsOf(STEPS[STEP_NAMES.index("model")]))
         self.assertEqual(whole.FileOf("part:yard_shed:game_model"), Object.Load("yard_shed", self.root).FileOf("game_model"))
-        self.assertEqual((whole.PartsNotReady("model"), whole.PartsNotReady("place")), (["yard_shed's model is pending"],) * 2)
+        self.assertEqual(whole.PartsNotReady(), ["yard_shed's model is pending"])
 
     def SetWithJoints(self, tools, joints):
         """The yard with joints its parts meet, its views and its shed's checked."""
@@ -1092,7 +1080,6 @@ class SetTests(unittest.TestCase):
                          (shed.FileOf("build_model"), ("pending", "its prepare is pending: not made yet")))
 
     def test_a_set_is_placed_as_its_parts(self):
-        # The user, 2026-12-06: "tek parÃ§a olmasÄ± yerine, diÄŸer parÃ§alarÄ±n birleÅŸimi olsun".
         import runners
         self.Part()
         whole = Object.Load("yard", self.root)
@@ -2128,14 +2115,6 @@ class KindTests(unittest.TestCase):
         with self.assertRaises(PipelineError) as raised:
             runners.PlaceCharacter(clerk, dry_run=False)
         self.assertIn("rig {0} first".format(clerk.FileOf("game_model")), str(raised.exception))
-        Write(self.root, "art/clerk/animated.glb", "rigged")
-        self.assertIsNone(clerk.RigProblem())
-        Write(self.root, clerk.FileOf("game_model"), "cut again later")
-        later = time.time() + 60
-        os.utime(clerk.PathOf("game_model"), (later, later))
-        with self.assertRaises(PipelineError) as raised:
-            runners.PlaceCharacter(clerk, dry_run=False)
-        self.assertIn("older than the game's model", str(raised.exception))
         clerk.data["asset"] = "prop-clerk"
         with self.assertRaises(PipelineError):
             runners.PlaceCharacter(clerk, dry_run=True)

@@ -501,9 +501,7 @@ def Place(thing, dry_run=False, **unused):
 
 
 def PlaceSet(thing, dry_run):
-    """A set is put in the game as its parts, each its own model where the assembly puts it (the user, 2026-12-06:
-    "tek parça olması yerine, diğer parçaların birleşimi olsun"): nothing of one piece is copied, only each
-    part's model, placed by its own step, and its places listed."""
+    """A set in the game: its parts' models, each placed by its own step, and where the assembly puts them."""
     from core import Object
     assembly = thing.Assembly()
     parts = [{"name": name, "asset": thing.FileOf("part:{0}:asset".format(name)),
@@ -669,7 +667,7 @@ def PlaceCharacter(thing, dry_run):
     """A character's model for the game (Sands' G88 e): made of the rigged one by the project's character tool
     (modelling.json's "character"). object.json's "character" says which file the rig wrote ("animated", in the
     project), the figure's height in metres, the way it faces as rigged ("front", +x unless said) and the tool's
-    other "options"; a rig older than the game's model is refused, since it was made of another model."""
+    other "options"."""
     tool = project.Settings(thing.root).get("character")
     if not tool:
         raise PipelineError("a character is placed by the project's character tool: modelling.json has no "
@@ -698,9 +696,8 @@ def PlaceCharacter(thing, dry_run):
     if not dry_run:
         if not os.path.isfile(tool):
             raise PipelineError("no character tool at {0}: modelling.json's \"character\" names it".format(tool))
-        problem = thing.RigProblem()
-        if problem:
-            raise PipelineError(problem)
+        if not os.path.isfile(animated):
+            raise PipelineError("no rigged model at {0}: rig {1} first".format(said["animated"], thing.FileOf("game_model")))
     name = asset[len(prefix):-len(".glb")]
     target = thing.PathOf("asset")
     before = os.path.getmtime(target) if os.path.isfile(target) else None

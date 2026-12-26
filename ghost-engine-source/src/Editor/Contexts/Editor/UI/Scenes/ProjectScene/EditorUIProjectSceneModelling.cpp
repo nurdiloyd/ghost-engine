@@ -1514,8 +1514,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         "user's word, given once they have seen it. At position, or beside an object of the scene (past its side "
         "by the model's length), turned about up by turn degrees. A set is put as its parts, each its own model, "
         "children of one empty object, or with loose at the top of the scene each named after it, where the set's "
-        "assembly puts them (each part's model must be placed already); its place step copies no model of one piece "
-        "and waits for the user's word. parts true puts a set's parts without running its place step. A model "
+        "assembly puts them (each part's model must be placed already). parts true puts a set's parts without running its place step. A model "
         "marked a wall (pipeline.py wall) gets a box Collider of its size beside it, \"<its object> Wall\". With "
         "body (its kind's place.body: mesh or convexHull) each model put carries a Collider of its own shape on "
         "layer, so it is met as it is drawn, and a wall's box goes on wallLayer, which a game may keep for what "
@@ -1613,8 +1612,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
             std::vector<PlacedPart> parts;
             std::string mesh;
             std::string problem = status.problem;
-            // A set is put as its parts (the user, 2026-12-06): its place
-            // step runs, copying nothing of one piece, and its parts follow.
+            // A set is put as its parts, once its place step has run.
             bool isSet = problem.empty() && !status.json.value("parent", nlohmann::json()).is_string() &&
                          !status.json.value("parts", nlohmann::json::array()).empty();
             if (problem.empty() && !apart)
@@ -4710,9 +4708,7 @@ void EditorUIProjectScene::UpdateModellingView()
         }
         size = modelling.detail.value("size", nlohmann::json::array());
     }
-    // A set's place is its parts' (the user, 2026-12-06: "tek parça olması
-    // yerine, diğer parçaların birleşimi olsun"): its parts' builds shown
-    // where its assembly puts them, not a model of one piece.
+    // A set's place shows its parts' builds where its assembly puts them.
     bool isSetsPlace = step == "place" && canShow && modelling.hasDetail &&
                        StringOf(modelling.detail, "name") == modelling.chosenObject &&
                        !modelling.detail.value("parent", nlohmann::json()).is_string() &&
