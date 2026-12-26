@@ -26,7 +26,8 @@
 // ends (RestartThroughSteamIfNeeded), as Valve asks of a game sold on Steam. A
 // development player never does: run_export and the editor start it
 // themselves, and it tells Steam its app by the environment, as a
-// steam_appid.txt beside it would.
+// steam_appid.txt beside it would. One that Steam started, as a team's own app
+// (a Playtest), stays the app Steam says it is.
 //
 // Every call is the main thread's. Windows only; elsewhere each does nothing.
 namespace SteamPlatform
