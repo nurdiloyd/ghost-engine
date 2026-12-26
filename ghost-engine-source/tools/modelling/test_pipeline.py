@@ -921,8 +921,8 @@ class SetTests(unittest.TestCase):
         whole = Object.Load("yard", self.root)
         whole.PlacePart("yard_shed", (5.0, 1.0, 0.0), 90)
         self.assertEqual(whole.Joints(), {"kerb_height": 0.06, "bed_height": 0.02})
-        # A build script that takes no joints is a mend for Codex, and so is one that reports a joint off the set's.
-        for numbers, said in (({"tris": 900, "ngons": 0}, "mend for Codex"),
+        # A build script that takes no joints is refused, and so is one that reports a joint off the set's.
+        for numbers, said in (({"tris": 900, "ngons": 0}, "to read --match"),
                               ({"tris": 900, "ngons": 0, "match": {"kerb_height": 0.05, "bed_height": 0.02}},
                                "kerb_height: 0.05 where the set's joints say 0.06")):
             tools.numbers = numbers

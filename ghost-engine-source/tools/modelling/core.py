@@ -1079,7 +1079,7 @@ class Object:
         meets as it is on the model it made) and met each it reports within the object's tolerance."""
         took = numbers.get("match")
         if not isinstance(took, dict):
-            return ["its build script took no joints (no \"match\" in its numbers): its match mode is a mend for Codex"]
+            return ["its build script took no joints (no \"match\" in its numbers): it is to read --match"]
         joints = self.SetJoints()
         tolerance = self.data["tolerance_mm"] / 1000.0
         return ["{0}: {1} where the set's joints say {2}".format(key, took[key], joints[key]) for key in sorted(joints)
