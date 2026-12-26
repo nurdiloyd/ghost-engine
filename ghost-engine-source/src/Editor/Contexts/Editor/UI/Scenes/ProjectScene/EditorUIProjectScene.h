@@ -703,7 +703,7 @@ private:
                 // A filled rectangle: a code block's ground, a table's rule, a
                 // list's bullet.
                 Fill,
-                // A small button: the review's modes, a picture
+                // A small button: a picture
                 // opened over the viewport (its action show_modelling_panel's
                 // arguments), or the user's press on the pipeline (M4 c: run,
                 // approve, pick, note, a form's).
@@ -713,12 +713,11 @@ private:
                 // the field, and the press Enter makes.
                 Input
             };
-            // What lies over a picture: a set's parts' boxes, or the review's sheet and model wiped or blended.
+            // What lies over a picture: a set's parts' boxes.
             enum class Overlay
             {
                 None,
-                Cuts,
-                Wipe
+                Cuts
             };
             struct Cut
             {
@@ -737,7 +736,7 @@ private:
             std::string condition;
             // A Picture's file: its full path, its path as the object lists it
             // (which show_modelling_panel's picture names), the version the
-            // object reads (its time), and its size in pixels (a review's half).
+            // object reads (its time), and its size in pixels.
             std::string picturePath;
             std::string pictureRelative;
             std::string pictureVersion;
@@ -763,7 +762,6 @@ private:
             std::string problem;
             double loadSeconds = 0.0;
             std::string path;
-            int crop = 0;
             int maxSide = 0;
             std::chrono::steady_clock::time_point lastDrawn;
         };
@@ -773,21 +771,12 @@ private:
         // by path and version: read when the card is laid out.
         std::map<std::string, std::pair<int, int>> pictureSizes;
         std::map<std::string, std::string> texts;
-        // How the pictures are shown: the review's mode and where its wipe
-        // stands, and the picture opened over the viewport.
-        std::string reviewMode = "wipe";
-        float wipeAt = 0.5f;
-        bool isDraggingWipe = false;
+        // The picture opened over the viewport.
         bool hasOpenPicture = false;
         Line openPicture;
         // The pointer this frame, for the card's pictures and buttons.
         bool isLeftDown = false;
         bool isLeftPressed = false;
-        // The card's rounded clip while its lines are drawn, to put back after
-        // a wipe clips a picture; none over the viewport.
-        bool hasCardClip = false;
-        glm::vec4 cardClip = glm::vec4(0.0f);
-        float cardClipRadius = 0.0f;
         // The user's presses (M4 c): each through the same function as its
         // command (approve_model_step, note_model_step, run_model_step,
         // new_model, new_model_part), answered on a thread; the newest kept,
@@ -1123,8 +1112,8 @@ private:
     // card's left and its content's top.
     void LayOutModellingDetail(float textX, float textWidth);
     // What the step shown has to see (M4 b): its pictures, its brief
-    // as text; laid out from y on. With isLookAlone, the review's look
-    // beside the model and nothing else.
+    // as text; laid out from y on. With isLookAlone, the look the model is
+    // made to and nothing else.
     void LayOutModellingStepView(const nlohmann::json& step, float textX, float textWidth, float& y,
                                  bool isLookAlone = false);
     // A brief as text: headings, paragraphs, lists,
@@ -1135,8 +1124,7 @@ private:
     const std::string& ModellingFileText(const std::string& path, const std::string& version);
     // The texture of a picture, asked for while it is drawn: read on a thread
     // the first time, null until it has been.
-    const ModellingPanel::Picture* ModellingPictureFor(const std::string& path, const std::string& version, int crop,
-                                                       int maxSide);
+    const ModellingPanel::Picture* ModellingPictureFor(const std::string& path, const std::string& version, int maxSide);
     // Takes in the pictures read since the last frame, starts the ones asked
     // for, and lets go of those not drawn for a while. Every frame.
     void UpdateModellingPictures();
@@ -1144,13 +1132,13 @@ private:
     void DrawModellingPicture(const ModellingPanel::Line& laid, float x, float y, float width, float height, int maxSide);
     // A picture of the pipeline shown small (project-flow.md M5 b): fitted
     // whole in the box over a plain fill, read on a worker at a size a little
-    // over the box's; a review's model half alone when isReviewModel. Answers
+    // over the box's. Answers
     // whether it is drawn (a fill and nothing more while it is read).
-    bool DrawModellingThumb(const std::string& path, const std::string& version, bool isReviewModel, float x, float y,
-                            float width, float height);
+    bool DrawModellingThumb(const std::string& path, const std::string& version, float x, float y, float width,
+                            float height);
     // The picture a step's card shows, of the chosen object's detail: its
-    // path in full and from the worktree's root, its version, and whether it
-    // is a review's model half; null when the step has none.
+    // path in full and from the worktree's root, its version; null
+    // when the step has none.
     nlohmann::json ModellingStepPicture(const nlohmann::json& step) const;
     void DrawModellingButtonLine(const ModellingPanel::Line& laid, float x, float y, bool isPointerOverCard);
     void DrawModellingInputLine(const ModellingPanel::Line& laid, float x, float y);

@@ -202,7 +202,7 @@ def CutLook(thing, dry_run=False):
 
 # ---- views: the look from up to three other sides, one draw of them at 4K, each cut out of it
 def SheetLayout(prompt_path):
-    """How a sheet drawn from this prompt lays its views (review-sheet.py's Layout): the views it asks for, one a
+    """How a sheet drawn from this prompt lays its views (sheetviews.Layout): the views it asks for, one a
     line, in one row; or, a prompt written before 2026-12-26, eight in four columns when it asks for the bottom
     plan, else six in three."""
     import sheetviews
@@ -411,65 +411,6 @@ def WriteJoints(thing, dry_run=False):
         with open(path, "w", encoding="utf-8", newline="\n") as file:
             file.write(json.dumps(joints, indent=1, sort_keys=True) + "\n")
     return path
-
-
-# ---- review: review-sheet.py (beside the pipeline), the sheet's views beside the model
-def Lay(thing, model):
-    """Where a model lies on the overall sheet's views (sheetviews.Lay), kept as the drafts' check/laid.json for the
-    review to put its pictures there; a sheet whose views cannot be read leaves none, and the review finds them
-    itself."""
-    import sheetviews
-    report = thing.PathOf("laid")
-    if os.path.exists(report):
-        os.remove(report)
-    try:
-        return sheetviews.Lay(model, thing.PathOf("sheet_full"), thing.data["size"], report=report,
-                              blender=Blender(thing.root), drawn_threshold=thing.data.get("drawn", sheetviews.DRAWN),
-                              hole_differs=thing.data.get("hole_differs"), solid=thing.data.get("solid", False),
-                              hidden=thing.data.get("hidden_views", []), layout=thing.data.get("sheet_layout"))
-    except (SystemExit, ValueError, IndexError) as error:
-        print("the model was not laid on the sheet: {0}".format(str(error) or type(error).__name__))
-        return None
-
-
-def ReviewViews(thing, model, dry_run=False):
-    """How review-sheet.py renders and lays the object's views, as its arguments: from where each view sees the
-    model, and where it lies there (Lay)."""
-    views = []
-    if not dry_run:
-        Lay(thing, model)
-    if os.path.exists(thing.PathOf("laid")):
-        views = ["--laid", thing.PathOf("laid")]
-    if thing.data.get("kind") == "vehicle":
-        views.append("--vehicle")
-    if thing.data.get("hidden_views"):
-        views += ["--hidden"] + list(thing.data["hidden_views"])
-    if thing.data.get("sheet_layout"):
-        views += ["--layout", thing.data["sheet_layout"]]
-    return views
-
-
-def Review(thing, dry_run=False, angle=None, **unused):
-    """The model beside the look (beside.py), and beside the views."""
-    tool = project.Tool("review-sheet.py")
-    model = thing.PathOf("build_model")
-    numbers = {"angles": BesideLook(thing, model, angle, dry_run)}
-    Call(thing, "review", [sys.executable, "-I", tool, "--model", model, "--sheet", thing.PathOf("sheet"),
-                           "--out", thing.PathOf("review")] +
-         ReviewViews(thing, model, dry_run), dry_run)
-    return numbers
-
-
-def BesideLook(thing, model, angles, dry_run=False):
-    """The look and the model side by side (review_look), the model turned as its agent says (run model --angle),
-    else as it was the last time, else to its front quarter.  Answers the angles."""
-    angles = angles or thing.StateOf("model").get("numbers", {}).get("angles") or [[-35.0, 15.0]]
-    command = [sys.executable, "-I", project.Tool("beside.py"), "--model", model, "--look", thing.PathOf("original"),
-               "--out", thing.PathOf("review_look"), "--blender", Blender(thing.root)]
-    for angle in angles:
-        command += ["--angle"] + [repr(float(value)) for value in angle]
-    Call(thing, "review", command, dry_run)
-    return angles
 
 
 # ---- place: the game's model into the game's assets; the scene is placed by hand, in an editor
@@ -704,5 +645,5 @@ def PlaceCharacter(thing, dry_run):
 
 
 # Each step's tool; the design's and the model's, by what each makes (core.MAKES).
-RUNNERS = {"brief": Brief, "look": Look, "views": Views, "build": Build, "review": Review,
+RUNNERS = {"brief": Brief, "look": Look, "views": Views, "build": Build,
            "prepare": Prepare, "place": Place}

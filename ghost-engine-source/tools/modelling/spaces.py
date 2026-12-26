@@ -45,10 +45,8 @@ def Detail(thing, jobs=None):
     for row in summary["steps"]:
         step = STEPS[STEP_NAMES.index(row["step"])]
         files = []
-        # What it makes, what else is shown of it when it is there, and the model and pictures it reads.
+        # What it makes, and the model and pictures it reads.
         keys = list(thing.OutputsOf(step))
-        keys += [key for key in {"model": ["review_look"]}.get(step.name, [])
-                 if os.path.isfile(thing.PathOf(key))]
         keys += [key for key in thing.InputsOf(step)
                  if key in ("look", "sheet", "build_model", "game_model") and key not in keys]
         made = len(thing.OutputsOf(step))

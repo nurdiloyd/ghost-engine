@@ -421,24 +421,6 @@ namespace
         return property;
     }
 
-    // How the review's sheet and model are shown (the browser app's wipe).
-    nlohmann::json ReviewModeProperty()
-    {
-        nlohmann::json property = Property("string", "How the review shows the sheet and the model: wiped at a line, "
-                                                     "the model blended over the sheet, or either alone.");
-        property["enum"] = {"wipe", "blend", "sheet", "model"};
-        return property;
-    }
-
-    nlohmann::json WipeProperty()
-    {
-        nlohmann::json property = Property("number", "Where the review's wipe line stands across it, 0 to 1, or how "
-                                                     "much of the model a blend shows.");
-        property["minimum"] = 0.0;
-        property["maximum"] = 1.0;
-        return property;
-    }
-
     std::string Trimmed(const std::string& text)
     {
         size_t first = text.find_first_not_of(" \t\r\n");
@@ -1434,9 +1416,9 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         {{"object", Property("string", "The object's name, as list_models names it.")},
          {"step", StepProperty("The step to run.")},
          {"only", {{"type", "string"},
-                   {"enum", {"brief", "look", "views", "build", "review", "prepare", "rig"}},
+                   {"enum", {"brief", "look", "views", "build", "prepare", "rig"}},
                    {"description", "One of the step's makes alone: the design's brief or its look (drawn, with "
-                                   "spend); the model's views (drawn, with spend), its build, its review, prepare, "
+                                   "spend); the model's views (drawn, with spend), its build, prepare, "
                                    "the model the game draws, or rig, its rigged model taken in. All "
                                    "the pipeline makes for nothing when left out."}}},
          {"spend", Property("boolean", "Let a drawing step draw, which costs money: only on the user's go-ahead.")}},
@@ -1510,7 +1492,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
     placeModel.name = "place_model";
     placeModel.description =
         "Put an object of the modelling pipeline into the open scene: its place step copies its game model into "
-        "the project's models (once its review has passed), then it is made as create_object makes an object, a "
+        "the project's models (once its model has passed), then it is made as create_object makes an object, a "
         "MeshRenderer of the model, one undo step, saved at once, and selected; its place step then waits for the "
         "user's word, given once they have seen it. At position, or beside an object of the scene (past its side "
         "by the model's length), turned about up by turn degrees. A set is put as its parts, each its own model, "
@@ -1871,7 +1853,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         "editor's own, a grey floor under a plain sun and sky, drawn in the Scene view in the game's place "
         "(modelling-pipeline.md D8), never in the game's world, so nothing is written into scene.json or the project, "
         "the game's objects, selection and Scene camera stay as they were, and no undo step is made. Its built model "
-        "(once its build has run, before or after its review), at the stage's middle or at position, raised until it "
+        "(once its build has run), at the stage's middle or at position, raised until it "
         "stands on the floor when it goes below it (lifted, metres), turned about "
         "up by turn degrees; a set with parts true shows its parts' builds where its assembly puts them. model names "
         "a GLB file to show instead of the object's build (the modelling panel's, from the open project's folder), "
@@ -2231,8 +2213,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         "too. wire draws its triangles' edges over the model and textures false draws it in one plain grey, as the stage's "
         "two buttons do. picture opens one of the step's pictures over the map beside the card, by its path as the step lists "
         "it, as a click on it does (\"\" or Escape shuts it); "
-        "review shows the review's sheet and model wiped, blended or alone, wipe "
-        "where its line stands. parts true shows the chosen set's parts as boxes in its step map's place, as a "
+        "parts true shows the chosen set's parts as boxes in its step map's place, as a "
         "double click on its model step's box does (false, Escape or the top bar's path go back); enter goes into "
         "one (D42), as a click on its box does: the part chosen, its steps shown; leave, as Escape there does, comes "
         "back to the map of the set's parts as it was zoomed and moved. graphSelected chooses boxes together, as a "
@@ -2249,8 +2230,6 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                 {"step", ShownStepProperty()},
                 {"picture", Property("string", "A picture of the step shown, by its path as the step lists it, to open over "
                                                "the viewport; \"\" shuts the one open.")},
-                {"review", ReviewModeProperty()},
-                {"wipe", WipeProperty()},
                 {"stage", {{"type", "string"},
                            {"enum", {"card", "map"}},
                            {"description", "Where the model stage stands while a model is on view: at the step "
@@ -2280,7 +2259,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         bool shown = args.contains("show") ? args["show"].get<bool>() : !modelling.isOpen;
         // Anything chosen in it keeps it open, or opens it.
         if (args.contains("object") || args.contains("step") || args.contains("picture") ||
-            args.contains("review") || args.contains("wipe") || args.contains("stage") || args.contains("wire") ||
+            args.contains("stage") || args.contains("wire") ||
             args.contains("textures") || args.contains("node") ||
             args.contains("parts") || args.contains("graphZoom") || args.contains("graphAt") || args.contains("graphSelected") ||
             args.contains("enter") || args.contains("leave"))
@@ -2504,14 +2483,6 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                 modelling.graphPan = 0.0f;
                 modelling.graphScroll = 0.0f;
             }
-        }
-        if (args.contains("review"))
-        {
-            modelling.reviewMode = args["review"].get<std::string>();
-        }
-        if (args.contains("wipe"))
-        {
-            modelling.wipeAt = args["wipe"].get<float>();
         }
         if (args.contains("picture"))
         {
@@ -3037,17 +3008,13 @@ void EditorUIProjectScene::DrawModellingWorkspace(int win_w, int win_h, int topO
     bool pressedEscape = pressedEscapeAnywhere && !BendGUI::IsAnyInputActive();
     modelling.wasEscapeDown = isEscapeDown;
 
-    // The pointer's press, read once a frame for the card's pictures (the
-    // review's wipe, a set's cut).
+    // The pointer's press, read once a frame for the card's pictures (a
+    // set's cut).
     bool isLeftDown = Input::Editor::IsMouseDown(MouseButton::Left);
     bool isLeftPressed = isLeftDown && !modelling.wasLeftDown;
     modelling.wasLeftDown = isLeftDown;
     modelling.isLeftDown = isLeftDown;
     modelling.isLeftPressed = isLeftPressed;
-    if (!isLeftDown)
-    {
-        modelling.isDraggingWipe = false;
-    }
 
     // The model stage (M5 c), while a model is on view for the step open.
     bool hasStage = !modelling.viewedKey.empty() && !hasForm && hasCard && !isObjectsMap;
@@ -3886,11 +3853,6 @@ void EditorUIProjectScene::DrawModellingDetail(float x, float width, float top, 
 
     float contentHeight = modelling.detailContentHeight + inset * 2.0f;
     BendGUI::BeginScrollView(x, top, width, height, modelling.detailScroll, std::max(contentHeight, height));
-    // The card's clip, as BeginSidePanelCard set it, for a wipe to put back.
-    modelling.hasCardClip = true;
-    modelling.cardClip = glm::vec4(x + Theme::StrokeRegular, top + Theme::StrokeRegular, width - Theme::StrokeRegular * 2.0f,
-                                   height - Theme::StrokeRegular * 2.0f);
-    modelling.cardClipRadius = Theme::RadiusPanel - Theme::StrokeRegular;
     bool isPointerOverCard = BendGUI::IsPointerOver(x, top, width, height);
     float originY = top + inset + modelling.detailScroll;
     modelling.cardShown = nlohmann::json::array();
@@ -3924,9 +3886,8 @@ void EditorUIProjectScene::DrawModellingDetail(float x, float width, float top, 
                                                  {"rect", {x + laid.x, lineTop, laid.width, laid.height}}});
             }
             // A click opens it over the viewport, and on the one open shuts
-            // it; the review's is dragged instead, and opened by its button,
-            // and a set's look takes a box dragged (DrawModellingPicture).
-            if (laid.overlay != Line::Overlay::Wipe && StringOf(laid.action, "kind") != "cut" &&
+            // it; a set's look takes a box dragged (DrawModellingPicture).
+            if (StringOf(laid.action, "kind") != "cut" &&
                 modelling.isLeftPressed && isPointerOverCard &&
                 BendGUI::IsPointerOver(x + laid.x, lineTop, laid.width, laid.height))
             {
@@ -3971,7 +3932,6 @@ void EditorUIProjectScene::DrawModellingDetail(float x, float width, float top, 
     }
     BendGUI::EndScrollView();
     EndSidePanelCard();
-    modelling.hasCardClip = false;
     if (!clickedStep.empty())
     {
         Contexts::Get<CommandRegistry>()->Execute("show_modelling_panel", {{"step", clickedStep}}, "click");

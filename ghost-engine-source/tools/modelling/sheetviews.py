@@ -1,40 +1,17 @@
-"""The overall sheet's views read, and where a model lies on them (modelling-pipeline.md; made in Sands, its plan
-D244, G82 b).
+"""The overall sheet's views read (modelling-pipeline.md; made in Sands, its plan D244, G82 b).
 
 The overall sheet's orthographic views (front, left, back, right, the top plan and, on a sheet drawn since
 2026-12-20, the bottom plan) are found on its full-size draft, each one's scale read off its own size (an
 elevation's height is the object's height, a plan's width its length): Calibrate, which the
-build script's profiles read.  `Outline` reads half widths of a round part off one view at heights, for a build script's lathe (pipeline.py outline).
-
-`Lay` finds where a model stands on the sheet, for the review to put its picture there: the model is rendered in
-Blender as a flat silhouette from each view's direction at that view's own scale, laid on it (standing on its
-ground line, centred, then nudged a few pixels to where it fits best), and which end the sheet calls its left is
-read from which way round fits.  It judges nothing.
+build script's profiles read.  `Outline` reads half widths of a round part off one view at heights, for a build
+script's lathe (pipeline.py outline).
 """
-import importlib.util
-import json
 import math
-import os
-import subprocess
-import sys
-import tempfile
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
 # The orthographic views, in the sheet's order: the elevations and the plans, the bottom plan on a sheet drawn since
 # 2026-12-20 (modelling-pipeline.md D11).
 ELEVATIONS = ["front", "left", "back", "right", "top", "bottom"]
 PLANS = ("top", "bottom")
-# From the model towards the camera and the camera's up, the model facing +Y (north), as review-sheet.py's: the top
-# plan with the front at its bottom, the bottom plan with the front at its top, each with the left end on the left.
-DIRECTIONS = {
-    "front": ((0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
-    "left": ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0)),
-    "back": ((0.0, -1.0, 0.0), (0.0, 0.0, 1.0)),
-    "right": ((-1.0, 0.0, 0.0), (0.0, 0.0, 1.0)),
-    "top": ((0.0, 0.0, 1.0), (0.0, -1.0, 0.0)),
-    "bottom": ((0.0, 0.0, -1.0), (0.0, 1.0, 0.0)),
-}
 DRAWN = 60            # a pixel differs from the background by more than this (summed over R, G, B): drawn
 FLAT = 3.0            # an elevation this many times wider than high takes its scale from its width ...
 FEW_ROWS = 150        # ... when it is drawn fewer pixels high than this: a pixel of it is more than 0.7 % of it
@@ -46,99 +23,179 @@ PALE_PLAN = 30        # ... or lighter than the background by this much (R + G +
 CLOSE = 3             # pixels an elevation's mask is closed by before its pale holes are filled
 HOLE_PALE = 25        # a hole inside an elevation this much lighter, or more coloured, than the background on the
                       # mean is drawn, only pale (a highlight, a glow): filled
-SCALES = [0.9 + 0.01 * step for step in range(21)]   # the plan's scale is fitted within these
-NUDGE = 0.015         # the most the model is nudged to fit, as a share of the view's size
 MARGIN = 40           # pixels round each view's box
 MARGIN_PLAN = 100     # ... and round the plan's, whose box can miss a pale end (the Sand Kart's white nozzle)
 THIN = 100            # a thin part's pixels differ less than EXTENT: a 6 px antenna's edges are soft
 WHOLE_REACH = 0.7     # metres: how far a solid object's strongly drawn parts reach over its pale ones (a
                       # building's screen band, 1.25 m high, between its cap and its walls)
 WHOLE_CLOSE = 0.3     # metres: the gaps a solid object's drawing is closed over (its pale band's sky)
+# The older sheets' layouts (modelling-pipeline.md D11): how many columns their two rows have and their views in
+# reading order.  A sheet drawn before 2026-12-20 is "3x2", six views; one drawn until 2026-12-26 is "4x2", eight:
+# the four elevations over the top and bottom plans and a three-quarter view from the front and one from the back.
+# One drawn since is one row of up to MOST_VIEWS orthographic views, its layout their names in order.
+LAYOUTS = {
+    "3x2": (3, ["front", "left", "back", "right", "top", "threequarter"]),
+    "4x2": (4, ["front", "left", "back", "right", "top", "bottom", "threequarter", "rearquarter"]),
+}
+ORTHOGRAPHIC = [view for view in LAYOUTS["4x2"][1] if view not in ("threequarter", "rearquarter")]
+MOST_VIEWS = 3
 
 
-# Inside Blender ------------------------------------------------------------------------------------------------
-
-def RenderSilhouettes(model, folder, request_path):
-    """Each view a flat white silhouette on transparency, at the pixels a metre and the size asked."""
-    import bpy
-    from mathutils import Matrix, Vector
-
-    with open(request_path, encoding="utf-8") as file:
-        request = json.load(file)
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=model)
-    scene = bpy.context.scene
-    meshes = [obj for obj in scene.objects if obj.type == "MESH"]
-    points = [obj.matrix_world @ vertex.co for obj in meshes for vertex in obj.data.vertices]
-    low = Vector([min(point[axis] for point in points) for axis in range(3)])
-    high = Vector([max(point[axis] for point in points) for axis in range(3)])
-    middle = (low + high) / 2.0
-    scene.render.engine = "BLENDER_WORKBENCH"
-    scene.display.shading.light = "FLAT"
-    scene.display.shading.color_type = "SINGLE"
-    scene.display.shading.single_color = (1.0, 1.0, 1.0)
-    scene.display.render_aa = "OFF"
-    scene.render.film_transparent = True
-    scene.view_settings.view_transform = "Standard"
-    camera_data = bpy.data.cameras.new("Camera")
-    camera_data.type = "ORTHO"
-    camera = bpy.data.objects.new("Camera", camera_data)
-    scene.collection.objects.link(camera)
-    scene.camera = camera
-    answer = {"low": list(low), "high": list(high)}
-    for name, wanted in request["views"].items():
-        toward, up_hint = (Vector(value) for value in DIRECTIONS[wanted["direction"]])
-        forward = -toward
-        right = forward.cross(up_hint).normalized()
-        up = right.cross(forward)
-        camera_data.ortho_scale = max(wanted["width"], wanted["height"]) / wanted["pixelsPerMetre"]
-        camera_data.clip_end = 100.0
-        camera.matrix_world = Matrix.Translation(middle + toward * 20.0) @ Matrix((right, up, -forward)).transposed().to_4x4()
-        scene.render.resolution_x = wanted["width"]
-        scene.render.resolution_y = wanted["height"]
-        scene.render.filepath = os.path.join(folder, name.replace(":", "-") + ".png")
-        bpy.ops.render.render(write_still=True)
-    with open(os.path.join(folder, "silhouettes.json"), "w", newline="\n") as file:
-        json.dump(answer, file)
-
-
-# Outside -------------------------------------------------------------------------------------------------------
-
-def Blender():
-    import project
-    return project.Blender()
-
-
-REVIEW_SHEET = {}
-
-
-def ReviewSheet():
-    """review-sheet.py's functions and names (beside this file), loaded once."""
-    if not REVIEW_SHEET:
-        spec = importlib.util.spec_from_file_location("review_sheet_views", os.path.join(HERE, "review-sheet.py"))
-        with open(spec.origin, encoding="utf-8") as file:
-            source = file.read()
-        # Only its functions: the file runs Main() when it is loaded.
-        namespace = {"__name__": "review_sheet_views"}
-        exec(compile(source.replace("\nMain()\n", "\n"), spec.origin, "exec"), namespace)
-        REVIEW_SHEET.update(namespace)
-    return REVIEW_SHEET
-
-
-def SheetViews(sheet, hidden=(), layout=None):
-    """review-sheet.py's view finding, the boxes in the sheet's order (ViewsOf names them), None for
-    a view the object's set hides."""
-    return ReviewSheet()["SheetViews"](sheet, hidden, layout)
-
-
-def ViewsOf(boxes, layout=None):
-    """The views of the boxes SheetViews found, in the sheet's order (review-sheet.py's Layout)."""
-    return ReviewSheet()["ViewsOf"](boxes, layout)
+def Layout(layout):
+    """A layout's rows, its columns and its views in reading order."""
+    if layout in LAYOUTS:
+        return (2,) + LAYOUTS[layout]
+    views = layout.split(",")
+    if not 1 <= len(views) <= MOST_VIEWS or len(set(views)) != len(views) or not set(views) <= set(ORTHOGRAPHIC) or \
+            set(views) <= set(PLANS):
+        raise SystemExit("no layout '{0}': one is up to {1} of {2}, an elevation among them, or {3}".format(
+            layout, MOST_VIEWS, ", ".join(ORTHOGRAPHIC), " or ".join(LAYOUTS)))
+    return 1, len(views), views
 
 
 def LayoutNamed(layout):
-    """A layout as it was named, refused when it is none (review-sheet.py's Layout)."""
-    return ReviewSheet()["LayoutNamed"](layout)
+    """The layout as it was named, once it is one."""
+    Layout(layout)
+    return layout
+
+
+def ViewsOf(boxes, layout=None):
+    """The views of a sheet whose boxes SheetViews found, in its order: its layout's, or, with none said, those of
+    the older layout with as many."""
+    if layout is not None:
+        return Layout(layout)[2]
+    for _, views in LAYOUTS.values():
+        if len(views) == len(boxes):
+            return views
+    raise SystemExit("a sheet of {0} views: it is drawn in none of the layouts ({1})".format(
+        len(boxes), ", ".join(LAYOUTS)))
+
+
+def ViewRows(counts, gap=24, thin=2, tallest_thin=20):
+    """The rows of a view's cell the object stands in, given how many pixels each row has drawn: the longest run
+    of rows over 6 pixels, gaps under `gap` bridged, so a label written under the view (the crew post's sheet,
+    plan G82) is no part of it; then grown up and down over rows drawn thinner, as a thin part is (the crew
+    post's antenna is 6 pixels wide), when that thin part is at least `tallest_thin` rows tall, so a sheet with
+    none keeps the box it had."""
+    import numpy
+
+    def Runs(flags):
+        found, start, last = [], None, None
+        for index in numpy.where(flags)[0]:
+            if start is None:
+                start = last = int(index)
+            elif index - last > gap:
+                found.append((start, last + 1))
+                start = last = int(index)
+            else:
+                last = int(index)
+        if start is not None:
+            found.append((start, last + 1))
+        return found
+
+    runs = Runs(counts > 6)
+    if not runs:
+        return numpy.array([], dtype=int)
+    first, last = max(runs, key=lambda run: run[1] - run[0])
+    drawn = counts > thin
+    top = first
+    while top > 0 and drawn[top - 1]:
+        top -= 1
+    if first - top >= tallest_thin:
+        first = top
+    bottom = last
+    while bottom < len(counts) and drawn[bottom]:
+        bottom += 1
+    if bottom - last >= tallest_thin:
+        last = bottom
+    return numpy.arange(first, last)
+
+
+def SheetViews(sheet, hidden=(), layout=None):
+    """The views' boxes on the sheet, in its order (ViewsOf names them), and its background.  A view the object's
+    set hides (Sands' Sand Officer's eyes from behind, under its head: object.json's "hidden_views") has no box,
+    None in its place: its cell is read by the layout alone, empty or not, and every other cell as it would be.
+    layout is the sheet's (Layout: object.json's "sheet_layout", which the sheet step records from the prompt it
+    drew with); with none, a sheet whose views are found apart is read by their count, six or eight, and one read
+    by its cells is read as the six-view sheets drawn before the bottom plan was asked for."""
+    import numpy
+
+    pixels = numpy.asarray(sheet.convert("RGB")).astype(int)
+    background = numpy.median(pixels[5:40, 5:40].reshape(-1, 3), axis=0)
+    drawn = numpy.abs(pixels - background).sum(axis=2) > 45
+
+    def Runs(flags, shortest):
+        runs, start = [], None
+        for index, flag in enumerate(list(flags) + [False]):
+            if flag and start is None:
+                start = index
+            if not flag and start is not None:
+                if index - start >= shortest:
+                    runs.append((start, index))
+                start = None
+        return runs
+
+    # A figure whose head floats over its body (Sands' Sand Officer, D251) is drawn with a band of background
+    # across its views between the two, the heads of a row of views level: a gap of rows that narrow is no gap
+    # between two rows of views, which lie far further apart, and is bridged.
+    bands = []
+    for top, bottom in Runs(drawn.any(axis=1), 20):
+        if bands and top - bands[-1][1] < max(24, int(0.02 * drawn.shape[0])):
+            bands[-1] = (bands[-1][0], bottom)
+        else:
+            bands.append((top, bottom))
+    boxes, counts = [], []
+    for top, bottom in (bands if not hidden else []):
+        columns = []
+        # A column is a view's where more than a few of the row's pixels are drawn: a view's contact shadow on the
+        # ground, a thin band a few pixels high, reaches out to its neighbour's (the office campus's outpost, its
+        # front's shadow running into its left view's) and would join them into one.
+        least = max(6, int(0.03 * (bottom - top)))
+        for left, right in Runs(drawn[top:bottom].sum(axis=0) > least, 20):
+            if columns and left - columns[-1][1] < 60:
+                columns[-1] = (columns[-1][0], right)
+            else:
+                columns.append((left, right))
+        for left, right in columns:
+            rows = numpy.where(drawn[top:bottom, left:right].any(axis=1))[0]
+            boxes.append((left, top + int(rows[0]), right, top + int(rows[-1]) + 1))
+        counts.append(len(columns))
+    # Found apart, the views are the layout's when there are as many as it has; with no layout given, six in any
+    # rows are the six-view sheet's, as they always were, and eight in two rows of four the eight-view sheet's.
+    if layout is not None:
+        found = len(boxes) == len(Layout(layout)[2])
+    else:
+        found = len(boxes) == 6 or counts == [4, 4]
+    if not found:
+        # A shaded background (a studio's falloff) reads as drawn all over:
+        # then each cell of the layout's grid is read against the colour
+        # round its own edge.  So is a sheet with a view its set hides,
+        # whose views the bands of rows cannot tell apart.
+        boxes = []
+        height, width = drawn.shape
+        down, across, views = Layout(layout or "3x2")
+        for row in range(down):
+            for column in range(across):
+                if views[row * across + column] in hidden:
+                    boxes.append(None)
+                    continue
+                top, bottom = row * height // down, (row + 1) * height // down
+                left, right = column * width // across, (column + 1) * width // across
+                cell = pixels[top:bottom, left:right]
+                edge = numpy.concatenate([cell[:12].reshape(-1, 3), cell[-12:].reshape(-1, 3),
+                                          cell[:, :12].reshape(-1, 3), cell[:, -12:].reshape(-1, 3)])
+                inside = numpy.abs(cell - numpy.median(edge, axis=0)).sum(axis=2) > 60
+                # A floating head's gap, a few per cent of the cell, is bridged; a label further under is not.
+                rows = ViewRows(inside.sum(axis=1), gap=max(24, int(0.05 * (bottom - top))))
+                if len(rows):
+                    columns = numpy.where(inside[rows[0]:rows[-1] + 1].sum(axis=0) > 6)[0]
+                else:
+                    columns = rows
+                if not len(rows) or not len(columns):
+                    raise SystemExit("an empty cell on the sheet at row {0}, column {1}".format(row, column))
+                boxes.append((left + int(columns[0]), top + int(rows[0]), left + int(columns[-1]) + 1,
+                              top + int(rows[-1]) + 1))
+    return boxes, tuple(int(value) for value in background)
 
 
 # What the prompt of a sheet calls each view, one a line (templates/sheet.txt).
@@ -208,7 +265,7 @@ def Calibrate(sheet, size, *, drawn_threshold=DRAWN, hole_differs=None, whole=Fa
             solid = Open(drawn, 6)
         # Only the object's own rows: a label written under the view is dropped, and a thin part over or under
         # its body, gone in the wide opening (the crew post's antenna, 6 pixels wide), is kept from a light one
-        # (review-sheet.py's ObjectRows, plan G82).
+        # (ViewRows, plan G82).
         thin = Open(difference > THIN, 1)
         # The body's rows are its strongly drawn ones, and, for a sheet read at a lower threshold (object.json's
         # "drawn"), its pale ones too: the Sand Kart's white nozzle would otherwise part its body from its wheels.
@@ -475,135 +532,6 @@ def FilledPale(mask, lighter, coloured, difference=None, hole_differs=None):
     return filled
 
 
-def Place(view, render_alpha):
-    """The model's silhouette on the view's grid: on the ground line and centred, then nudged to where it fits
-    best; the plan, drawn at a scale of its own, is fitted in scale too.  Also where it was laid, in the sheet's
-    pixels (laid): the review puts the model's picture there (Sands' G85 b)."""
-    import numpy
-    rows, columns = numpy.where(render_alpha)
-    whole = render_alpha[rows.min():rows.max() + 1, columns.min():columns.max() + 1]
-    if view.get("turned"):
-        # The plan drawn turned a quarter round: the model's plan turned either way, whichever fits.
-        found = min((PlaceTurned(view, numpy.rot90(whole, turns), turns) for turns in (1, 3)),
-                    key=lambda found: found[4])
-        return found[:4]
-    return PlaceWhole(view, whole)
-
-
-def PlaceTurned(view, whole, turns):
-    placed, nudge, scale, laid = PlaceWhole(view, whole)
-    laid["turns"] = turns
-    return placed, nudge, scale, laid, int((placed ^ view["mask"]).sum())
-
-
-def PlaceWhole(view, whole):
-    import numpy
-    from PIL import Image
-    mask = view["mask"]
-    height, width = mask.shape
-    box = view["box"]
-    origin_x, origin_y = view["origin"]
-    centre_x = (box[0] + box[2]) / 2.0 - origin_x
-    centre_y = (box[1] + box[3]) / 2.0 - origin_y
-    plan = view["ground"] is None
-
-    def Scaled(scale):
-        if scale == 1.0:
-            return whole
-        size = (max(1, round(whole.shape[1] * scale)), max(1, round(whole.shape[0] * scale)))
-        return numpy.asarray(Image.fromarray(whole.astype(numpy.uint8) * 255).resize(size, Image.NEAREST)) > 127
-
-    def Corner(model, dy, dx):
-        x0 = int(round(centre_x - model.shape[1] / 2.0)) + dx
-        y0 = (int(round(centre_y - model.shape[0] / 2.0)) if plan else int(round(view["ground"] - model.shape[0]))) + dy
-        return x0, y0
-
-    def Put(model, dy, dx):
-        laid = numpy.zeros_like(mask)
-        x0, y0 = Corner(model, dy, dx)
-        ys, xs = max(0, y0), max(0, x0)
-        ye, xe = min(height, y0 + model.shape[0]), min(width, x0 + model.shape[1])
-        if ye > ys and xe > xs:
-            laid[ys:ye, xs:xe] = model[ys - y0:ye - y0, xs - x0:xe - x0]
-        return laid
-
-    best = None
-    for scale in (SCALES if plan else [1.0]):
-        model = Scaled(scale)
-        reach = max(2, int(NUDGE * max(model.shape)))
-        for dy in (range(-reach, reach + 1, 3) if plan else [0]):
-            for dx in range(-reach, reach + 1, 3):
-                wrong = int((Put(model, dy, dx) ^ mask).sum())
-                if best is None or wrong < best[0]:
-                    best = (wrong, scale, dy, dx)
-    _, scale, dy, dx = best
-    model = Scaled(scale)
-    for fine_dy in (range(dy - 2, dy + 3) if plan else [0]):
-        for fine_dx in range(dx - 2, dx + 3):
-            wrong = int((Put(model, fine_dy, fine_dx) ^ mask).sum())
-            if wrong < best[0]:
-                best = (wrong, scale, fine_dy, fine_dx)
-    _, scale, dy, dx = best
-    x0, y0 = Corner(model, dy, dx)
-    laid = {"x": int(origin_x + x0), "y": int(origin_y + y0), "width": int(model.shape[1]),
-            "height": int(model.shape[0]), "turns": 0}
-    return Put(model, dy, dx), (dx, dy), scale, laid
-
-
-def Lay(model, sheet_path, size, *, report=None, blender=None, drawn_threshold=DRAWN, hole_differs=None, solid=False,
-        hidden=(), layout=None):
-    """Where the model lies on each of the sheet's orthographic views: the direction each view sees it from (a drawn
-    sheet may call either end its left), its place in the sheet's pixels and its scale there."""
-    import numpy
-    from PIL import Image
-    sheet = Image.open(sheet_path).convert("RGB")
-    views = Calibrate(sheet, size, drawn_threshold=drawn_threshold, hole_differs=hole_differs, whole=solid,
-                      hidden=hidden, layout=layout)
-    with tempfile.TemporaryDirectory() as folder:
-        # Each view rendered from its direction and, for the two ends, from the other end's too.  Room round each,
-        # so a model larger than its drawing is not cut off.
-        request = {"views": {}}
-        for view, found in views.items():
-            height, width = found["mask"].shape
-            directions = {"left": ["left", "right"], "right": ["right", "left"]}.get(view, [view])
-            for direction in directions:
-                request["views"][view + ":" + direction] = {"direction": direction, "width": int(width * 1.5),
-                                                            "height": int(height * 1.5),
-                                                            "pixelsPerMetre": found["pixelsPerMetre"]}
-        request_path = os.path.join(folder, "request.json")
-        with open(request_path, "w", encoding="utf-8") as file:
-            json.dump(request, file)
-        done = subprocess.run([blender or Blender(), "-b", "--factory-startup", "--python-exit-code", "1", "--python",
-                               os.path.abspath(__file__), "--", "--render", os.path.abspath(model), folder, request_path],
-                              capture_output=True, text=True)
-        if done.returncode != 0 or not os.path.exists(os.path.join(folder, "silhouettes.json")):
-            raise SystemExit("the silhouettes failed:\n" + (done.stdout + done.stderr)[-2000:])
-        renders = {name: numpy.asarray(Image.open(os.path.join(folder, name.replace(":", "-") + ".png"))
-                                       .convert("RGBA"))[..., 3] > 127 for name in request["views"]}
-    placed = {}
-    for name, render in renders.items():
-        view, direction = name.split(":")
-        stood, _, scale, laid = Place(views[view], render)
-        if views[view]["ground"] is None or views[view].get("solid"):
-            stood = Filled(stood)
-        # The share of the drawing the two do not share, which says which way round an end fits.
-        apart = float((stood ^ views[view]["mask"]).sum()) / max(1, int(views[view]["mask"].sum()))
-        placed[name] = (apart, {"laid": laid, "pixelsPerMetre": round(views[view]["pixelsPerMetre"] * scale, 1),
-                                "seen_from": direction})
-    # Which end the sheet calls its left, read on the ends it draws (one, where its set hides the other).
-    as_named = sum(placed[name][0] for name in ("left:left", "right:right") if name in placed)
-    swapped = sum(placed[name][0] for name in ("left:right", "right:left") if name in placed)
-    ends = "swapped" if swapped < as_named else "as named"
-    chosen = {"left": "left:right", "right": "right:left"} if ends == "swapped" else {}
-    summary = {"views": {view: placed[chosen.get(view, view + ":" + view)][1] for view in ELEVATIONS if view in views},
-               "ends": ends, "sheet_size": list(sheet.size), "hidden": list(hidden)}
-    if report:
-        os.makedirs(os.path.dirname(os.path.abspath(report)), exist_ok=True)
-        with open(report, "w", encoding="utf-8", newline="\n") as file:
-            json.dump(summary, file, indent=1)
-    return summary
-
-
 def FitCircle(profile):
     """The circle whose chords are a profile's widths (a gauge's face seen square on): its centre's height and its
     radius, by least squares on r^2 + z^2 = 2 c z + (R^2 - c^2)."""
@@ -656,8 +584,3 @@ def Outline(sheet_path, size, view, axis, heights, views=None):
             continue
         profile.append((round((to_right + to_left) / 2.0 / pixels_per_metre, 4), round(z, 4)))
     return profile, skipped
-
-
-if __name__ == "__main__" and "--render" in sys.argv:
-    # Run by Lay in Blender: the model, the folder its silhouettes go to and what is asked of each.
-    RenderSilhouettes(*sys.argv[sys.argv.index("--render") + 1:][:3])

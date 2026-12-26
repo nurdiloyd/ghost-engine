@@ -10,15 +10,13 @@ in order, each with its outputs, its numbers and how it passed.
     model     the look from up to three other sides, those that matter      passes on the user's words
               for the object, drawn from it (views); the build script run
               at full detail, its maps baked, or a set's parts put
-              together (build); the model beside the look, turned as the
-              look is, and beside the views (review); the model the
-              game draws, the full one or one cut to the triangles its
-              agent asked for (prepare); and that model rigged and
-              animated, where it needs it (rig)
+              together (build); the model the game draws, the full one
+              or one cut to the triangles its agent asked for (prepare);
+              and that model rigged and animated, where it needs it (rig)
     place     the model in the game                                         passes on the user's words
 
 The user's word is asked three times, once a step.  A set's parts have their set's design, cut from its look, and are
-reviewed as their set: a part's steps pass on their numbers.  The first two steps are made in a few runs, each a make
+passed as their set: a part's steps pass on their numbers.  The first two steps are made in a few runs, each a make
 of its own (MAKES), which stands until a file it saw changes.
 
 A step may be run or passed only when every step before it has passed and is fresh. A step is fresh while its inputs
@@ -80,8 +78,6 @@ MAKES = {
                   "the look, and it from up to three other sides, those that matter for the object, drawn from it", "are"),
     "build": Make("model", ["original", "sheet", "measures", "script", "kit", "kit_helpers"],
                   ["build_stats", "build_model"], "the model built at full detail, its maps baked"),
-    "review": Make("model", ["build_model", "original", "sheet"], ["review"],
-                   "the model beside the look, turned as the look is, and beside the views"),
     "prepare": Make("model", ["assembled_model", "script", "kit", "kit_helpers"],
                     ["game_stats", "game_model"],
                     "the model the game draws: the full one itself, or one cut to the triangles object.json's "
@@ -109,8 +105,9 @@ def Blank():
 
 def Gathered(data, is_set):
     """An object.json of format 2 or 3 as this pipeline reads it: its brief and its look one design; its views, its
-    build, its review and what the game draws one model.  What passed stays passed; a part was reviewed on its own
-    once, which nothing reads now, and a set's game model is its parts'."""
+    build and what the game draws one model.  What passed stays passed; it had a step of its own where the model was laid
+    beside the look, whose word is the model's now, but a part's, which nothing reads; and a set's game model is its
+    parts'."""
     steps = data["steps"]
     own = data.get("own_design") or not data.get("parent")
 
@@ -122,7 +119,8 @@ def Gathered(data, is_set):
         whole = dict(next((state for state in states if state["status"] != "passed"), (said or states)[-1]))
         whole["runs"] = sum(state["runs"] for state in states)
         whole["notes"] = [note for state in states for note in state["notes"]]
-        whole["made"] = {make: prints for state, made in pieces if state["status"] == "passed" for make, prints in made.items()}
+        whole["made"] = {make: prints for state, made in pieces if state["status"] == "passed"
+                         for make, prints in made.items() if make in MAKES}
         whole["numbers"] = numbers
         whole.pop("fingerprint", None)
         if whole["status"] == "passed":
@@ -138,12 +136,10 @@ def Gathered(data, is_set):
     steps["design"] = Whole(design if own else design[1:], dict(design[1][0].get("numbers", {})))
     if data["format"] == 2:
         views, build, review, game = (Piece(name, make) for name, make in (
-            ("views", "views"), ("build", "build"), ("review", "review"), ("game", "prepare")))
+            ("views", "views"), ("build", "build"), ("review", None), ("game", "prepare")))
         numbers = dict(build[0].get("numbers", {}))
         if views[0].get("numbers"):
             numbers["sheet"] = views[0]["numbers"]
-        if review[0].get("numbers", {}).get("angles"):
-            numbers["angles"] = review[0]["numbers"]["angles"]
         pieces = [views, build] + ([] if data.get("parent") else [review])
     else:
         model, game = steps.pop("model", None) or Blank(), Piece("prepare", "prepare")
@@ -153,7 +149,7 @@ def Gathered(data, is_set):
         numbers["game"] = game[0]["numbers"]
     steps["model"] = Whole(pieces if is_set else pieces + [game], numbers)
     named = {name: make.step for name, make in MAKES.items()}
-    named["game"] = "model"
+    named["game"] = named["review"] = "model"
     data["log"] = [dict(entry, step=named.get(entry.get("step"), entry.get("step"))) for entry in data.get("log", [])]
     data["format"] = FORMAT
 
@@ -277,10 +273,7 @@ DEFAULT_FILES = {
     "game_folder": "{drafts}/optimize",
     "game_stats": "{drafts}/optimize/stats.json",
     "game_model": "{drafts}/optimize/{asset}.glb",
-    "laid": "{drafts}/check/laid.json",
     "rigged": "{drafts}/rigged.glb",
-    "review": "{images}/review.jpg",
-    "review_look": "{images}/review-look.jpg",
     "assembly": "{object}/assembly.json",
     "asset": "{models}/{asset}.glb",
 }
@@ -515,7 +508,7 @@ class Object:
         own the user approved outside the pipeline (the office campus's buildings, each drawn and approved alone).
         Its brief is the set's; its look is cut from the set's, or copied from its picture (the design step, by its
         numbers), and turns stale when the set's look, the cut or the picture changes, and every step after it with
-        it.  From its views on, it is an object like any other, but that it is reviewed as its set."""
+        it.  From its views on, it is an object like any other, but that it is passed as its set."""
         root = root or project.Root()
         whole = cls.Load(set_name, root)
         if whole.data.get("parent"):
@@ -622,10 +615,10 @@ class Object:
 
     # ---- what a step is made of
     def Makes(self, step):
-        """What one of the object's steps makes, in order.  A part has its set's brief; it has no review and no rig, its
-        set is reviewed and rigged whole; and a set prepares nothing, its game model is its parts'."""
+        """What one of the object's steps makes, in order.  A part has its set's brief and no rig, its set is rigged
+        whole; and a set prepares nothing, its game model is its parts'."""
         none = {"brief"} if self.SetsDesign() else set()
-        none |= {"review", "rig"} if self.data.get("parent") else {"prepare"} if self.IsSet() else set()
+        none |= {"rig"} if self.data.get("parent") else {"prepare"} if self.IsSet() else set()
         return [name for name, make in MAKES.items() if make.step == step and name not in none]
 
     def IsDrawn(self, make):
@@ -786,7 +779,7 @@ class Object:
         rigged = ["rigged"] if self.IsRigged() else []
         if self.IsSet():
             placed = "game_model" if self.data.get("kind") == "vehicle" else "asset"
-            return ["review", "assembly"] + ["part:{0}:{1}".format(part, placed) for part in self.Parts()] + rigged
+            return ["assembly"] + ["part:{0}:{1}".format(part, placed) for part in self.Parts()] + rigged
         return step.inputs + rigged
 
     def OutputsOf(self, step):
@@ -1024,7 +1017,8 @@ class Object:
         """Whether files stand as they were ('passed'), have changed ('stale') or are drafts this worktree lacks
         ('absent'), and why: their prints as stored, and now."""
         # Pictures older objects passed on too, which nothing makes or reads now.
-        stored = {key: digest for key, digest in stored.items() if key not in ("closeups", "game_review", "optimize_review")}
+        stored = {key: digest for key, digest in stored.items()
+                  if key not in ("closeups", "review", "game_review", "optimize_review")}
         # A file it passed on that it reads no more: it passed by another way of making it, and is done again.
         gone = [key for key in stored if key not in now and not key.startswith("part:")]
         if gone:
@@ -1172,7 +1166,7 @@ class Object:
             if make in ("views", "prepare"):
                 held = dict(held, **{"sheet" if make == "views" else "game": answer})
             elif make == "build":
-                held = dict(answer, **{key: held[key] for key in ("sheet", "angles", "game") if key in held})
+                held = dict(answer, **{key: held[key] for key in ("sheet", "game") if key in held})
             else:
                 held = dict(held, **answer)
             state["numbers"], state["time"] = held, Now()

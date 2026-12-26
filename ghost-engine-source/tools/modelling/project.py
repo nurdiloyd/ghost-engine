@@ -291,7 +291,7 @@ def PathIn(root, relative):
 
 
 def Tool(name):
-    """One of the pipeline's own tools, beside it (review-sheet.py, assemble.py)."""
+    """One of the pipeline's own tools, beside it (assemble.py, materials.py)."""
     return os.path.join(HERE, name)
 
 

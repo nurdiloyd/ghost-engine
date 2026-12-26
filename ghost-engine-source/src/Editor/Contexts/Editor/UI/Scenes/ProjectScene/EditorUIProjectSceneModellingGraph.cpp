@@ -1578,7 +1578,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         {
             float pictureX = std::round(box.x + (box.width - box.pictureSide) * 0.5f);
             float pictureY = box.y + box.titleHeight;
-            bool isDrawn = DrawModellingThumb(box.picturePath, box.pictureVersion, false, pictureX, pictureY,
+            bool isDrawn = DrawModellingThumb(box.picturePath, box.pictureVersion, pictureX, pictureY,
                                               box.pictureSide, box.pictureSide);
             pictureShown = {{"rect", RectJson(pictureX, pictureY, box.pictureSide, box.pictureSide)},
                             {"path", box.picturePath},
