@@ -9,8 +9,8 @@ in order, each with its outputs, its numbers and how it passed.
               it, the one the user picks what the model is made to (look)
     model     the look from up to three other sides, those that matter      passes on the user's words
               for the object, drawn from it (views); the build script run
-              at full detail, its maps baked, or a set's parts put
-              together (build); and the model the game draws, the full
+              at full detail, its maps baked (build), or a set's parts
+              put together (assemble); and the model the game draws, the full
               one or one cut to the triangles its agent asked for, rigged
               and animated where it needs it (prepare)
     place     the model in the game                                         passes on the user's words
@@ -76,6 +76,7 @@ MAKES = {
                   "the look, and it from up to three other sides, those that matter for the object, drawn from it", "are"),
     "build": Make("model", ["original", "sheet", "measures", "script", "kit", "kit_helpers"],
                   ["build_stats", "build_model"], "the model built at full detail, its maps baked"),
+    "assemble": Make("model", ["assembly"], ["build_stats", "build_model"], "its parts' models put together"),
     "prepare": Make("model", ["assembled_model", "script", "kit", "kit_helpers"],
                     ["game_stats", "game_model"],
                     "the model the game draws: the full one itself, or one cut to the triangles object.json's "
@@ -617,9 +618,10 @@ class Object:
 
     # ---- what a step is made of
     def Makes(self, step):
-        """What one of the object's steps makes, in order.  A part has its set's brief; a set's game model is its
-        parts', and it prepares only what it was rigged as, whole."""
+        """What one of the object's steps makes, in order.  A part has its set's brief; a set is not built, its parts
+        are put together, and its game model is theirs: it prepares only what it was rigged as, whole."""
         none = {"brief"} if self.SetsDesign() else set()
+        none |= {"build"} if self.IsSet() else {"assemble"}
         none |= {"prepare"} if self.IsSet() and not self.IsRigged() else set()
         return [name for name, make in MAKES.items() if make.step == step and name not in none]
 
@@ -629,15 +631,15 @@ class Object:
 
     def MadeOf(self, make):
         """What a make reads and writes.  A part's look reads the set's look (and is watched for its cut), or its own
-        picture; a set's build reads each part's model, and what it put together is rigged; an older object's build
+        picture; a set is put together of each part's model, and rigged as it stands so; an older object's build
         may be the game's model itself.  The rigged model is made outside the pipeline, once the game's model is
         there, and named in object.json: prepare takes it in."""
         inputs, outputs = MAKES[make].inputs, MAKES[make].outputs
         rigged = ["rigged"] if self.IsRigged() else []
         if make == "look" and self.SetsDesign():
             return ["look_source" if self.data.get("look_source") else "set_look"], ["look"]
-        if make == "build" and self.IsSet():
-            return ["assembly"] + ["part:{0}:assembled_model".format(part) for part in self.Parts()], outputs
+        if make == "assemble":
+            return inputs + ["part:{0}:assembled_model".format(part) for part in self.Parts()], outputs
         if make == "prepare" and (self.IsSet() or self.data.get("game_is_build")):
             return ["build_model"], rigged
         return inputs, outputs + rigged if make == "prepare" else outputs
@@ -661,7 +663,9 @@ class Object:
 
     def MadeNow(self, make):
         """Whether a make stands as it was made: 'passed', 'pending' (not made yet), 'stale' or 'absent', and why."""
-        stored = self.StateOf(MAKES[make].step).get("made", {}).get(make)
+        made = self.StateOf(MAKES[make].step).get("made", {})
+        # A set's parts were put together by its build once.
+        stored = made.get("build" if make == "assemble" and make not in made else make)
         if stored is None:
             return "pending", "not made yet"
         now = self.MadePrints(make)
@@ -687,8 +691,7 @@ class Object:
 
     def Says(self, step):
         """What one of the object's steps is, in words: what each of its makes is."""
-        said = {"look": "the part's look: its cut of its set's, or a picture of its own"} if self.SetsDesign() else \
-            {"build": "its parts' models put together"} if self.IsSet() else {}
+        said = {"look": "the part's look: its cut of its set's, or a picture of its own"} if self.SetsDesign() else {}
         return "; ".join(said.get(make, MAKES[make].says) for make in self.Makes(step.name)) or step.says
 
     def IsRigged(self):
@@ -868,7 +871,7 @@ class Object:
         self.Save()
 
     def PartsNotReady(self):
-        """What a set's build waits for, told in words: each part's model."""
+        """What putting a set together waits for, told in words: each part's model."""
         conditions = {name: Object.Load(name, self.root).Condition("model")[0] for name in self.Parts()}
         return ["{0}'s model is {1}".format(name, condition) for name, condition in conditions.items() if condition != "passed"]
 
@@ -1144,10 +1147,10 @@ class Object:
                 raise PipelineError("its {0} cannot run: {1}{2}".format(
                     make, unmade, " (run {0} {1} --spend)".format(self.name, name)
                     if unmade.startswith("its views") else ""))
-            if make == "build" and self.IsSet():
+            if make == "assemble":
                 problems = self.PartsNotReady()
                 if problems:
-                    raise PipelineError("the set's build waits for its parts: {0}".format("; ".join(problems)))
+                    raise PipelineError("the set is put together once its parts are made: {0}".format("; ".join(problems)))
             # A set with no assembly.json has no part put elsewhere than it was built.
             missing = [self.FileOf(key) for key in self.MadeOf(make)[0] if key != "assembly" and
                        not (dry_run and key in ("build_model", "assembled_model")) and
@@ -1166,7 +1169,7 @@ class Object:
                 if is_made:
                     runners[make](self, spend=spend, **options)
                 continue
-            if make == "build" and (self.data.pop("game_is_build", None) or self.data.pop("joined", None)):
+            if make in ("build", "assemble") and (self.data.pop("game_is_build", None) or self.data.pop("joined", None)):
                 # An older object made again is made like any other.
                 self.data.pop("joined", None)
                 state.get("made", {}).pop("prepare", None)
@@ -1177,12 +1180,14 @@ class Object:
             answer = runners[make](self, spend=spend, **options) or {} if is_made else held.get("game", {})
             if make in ("views", "prepare"):
                 held = dict(held, **{"sheet" if make == "views" else "game": answer})
-            elif make == "build":
+            elif make in ("build", "assemble"):
                 held = dict(answer, **{key: held[key] for key in ("sheet", "game") if key in held})
             else:
                 held = dict(held, **answer)
             state["numbers"], state["time"] = held, Now()
             state.setdefault("made", {}).pop(make, None)
+            if make == "assemble":
+                state["made"].pop("build", None)
             missing = [self.FileOf(key) for key in self.MadeOf(make)[1] if key != "rigged" and
                        not os.path.isfile(self.PathOf(key))]
             problems = ["its {0} wrote no {1}".format(make, ", ".join(missing))] if missing else self.Judge(make, answer)

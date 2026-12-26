@@ -308,14 +308,12 @@ def JointsOf(thing, dry_run=False):
 
 
 def Build(thing, dry_run=False, **unused):
-    if thing.IsSet():
-        return Assemble(thing, dry_run)
     return RunScript(thing, "build", "build_folder", "build_stats", "build_model", True, dry_run,
                      joints=JointsOf(thing, dry_run))
 
 
-def Assemble(thing, dry_run=False):
-    """A set's build: its parts' models put together (assemble.py), each as it was built, or where its agent put it."""
+def Assemble(thing, dry_run=False, **unused):
+    """A set's parts' models put together (assemble.py), each as it was built, or where its agent put it."""
     assembly = os.path.join(thing.PathOf("check"), "assembly.json")
     if not dry_run:
         os.makedirs(os.path.dirname(assembly), exist_ok=True)
@@ -331,7 +329,7 @@ def Assemble(thing, dry_run=False):
         for key in ("build_model", "build_stats"):
             if os.path.exists(thing.PathOf(key)):
                 os.remove(thing.PathOf(key))
-    Call(thing, "build", command, dry_run)
+    Call(thing, "assemble", command, dry_run)
     if dry_run:
         return {}
     with open(thing.PathOf("build_stats"), encoding="utf-8") as file:
@@ -605,5 +603,5 @@ def PlaceCharacter(thing, dry_run):
 
 
 # Each step's tool; the design's and the model's, by what each makes (core.MAKES).
-RUNNERS = {"brief": Brief, "look": Look, "views": Views, "build": Build,
+RUNNERS = {"brief": Brief, "look": Look, "views": Views, "build": Build, "assemble": Assemble,
            "prepare": Prepare, "place": Place}

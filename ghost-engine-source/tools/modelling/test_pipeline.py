@@ -30,7 +30,7 @@ class FakeTools:
             self.calls.append(step)
             for key in keys:
                 Write(thing.root, thing.FileOf(key), "{0} run {1}".format(step, len(self.calls)))
-            return dict(self.numbers) if step in ("build", "prepare") else {}
+            return dict(self.numbers) if step in ("build", "assemble", "prepare") else {}
         return Run
 
     def Brief(self, thing, **options):
@@ -61,6 +61,7 @@ class FakeTools:
             "look": self.Ideas,
             "views": self.Views,
             "build": self.Writer("build", ["build_stats", "build_model"]),
+            "assemble": self.Writer("assemble", ["build_stats", "build_model"]),
             "prepare": self.Writer("prepare", ["game_stats", "game_model"]),
             "place": lambda thing, **options: {} if thing.IsSet() else self.Writer("place", ["asset"])(thing),
         }
@@ -640,8 +641,8 @@ class SetTests(unittest.TestCase):
                          (["views", "build", "prepare"], (MAKES["build"].inputs, MAKES["build"].outputs)))
         self.Part()
         whole = Object.Load("yard", self.root)
-        self.assertEqual((whole.Steps(), whole.Makes("model")), (["design", "model", "place"], ["views", "build"]))
-        self.assertEqual(whole.MadeOf("build")[0], ["assembly", "part:yard_shed:assembled_model"])
+        self.assertEqual((whole.Steps(), whole.Makes("model")), (["design", "model", "place"], ["views", "assemble"]))
+        self.assertEqual(whole.MadeOf("assemble")[0], ["assembly", "part:yard_shed:assembled_model"])
         self.assertEqual(Object.Load("yard_shed", self.root).Makes("model"), ["views", "build", "prepare"])
         with self.assertRaises(PipelineError):
             whole.Run("model", self.runners)
@@ -729,19 +730,24 @@ class SetTests(unittest.TestCase):
             whole.PlacePart("crate", (0, 0, 0))
         Object.Load("yard", self.root).Run("model", tools.Runners())
         whole = Object.Load("yard", self.root)
-        self.assertEqual(whole.MadeNow("build")[0], "passed")
-        self.assertEqual(sorted(key for key in whole.StateOf("model")["made"]["build"] if key.startswith("part:")),
+        self.assertEqual(whole.MadeNow("assemble")[0], "passed")
+        self.assertEqual(sorted(key for key in whole.StateOf("model")["made"]["assemble"] if key.startswith("part:")),
                          ["part:yard_gate:assembled_model", "part:yard_shed:assembled_model"])
         # A part built again, a new place, or a new part: the set is put together again.
         Object.Load("yard_gate", self.root).Run("model", tools.Runners())
-        self.assertEqual(Object.Load("yard", self.root).MadeNow("build")[0], "stale")
+        self.assertEqual(Object.Load("yard", self.root).MadeNow("assemble")[0], "stale")
         Object.Load("yard", self.root).Run("model", tools.Runners())
         Object.Load("yard", self.root).PlacePart("yard_gate", (-6.0, 3.0, 0.0))
-        self.assertEqual(Object.Load("yard", self.root).MadeNow("build")[0], "stale")
+        self.assertEqual(Object.Load("yard", self.root).MadeNow("assemble")[0], "stale")
         Object.Load("yard", self.root).Run("model", tools.Runners())
-        self.assertEqual(Object.Load("yard", self.root).MadeNow("build")[0], "passed")
+        self.assertEqual(Object.Load("yard", self.root).MadeNow("assemble")[0], "passed")
         Object.CreatePart("yard", "yard_lamp", "the yard's lamp", (0, 0, 20, 20), (0.3, 0.3, 3.0), 500, root=self.root)
-        condition, why = Object.Load("yard", self.root).MadeNow("build")
+        # A set put together before that was a make of its own was so by its build: it stands on what it was made of.
+        whole = Object.Load("yard", self.root)
+        made = whole.StateOf("model")["made"]
+        made["build"] = made.pop("assemble")
+        whole.Save()
+        condition, why = Object.Load("yard", self.root).MadeNow("assemble")
         self.assertEqual(condition, "stale")
         self.assertIn("yard_lamp", why)
 
@@ -755,7 +761,7 @@ class SetTests(unittest.TestCase):
         shed = Object.Load("yard_shed", self.root)
         self.assertEqual((shed.Condition("model")[0], shed.StateOf("model")["passed"]["by"]), ("passed", "numbers"))
         Object.Load("yard", self.root).PlacePart("yard_shed", (4.0, 1.0, 0.0), 90)
-        self.Through("yard", "build", tools, first="build")
+        self.Through("yard", "assemble", tools, first="assemble")
         self.assertEqual(Object.Load("yard", self.root).Condition("model")[0], "passed")
         self.Through("yard_shed", "place", tools, first="place")
         # A part prepared again is no reason for its set to wait: what the set passed on stands.
@@ -776,10 +782,10 @@ class SetTests(unittest.TestCase):
         self.Through("yard", "views", tools)
         self.Through("yard_shed", "place", tools)                # a part has no rig of its own
         self.assertEqual((Object.Load("yard", self.root).Makes("model"), whole.MadeOf("prepare")),
-                         (["views", "build", "prepare"], (["build_model"], ["rigged"])))
+                         (["views", "assemble", "prepare"], (["build_model"], ["rigged"])))
         self.assertNotIn("rigged", Object.Load("yard_shed", self.root).MadeOf("prepare")[1])
         Write(self.root, whole.FileOf("rigged"), "rigged")
-        self.Through("yard", "prepare", tools, first="build")
+        self.Through("yard", "prepare", tools, first="assemble")
         whole = Object.Load("yard", self.root)
         self.assertEqual(whole.Condition("model")[0], "passed")
         self.assertEqual(whole.InputsOf(STEPS[STEP_NAMES.index("place")])[-1], "rigged")
@@ -849,11 +855,11 @@ class SetTests(unittest.TestCase):
             Write(self.root, thing.FileOf("build_stats"), json.dumps({"tris": 48, "ngons": 0, "missing": []}))
             return 0
 
-        ran = {"build": runners.Build}
+        ran = {"assemble": runners.Assemble}
         with mock.patch.object(runners, "Call", Call), \
                 mock.patch.object(runners, "Blender", lambda root: "blender"):
             whole.Run("model", ran)
-        self.assertEqual(Object.Load("yard", self.root).MadeNow("build")[0], "passed")
+        self.assertEqual(Object.Load("yard", self.root).MadeNow("assemble")[0], "passed")
         words = asked[0]
         self.assertTrue(words[words.index("--python") + 1].endswith("assemble.py"))
         with open(words[words.index("--assembly") + 1], encoding="utf-8") as file:
@@ -862,7 +868,7 @@ class SetTests(unittest.TestCase):
                          [(part, Object.Load(part, self.root).PathOf("build_model")) for part in whole.Parts()])
         # A part built again, or moved, makes it stale.
         Object.Load("yard_gate", self.root).Run("model", FakeTools().Runners())
-        self.assertEqual(Object.Load("yard", self.root).MadeNow("build")[0], "stale")
+        self.assertEqual(Object.Load("yard", self.root).MadeNow("assemble")[0], "stale")
 
     def test_a_part_stands_as_it_was_built_unless_it_is_put_elsewhere(self):
         whole = self.Yard(FakeTools())
@@ -871,12 +877,12 @@ class SetTests(unittest.TestCase):
         built = {"at": [0.0, 0.0, 0.0], "turn": 0.0}
         self.assertEqual((whole.Assembly(), whole.Placed()), ({"yard_gate": built, "yard_shed": built}, {}))
         whole.Run("model", FakeTools().Runners())
-        self.assertEqual(Object.Load("yard", self.root).MadeNow("build")[0], "passed")
+        self.assertEqual(Object.Load("yard", self.root).MadeNow("assemble")[0], "passed")
         # Put somewhere after it was assembled, it is assembled again; the other stays as it was built.
         whole = Object.Load("yard", self.root)
         whole.PlacePart("yard_gate", (1.0, 0.0, 0.0))
         whole = Object.Load("yard", self.root)
-        self.assertEqual(whole.MadeNow("build")[0], "stale")
+        self.assertEqual(whole.MadeNow("assemble")[0], "stale")
         self.assertEqual((whole.Assembly()["yard_gate"]["at"], whole.Assembly()["yard_shed"]), ([1.0, 0.0, 0.0], built))
 
     def test_a_part_stands_more_than_once(self):

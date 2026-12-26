@@ -87,7 +87,7 @@ its place step (Sands' G88 f).
 | Step | What it makes | Passes on |
 |---|---|---|
 | design | two makes: **brief**, what the object is, written from the game's documents and the user's answers (`brief.md`, from `templates/brief.md`), every heading of its template answered; **look**, candidate looks drawn from it at 1K, four at a time (`ideas/idea-NN.jpg`, laid as `ideas.jpg`), which costs. The one picked is copied as the look (`look-crop.jpg`), the only reference from here on. A run judges the brief; with `--spend` it draws | **the user's pick** of an idea; a part's, a cut of its set's look, once it is made |
-| model | three makes: **views**, the look from up to three other sides, those that matter for the object ("The sheet's views", below), one Nano Banana edit of it at 4K, each view cut out of it (`views/<view>.jpg`) and the look itself kept beside them (`views/original.jpg`), which the build and a part's cut read in the look's place; **build**, the build script at full detail, the wear baked to colour, normal, ORM, exported (`{drafts}/build/`), a part of a set with joints told them (`--match`, below), a set's its parts' models put together; **prepare**, the model the game draws (`{drafts}/optimize/`): the full model as it is, or, when `object.json`'s `"budget"` asks for one of so many triangles, the build script again with `--budget`, its maps baked from the full model; and that model rigged and animated, where the object needs it ("A model rigged", below). A set prepares nothing but a rig of it whole, its game model is its parts'. A run makes the build and prepare; with `--spend` it draws the views | **the user's words**, once its files are made; a part's, once they are |
+| model | up to four makes: **views**, the look from up to three other sides, those that matter for the object ("The sheet's views", below), one Nano Banana edit of it at 4K, each view cut out of it (`views/<view>.jpg`) and the look itself kept beside them (`views/original.jpg`), which the build and a part's cut read in the look's place; **build**, the build script at full detail, the wear baked to colour, normal, ORM, exported (`{drafts}/build/`), a part of a set with joints told them (`--match`, below); **assemble**, a set's alone and in the build's place, its parts' models put together; **prepare**, the model the game draws (`{drafts}/optimize/`): the full model as it is, or, when `object.json`'s `"budget"` asks for one of so many triangles, the build script again with `--budget`, its maps baked from the full model; and that model rigged and animated, where the object needs it ("A model rigged", below). A set prepares nothing but a rig of it whole, its game model is its parts'. A run makes what costs nothing; with `--spend` it draws the views | **the user's words**, once its files are made; a part's, once they are |
 | place | the game's model copied into the project's models, finished, or its rigged one | **the user's words**; a part's, once it is made |
 
 The user is asked three times: for the design, for the model, and for the
@@ -95,7 +95,7 @@ model in the game. A make stands until a file it saw changes: a run makes
 what does not stand, or all of it again when all does, and what the user
 passed stays passed as long as a run again changes none of its files.
 
-A set's build puts its parts together. A part has its set's
+A set is not built: its parts are, and are put together (assemble). A part has its set's
 brief, its look is a cut of its set's, and the user passes its set, not
 the part ("Sets", below).
 
@@ -131,7 +131,7 @@ prepare one model. What had passed stays passed, on the same files.
   its maps' size, which its build script chooses; a `"texture"` in
   `object.json` is handed to it (`--size`) where one is written.
 - Each run's output is a log in the object's drafts (`logs/<make>-NN.log`:
-  `look`, `views`, `build`, `prepare`; `place`).
+  `look`, `views`, `build`, `assemble`, `prepare`; `place`).
 
 ```
 python -I ghost-engine-source/tools/modelling/pipeline.py list
@@ -314,17 +314,17 @@ parts stand under it in the list.
 
 The user passes the set, never a part: a part's look, its model and its
 place pass once they are made. A
-set is built once every part's model has passed, its game model made too,
+set is put together once every part's model has passed, its game model made too,
 and prepares none of its own: it is placed as its parts. A vehicle's
 parts are put in the game by the set's own place, through its rig, and
 have no place of their own.
 
-Its build puts the parts' models together as one (`assemble.py`, in
+Its assemble puts the parts' models together as one (`assemble.py`, in
 Blender), each as it was built, at the set's own origin. An agent that
 wants a part elsewhere puts it there: `pipeline.py assemble <set> <part>
 --at along across up --turn deg`, kept in the set's `assembly.json`
 (with `--again`, one more place for a part that stands more than once, as
-the campus's forecourt side before each wing), which its build,
+the campus's forecourt side before each wing), which its assemble,
 `place_model` and `view_model` follow. Its place step reads its
 assembly and each part's model in the game (each placed by the part's
 own step) and lists the parts and their places; `place_model` puts them
