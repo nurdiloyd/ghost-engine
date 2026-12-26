@@ -464,12 +464,39 @@ namespace
         PlayerSystem::WaitUntil(s_due);
     }
 
+    // The pictures in a folder that are named by a number alone, by it.
+    std::vector<PlayerSplash::StudioCard::Frame> StudioFrames(const std::filesystem::path& directory)
+    {
+        std::vector<PlayerSplash::StudioCard::Frame> frames;
+        std::error_code readError;
+        for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(directory, readError))
+        {
+            const std::string name = entry.path().stem().string();
+            const bool isNumber = !name.empty() && name.size() <= 6 &&
+                                  name.find_first_not_of("0123456789") == std::string::npos;
+            if (isNumber && entry.path().extension() == ".png")
+            {
+                frames.push_back({std::stoi(name), entry.path().string()});
+            }
+        }
+        std::sort(frames.begin(), frames.end(),
+                  [](const PlayerSplash::StudioCard::Frame& first, const PlayerSplash::StudioCard::Frame& second)
+                  {
+                      return first.number < second.number;
+                  });
+        return frames;
+    }
+
     // The studio's card the manifest names, played after the engine's:
     // "studioSplash": {"logo": a PNG's path in the project, "background":
     // "#RRGGBB", black where it names none, "sound": a WAV's path in the
-    // project, none where it names none}. A logo that is not there is logged,
-    // and no card is played; a sound that is not there is logged, and the
-    // card is silent.
+    // project, none where it names none, "soundDelay": the seconds it waits
+    // once the card has come, "frames": a folder in the project of the
+    // pictures the logo moves through before it stands, PNGs of its own size
+    // named for the sixtieth of a second each comes in at (000.png, 015.png)}.
+    // A logo that is not there is logged, and no card is played; a sound that
+    // is not there is logged, and the card is silent; frames that are not
+    // there are logged, and the logo stands from the first.
     void UseStudioCard(PlayerSplash& splash, const nlohmann::json& manifest)
     {
         if (!manifest.contains("studioSplash") || !manifest["studioSplash"].is_object())
@@ -477,6 +504,7 @@ namespace
             return;
         }
         const nlohmann::json& card = manifest["studioSplash"];
+        PlayerSplash::StudioCard studioCard;
         std::string logo = card.value("logo", std::string());
         std::filesystem::path logoPath = std::filesystem::path(PlayerProjectDirectory()) / logo;
         std::error_code existsError;
@@ -485,20 +513,21 @@ namespace
             LogService::Log("[Player] The manifest's studioSplash names no logo the project carries: " + logo);
             return;
         }
+        studioCard.logoPath = logoPath.string();
         Vector4 background(0.0f, 0.0f, 0.0f, 1.0f);
         std::string backgroundText = card.value("background", std::string());
         if (!backgroundText.empty() && !HexColor::TryParse(backgroundText, background))
         {
             LogService::Log("[Player] The manifest's studioSplash background is not #RRGGBB: " + backgroundText);
         }
-        std::string soundPath;
+        studioCard.background = background;
         std::string sound = card.value("sound", std::string());
         if (!sound.empty())
         {
             std::filesystem::path projectSoundPath = std::filesystem::path(PlayerProjectDirectory()) / sound;
             if (std::filesystem::is_regular_file(projectSoundPath, existsError))
             {
-                soundPath = projectSoundPath.string();
+                studioCard.soundPath = projectSoundPath.string();
             }
             else
             {
@@ -506,7 +535,18 @@ namespace
                                 sound);
             }
         }
-        splash.UseStudioCard(logoPath.string(), background, soundPath);
+        studioCard.soundDelay = std::max(card.value("soundDelay", 0.0f), 0.0f);
+        std::string frames = card.value("frames", std::string());
+        if (!frames.empty())
+        {
+            studioCard.frames = StudioFrames(std::filesystem::path(PlayerProjectDirectory()) / frames);
+            if (studioCard.frames.empty())
+            {
+                LogService::Log("[Player] The manifest's studioSplash names frames the project does not carry: " +
+                                frames);
+            }
+        }
+        splash.UseStudioCard(studioCard);
     }
 
     // The splash's last card while the game is read behind it. On a computer
@@ -747,7 +787,7 @@ namespace
         LogService::Log("[Player] The opening played in " +
                         std::to_string(static_cast<int>(
                             std::chrono::duration<double, std::milli>(lastFrame - begun).count())) +
-                        " ms, the longest frame of its first card " +
+                        " ms, the longest frame of what moves in it " +
                         std::to_string(static_cast<int>(longestFrame)) + " ms.");
         return true;
     }

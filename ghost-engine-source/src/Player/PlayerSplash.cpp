@@ -34,8 +34,11 @@ namespace
     const float SwellRise = 0.17f;
     const float SwellLength = 0.34f;
     const float EngineCardLength = 1.4f;
-    // The studio's card, cut to after it, logo and all, then held.
+    // The studio's card, cut to after it, logo and all, then held: at least
+    // this long, its logo's movement included.
     const float StudioCardLength = 2.4f;
+    // The pictures of a studio's logo that moves, a second.
+    const float StudioFrameRate = 60.0f;
 
     const float LongestStep = 1.0f / 30.0f;
     // A wait shorter than this after the intro shows no dots.
@@ -78,21 +81,19 @@ PlayerSplash::~PlayerSplash()
     painter.Release();
 }
 
-void PlayerSplash::UseStudioCard(const std::string& logoPath, glm::vec4 background, const std::string& soundPath)
+void PlayerSplash::UseStudioCard(const StudioCard& card)
 {
     hasStudioCard = true;
-    studioLogoPath = logoPath;
-    studioBackground = background;
-    studioSoundPath = soundPath;
+    studioCard = card;
 }
 
 void PlayerSplash::Begin()
 {
     AudioService* audioService = Contexts::Get<AudioService>();
     soundClip = audioService->LoadClip(SoundPath);
-    if (!studioSoundPath.empty())
+    if (!studioCard.soundPath.empty())
     {
-        studioSoundClip = audioService->LoadClip(studioSoundPath);
+        studioSoundClip = audioService->LoadClip(studioCard.soundPath);
     }
 }
 
@@ -110,7 +111,7 @@ void PlayerSplash::Advance(float seconds)
         isSoundDone = true;
     }
     introTime = std::min(introTime + (IsStill() ? seconds : std::min(seconds, LongestStep)), IntroLength());
-    if (hasStudioCard && !isStudioSoundDone && introTime >= EngineCardLength)
+    if (hasStudioCard && !isStudioSoundDone && introTime >= EngineCardLength + studioCard.soundDelay)
     {
         Contexts::Get<AudioService>()->Play(studioSoundClip, AudioBus::Interface, 1.0f);
         isStudioSoundDone = true;
@@ -127,7 +128,7 @@ void PlayerSplash::Skip()
 
 bool PlayerSplash::IsStill() const
 {
-    return introTime >= EngineCardLength;
+    return introTime >= EngineCardLength + StudioMotionLength();
 }
 
 bool PlayerSplash::IsIntroOver() const
@@ -137,7 +138,57 @@ bool PlayerSplash::IsIntroOver() const
 
 float PlayerSplash::IntroLength() const
 {
-    return hasStudioCard ? EngineCardLength + StudioCardLength : EngineCardLength;
+    return hasStudioCard ? EngineCardLength + std::max(StudioCardLength, StudioMotionLength()) : EngineCardLength;
+}
+
+float PlayerSplash::StudioMotionLength() const
+{
+    if (!hasStudioCard || studioCard.frames.empty())
+    {
+        return 0.0f;
+    }
+    // The last picture has its own sixtieth of a second, then the logo.
+    return static_cast<float>(studioCard.frames.back().number + 1) / StudioFrameRate;
+}
+
+bool PlayerSplash::ReadNextStudioPicture()
+{
+    if (!hasReadStudioLogo)
+    {
+        studioLogo = painter.LoadPicture(studioCard.logoPath);
+        hasReadStudioLogo = true;
+        return true;
+    }
+    if (studioPictures.size() < studioCard.frames.size())
+    {
+        studioPictures.push_back(painter.LoadPicture(studioCard.frames[studioPictures.size()].path));
+        return true;
+    }
+    return false;
+}
+
+const TextureLoader::Texture& PlayerSplash::StudioPictureNow()
+{
+    if (!hasReadStudioLogo)
+    {
+        ReadNextStudioPicture();
+    }
+    const float cardTime = introTime - EngineCardLength;
+    if (cardTime >= StudioMotionLength())
+    {
+        return studioLogo;
+    }
+    // How many of the pictures have come in; before the first, the logo.
+    size_t come = 0;
+    while (come < studioCard.frames.size() &&
+           static_cast<float>(studioCard.frames[come].number) <= cardTime * StudioFrameRate + 0.01f)
+    {
+        ++come;
+    }
+    while (studioPictures.size() < come && ReadNextStudioPicture())
+    {
+    }
+    return (come > 0 && studioPictures[come - 1].IsValid()) ? studioPictures[come - 1] : studioLogo;
 }
 
 void PlayerSplash::Draw(int windowWidth, int windowHeight, int framebufferWidth, int framebufferHeight)
@@ -151,6 +202,10 @@ void PlayerSplash::Draw(int windowWidth, int windowHeight, int framebufferWidth,
     {
         DrawEngineCard((float)windowWidth, (float)windowHeight,
                        (float)framebufferHeight / (float)std::max(windowHeight, 1));
+        if (hasStudioCard && introTime >= SwellStart + SwellRise + SwellLength)
+        {
+            ReadNextStudioPicture();
+        }
     }
     painter.End();
 }
@@ -170,7 +225,7 @@ void PlayerSplash::DrawLoading(int windowWidth, int windowHeight, int framebuffe
         DrawEngineCard(width, height, static_cast<float>(framebufferHeight) / std::max(height, 1.0f));
     }
     // In white on a dark card, in black on a light one.
-    const glm::vec4 ground = hasStudioCard ? studioBackground : BackgroundColor;
+    const glm::vec4 ground = hasStudioCard ? studioCard.background : BackgroundColor;
     const float lightness = 0.2126f * ground.r + 0.7152f * ground.g + 0.0722f * ground.b;
     const glm::vec3 ink = (lightness > 0.5f) ? glm::vec3(0.0f) : glm::vec3(1.0f);
     const float shorter = std::min(width, height);
@@ -242,13 +297,8 @@ void PlayerSplash::DrawEngineCard(float windowWidth, float windowHeight, float p
 
 void PlayerSplash::DrawStudioCard(float windowWidth, float windowHeight)
 {
-    if (!hasReadStudioLogo)
-    {
-        studioLogo = painter.LoadPicture(studioLogoPath);
-        hasReadStudioLogo = true;
-    }
-
-    painter.FillRect(0.0f, 0.0f, windowWidth, windowHeight, studioBackground);
+    const TextureLoader::Texture& picture = StudioPictureNow();
+    painter.FillRect(0.0f, 0.0f, windowWidth, windowHeight, studioCard.background);
     if (!studioLogo.IsValid() || studioLogo.width <= 0 || studioLogo.height <= 0)
     {
         return;
@@ -260,6 +310,6 @@ void PlayerSplash::DrawStudioCard(float windowWidth, float windowHeight)
     float unit = box / (float)std::max(studioLogo.width, studioLogo.height);
     float logoWidth = (float)studioLogo.width * unit;
     float logoHeight = (float)studioLogo.height * unit;
-    painter.DrawPicture(studioLogo, (windowWidth - logoWidth) / 2.0f, (windowHeight - logoHeight) / 2.0f, logoWidth,
+    painter.DrawPicture(picture, (windowWidth - logoWidth) / 2.0f, (windowHeight - logoHeight) / 2.0f, logoWidth,
                         logoHeight);
 }
