@@ -89,13 +89,13 @@ def Steps(thing):
     steps = [step for step in STEPS if step.name in thing.Steps()]
     # A part has no review; a character's game model is rigged there, and placed as rigged.
     makes = {step.name: [key for key in step.outputs if key != "review" or not thing.data.get("parent")] +
-             (["rigged"] if step.name == "game" and thing.IsRigged() else []) for step in steps}
+             (["rigged"] if step.name == "prepare" and thing.IsRigged() else []) for step in steps}
     maker = {key: step.name for step in steps for key in makes[step.name]}
     places = Read(thing.PathOf("steps_map"))
     rows = []
     for step in steps:
         inputs = list(step.inputs)
-        if step.name == "game":
+        if step.name == "prepare":
             inputs.append("review")          # it waits for the user's yes there
         if step.name == "place" and thing.IsRigged():
             inputs.append("rigged")

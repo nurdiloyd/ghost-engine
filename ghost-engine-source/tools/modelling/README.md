@@ -91,13 +91,13 @@ its place step (Sands' G88 f).
 | brief | what the object is, written from the game's documents and the user's answers (`brief.md`, from `templates/brief.md`) | its numbers: every heading of its template answered |
 | look | candidate looks drawn from the brief at 1K, four at a time (`ideas/idea-NN.jpg`, laid as `ideas.jpg`); the one picked is copied as the look (`look-crop.jpg`), the only reference from here on | **the user's pick** of one |
 | model | three makes, each a run of its own when asked (`run <name> model --only views`): **views**, the look from up to three other sides, those that matter for the object ("The sheet's views", below), one Nano Banana edit of it at 4K, each view cut out of it (`views/<view>.jpg`); **build**, the build script at full detail, the wear baked to colour, normal, ORM, exported (`{drafts}/build/`), a part of a set with joints told them (`--match`, below), a set's its parts' models put together; **review**, the model beside the look, turned as the look is (`review-look.jpg`), and beside the views (`review.jpg`), which a part has none of: its set is reviewed whole. A run with no `--only` builds and reviews. Each stands until a file it saw changes | its build's numbers (n-gons, its maps, its materials, a vehicle's wheels, a part's joints), then **the user's words**; a part's, its numbers |
-| game | the model the game draws (`{drafts}/optimize/`), laid beside the full one (`optimize.jpg`): the full model as it is, or, when `object.json`'s `"budget"` asks for one of so many triangles, the build script again with `--budget`, its maps baked from the full model; a set's is its parts'; a character's is then rigged and animated by the project's rig, outside the pipeline ("A character placed", below) | its numbers (n-gons, maps, materials), then a check, which a character's takes only once its rigged model is there and made of the game's model as it is now |
+| prepare | the model the game draws (`{drafts}/optimize/`), laid beside the full one (`optimize.jpg`): the full model as it is, or, when `object.json`'s `"budget"` asks for one of so many triangles, the build script again with `--budget`, its maps baked from the full model; a set's is its parts'; a character's is then rigged and animated by the project's rig, outside the pipeline ("A character placed", below) | its numbers (n-gons, maps, materials), then a check, which a character's takes only once its rigged model is there and made of the game's model as it is now |
 | place | the game's model copied into the project's models, finished: putting it in the scene is the AI's, in the chat (`place_model`; the engine's D64) | **the user's words**; a part's, its numbers |
 
 The user is asked three times: for the look, for the model, and for the
 model in the game. The game's model is a check: the session that made it
 looks at it and passes it itself, saying what it looked at and what it saw
-(`check <name> game --why "..."`); it passes nothing that is the user's. The rest pass on their numbers.
+(`check <name> prepare --why "..."`); it passes nothing that is the user's. The rest pass on their numbers.
 
 A set's build puts its parts together. A part has its set's
 brief, its look is a cut of its set's, and the user passes its set, not
@@ -106,7 +106,7 @@ the part ("Sets", below).
 An **older object**, its `object.json` of format 1 or 2, is read as these
 steps and written so at its next change (`core.Carried`, `core.Gathered`):
 its ideas and its look are one look; its sheet or views, its build, its
-bake and its review one model; its optimize its game's model. What had passed stays passed, on
+bake and its review one model; its optimize or game what prepares it. What had passed stays passed, on
 the same files.
 
 - A step runs or passes only when every step before it has passed and is
@@ -131,7 +131,7 @@ the same files.
   makes the look stale.
 - How many triangles a model has is its agent's to decide: none are
   asked for and none are judged. One that wants fewer in the game writes
-  `"budget"` in `object.json`, and the game step hands it to the build
+  `"budget"` in `object.json`, and the prepare step hands it to the build
   script (`--budget`), which makes the model of about so many, fewer
   segments where they do not show and detail moved to the bake. So are
   its maps' size, which its build script chooses; a `"texture"` in
@@ -161,10 +161,10 @@ python -I ghost-engine-source/tools/modelling/pipeline.py prompt toolbox views  
 python -I ghost-engine-source/tools/modelling/pipeline.py run toolbox model --only views --spend
 python -I ghost-engine-source/tools/modelling/pipeline.py run toolbox model --angle -35 15   # built, and laid beside the look
 python -I ghost-engine-source/tools/modelling/pipeline.py views toolbox              # the views' boxes, for cuts, and their sizes held together
-python -I ghost-engine-source/tools/modelling/pipeline.py check toolbox game --why "the outline is the full model's from every side"
+python -I ghost-engine-source/tools/modelling/pipeline.py check toolbox prepare --why "the outline is the full model's from every side"
 python -I ghost-engine-source/tools/modelling/pipeline.py reject toolbox model --note "başlık aynı değil"
 python -I ghost-engine-source/tools/modelling/pipeline.py file toolbox sheet_full "{drafts}/turn-02.jpg"
-python -I ghost-engine-source/tools/modelling/pipeline.py steps-map head --places '{"game": [64, 32]}'  # a box of its step map, in steps-map.json
+python -I ghost-engine-source/tools/modelling/pipeline.py steps-map head --places '{"prepare": [64, 32]}'  # a box of its step map, in steps-map.json
 python -I ghost-engine-source/tools/modelling/pipeline.py objects-map --id new --at 416 160   # a box of the objects' map, in objects-map.json
 python -I ghost-engine-source/tools/modelling/test_pipeline.py                      # the rules, no Blender
 ```
@@ -245,7 +245,7 @@ Each press runs its command's own function on a thread, via `panel`, is
 logged as `[Command] <name> (panel)`,
 and `get_state`'s `editor.modelling.presses` lists them with their answers.
 
-The model, game and place steps show their model on the model stage beside
+The model, prepare and place steps show their model on the model stage beside
 the panel (M4 d, D8), by `view_model` with the model's file from the open
 project's folder: a scene of the editor's own,
 drawn in the Scene view in the game's place, never saved, turned with the
@@ -329,7 +329,7 @@ The user passes the set, never a part: a part's look is cut by its
 numbers, its model and its place on theirs, and it has no review. A set is
 built once every part's model has passed, and a
 part is cut for the game once the user has passed the set's model. The
-set's game passes on its parts'. A vehicle's parts are put in the game by
+set's prepare passes on its parts'. A vehicle's parts are put in the game by
 the set's own place, through its rig, and have no place of their own.
 
 Its build puts the parts' models together as one (`assemble.py`, in
@@ -534,7 +534,7 @@ A character (Sands' people) is built and baked as a prop is; then its game's mod
 is rigged and animated outside the pipeline, by the project's rig (Sands
 rigs it by Tripo's API, `tools/art/tripo.py` rig-check, rig and
 retarget, each animation the user's choice and each task billed), so no
-run of the pipeline spends. Its game step is checked once the rigged model
+run of the pipeline spends. Its prepare step is checked once the rigged model
 is there and no older than the game's. The place step of a `"kind": "character"`
 makes the game's model of that rigged one with the project's character
 tool, which `modelling.json`'s `"character"` names (Sands':

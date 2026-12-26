@@ -372,7 +372,7 @@ def Clearance(thing):
     return {"lock_degrees": found["lock_degrees"], "steered": found["steered"], "problems": found["problems"]}
 
 
-def Game(thing, dry_run=False, **unused):
+def Prepare(thing, dry_run=False, **unused):
     """The model the game draws, once the user has passed the model at full detail: that model as it is, or, when
     object.json's "budget" says how many triangles its agent wants, its build script run again for them, its maps
     baked from the full model.  The two are laid side by side (game_review) for the check.  A set's is its parts',
@@ -396,14 +396,14 @@ def Game(thing, dry_run=False, **unused):
             numbers["materials"] = held
     else:
         joints = WriteJoints(thing, dry_run) if thing.HasJoints() else None
-        numbers = RunScript(thing, "game", "game_folder", "game_stats", "game_model", True, dry_run,
+        numbers = RunScript(thing, "prepare", "game_folder", "game_stats", "game_model", True, dry_run,
                             budget=thing.data["budget"], joints=joints)
     if not dry_run and not os.path.exists(thing.PathOf("game_model")):
         return numbers
     # The cut model beside the full one, from the review's directions: the full model's renders on the left, the
     # cut one's on the right, each laid where the review laid it on the sheet.
     full = thing.PathOf("assembled_model")
-    Call(thing, "game", [sys.executable, "-I", project.Tool("review-sheet.py"), "--model",
+    Call(thing, "prepare", [sys.executable, "-I", project.Tool("review-sheet.py"), "--model",
                          thing.PathOf("game_model"), "--against", full,
                          "--sheet", thing.PathOf("sheet"), "--out", thing.PathOf("game_review")] +
          ReviewViews(thing, full, again=bool(thing.data.get("parent")), dry_run=dry_run), dry_run)
@@ -722,4 +722,4 @@ def PlaceCharacter(thing, dry_run):
 
 # Each step's tool; the model step's three, by what each makes (core.MAKES).
 RUNNERS = {"brief": Brief, "look": Look, "views": Views, "build": Build, "review": Review,
-           "game": Game, "place": Place}
+           "prepare": Prepare, "place": Place}

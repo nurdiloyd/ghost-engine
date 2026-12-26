@@ -13,7 +13,7 @@ in order, each with its outputs, its numbers and how it passed.
               at full detail, its maps baked, or a set's parts put
               together (build); and the model beside the look, turned as
               the look is, and beside the views (review)
-    game      the model the game draws: the full one, or one cut to the     passes on its numbers, then on a
+    prepare   the model the game draws: the full one, or one cut to the     passes on its numbers, then on a
               triangles its agent asked for, its maps baked from it; a      check against the full model
               character's, rigged and animated
     place     the model in the game                                         passes on the user's words
@@ -66,7 +66,7 @@ STEPS = [
          "the look from up to three other sides, those that matter for the object, drawn from it; the model built at "
          "full detail, its maps baked; and the model laid beside the look, turned as the look is, and beside the views",
          judged=True),
-    Step("game", "check", ["build_model", "script", "kit", "kit_helpers"],
+    Step("prepare", "check", ["build_model", "script", "kit", "kit_helpers"],
          ["game_stats", "game_model", "game_review"],
          "the model the game draws, laid beside the full one: the full one itself, or, when object.json's \"budget\" "
          "asks for one of so many triangles, the build script run again for it, its maps baked from the full model", judged=True),
@@ -95,8 +95,8 @@ def Blank():
 
 
 def Gathered(data):
-    """A format 2 object.json as this pipeline reads it: its views, its build and its review one model.  What passed
-    stays passed; a part was reviewed on its own once, which nothing reads now."""
+    """A format 2 object.json as this pipeline reads it: its views, its build and its review one model, its game what
+    prepares it.  What passed stays passed; a part was reviewed on its own once, which nothing reads now."""
     steps = data["steps"]
     states = {make: steps.pop(make, None) or Blank() for make in MAKES}
     if data.get("parent"):
@@ -114,7 +114,10 @@ def Gathered(data):
     if whole["status"] == "passed":
         whole["fingerprint"] = {key: digest for prints in whole["made"].values() for key, digest in prints.items()}
     steps["model"] = whole
-    data["log"] = [dict(entry, step="model") if entry.get("step") in MAKES else entry for entry in data.get("log", [])]
+    steps["prepare"] = steps.pop("game", None) or Blank()
+    named = dict.fromkeys(MAKES, "model")
+    named["game"] = "prepare"
+    data["log"] = [dict(entry, step=named.get(entry.get("step"), entry.get("step"))) for entry in data.get("log", [])]
     data["format"] = FORMAT
 
 
@@ -373,7 +376,7 @@ class Object:
         when none is given (AssetOf), its brief's headings and its ideas'
         style and light (modelling.json's "kinds"); a vehicle's model is placed as its parts, its body the
         asset (place_vehicle.py).  A budget and a texture are its agent's own choice, written when one is given:
-        how many triangles its game step cuts it to, and its maps' size, its build script's own unless said."""
+        how many triangles its prepare step cuts it to, and its maps' size, its build script's own unless said."""
         root = root or project.Root()
         if kind not in project.KINDS:
             raise PipelineError("no kind '{0}': the kinds are {1}".format(kind, ", ".join(project.KINDS)))
@@ -580,11 +583,11 @@ class Object:
         """The names of the object's steps, in order.  A part has its set's brief, and is
         placed by its set's place when that takes the parts whole (a vehicle's rig)."""
         if self.data.get("parent"):
-            names = ["look", "model", "game"]
+            names = ["look", "model", "prepare"]
             if not self.SetsDesign():
                 names.insert(0, "brief")
             return names + ([] if self.Whole().data.get("kind") == "vehicle" else ["place"])
-        return ["brief", "look", "model", "game", "place"]
+        return ["brief", "look", "model", "prepare", "place"]
 
     # ---- the model step, made in a few runs
     def Makes(self):
@@ -733,7 +736,7 @@ class Object:
             return ["set_look"]
         if name == "model" and self.IsSet():
             return ["look", "sheet_prompt"] + self.MadeOf("build")[0]
-        if name == "game":
+        if name == "prepare":
             if self.data.get("game_is_build"):
                 return [] if self.IsSet() else ["build_model"]
             if self.IsSet():
@@ -752,12 +755,12 @@ class Object:
         (an older object's) makes no other."""
         if step.name == "look" and self.Gate("look") == "numbers":
             return ["look"]
-        rigged = ["rigged"] if step.name == "game" and self.IsRigged() else []
+        rigged = ["rigged"] if step.name == "prepare" and self.IsRigged() else []
         if step.name == "model" and self.data.get("parent"):
             return [key for key in step.outputs if key != "review"]
-        if self.IsSet() and step.name in ("game", "place"):
+        if self.IsSet() and step.name in ("prepare", "place"):
             return rigged
-        if step.name == "game" and self.data.get("game_is_build"):
+        if step.name == "prepare" and self.data.get("game_is_build"):
             return rigged
         return step.outputs + rigged
 
@@ -824,9 +827,9 @@ class Object:
         self.Save()
 
     def PartsNotReady(self, step):
-        """What a set's step waits for in its parts, told in words: its build, each part's model; its game,
-        each part's game; its place, that no part was made again since it was cut."""
-        wanted = {"model": "model", "game": "game", "place": "game"}[step]
+        """What a set's step waits for in its parts, told in words: its build, each part's model; its prepare,
+        each part's; its place, that no part was made again since it was cut."""
+        wanted = {"model": "model", "prepare": "prepare", "place": "prepare"}[step]
         problems = []
         for name in self.Parts():
             part = Object.Load(name, self.root)
@@ -1044,16 +1047,16 @@ class Object:
             return self.RunModel(runners, **options)
         if name not in runners:
             raise PipelineError("{0} has no tool to run".format(name))
-        if self.IsSet() and name in ("game", "place"):
+        if self.IsSet() and name in ("prepare", "place"):
             problems = self.PartsNotReady(name)
             if problems:
                 raise PipelineError("the set's {0} waits for its parts: {1}".format(name, "; ".join(problems)))
-        if name == "game" and self.data.get("parent") and not self.IsSet():
+        if name == "prepare" and self.data.get("parent") and not self.IsSet():
             # The user passes the set whole: its parts are cut for the game once they have.
             whole = self.Whole()
             condition, why = whole.Condition("model")
             if condition != "passed":
-                raise PipelineError("{0}'s game waits for the user's yes to its set: {1}'s model is {2}".format(
+                raise PipelineError("{0} is prepared once the user has passed its set: {1}'s model is {2}".format(
                     self.name, whole.name, condition))
         # A set with no assembly.json has no part put elsewhere than it was built.
         missing = self.Missing(step, [key for key in self.InputsOf(step) if key != "assembly"])
@@ -1085,7 +1088,7 @@ class Object:
                 return numbers
         if gate == "numbers":
             self.Pass(name, by="numbers")
-        elif name == "game" and self.IsSet():
+        elif name == "prepare" and self.IsSet():
             # A set's game model is its parts': each was cut, and checked, by its own.  A character's is rigged whole.
             problem = self.RigProblem() if self.IsRigged() else None
             if problem:
@@ -1095,7 +1098,7 @@ class Object:
         else:
             state["status"] = "pending"
             state["why"] = "run {0} waits for {1}".format(state["runs"],
-                                                          "its rig and its check" if name == "game" and self.IsRigged()
+                                                          "its rig and its check" if name == "prepare" and self.IsRigged()
                                                           else "its check" if gate == "check" else "the user's words")
             state.pop("fingerprint", None)
             self.Save()
@@ -1134,7 +1137,7 @@ class Object:
             if make == "build" and (self.data.pop("game_is_build", None) or self.data.pop("joined", None)):
                 # An older object made again takes these steps like any other.
                 self.data.pop("joined", None)
-                self.data["steps"]["game"] = Blank()
+                self.data["steps"]["prepare"] = Blank()
             state["runs"] += 1
             self.Log("model", "run", run=state["runs"], makes=make)
             self.Save()
@@ -1188,7 +1191,7 @@ class Object:
         if held.get("library") and path and os.path.exists(path):
             import materials
             if materials.Hash(path) != held["library"]:
-                model = self.PathOf("game_model" if name == "game" else "build_model")
+                model = self.PathOf("game_model" if name == "prepare" else "build_model")
                 if not os.path.exists(model):
                     return problems + ["materials: judged against another library; run it again"]
                 try:
@@ -1206,7 +1209,7 @@ class Object:
         if name == "brief":
             return ["nothing is written yet under: " + ", ".join(numbers["unanswered"])] \
                 if numbers.get("unanswered") else []
-        if name in ("look", "place") or (name == "game" and self.IsSet()):
+        if name in ("look", "place") or (name == "prepare" and self.IsSet()):
             return []
         problems = []
         if numbers.get("tris") is None:
@@ -1216,7 +1219,7 @@ class Object:
             problems.append("{0} n-gons".format(numbers["ngons"]))
         for missing in numbers.get("missing", []):
             problems.append("no " + missing)
-        if name in ("model", "game") and self.HasJoints():
+        if name in ("model", "prepare") and self.HasJoints():
             problems += self.JointProblems(numbers)
         # A vehicle's wheels against its body, at rest and steered (clearance.py, runners.Clearance).
         for crossing in numbers.get("clearance", {}).get("problems", []):
@@ -1294,9 +1297,9 @@ class Object:
         if gate != "check":
             raise PipelineError("{0} is not checked: it passes on {1}".format(
                 name, "the user's words" if gate == "user" else "its numbers"))
-        if name == "game" and self.IsSet():
-            raise PipelineError("a set's game is its parts': each part's is checked on its own, then the set's is run")
-        problem = self.RigProblem() if name == "game" and self.IsRigged() else None
+        if name == "prepare" and self.IsSet():
+            raise PipelineError("a set is prepared as its parts: each is checked on its own, then the set's own prepare is run")
+        problem = self.RigProblem() if name == "prepare" and self.IsRigged() else None
         if problem:
             raise PipelineError(problem)
         why = (why or "").strip()
@@ -1366,7 +1369,7 @@ class Object:
                 "says": step.says.replace("the model built at full detail, its maps baked", "its parts' models put "
                                           "together") if name == "model" and self.IsSet() else
                         step.says.split("; and the model laid")[0] if name == "model" and self.data.get("parent") else
-                        step.says + "; then rigged and animated by the project's rig" if name == "game" and
+                        step.says + "; then rigged and animated by the project's rig" if name == "prepare" and
                         self.IsRigged() else step.says,
                 "outputs": [self.FileOf(key) for key in self.OutputsOf(step)],
                 # Its outputs are all written: a step the user passes that is made and pending waits on them.

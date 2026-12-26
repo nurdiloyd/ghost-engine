@@ -37,7 +37,7 @@ def Metres(value):
     return ("{0:.3f}".format(value)).rstrip("0").rstrip(".")
 
 
-BUDGET = "the triangles its game step cuts it to, when its agent wants fewer; left out, the game draws the full model"
+BUDGET = "the triangles its prepare step cuts it to, when its agent wants fewer; left out, the game draws the full model"
 TEXTURE = "its maps' size, when its agent wants to say it here; left out, its build script's own"
 
 
@@ -362,7 +362,7 @@ def Main(argv):
     approve.add_argument("--via", choices=["editor", "panel"], help="where the words were given, kept beside them")
     approve.add_argument("--json", action="store_true", help="answer with the step's row and the object's next step")
     Retired(approve)
-    checked = commands.add_parser("check", help="a step the session passes itself once it has looked (game): never one "
+    checked = commands.add_parser("check", help="a step the session passes itself once it has looked (prepare): never one "
                                                 "the user passes")
     checked.add_argument("name")
     checked.add_argument("step", choices=STEP_NAMES)

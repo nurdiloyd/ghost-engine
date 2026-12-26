@@ -869,7 +869,7 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
             y = top + rowHeight + gap;
         }
     }
-    else if (stepName == "model" || stepName == "game" || stepName == "place")
+    else if (stepName == "model" || stepName == "prepare" || stepName == "place")
     {
         // The model beside its views, or, while none is laid there, the views
         // as they were drawn.
@@ -898,7 +898,7 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
         // turned by the stage's own camera; the place step puts it into the
         // game's scene by a press.
         nlohmann::json model = fileOf(stepName == "place"  ? "asset"
-                                      : stepName == "game" ? "game_model"
+                                      : stepName == "prepare" ? "game_model"
                                                            : "build_model");
         if (stepName == "place" && !exists(model))
         {
@@ -942,7 +942,7 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
                         textX, textWidth, Theme::TextGray);
             }
         }
-        if (stepName == "game")
+        if (stepName == "prepare")
         {
             figure(fileOf("game_review"), "the full model on the left, the one the game draws on the right");
         }
@@ -1195,7 +1195,7 @@ nlohmann::json EditorUIProjectScene::ModellingStepPicture(const nlohmann::json& 
     static const std::map<std::string, std::vector<std::string>> keys = {
         {"look", {"look"}},
         {"model", {"review_look", "review", "sheet"}},
-        {"game", {"game_review"}}};
+        {"prepare", {"game_review"}}};
     // Each step's own picture, the first of its keys whose file is there:
     // the review's model half, which the sheet beside it is not.
     auto found = keys.find(stepName);
