@@ -1243,7 +1243,7 @@ the game's load that waits for the driver's lock), where a later one takes
 once, its process once each compiler has ended the program it is on. What a
 player linked under another
 export's set is forgotten as it starts (`shipped-set.txt` beside it). Its log
-says `[Player] The opening played in ... ms, its longest frame ... ms` and
+says `[Player] The opening played in ... ms, the longest frame of what moves in it ... ms` and
 `[Player] The game's first picture is in, ... ms after the game was loaded`:
 to time a first start again, start a copy of the export from another folder
 under another program name, with an empty `GHOST_DATA_DIR`, since the driver
