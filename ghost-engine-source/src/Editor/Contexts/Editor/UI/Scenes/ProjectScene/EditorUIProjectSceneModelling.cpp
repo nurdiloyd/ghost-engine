@@ -500,7 +500,7 @@ namespace
             std::string condition = json.value("condition", std::string());
             if (condition == "passed")
             {
-                answering.Succeed(object + "'s " + step + " ran and passed on its numbers; " + NextSaid(json) + ".",
+                answering.Succeed(object + "'s " + step + " ran and passed; " + NextSaid(json) + ".",
                                   json);
             }
             else if (condition == "pending")
@@ -1410,7 +1410,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         "design's look (its ideas) and the model's views are drawn by a paid model and run only with spend true, which "
         "only the user's go-ahead for that drawing gives, and draws that alone; the rest costs nothing. Takes as long "
         "as the step does (a build a minute or more); answers the step's row: ok when it passed or waits for the user, "
-        "not ok with why when its numbers failed or it could not run.";
+        "not ok with why when it could not run.";
     runModelStep.category = "project";
     runModelStep.inputSchema = Schema(
         {{"object", Property("string", "The object's name, as list_models names it.")},
@@ -3575,13 +3575,13 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
                 std::string words = StringOf(passed, "words");
                 said += by == "check"    ? ": " + words
                         : !words.empty() ? " on \"" + words + "\""
-                                         : (by == "user" ? " on your yes" : " on its numbers");
+                                         : (by == "user" ? " on your yes" : " once it was made");
             }
             wrapped(said, textX, textWidth, smallScale, Theme::TextGray);
         }
         std::string gate = StringOf(step, "gate");
-        line("runs: " + JsonText(step.value("runs", nlohmann::json(0))) + " - passes on " +
-                 (gate == "user" ? "your yes" : "its numbers"),
+        line("runs: " + JsonText(step.value("runs", nlohmann::json(0))) + " - passes " +
+                 (gate == "user" ? "on your yes" : "once it is made"),
              textX, smallScale, dim);
 
         if (stepName == "model")
@@ -3701,7 +3701,7 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
         // Its numbers, the ones the app showed, in its words, each value at
         // the card's right.
         static const std::vector<std::pair<std::string, std::string>> numberNames = {
-            {"tris", "triangles"},  {"size", "size (m)"}, {"ngons", "n-gons"}, {"uv_fill", "UV fill"},
+            {"tris", "triangles"},  {"size", "size (m)"}, {"uv_fill", "UV fill"},
             {"texture", "texture"}, {"exit", "exit"},     {"bytes", "bytes"}};
         const nlohmann::json numbers = step.value("numbers", nlohmann::json::object());
         bool numbersHeaded = false;

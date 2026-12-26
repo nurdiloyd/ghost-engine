@@ -75,7 +75,7 @@ with it.
 | Kind | Its model | Its place step | What object.json adds |
 |---|---|---|---|
 | `prop` | `prop-<slug>.glb` | copies the game's model; a set places its parts | |
-| `vehicle` | `vehicle-<model>-body.glb` and its parts | `place_vehicle.py`: the parts the game's rig draws and `vehicle-<model>.rig.json` | `"rig"`, `"wheels"` |
+| `vehicle` | `vehicle-<model>-body.glb` and its parts | `place_vehicle.py`: the parts the game's rig draws and `vehicle-<model>.rig.json` | `"rig"` |
 | `building` | as a prop's | as a prop's; `place_model` puts it loose, each part with its body and its walls' boxes (its kind's `"place"`) | `"wall"` on a part |
 | `tool` | `tool-<slug>.glb` | `place_tool.py`: turned as the game holds it, and `tool-<slug>.hold.json` | `"hold"` |
 | `character` | `character-<slug>.glb` | the project's character tool, of the model the project's rig made of the game's ("A character placed", below) | `"character"` |
@@ -86,9 +86,9 @@ its place step (Sands' G88 f).
 
 | Step | What it makes | Passes on |
 |---|---|---|
-| design | two makes: **brief**, what the object is, written from the game's documents and the user's answers (`brief.md`, from `templates/brief.md`), every heading of its template answered; **look**, candidate looks drawn from it at 1K, four at a time (`ideas/idea-NN.jpg`, laid as `ideas.jpg`), which costs. The one picked is copied as the look (`look-crop.jpg`), the only reference from here on. A run judges the brief; with `--spend` it draws | **the user's pick** of an idea; a part's, a cut of its set's look, its numbers |
-| model | four makes: **views**, the look from up to three other sides, those that matter for the object ("The sheet's views", below), one Nano Banana edit of it at 4K, each view cut out of it (`views/<view>.jpg`) and the look itself kept beside them (`views/original.jpg`), which the build and a part's cut read in the look's place; **build**, the build script at full detail, the wear baked to colour, normal, ORM, exported (`{drafts}/build/`), a part of a set with joints told them (`--match`, below), a set's its parts' models put together; **prepare**, the model the game draws (`{drafts}/optimize/`): the full model as it is, or, when `object.json`'s `"budget"` asks for one of so many triangles, the build script again with `--budget`, its maps baked from the full model; **rig**, that model rigged and animated by the project's rig, outside the pipeline, where the object needs it ("A model rigged", below): it stands by itself while no rigged model is named. A part has no rig, its set is rigged whole; a set prepares nothing, its game model is its parts'. A run makes the build and prepare; with `--spend` it draws the views | its build's and its game model's numbers (n-gons, their maps, their materials, a vehicle's wheels, a part's joints), then **the user's words**; a part's, its numbers |
-| place | the game's model copied into the project's models, finished, or its rigged one | **the user's words**; a part's, its numbers |
+| design | two makes: **brief**, what the object is, written from the game's documents and the user's answers (`brief.md`, from `templates/brief.md`), every heading of its template answered; **look**, candidate looks drawn from it at 1K, four at a time (`ideas/idea-NN.jpg`, laid as `ideas.jpg`), which costs. The one picked is copied as the look (`look-crop.jpg`), the only reference from here on. A run judges the brief; with `--spend` it draws | **the user's pick** of an idea; a part's, a cut of its set's look, once it is made |
+| model | four makes: **views**, the look from up to three other sides, those that matter for the object ("The sheet's views", below), one Nano Banana edit of it at 4K, each view cut out of it (`views/<view>.jpg`) and the look itself kept beside them (`views/original.jpg`), which the build and a part's cut read in the look's place; **build**, the build script at full detail, the wear baked to colour, normal, ORM, exported (`{drafts}/build/`), a part of a set with joints told them (`--match`, below), a set's its parts' models put together; **prepare**, the model the game draws (`{drafts}/optimize/`): the full model as it is, or, when `object.json`'s `"budget"` asks for one of so many triangles, the build script again with `--budget`, its maps baked from the full model; **rig**, that model rigged and animated by the project's rig, outside the pipeline, where the object needs it ("A model rigged", below): it stands by itself while no rigged model is named. A part has no rig, its set is rigged whole; a set prepares nothing, its game model is its parts'. A run makes the build and prepare; with `--spend` it draws the views | **the user's words**, once its files are made; a part's, once they are |
+| place | the game's model copied into the project's models, finished, or its rigged one | **the user's words**; a part's, once it is made |
 
 The user is asked three times: for the design, for the model, and for the
 model in the game. A make is one run of its step, by itself when asked
@@ -318,8 +318,8 @@ look in the design step's card). An object is one model until a part is
 cut from its look, and a set from then on, built of them. Its
 parts stand under it in the list.
 
-The user passes the set, never a part: a part's look is cut by its
-numbers, its model and its place pass on theirs. A
+The user passes the set, never a part: a part's look, its model and its
+place pass once they are made. A
 set is built once every part's model has passed, its game model made too,
 and prepares none of its own: it is placed as its parts. A vehicle's
 parts are put in the game by the set's own place, through its rig, and
@@ -353,10 +353,7 @@ built to them:
   ```json block.
 - **A part of such a set** is built, and cut for the game, with `--match
   {drafts}/check/joints.json` (the joints, written there by the run). Its
-  build script builds to them where its drawing differs, and reports each
-  joint as it measured it on the model it made, under `"match"` in its
-  numbers. A run with no `"match"` fails, as does a joint off the set's by
-  more than the object's `tolerance_mm`.
+  build script builds to them where its drawing differs.
 - **Watched**: a joint changed makes every part's build stale, and what
   follows it.
 
@@ -413,42 +410,6 @@ runs, `sheetviews.py` the sheet's views, `pipeline.py` the command line,
 shows of one, `project.py` a project's `modelling.json`, `templates/` the
 method's prompts, `maps.py` the editor's maps, `placing.py` where a set's
 part stands.
-
-## A model's materials
-
-A project may keep a library of named materials (`modelling.json`'s
-`"materials"`, a JSON file of its own; `materials.py`, 
-Sands' D270): each with its metallic, exactly 0 or 1, the range its
-roughness may move in, its base colour's linear luminance, and whether it
-has a clear coat, a sheen, a see-through and a glow, and the material the
-wear shows through it (paint's chips, bare steel). A model's glTF
-materials each name one in their extras (`{"material": "rubber"}`); a
-build names materials, never numbers, through the project's kit (Sands'
-`library.py`, which bakes each library material into a glTF material of
-its own, the baked maps shared). The build and the game's model read each
-material back, the ORM map's metal and roughness and the colour map's
-luminance where its triangles lie, and its coat, sheen and see-through
-off its glTF extensions, and refuse a model whose materials name nothing
-in the library or stand off it (`"materials"` in their numbers); a model
-judged against a library changed since is checked again against it as it
-is now, so only one the new library refuses is asked again. A material's
-`"glowStrength"` is the kit's to lay on, not read back. A project with no
-library is not held. `python -I materials.py <model.glb>` tells what it
-reads of any model. The place steps (`place_vehicle.py`, `place_tool.py`,
-`assemble.py`) keep the names: they write extras, and a part a vehicle's
-rig bakes to maps of its own keeps each of its materials, given the new
-maps.
-
-## A vehicle's wheels
-
-No view of the sheet shows a wheel sunk into the body. For an object of `"kind": "vehicle"` the build step
-also runs `clearance.py` on the model: each part named `wheel_*` against
-every other part but the glass, at rest, and the steered ones turned
-both ways to the lock in six steps each way; a wheel's faces crossing
-another part's fails the step. object.json's `"wheels"` names the
-steered parts (by default `wheel_f*`) and `lock_degrees` (by default
-45): the inner wheel's at the game's tightest turn, atan(wheelbase /
-(radius - track / 2)) from the game's tightest turn (Sands' Core's `tightTurnRadiusMillimetres`).
 
 ## A vehicle placed
 

@@ -16,7 +16,6 @@ A project keeps its objects, pictures and models where it likes; modelling.json,
      "style": "In the style of ...",                     the ideas' style unless an object says its own
      "palette": "the game's palette (art/STYLE.md)",     what a brief's colours are chosen from
      "blender": "C:/Program Files/.../blender.exe",      optional; else $BLENDER, else the usual place
-     "materials": "art/materials.json",                  optional; the material library models are held to (below)
      "kinds": {"vehicle": {...}},                        optional; what an object of a kind starts with (below)
      "nodes": {"vehicles": {"name": "Vehicles"}}         optional; the project's other Modelling nodes (below)
     }
@@ -38,11 +37,6 @@ rigged and animated as (the rig is the project's, outside the pipeline: Sands' T
 blender -b --factory-startup --python <it> -- --model <animated.glb> --name <slug> --height <metres> --front <axis>
 [--texture-size <n>, when object.json has a "texture"] [object.json's "character" "options"], from the project's folder, it writes
 {models}/character-<slug>.glb.
-
-"materials" names the project's material library (materials.py, materials.md M1): its named materials, each
-with its metallic (0 or 1), its roughness's range, its base colour's luminance, and its coat, sheen, see-through
-and glow.  A model's glTF materials name one each in their extras; the build and the game's model are refused whose
-materials are named nowhere there or are off its numbers.  None unless said: a project without one is not held.
 
 "nodes" are the project's other Modelling nodes (project-flow.md D18): each a modelling of its own beside the
 project's first, with its own objects, images, drafts and concepts, by default in modelling/<node>/objects,
@@ -76,7 +70,6 @@ DEFAULTS = {
     "style": "",
     "palette": "the project's palette",
     "blender": "",
-    "materials": "",
     "kinds": {},
     "nodes": {},
 }
@@ -96,8 +89,9 @@ NODE_KEYS = ("name",) + NODE_FOLDERS + ("style", "palette")
 NODE_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 
 # Keys a modelling.json may still have that nothing reads now: "served", the folders the browser app served
-# (modelling-pipeline M4 e removed the app), and "interpreters", what ran the nodes of a build's graph.
-RETIRED = ("served", "interpreters")
+# (modelling-pipeline M4 e removed the app), "interpreters", what ran the nodes of a build's graph, and "materials", the
+# library a model was held to.
+RETIRED = ("served", "interpreters", "materials")
 
 _ACTIVE = []          # the project chosen by a command line, if one was
 _NODE = []            # the node of "nodes" chosen by a command line (--node), if one was
@@ -291,7 +285,7 @@ def PathIn(root, relative):
 
 
 def Tool(name):
-    """One of the pipeline's own tools, beside it (assemble.py, materials.py)."""
+    """One of the pipeline's own tools, beside it (assemble.py, place_vehicle.py)."""
     return os.path.join(HERE, name)
 
 
@@ -304,10 +298,3 @@ def Blender(root=None):
     if sys.platform == "win32":
         return r"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe"
     return "/Applications/Blender.app/Contents/MacOS/Blender"
-
-
-def MaterialsPath(root=None):
-    """The project's material library (modelling.json's "materials") as a full path, "" when it names none."""
-    root = os.path.abspath(root or Root())
-    said = Settings(root).get("materials")
-    return PathIn(root, said) if said else ""

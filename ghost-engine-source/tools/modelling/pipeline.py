@@ -285,8 +285,6 @@ def Main(argv):
     made.add_argument("--size", type=float, nargs=3, required=True, metavar=("LONG", "DEEP", "HIGH"))
     made.add_argument("--budget", type=int, help=BUDGET)
     made.add_argument("--texture", type=int, help=TEXTURE)
-    made.add_argument("--tolerance", type=float, default=5.0,
-                      help="millimetres a set's joint may be off")
     part = commands.add_parser("part", help="a part of a set: its own model, its look a cut of the set's look")
     part.add_argument("set", help="the set's name, whose look has passed")
     part.add_argument("name")
@@ -298,8 +296,6 @@ def Main(argv):
     part.add_argument("--size", type=float, nargs=3, required=True, metavar=("LONG", "DEEP", "HIGH"))
     part.add_argument("--budget", type=int, help=BUDGET)
     part.add_argument("--texture", type=int, help=TEXTURE)
-    part.add_argument("--tolerance", type=float, default=5.0,
-                      help="millimetres a set's joint may be off")
     part.add_argument("--panel", action="store_true",
                       help="as the editor's panel makes one: a cut of the set's look, its name, title and size "
                            "checked")
@@ -458,7 +454,7 @@ def Main(argv):
         else:
             slug = options.slug or options.name.replace("_", "-")
             thing = Object.Create(options.name, options.title, slug, options.asset, options.size,
-                                  options.budget, options.texture, options.tolerance, kind=options.kind)
+                                  options.budget, options.texture, kind=options.kind)
         if options.json:
             ShowStatus(thing, True)
             return
@@ -474,7 +470,7 @@ def Main(argv):
                                     options.cut, options.size, options.budget)
         else:
             thing = Object.CreatePart(options.set, options.name, options.title, options.cut, options.size,
-                                      options.budget, options.texture, options.tolerance, look=options.look)
+                                      options.budget, options.texture, look=options.look)
         if options.json:
             ShowStatus(thing, True)
             return

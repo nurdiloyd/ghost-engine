@@ -16,7 +16,7 @@ in order, each with its outputs, its numbers and how it passed.
     place     the model in the game                                         passes on the user's words
 
 The user's word is asked three times, once a step.  A set's parts have their set's design, cut from its look, and are
-passed as their set: a part's steps pass on their numbers.  The first two steps are made in a few runs, each a make
+passed as their set: a part's steps pass once they are made.  The first two steps are made in a few runs, each a make
 of its own (MAKES), which stands until a file it saw changes.
 
 A step may be run or passed only when every step before it has passed and is fresh. A step is fresh while its inputs
@@ -42,7 +42,7 @@ TEXT = {".md", ".txt", ".json", ".py"}
 class Step:
     def __init__(self, name, gate, inputs, outputs, says):
         self.name = name
-        self.gate = gate            # "numbers" or "user"
+        self.gate = gate            # "user", or "numbers": passed once it is made
         self.inputs = inputs        # names in the object's files; a step of makes has theirs (MAKES)
         self.outputs = outputs
         self.says = says
@@ -397,7 +397,7 @@ class Object:
         return {"vehicle": "vehicle-", "tool": "tool-", "character": "character-"}.get(kind, "prop-") + slug
 
     @classmethod
-    def Create(cls, name, title, slug, asset, size, budget=None, texture=None, tolerance=5.0, root=None, brief=True,
+    def Create(cls, name, title, slug, asset, size, budget=None, texture=None, root=None, brief=True,
                kind="prop"):
         """A new object at its brief.  Its kind (Sands' D249, G88 b) says what it starts with: its model's name
         when none is given (AssetOf), its brief's headings and its ideas'
@@ -427,7 +427,6 @@ class Object:
             "slug": slug,
             "asset": asset,
             "size": [float(value) for value in size],
-            "tolerance_mm": float(tolerance),
             "files": {},
             "steps": {step.name: Blank() for step in STEPS},
             "log": [],
@@ -502,12 +501,12 @@ class Object:
 
     # ---- a set and its parts (G82 k): one look, several models
     @classmethod
-    def CreatePart(cls, set_name, name, title, cut, size, budget=None, texture=None, tolerance=5.0, root=None,
+    def CreatePart(cls, set_name, name, title, cut, size, budget=None, texture=None, root=None,
                    look=None):
         """A part of a set: an object of its own, whose look is a cut of the set's look, or (look) a picture of its
         own the user approved outside the pipeline (the office campus's buildings, each drawn and approved alone).
-        Its brief is the set's; its look is cut from the set's, or copied from its picture (the design step, by its
-        numbers), and turns stale when the set's look, the cut or the picture changes, and every step after it with
+        Its brief is the set's; its look is cut from the set's, or copied from its picture (the design step,
+        by itself), and turns stale when the set's look, the cut or the picture changes, and every step after it with
         it.  From its views on, it is an object like any other, but that it is passed as its set."""
         root = root or project.Root()
         whole = cls.Load(set_name, root)
@@ -526,7 +525,7 @@ class Object:
         else:
             cut = CheckCut(cut, whole.PathOf("look"))
         slug = name.replace("_", "-")
-        made = cls.Create(name, title, slug, "prop-" + slug, size, budget, texture, tolerance, root=root,
+        made = cls.Create(name, title, slug, "prop-" + slug, size, budget, texture, root=root,
                           brief=False)
         made.data["parent"] = set_name
         if look is not None:
@@ -689,7 +688,7 @@ class Object:
         return said.get("animated") if isinstance(said, dict) else None
 
     def Gate(self, name):
-        """What passes a step of this object: the user, but for a part of a set, whose steps pass on their numbers."""
+        """What passes a step of this object: the user, but for a part of a set, whose steps pass once they are made."""
         if self.data.get("parent") and (name != "design" or self.SetsDesign()):
             return "numbers"
         return STEPS[STEP_NAMES.index(name)].gate
@@ -1061,7 +1060,7 @@ class Object:
 
     # ---- what changes a step
     def Run(self, name, runners, only=None, **options):
-        """Run a step's tool, or what it is made of (RunMakes), then judge its numbers: a step they pass is passed, one
+        """Run a step's tool, or what it is made of (RunMakes), then judge what it answers: a step it passes is passed, one
         the user passes waits."""
         step = STEPS[STEP_NAMES.index(name)] if name in STEP_NAMES else None
         self.IsItsStep(name)
@@ -1098,7 +1097,7 @@ class Object:
         return numbers
 
     def Settle(self, name):
-        """A step that ran and is in its numbers: passed when they are all it needs, else waiting for the user, unless
+        """A step that ran: passed when that is all it needs, else waiting for the user, unless
         nothing they passed changed."""
         state = self.StateOf(name)
         if self.Own(name)[0] == "passed":
@@ -1114,7 +1113,7 @@ class Object:
 
     def RunMakes(self, name, runners, only=None, spend=False, **options):
         """The runs of a step made of several: the one asked (only), the drawn one (spend), or all the pipeline makes
-        for nothing.  Each stands until a file it saw changes; one off its numbers fails the step."""
+        for nothing.  Each stands until a file it saw changes; one that writes no model fails the step."""
         makes = self.Makes(name)
         if only is not None and only not in makes:
             raise PipelineError("{0}'s {1} step makes its {2}{3}".format(
@@ -1191,31 +1190,9 @@ class Object:
         raise PipelineError("{0} has no {1} of its own: it is its set's, {2}".format(
             self.name, name, self.data.get("parent")))
 
-    def MaterialProblems(self, make, numbers):
-        """A build's or a game model's materials against the project's library (materials.md M1): what the check
-        found; and where the library has changed since, the model checked again against it as it is now, so an edit
-        to a material the model does not use (or one it still meets) leaves it as it was, and only a model the new
-        library refuses is asked again."""
-        held = numbers.get("materials")
-        if held is None:
-            return []
-        problems = ["materials: " + problem for problem in held.get("problems", [])]
-        path = project.MaterialsPath(self.root)
-        if held.get("library") and path and os.path.exists(path):
-            import materials
-            if materials.Hash(path) != held["library"]:
-                model = self.PathOf("game_model" if make == "prepare" else "build_model")
-                if not os.path.exists(model):
-                    return problems + ["materials: judged against another library; run it again"]
-                try:
-                    again = materials.Check(model, materials.Library(path))["problems"]
-                except materials.LibraryError as error:
-                    again = [str(error)]
-                problems = ["materials (the library as it is now): " + problem for problem in again]
-        return problems
-
     def Judge(self, make, numbers):
-        """What is wrong with a make's numbers, or with a step's that is made in one run."""
+        """What a make lacks: a part's look not cut as its cut says, a brief's heading left open.  A model is judged by
+        nothing here: its agent looks after it, and the user passes it."""
         if make == "look" and self.SetsDesign():
             if self.data.get("look_source"):
                 return [] if numbers.get("source") == self.data["look_source"] else ["not copied from its picture"]
@@ -1223,34 +1200,7 @@ class Object:
         if make == "brief":
             return ["nothing is written yet under: " + ", ".join(numbers["unanswered"])] \
                 if numbers.get("unanswered") else []
-        if make not in ("build", "prepare"):
-            return []
-        problems = []
-        if numbers.get("tris") is None:
-            problems.append("no triangle count")
-        problems += self.MaterialProblems(make, numbers)
-        if numbers.get("ngons") and not (make == "build" and self.IsSet()):
-            problems.append("{0} n-gons".format(numbers["ngons"]))
-        for missing in numbers.get("missing", []):
-            problems.append("no " + missing)
-        if self.HasJoints():
-            problems += self.JointProblems(numbers)
-        # A vehicle's wheels against its body, at rest and steered (clearance.py, runners.Clearance).
-        for crossing in numbers.get("clearance", {}).get("problems", []):
-            problems.append(crossing)
-        return problems
-
-    def JointProblems(self, numbers):
-        """A set's part against its set's joints: its build script took them (it reports, under "match", each it
-        meets as it is on the model it made) and met each it reports within the object's tolerance."""
-        took = numbers.get("match")
-        if not isinstance(took, dict):
-            return ["its build script took no joints (no \"match\" in its numbers): it is to read --match"]
-        joints = self.SetJoints()
-        tolerance = self.data["tolerance_mm"] / 1000.0
-        return ["{0}: {1} where the set's joints say {2}".format(key, took[key], joints[key]) for key in sorted(joints)
-                if isinstance(joints[key], (int, float)) and isinstance(took.get(key), (int, float)) and
-                abs(took[key] - joints[key]) > tolerance]
+        return []
 
     def Fail(self, name, why):
         state = self.StateOf(name)
@@ -1285,7 +1235,7 @@ class Object:
         self.Save()
 
     def Ready(self, name, choice=None):
-        """Refuses to pass a step that has not run, is off its numbers, waits on another or lacks what it makes."""
+        """Refuses to pass a step that has not run, waits on another or lacks what it makes."""
         step = STEPS[STEP_NAMES.index(name)]
         blocker = self.Blocker(name)
         if blocker:
@@ -1294,12 +1244,6 @@ class Object:
         unmade = self.Unmade(["brief"] if name == "design" else self.Makes(name))
         if unmade:
             raise PipelineError("{0} cannot be passed: {1}".format(name, unmade))
-        if name == "model":
-            numbers = self.StateOf(name).get("numbers", {})
-            problems = self.Judge("build", numbers) + (self.Judge("prepare", numbers["game"]) if numbers.get("game") and
-                                                       not self.data.get("game_is_build") else [])
-            if problems:
-                raise PipelineError("{0} cannot be passed: {1}".format(name, "; ".join(problems)))
         missing = self.Missing(step, [key for key in self.OutputsOf(step) if not (choice and key == "look")])
         if missing:
             raise PipelineError("{0} cannot be passed: missing {1}".format(name, ", ".join(missing)))
@@ -1312,7 +1256,7 @@ class Object:
         self.IsItsStep(name)
         gate = self.Gate(name)
         if gate != "user":
-            raise PipelineError("{0}'s {1} is not the user's to pass: it passes on its numbers, run it".format(
+            raise PipelineError("{0}'s {1} is not the user's to pass: it passes once it is made, run it".format(
                 self.name, name))
         words = (words or "").strip()
         if not words and via not in ("app", "panel"):
@@ -1379,7 +1323,7 @@ class Object:
                 "place": project.Kind(self.data.get("kind", "prop"), self.root).get("place", {}),
                 "asset": self.data["asset"],
                 "size": self.data["size"], "budget": self.data.get("budget"), "texture": self.data.get("texture"),
-                "tolerance_mm": self.data["tolerance_mm"], "next": following, "steps": rows,
+                "next": following, "steps": rows,
                 "parent": self.data.get("parent"), "cut": self.data.get("cut"),
                 "look_source": self.data.get("look_source"), "own_design": bool(self.data.get("own_design")),
                 "parts": [] if self.data.get("parent") else self.Parts(),

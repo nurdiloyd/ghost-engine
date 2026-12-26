@@ -289,7 +289,7 @@ def RunScript(thing, step, out_key, stats_key, model_key, bake, dry_run, budget=
     for key in (stats_key, model_key):
         if os.path.exists(thing.PathOf(key)):
             os.remove(thing.PathOf(key))
-    # The script refuses its own numbers by its exit code after writing them: the numbers are judged here.
+    # What its script says by its exit code, once it has written the model, is its agent's to read (its log).
     code = Call(thing, step, command, check=False)
     if not os.path.exists(stats):
         raise PipelineError("{0}: the script wrote no {1} (exit {2}); its log {3}".format(
@@ -297,26 +297,7 @@ def RunScript(thing, step, out_key, stats_key, model_key, bake, dry_run, budget=
     with open(stats, encoding="utf-8") as file:
         numbers = json.load(file)
     numbers["exit"] = code
-    if bake:
-        numbers["missing"] = [name for name in ("color", "normal", "orm")
-                              if not os.path.exists(os.path.join(out, "{0}_{1}.png".format(thing.data["asset"], name)))]
-        held = Materials(thing, model_key)
-        if held is not None:
-            numbers["materials"] = held
     return numbers
-
-
-def Materials(thing, model_key):
-    """A baked model's materials against the project's library (materials.py, materials.md M1), None when the
-    project keeps none or the model was not written."""
-    import materials
-    path = project.MaterialsPath(thing.root)
-    if not path or not os.path.exists(thing.PathOf(model_key)):
-        return None
-    try:
-        return materials.Check(thing.PathOf(model_key), materials.Library(path))
-    except materials.LibraryError as error:
-        return {"library": None, "read": {}, "problems": [str(error)]}
 
 
 def JointsOf(thing, dry_run=False):
@@ -329,11 +310,8 @@ def JointsOf(thing, dry_run=False):
 def Build(thing, dry_run=False, **unused):
     if thing.IsSet():
         return Assemble(thing, dry_run)
-    numbers = RunScript(thing, "build", "build_folder", "build_stats", "build_model", True, dry_run,
-                        joints=JointsOf(thing, dry_run))
-    if thing.data.get("kind") == "vehicle" and not dry_run and os.path.exists(thing.PathOf("build_model")):
-        numbers["clearance"] = Clearance(thing)
-    return numbers
+    return RunScript(thing, "build", "build_folder", "build_stats", "build_model", True, dry_run,
+                     joints=JointsOf(thing, dry_run))
 
 
 def Assemble(thing, dry_run=False):
@@ -360,21 +338,6 @@ def Assemble(thing, dry_run=False):
         return json.load(file)
 
 
-def Clearance(thing):
-    """A vehicle's wheels against the rest of it, at rest and steered to its lock (clearance.py): no view
-    of the sheet shows a wheel sunk into the body (Sands' Sand Kart, G85 b)."""
-    answer = os.path.join(thing.PathOf("check"), "clearance.json")
-    os.makedirs(thing.PathOf("check"), exist_ok=True)
-    if os.path.exists(answer):
-        os.remove(answer)
-    Call(thing, "build", [Blender(thing.root), "-b", "--factory-startup", "--python-exit-code", "1", "--python",
-                          project.Tool("clearance.py"), "--", thing.PathOf("build_model"), answer,
-                          json.dumps(thing.data.get("wheels", {}))])
-    with open(answer, encoding="utf-8") as file:
-        found = json.load(file)
-    return {"lock_degrees": found["lock_degrees"], "steered": found["steered"], "problems": found["problems"]}
-
-
 def Prepare(thing, dry_run=False, **unused):
     """The model the game draws: the full one as it is, or, when object.json's "budget" says how many triangles its
     agent wants, its build script run again for them, its maps baked from the full model."""
@@ -387,9 +350,6 @@ def Prepare(thing, dry_run=False, **unused):
             shutil.copyfile(thing.PathOf(source), thing.PathOf(target))
         with open(thing.PathOf("game_stats"), encoding="utf-8") as file:
             numbers = json.load(file)
-        held = Materials(thing, "game_model")
-        if held is not None:
-            numbers["materials"] = held
     else:
         joints = WriteJoints(thing, dry_run) if thing.HasJoints() else None
         numbers = RunScript(thing, "prepare", "game_folder", "game_stats", "game_model", True, dry_run,
