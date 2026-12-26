@@ -26,7 +26,7 @@ An object has a kind (pipeline.py new --kind): prop, vehicle, building, tool or 
 "kinds" may give one what it starts with: "asset", its model's name ({slug} its pictures' folder; prop-{slug}
 unless said, vehicle-{slug} for a vehicle, whose place step writes vehicle-<model>-<part>.glb); "brief", a
 brief's headings of the project's own (a path in it, {title} and {palette} filled in) in place of
-templates/brief.md; "texture", its maps' size; "look", what its ideas' prompt says unless the object's own
+templates/brief.md; "look", what its ideas' prompt says unless the object's own
 "look" says otherwise (a vehicle's "style" and "light", the vehicles' language where the props have theirs); and
 "place", how the editor's place_model puts it in a scene: "loose" (a set's parts at the top of the scene, each
 named after it, not children of one object), "layer" (the collider layer of what it makes), "body" (the shape of
@@ -37,7 +37,7 @@ apart from the bodies; "layer" unless said).
 "character" names the project's Blender script that makes a character's model for the game of the model it was
 rigged and animated as (the rig is the project's, outside the pipeline: Sands' Tripo, its G88 e): run as
 blender -b --factory-startup --python <it> -- --model <animated.glb> --name <slug> --height <metres> --front <axis>
---texture-size <n> [object.json's "character" "options"], from the project's folder, it writes
+[--texture-size <n>, when object.json has a "texture"] [object.json's "character" "options"], from the project's folder, it writes
 {models}/character-<slug>.glb.
 
 "materials" names the project's material library (materials.py, materials.md M1): its named materials, each
@@ -90,7 +90,9 @@ DEFAULTS = {
 
 # An object's kinds, and what modelling.json's "kinds" may say of each.
 KINDS = ("prop", "vehicle", "building", "tool", "character")
-KIND_KEYS = ("asset", "brief", "texture", "look", "place")
+KIND_KEYS = ("asset", "brief", "look", "place")
+# A key a kind may still have that nothing reads now: its maps' size, its build script's own since.
+RETIRED_KIND_KEYS = ("texture",)
 # What a kind's "place" may say of how the editor's place_model puts it in a scene.
 PLACE_KEYS = ("loose", "layer", "body", "wallLayer")
 PLACE_BODIES = ("mesh", "convexHull")
@@ -219,7 +221,7 @@ def Kinds(path, kinds):
             raise ProjectError("{0}: no kind '{1}': the kinds are {2}".format(path, kind, ", ".join(KINDS)))
         if not isinstance(said, dict):
             raise ProjectError("{0}: kinds.{1} is an object".format(path, kind))
-        unknown = sorted(set(said) - set(KIND_KEYS))
+        unknown = sorted(set(said) - set(KIND_KEYS) - set(RETIRED_KIND_KEYS))
         if unknown:
             raise ProjectError("{0}: kinds.{1} has keys the pipeline does not know: {2} (it knows {3})".format(
                 path, kind, ", ".join(unknown), ", ".join(KIND_KEYS)))

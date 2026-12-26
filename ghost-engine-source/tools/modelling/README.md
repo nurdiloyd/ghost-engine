@@ -54,8 +54,8 @@ building are copied as they are.
 brief's headings (`"brief"`, a file of the project's in place of
 `templates/brief.md`), its ideas' `"style"` and `"light"` and any other
 of the template's words (`"look"`, under what the object's own
-`"look"` says), its model's name (`"asset"`, `{slug}` filled in) and its
-maps' size (`"texture"`), and how `place_model` puts it in a scene
+`"look"` says), its model's name (`"asset"`, `{slug}` filled in), and how
+`place_model` puts it in a scene
 (`"place"`: `"loose"`, a set's parts at the top of the scene each named
 after it, `"<name> <Part>"`, and not children of one object; `"layer"`,
 the collider layer of what it makes; `"body"`, `mesh` or `convexHull`,
@@ -140,7 +140,9 @@ the same files.
   asked for and none are judged. One that wants fewer in the game writes
   `"budget"` in `object.json`, and the game step hands it to the build
   script (`--budget`), which makes the model of about so many, fewer
-  segments where they do not show and detail moved to the bake.
+  segments where they do not show and detail moved to the bake. So are
+  its maps' size, which its build script chooses; a `"texture"` in
+  `object.json` is handed to it (`--size`) where one is written.
 - Each run's output is a log in the object's drafts (`logs/<step>-NN.log`).
 
 ```
@@ -899,7 +901,7 @@ makes the game's model of that rigged one with the project's character
 tool, which `modelling.json`'s `"character"` names (Sands':
 `tools/art/character-from-tripo.py`): `blender -b --factory-startup
 --python <it> -- --model <animated.glb> --name <slug> --height <metres>
---front <axis> --texture-size <the object's maps> [options]`, run from
+--front <axis> [--texture-size <n>] [options]`, run from
 the project's folder, writing `{models}/character-<slug>.glb`.
 object.json's `"character"` says `"animated"` (the rigged model, in the
 project), `"height"` (metres), and may say `"front"` (`+x`, Tripo's,

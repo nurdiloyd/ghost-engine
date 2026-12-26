@@ -1,7 +1,7 @@
 """The modelling pipeline's core: an object made in steps, each with its gate.
 
 An object is a folder beside its build script, <the project's objects>/<name>/ (project.py), and a state file there,
-object.json: what the object is (its size and texture), where each of its files lies, and its steps
+object.json: what the object is (its size), where each of its files lies, and its steps
 in order, each with its outputs, its numbers and how it passed.
 
     brief     what the object is, written from the game's documents and     passes once it is written
@@ -348,10 +348,10 @@ class Object:
     def Create(cls, name, title, slug, asset, size, budget=None, texture=None, tolerance=5.0, root=None, brief=True,
                kind="prop"):
         """A new object at its brief.  Its kind (Sands' D249, G88 b) says what it starts with: its model's name
-        when none is given (AssetOf), its maps' size when none is given, its brief's headings and its ideas'
+        when none is given (AssetOf), its brief's headings and its ideas'
         style and light (modelling.json's "kinds"); a vehicle's model is placed as its parts, its body the
-        asset (place_vehicle.py).  A budget is its agent's own choice, written when one is given: how many triangles
-        its game step cuts it to."""
+        asset (place_vehicle.py).  A budget and a texture are its agent's own choice, written when one is given:
+        how many triangles its game step cuts it to, and its maps' size, its build script's own unless said."""
         root = root or project.Root()
         if kind not in project.KINDS:
             raise PipelineError("no kind '{0}': the kinds are {1}".format(kind, ", ".join(project.KINDS)))
@@ -360,8 +360,6 @@ class Object:
         if kind == "vehicle" and not asset.startswith("vehicle-"):
             raise PipelineError("a vehicle's model is vehicle-<its name>, as its place step writes its parts "
                                 "(vehicle-<name>-body.glb ...): not '{0}'".format(asset))
-        if texture is None:
-            texture = said.get("texture", 1024)
         template = cls.BriefTemplate(kind, root)
         if said.get("brief") and not os.path.isfile(template):
             raise PipelineError("modelling.json's kinds.{0}.brief names {1}, which is not there".format(
@@ -377,7 +375,6 @@ class Object:
             "slug": slug,
             "asset": asset,
             "size": [float(value) for value in size],
-            "texture": int(texture),
             "tolerance_mm": float(tolerance),
             "files": {},
             "steps": {step.name: Blank() for step in STEPS},
@@ -385,6 +382,8 @@ class Object:
         }
         if budget:
             data["budget"] = int(budget)
+        if texture:
+            data["texture"] = int(texture)
         if kind == "vehicle":
             # The game draws a vehicle of parts (body, wheel, broom, steering, glass): its body is its asset.
             data["files"]["asset"] = "{models}/{asset}-body.glb"
@@ -451,7 +450,7 @@ class Object:
 
     # ---- a set and its parts (G82 k): one look, several models
     @classmethod
-    def CreatePart(cls, set_name, name, title, cut, size, budget=None, texture=1024, tolerance=5.0, root=None,
+    def CreatePart(cls, set_name, name, title, cut, size, budget=None, texture=None, tolerance=5.0, root=None,
                    look=None):
         """A part of a set: an object of its own, whose look is a cut of the set's look, or (look) a picture of its
         own the user approved outside the pipeline (the office campus's buildings, each drawn and approved alone).
@@ -1279,7 +1278,7 @@ class Object:
                 "wall": bool(self.data.get("wall")),
                 "place": project.Kind(self.data.get("kind", "prop"), self.root).get("place", {}),
                 "asset": self.data["asset"],
-                "size": self.data["size"], "budget": self.data.get("budget"), "texture": self.data["texture"],
+                "size": self.data["size"], "budget": self.data.get("budget"), "texture": self.data.get("texture"),
                 "tolerance_mm": self.data["tolerance_mm"], "next": following, "steps": rows,
                 "parent": self.data.get("parent"), "cut": self.data.get("cut"),
                 "look_source": self.data.get("look_source"), "own_design": bool(self.data.get("own_design")),

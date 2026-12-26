@@ -1858,6 +1858,11 @@ class CommandLineTests(unittest.TestCase):
                 self.assertEqual(file.read(), "cut")
             self.assertEqual((numbers["tris"], numbers["full_tris"]), (700, 250000))
             self.assertIn("800", ran[1])
+            # Its maps are as large as its script makes them, unless object.json says a size.
+            self.assertFalse({"--size", "--nobake"} & set(ran[1]))
+            thing.data["texture"] = 512
+            runners.Game(thing)
+            self.assertEqual(ran[3][ran[3].index("--size") + 1], "512")
 
     def test_the_editors_panel_presses(self):
         # The panel's presses (modelling-pipeline M4 c): a press is the user's yes, words theirs to add or not, an
@@ -1999,8 +2004,8 @@ class KindTests(unittest.TestCase):
 
     def test_a_vehicle_is_made_to_be_placed_as_its_parts(self):
         kart = Object.Create("kart", "the kart", "kart", None, (2.0, 2.6, 1.7), 20000, root=self.root, kind="vehicle")
-        self.assertEqual((kart.data["kind"], kart.data["asset"], kart.FileOf("asset"), kart.data["texture"]),
-                         ("vehicle", "vehicle-kart", "assets/models/vehicle-kart-body.glb", 1024))
+        self.assertEqual((kart.data["kind"], kart.data["asset"], kart.FileOf("asset"), "texture" in kart.data),
+                         ("vehicle", "vehicle-kart", "assets/models/vehicle-kart-body.glb", False))
         self.assertEqual(Object.Load("kart", self.root).Summary()["kind"], "vehicle")
         crate = Object.Create("crate", "the crate", "crate", None, (1.0, 0.5, 0.6), 1000, root=self.root)
         self.assertEqual((crate.data["kind"], crate.data["asset"], crate.FileOf("asset")),
@@ -2136,7 +2141,7 @@ class KindTests(unittest.TestCase):
         with contextlib.redirect_stdout(printed):
             self.assertEqual(runners.Place(clerk, dry_run=True), {})
         said = printed.getvalue()
-        for word in ("character.py", "--name clerk", "--height 1.75", "--front -z", "--texture-size 1024",
+        for word in ("character.py", "--name clerk", "--height 1.75", "--front -z",
                      "--headwear-colour 0F6B45", os.path.join(self.root, "art", "clerk", "animated.glb")):
             self.assertIn(word, said)
         Write(self.root, "art/character.py")
@@ -2203,7 +2208,7 @@ class KindTests(unittest.TestCase):
             shutil.rmtree(thing.PathOf("ideas_folder").rsplit(os.sep, 1)[0], ignore_errors=True)
             shutil.rmtree(os.path.dirname(thing.PathOf("brief")))
 
-    def test_a_kind_starts_with_the_projects_brief_style_light_and_texture(self):
+    def test_a_kind_starts_with_the_projects_brief_style_and_light(self):
         import contextlib
         import io
         import pipeline
@@ -2220,7 +2225,8 @@ class KindTests(unittest.TestCase):
                                                  "take": "A take of its own."}}}})
         kart = Object.Create("kart", "the kart", "kart", None, (2.0, 2.6, 1.7), 20000, root=self.root, kind="vehicle")
         crate = Object.Create("crate", "the crate", "crate", None, (1.0, 0.5, 0.6), 1000, root=self.root)
-        self.assertEqual((kart.data["texture"], crate.data["texture"]), (2048, 1024))
+        # A kind's maps' size, in a modelling.json written before, is read by nothing.
+        self.assertEqual(("texture" in kart.data, "texture" in crate.data), (False, False))
         with open(kart.PathOf("brief"), encoding="utf-8") as file:
             self.assertEqual(file.read().splitlines()[0:3], ["# the kart: a vehicle's brief", "",
                                                              "## Its rung on the ladder"])

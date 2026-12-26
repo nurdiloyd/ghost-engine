@@ -43,6 +43,7 @@ def Metres(value):
 
 
 BUDGET = "the triangles its game step cuts it to, when its agent wants fewer; left out, the game draws the full model"
+TEXTURE = "its maps' size, when its agent wants to say it here; left out, its build script's own"
 
 
 def ShowStatus(thing, as_json):
@@ -51,9 +52,10 @@ def ShowStatus(thing, as_json):
         print(json.dumps(summary, indent=1, ensure_ascii=False))
         return
     size = " x ".join(Metres(value) for value in summary["size"])
-    print("{0} ({1}{2}): {3} m, {4}{5} texture".format(
+    print("{0} ({1}{2}): {3} m{4}{5}".format(
         summary["name"], "" if summary["kind"] == "prop" else "a " + summary["kind"] + ", ", summary["asset"], size,
-        "{0} triangles in the game, ".format(summary["budget"]) if summary["budget"] else "", summary["texture"]))
+        ", {0} triangles in the game".format(summary["budget"]) if summary["budget"] else "",
+        ", {0} texture".format(summary["texture"]) if summary["texture"] else ""))
     if summary["parent"]:
         print("  a part of {0}, {1}".format(summary["parent"], "its design its own" if summary["own_design"]
                                             else "its look " + summary["look_source"] if summary["look_source"]
@@ -259,7 +261,7 @@ def Main(argv):
     made.add_argument("--json", action="store_true", help="answer with the object's status as JSON")
     made.add_argument("--size", type=float, nargs=3, required=True, metavar=("LONG", "DEEP", "HIGH"))
     made.add_argument("--budget", type=int, help=BUDGET)
-    made.add_argument("--texture", type=int, help="its maps' size; its kind's, else 1024, when left out")
+    made.add_argument("--texture", type=int, help=TEXTURE)
     made.add_argument("--tolerance", type=float, default=5.0,
                       help="millimetres a set's joint may be off")
     part = commands.add_parser("part", help="a part of a set: its own model, its look a cut of the set's look")
@@ -272,7 +274,7 @@ def Main(argv):
     whence.add_argument("--look", help="a picture of its own the user approved, relative to the project")
     part.add_argument("--size", type=float, nargs=3, required=True, metavar=("LONG", "DEEP", "HIGH"))
     part.add_argument("--budget", type=int, help=BUDGET)
-    part.add_argument("--texture", type=int, default=1024)
+    part.add_argument("--texture", type=int, help=TEXTURE)
     part.add_argument("--tolerance", type=float, default=5.0,
                       help="millimetres a set's joint may be off")
     part.add_argument("--panel", action="store_true",

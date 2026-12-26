@@ -263,10 +263,11 @@ def RunScript(thing, step, out_key, stats_key, model_key, bake, dry_run, budget=
         command += ["--budget", str(int(budget))]
     if joints is not None:
         command += ["--match", joints]
-    if bake:
-        command += ["--size", str(thing.data["texture"])]
-    else:
+    if not bake:
         command += ["--nobake"]
+    elif thing.data.get("texture"):
+        # Else its maps are as large as the script makes them.
+        command += ["--size", str(thing.data["texture"])]
     if dry_run:
         Call(thing, step, command, dry_run=True)
         return {}
@@ -743,7 +744,8 @@ def PlaceCharacter(thing, dry_run):
     Call(thing, "place", [Blender(thing.root), "-b", "--factory-startup", "--python-exit-code", "1", "--python", tool,
                           "--",
                           "--model", animated, "--name", name, "--height", repr(float(said["height"])),
-                          "--front", front, "--texture-size", str(thing.data.get("texture", 1024))] + options,
+                          "--front", front] +
+         (["--texture-size", str(thing.data["texture"])] if thing.data.get("texture") else []) + options,
          dry_run)
     if dry_run:
         return {}
