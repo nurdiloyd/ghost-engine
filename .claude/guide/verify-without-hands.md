@@ -424,8 +424,8 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   only where the pointer already was. `get_state`'s `game.viewport` is where
   the game is drawn, in window points.
 - The project map's Export node opens the Export popup (`show_export_popup`;
-  the top bar has no Export button since 2026-12-13), which has Dev and Prod, the project's two exports, each with the folder it makes and what it holds of its own under
-  it, for the platform chosen above them, this machine's as it opens. A platform this
+  the top bar has no Export button since 2026-12-13), which has Dev and Prod, the project's two exports, for the platform chosen above them, this machine's as it opens
+  (what each makes and holds is in the Project Settings popup, `show_project_settings`). A platform this
   editor cannot export for, or an export it cannot make, is dimmed with why (`get_state`'s
   `editor.exportPlatforms` and `editor.exportKinds`), and Cancel, Escape or a click outside closes it. Dev or
   Prod is the `export_project` command (`cancel_export` its Cancel), which answers once the export is over: the path, its size and whether `codesign --verify` passed, or why not. One whose manifest names a `build`

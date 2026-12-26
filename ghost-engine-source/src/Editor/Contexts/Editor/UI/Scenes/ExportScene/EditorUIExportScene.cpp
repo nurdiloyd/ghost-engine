@@ -706,11 +706,9 @@ namespace
     // as ExportName makes it, then the project's version, if it has one
     // ("Desert Sweepers 12"), so each version's export is a folder of its own.
     // The player inside keeps the title alone (<title>.exe).
-    std::string VersionedExportName(const std::string& title, const std::filesystem::path& projectDirectory,
-                                    bool isForWindows)
+    std::string VersionedExportName(const std::string& title, int version, bool isForWindows)
     {
         std::string name = ExportName(title, isForWindows);
-        int version = ReadProjectVersion(projectDirectory);
         if (version > 0)
         {
             name += " " + std::to_string(version);
@@ -946,14 +944,14 @@ std::filesystem::path EditorUIExportScene::HostExportPath(const std::string& pro
                                                           const std::string& title, bool development)
 {
     return std::filesystem::path(projectDirectory) / "export" /
-           ExportFileName(projectDirectory, title, HostPlatform(), development);
+           ExportFileName(title, ReadProjectVersion(projectDirectory), HostPlatform(), development);
 }
 
-std::string EditorUIExportScene::ExportFileName(const std::string& projectDirectory, const std::string& title,
-                                                const std::string& platform, bool development)
+std::string EditorUIExportScene::ExportFileName(const std::string& title, int version, const std::string& platform,
+                                                bool development)
 {
     const bool isForWindows = platform == "windows";
-    return VersionedExportName(title, projectDirectory, isForWindows) + (development ? kDevelopmentSuffix : "") +
+    return VersionedExportName(title, version, isForWindows) + (development ? kDevelopmentSuffix : "") +
            (isForWindows ? "" : ".app");
 }
 
@@ -1348,7 +1346,7 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
     // The project's version, if its manifest has one, follows the title
     // (VersionedExportName); the player keeps the title alone.
     std::string bundleName = ExportName(title, isForWindows);
-    std::string kindName = VersionedExportName(title, project.directory, isForWindows) +
+    std::string kindName = VersionedExportName(title, ReadProjectVersion(project.directory), isForWindows) +
                            (development ? kDevelopmentSuffix : "");
     std::string destinationName = shipsCarriedPlayer ? kindName : kindName + Constants::ExportedPlayerSuffix;
 

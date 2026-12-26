@@ -1,11 +1,13 @@
 // The project's settings: the Project Settings popup, where the game's name,
-// version, company and icon are changed, and its two commands,
-// show_project_settings and set_project_settings. What they change is the
-// manifest (ProjectService::ChangeGameSettings), and an export reads it.
+// version, company and icon are changed and what its dev and prod exports hold
+// is shown, and its two commands, show_project_settings and
+// set_project_settings. What they change is the manifest
+// (ProjectService::ChangeGameSettings), and an export reads it.
 #include "Contexts/Editor/UI/Scenes/ProjectScene/EditorUIProjectScene.h"
 
 #include "BendGUI.h"
 #include "Contexts/Contexts.h"
+#include "Contexts/Editor/Builder/ExportSettings.h"
 #include "Contexts/Editor/Builder/IconFile.h"
 #include "Contexts/Editor/Services/ProjectService.h"
 #include "Contexts/Editor/Tabs/TabService.h"
@@ -103,9 +105,64 @@ void EditorUIProjectScene::OpenProjectSettings()
     projectSettings.company = settings.company;
     projectSettings.icon = settings.icon;
     ReadSettingsIcon();
+
+    ProjectService& projectService = *Contexts::Get<ProjectService>();
+    const std::string directory = projectService.ActiveProjectDirectory();
+    bool isBuiltByOwnCommand = false;
+    {
+        std::lock_guard<std::mutex> lock(projectService.projectMutex);
+        isBuiltByOwnCommand = !projectService.activeProjectBuild.empty();
+    }
+    if (!isBuiltByOwnCommand && !directory.empty())
+    {
+        const ExportSettings development = ExportSettings::Read(std::filesystem::u8path(directory), true);
+        const ExportSettings shipping = ExportSettings::Read(std::filesystem::u8path(directory), false);
+        const bool isSameInBoth = development.Describe() == shipping.Describe();
+        auto addRow = [this, isSameInBoth](const char* label, const char* otherLabel, bool isDevelopment,
+                                           const ExportSettings& exported)
+        {
+            ProjectSettingsPopup::ExportRow row;
+            row.label = label;
+            row.isDevelopment = isDevelopment;
+            row.isProblem = !exported.problem.empty();
+            if (row.isProblem)
+            {
+                row.holds = exported.problem;
+            }
+            else if (isSameInBoth)
+            {
+                row.holds = std::string("The same game as ") + otherLabel + ".";
+            }
+            else
+            {
+                for (const std::string& held : exported.Describe())
+                {
+                    row.holds += (row.holds.empty() ? "" : " \xC2\xB7 ") + held;
+                }
+                if (row.holds.empty())
+                {
+                    row.holds = "Nothing of its own.";
+                }
+            }
+            projectSettings.exports.push_back(row);
+        };
+        addRow("Dev", "Prod", true, development);
+        addRow("Prod", "Dev", false, shipping);
+    }
     projectSettings.isOpen = true;
     // Escape held from before the popup opened is not a request to close it.
     wasEscapeDown = true;
+}
+
+std::string EditorUIProjectScene::SettingsExportName(const ProjectSettingsPopup::ExportRow& row) const
+{
+    int version = 0;
+    if (!ReadVersion(projectSettings.version, version))
+    {
+        version = 0;
+    }
+    return EditorUIExportScene::ExportFileName(projectSettings.title, version, EditorUIExportScene::HostPlatform(),
+                                               row.isDevelopment);
 }
 
 bool EditorUIProjectScene::ChangeProjectSettings(const ProjectService::GameSettings& settings,
@@ -301,6 +358,16 @@ void EditorUIProjectScene::DrawProjectSettings(int win_w, int win_h)
     const std::vector<std::string> iconNote = BendGUI::WrapText(kIconNote, fieldWidth, noteScale);
     contentHeight += iconRowHeight + noteGap + static_cast<float>(iconNote.size()) * noteLineHeight + rowGap;
 
+    // The two exports: the folder's name on the label's line and what it
+    // holds under it.
+    const float exportNameHeight = 20.0f;
+    std::vector<std::vector<std::string>> exportNotes;
+    for (const ProjectSettingsPopup::ExportRow& row : projectSettings.exports)
+    {
+        exportNotes.push_back(BendGUI::WrapText(row.holds, fieldWidth, noteScale));
+        contentHeight += exportNameHeight + static_cast<float>(exportNotes.back().size()) * noteLineHeight + rowGap;
+    }
+
     const float buttonHeight = Theme::HeightButton;
     const float buttonScale = 0.45f;
     const float buttonPadding = 32.0f;
@@ -419,6 +486,19 @@ void EditorUIProjectScene::DrawProjectSettings(int win_w, int win_h)
     y += iconRowHeight;
     drawNote(iconNote, Theme::TextGray);
 
+    // What the two exports are called and hold: read here, changed in the
+    // manifest.
+    for (std::size_t rowIndex = 0; rowIndex < exportNotes.size(); ++rowIndex)
+    {
+        const ProjectSettingsPopup::ExportRow& row = projectSettings.exports[rowIndex];
+        const float nameBaseline = BendGUI::GetCenteredTextBaseline(y + exportNameHeight / 2.0f, bodyScale);
+        BendGUI::DrawText(row.label, labelX, nameBaseline, bodyScale, Theme::TextLightGray);
+        BendGUI::DrawText(CutToWidth(SettingsExportName(row), fieldWidth, bodyScale), fieldX, nameBaseline, bodyScale,
+                          Theme::TextLightGray);
+        y += exportNameHeight - noteGap;
+        drawNote(exportNotes[rowIndex], row.isProblem ? glm::vec4(Theme::StatusDown) : glm::vec4(Theme::TextGray));
+    }
+
     // Why it was not saved, left of the two ways out.
     y += 6.0f;
     float problemY = y + (footerHeight - static_cast<float>(problemLines.size()) * noteLineHeight) / 2.0f;
@@ -478,7 +558,14 @@ nlohmann::json EditorUIProjectScene::ProjectSettingsState() const
     {
         pictures.push_back(picture.width);
     }
+    nlohmann::json exports = nlohmann::json::object();
+    for (const ProjectSettingsPopup::ExportRow& row : projectSettings.exports)
+    {
+        exports[row.isDevelopment ? "dev" : "prod"] = {
+            {"name", SettingsExportName(row)}, {"holds", row.holds}, {"problem", row.isProblem}};
+    }
     return {{"title", projectSettings.title},
+            {"exports", exports},
             {"version", projectSettings.version},
             {"company", projectSettings.company},
             {"icon", projectSettings.icon},
@@ -500,7 +587,8 @@ void EditorUIProjectScene::RegisterProjectSettingsCommands(const AddCommand& add
     show.name = "show_project_settings";
     show.description = "Open the Project Settings popup, as the gear beside the project's name on its map and the "
                        "Export popup's Project Settings button do: the game's name, version, company and icon, "
-                       "which an export gives the game's executable. Save writes them into project.json; Cancel or "
+                       "which an export gives the game's executable, and, to read, what its dev and prod exports "
+                       "are called and hold (project.json's \"exports\"). Save writes them into project.json; Cancel or "
                        "Escape closes it and changes nothing. Answers the settings as they are; get_state's "
                        "editor.popup is \"project-settings\" while it is up, and editor.projectSettings what it "
                        "holds, with where its fields and buttons are.";

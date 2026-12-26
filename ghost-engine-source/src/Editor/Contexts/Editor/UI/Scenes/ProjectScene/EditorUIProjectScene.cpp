@@ -4013,6 +4013,7 @@ void EditorUIProjectScene::ReadExportKinds()
         std::lock_guard<std::mutex> lock(projectService.projectMutex);
         title = projectService.activeProjectTitle;
     }
+    const int version = LocalDataService::ReadGameDetails(directory).version;
     const std::string& platformWhyNot = exportPlatform == "windows" ? windowsExportWhyNot : macExportWhyNot;
     exportKinds[0] = ExportKindChoice();
     exportKinds[0].kind = "dev";
@@ -4030,7 +4031,7 @@ void EditorUIProjectScene::ReadExportKinds()
         {
             continue;
         }
-        choice.name = EditorUIExportScene::ExportFileName(directory, title, exportPlatform, choice.isDevelopment);
+        choice.name = EditorUIExportScene::ExportFileName(title, version, exportPlatform, choice.isDevelopment);
         choice.holds = ExportSettings::Read(std::filesystem::u8path(directory), choice.isDevelopment).Describe();
     }
 }
@@ -4055,7 +4056,7 @@ void EditorUIProjectScene::DrawExportPopup(int win_w, int win_h)
                                         {"windows", "Windows", windowsExportWhyNot}};
 
     // The Adjust popup's frame, side by side buttons under its lines, and as
-    // tall as the longer of the notes under them needs.
+    // tall as why one of them cannot be pressed needs.
     float popupWidth = Theme::PopupWidth;
     float padding = 24.0f;
     float textWidth = popupWidth - padding * 2.0f;
@@ -4078,50 +4079,17 @@ void EditorUIProjectScene::DrawExportPopup(int win_w, int win_h)
         }
     }
 
-    // Under each export: why it cannot be made, or the folder it makes, in
-    // the brighter colour, and what the project puts into it.
+    // Under an export that cannot be made, why.
     const int kindCount = 2;
-    std::vector<std::string> nameLines[kindCount];
     std::vector<std::string> noteLines[kindCount];
-    size_t noteLineCount = 1;
-    const bool isSameInBoth = exportKinds[0].holds == exportKinds[1].holds;
+    size_t noteLineCount = 0;
     for (int kindIndex = 0; kindIndex < kindCount; ++kindIndex)
     {
-        const ExportKindChoice& choice = exportKinds[kindIndex];
-        std::string note;
-        if (!choice.whyNot.empty())
+        if (!exportKinds[kindIndex].whyNot.empty())
         {
-            note = choice.whyNot;
+            noteLines[kindIndex] = BendGUI::WrapText(exportKinds[kindIndex].whyNot, choiceWidth, noteScale);
         }
-        else if (isExportByOwnBuild)
-        {
-            note = "Whatever the project's own build command makes, the same for both.";
-        }
-        else
-        {
-            nameLines[kindIndex] = BendGUI::WrapText(choice.name, choiceWidth, noteScale);
-            if (isSameInBoth)
-            {
-                note = std::string("The same game as ") + exportKinds[1 - kindIndex].label + ".";
-            }
-            else if (choice.holds.empty())
-            {
-                note = "Nothing of its own.";
-            }
-            for (const std::string& held : choice.holds)
-            {
-                if (!isSameInBoth)
-                {
-                    std::vector<std::string> lines = BendGUI::WrapText(held, choiceWidth, noteScale);
-                    noteLines[kindIndex].insert(noteLines[kindIndex].end(), lines.begin(), lines.end());
-                }
-            }
-        }
-        if (!note.empty())
-        {
-            noteLines[kindIndex] = BendGUI::WrapText(note, choiceWidth, noteScale);
-        }
-        noteLineCount = std::max(noteLineCount, nameLines[kindIndex].size() + noteLines[kindIndex].size());
+        noteLineCount = std::max(noteLineCount, noteLines[kindIndex].size());
     }
 
     // From the popup's top: its separator, the project's line, the platforms'
@@ -4245,12 +4213,6 @@ void EditorUIProjectScene::DrawExportPopup(int win_w, int win_h)
         }
 
         float noteY = popupY + notesOffset;
-        for (const std::string& line : nameLines[kindIndex])
-        {
-            BendGUI::DrawText(line, choiceX, BendGUI::GetCenteredTextBaseline(noteY + noteLineHeight / 2.0f, noteScale),
-                              noteScale, Theme::TextLightGray);
-            noteY += noteLineHeight;
-        }
         for (const std::string& line : noteLines[kindIndex])
         {
             BendGUI::DrawText(line, choiceX, BendGUI::GetCenteredTextBaseline(noteY + noteLineHeight / 2.0f, noteScale),
@@ -4269,7 +4231,8 @@ void EditorUIProjectScene::DrawExportPopup(int win_w, int win_h)
                                                      Theme::TextLightGray, cancelScale, Theme::RadiusButton,
                                                      Theme::StrokeRegular, Theme::Border);
 
-    // What the export will call itself and wear, changed before it is made.
+    // What the export will call itself, wear and hold, seen and changed before
+    // it is made.
     const char* settingsLabel = "Project Settings";
     float settingsWidth = BendGUI::GetTextWidth(settingsLabel, cancelScale) + 32.0f;
     bool clickedSettings = BendGUI::DrawButtonWithText(popupX + padding, popupY + cancelOffset, settingsWidth,

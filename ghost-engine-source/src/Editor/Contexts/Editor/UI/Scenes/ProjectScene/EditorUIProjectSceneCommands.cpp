@@ -1339,16 +1339,17 @@ void EditorUIProjectScene::RegisterCommands()
     CommandSpec showExportPopup;
     showExportPopup.name = "show_export_popup";
     showExportPopup.description = "Open the Export popup, as the project map's Export node does: Dev and Prod, the "
-                                  "open project's two exports, each with the folder it makes and what the project "
-                                  "puts into it alone (project.json's \"exports\"), for the platform chosen above "
-                                  "them, this machine's as it opens. Either starts export_project's export of that "
+                                  "open project's two exports, for the platform chosen above "
+                                  "them, this machine's as it opens; what each makes and holds is in the Project "
+                                  "Settings popup its button opens. Either starts export_project's export of that "
                                   "kind (shown in Finder when it is done, unless an agent "
                                   "is driving). A platform this editor cannot export for is dimmed and says why: "
                                   "Windows from a Mac that carries no Windows player or has no clang-cl, lld-link "
                                   "and Windows SDK (BUILD.md, \"Windows exports from a Mac\"), or for a project "
                                   "built by its own command; macOS on Windows. Cancel, Escape or a click outside "
                                   "closes it without exporting. Answers each platform and each kind, whether it can "
-                                  "be chosen and why not; get_state's editor.popup is \"export\" while it is up.";
+                                  "be chosen and why not, and each kind's name and what the project puts into it "
+                                  "alone (project.json's \"exports\"); get_state's editor.popup is \"export\" while it is up.";
     showExportPopup.category = "project";
     add(
         showExportPopup,
