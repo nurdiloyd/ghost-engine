@@ -1,7 +1,7 @@
 # {title}: the brief
 
 Written with the user by question and answer before anything is drawn
-(the pipeline's brief step, plan G82 i). Their words are quoted as they
+(the pipeline's design step). Their words are quoted as they
 said them. The ideas are drawn from this once every heading is answered.
 
 ## What it is

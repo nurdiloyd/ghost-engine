@@ -37,7 +37,7 @@ def Metres(value):
     return ("{0:.3f}".format(value)).rstrip("0").rstrip(".")
 
 
-BUDGET = "the triangles its prepare step cuts it to, when its agent wants fewer; left out, the game draws the full model"
+BUDGET = "the triangles the game's model is cut to, when its agent wants fewer; left out, the game draws the full model"
 TEXTURE = "its maps' size, when its agent wants to say it here; left out, its build script's own"
 
 
@@ -338,13 +338,14 @@ def Main(argv):
     run = commands.add_parser("run")
     run.add_argument("name")
     run.add_argument("step", choices=STEP_NAMES)
-    run.add_argument("--spend", action="store_true", help="allow a drawing (the look's, the model's views) to be made, which costs")
+    run.add_argument("--spend", action="store_true", help="draw what a paid model draws, which costs: the design's look, the model's views")
     run.add_argument("--dry-run", action="store_true")
     run.add_argument("--count", type=int, help="look: how many ideas to draw (four unless said)")
     run.add_argument("--from", dest="source", help="look: draw each idea as an edit of this idea (idea-NN), the prompt "
                                                    "saying what to change")
-    run.add_argument("--only", choices=list(MAKES), help="model: one of its makes alone: its views (drawn, with --spend), "
-                                                         "its build or its review; the build and the review when left out")
+    run.add_argument("--only", choices=list(MAKES), help="one of the step's makes alone (the design's brief or look, the "
+                                                         "model's views, build, review or prepare); all that cost "
+                                                         "nothing when left out, or the drawn one with --spend")
     run.add_argument("--angle", type=float, nargs="+", action="append", metavar="DEGREES",
                      help="model: where it is seen from beside the look, turned until it stands as the look "
                           "does: yaw from its front toward its own right, pitch up and, when it matters, the distance "
@@ -362,12 +363,6 @@ def Main(argv):
     approve.add_argument("--via", choices=["editor", "panel"], help="where the words were given, kept beside them")
     approve.add_argument("--json", action="store_true", help="answer with the step's row and the object's next step")
     Retired(approve)
-    checked = commands.add_parser("check", help="a step the session passes itself once it has looked (prepare): never one "
-                                                "the user passes")
-    checked.add_argument("name")
-    checked.add_argument("step", choices=STEP_NAMES)
-    checked.add_argument("--why", required=True, help="what was looked at and what was seen")
-    checked.add_argument("--json", action="store_true", help="answer with the step's row and the object's next step")
     reject = commands.add_parser("reject")
     reject.add_argument("name")
     reject.add_argument("step", choices=STEP_NAMES)
@@ -534,12 +529,6 @@ def Main(argv):
             ShowStatus(Object.Load(options.name, root), False)
     elif options.command == "approve":
         thing.Approve(options.step, options.words, options.date, via=options.via, choice=options.choice)
-        if options.json:
-            ShowStep(Object.Load(options.name, root), options.step)
-        else:
-            ShowStatus(thing, False)
-    elif options.command == "check":
-        thing.Check(options.step, options.why)
         if options.json:
             ShowStep(Object.Load(options.name, root), options.step)
         else:

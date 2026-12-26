@@ -38,8 +38,8 @@ def DrawTool(thing):
 def LogPath(thing, step):
     folder = thing.PathOf("logs")
     os.makedirs(folder, exist_ok=True)
-    # The model step's makes are logged by their own names.
-    runs = thing.StateOf("model" if step in MAKES else step)["runs"]
+    # A step's makes are logged by their own names.
+    runs = thing.StateOf(MAKES[step].step if step in MAKES else step)["runs"]
     return os.path.join(folder, "{0}-{1:02d}.log".format(step, runs))
 
 
@@ -376,15 +376,9 @@ def Clearance(thing):
 
 
 def Prepare(thing, dry_run=False, **unused):
-    """The model the game draws, once the user has passed the model at full detail: that model as it is, or, when
-    object.json's "budget" says how many triangles its agent wants, its build script run again for them, its maps
-    baked from the full model.  The two are laid side by side (game_review) for the check.  A set's is its parts',
-    and nothing is run."""
-    if thing.IsSet():
-        if dry_run:
-            print("would pass on its parts' game: " + ", ".join(thing.Parts()))
-            return {}
-        return {"parts": thing.Parts()}
+    """The model the game draws: the full one as it is, or, when object.json's "budget" says how many triangles its
+    agent wants, its build script run again for them, its maps baked from the full model.  The two are laid side by
+    side (game_review)."""
     if not thing.data.get("budget"):
         if dry_run:
             print("would take {0} as {1}".format(thing.FileOf("assembled_model"), thing.FileOf("game_model")))
@@ -723,6 +717,6 @@ def PlaceCharacter(thing, dry_run):
     return {"bytes": os.path.getsize(target), "rigged": said["animated"]}
 
 
-# Each step's tool; the model step's three, by what each makes (core.MAKES).
+# Each step's tool; the design's and the model's, by what each makes (core.MAKES).
 RUNNERS = {"brief": Brief, "look": Look, "views": Views, "build": Build, "review": Review,
            "prepare": Prepare, "place": Place}

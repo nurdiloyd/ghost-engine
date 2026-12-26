@@ -404,7 +404,7 @@ namespace
     }
 
     // The pipeline's steps, in order (core.STEPS), for the commands' schemas.
-    const std::vector<std::string> ModelSteps = {"brief", "look", "model", "prepare", "place"};
+    const std::vector<std::string> ModelSteps = {"design", "model", "place"};
 
     nlohmann::json StepProperty(const std::string& description)
     {
@@ -1161,17 +1161,17 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
     approveModelStep.name = "approve_model_step";
     approveModelStep.description =
         "Pass a step of an object in the modelling pipeline on the user's word, as `pipeline.py approve` does: only "
-        "a step the user passes (look, review, place), only once every step before it has passed, and only with the "
-        "user's own words for this very step, kept as they said them with the date (never an agent's own judgement: "
-        "the user says yes, the command records it). The look passes on the idea the user picked (choice), which "
-        "becomes the look. Answers the step's row and the object's next step; the pipeline's refusal in its own "
+        "a step the user passes (each of an object's, a part's none), only once every step before it has passed, and "
+        "only with the user's own words for this very step, kept as they said them with the date (never an agent's own "
+        "judgement: the user says yes, the command records it). The design passes on the idea the user picked "
+        "(choice), which becomes the look. Answers the step's row and the object's next step; the pipeline's refusal in its own "
         "words.";
     approveModelStep.category = "project";
     approveModelStep.inputSchema = Schema(
         {{"object", Property("string", "The object's name, as list_models names it.")},
          {"step", StepProperty("The step the user passes.")},
          {"words", Property("string", "The user's own words for this step, as they said them (\"onaylıyorum\").")},
-         {"choice", Property("string", "For the look: the idea the user picked, idea-NN.")}},
+         {"choice", Property("string", "For the design: the idea the user picked, idea-NN.")}},
         {"object", "step", "words"});
     add(approveModelStep, [](const nlohmann::json& args, CommandReply reply)
     {
@@ -1424,18 +1424,20 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
     CommandSpec runModelStep;
     runModelStep.name = "run_model_step";
     runModelStep.description =
-        "Run a step of an object in the modelling pipeline, as `pipeline.py run` and the panel's Run do: the look "
-        "(its ideas) and the model's views draw with a paid model and run only with spend true, which only the user's "
-        "go-ahead for that drawing gives; the others cost nothing. Takes as long as the step does (a build a minute "
-        "or more); answers the step's row: ok when it passed or waits for the user or for its check, not ok with why when its numbers failed or it could not run.";
+        "Run a step of an object in the modelling pipeline, as `pipeline.py run` and the panel's Run do. The "
+        "design's look (its ideas) and the model's views are drawn by a paid model and run only with spend true, which "
+        "only the user's go-ahead for that drawing gives, and draws that alone; the rest costs nothing. Takes as long "
+        "as the step does (a build a minute or more); answers the step's row: ok when it passed or waits for the user, "
+        "not ok with why when its numbers failed or it could not run.";
     runModelStep.category = "project";
     runModelStep.inputSchema = Schema(
         {{"object", Property("string", "The object's name, as list_models names it.")},
          {"step", StepProperty("The step to run.")},
          {"only", {{"type", "string"},
-                   {"enum", {"views", "build", "review"}},
-                   {"description", "For the model step: one of its makes alone, its views (drawn, with spend), its "
-                                   "build or its review. Its build and its review when left out."}}},
+                   {"enum", {"brief", "look", "views", "build", "review", "prepare"}},
+                   {"description", "One of the step's makes alone: the design's brief or its look (drawn, with "
+                                   "spend); the model's views (drawn, with spend), its build, its review or prepare, "
+                                   "the model the game draws. All that cost nothing when left out."}}},
          {"spend", Property("boolean", "Let a drawing step draw, which costs money: only on the user's go-ahead.")}},
         {"object", "step"});
     add(runModelStep, [](const nlohmann::json& args, CommandReply reply)
@@ -1453,7 +1455,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         "form do: its name (its folder, a-z, 0-9 and _, which no object of the project has), what it is, its real size "
         "and its kind (a prop unless said; a vehicle, a building, a hand tool or a "
         "character, whose brief's headings and ideas' style the project's modelling.json may give); its pictures' "
-        "folder and its model follow its name and kind. It starts at its brief, written with the user. Answers its "
+        "folder and its model follow its name and kind. It starts at its design, its brief written with the user. Answers its "
         "status.";
     newModel.category = "project";
     newModel.inputSchema = Schema({{"object", Property("string", "Its name: its folder's, a-z, 0-9 and _.")},
@@ -1479,7 +1481,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
     newModelPart.name = "new_model_part";
     newModelPart.description =
         "Make a part of a set in the modelling pipeline, as a box dragged over the set's look in the modelling panel "
-        "does: a model of its own whose look is that box of the set's look (whose look step has passed), its brief "
+        "does: a model of its own whose look is that box of the set's look (whose design has passed), its brief "
         "the set's. Answers its status.";
     newModelPart.category = "project";
     newModelPart.inputSchema =
@@ -2224,7 +2226,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         "map beside its node, as a click on the node does (\"\" shuts it, as Escape, a click on the node "
         "again or on the map outside it do); both put away a new object's or part's form being filled, which opens "
         "in a card beside + New or the look's node. It is drawn in the Scene view only. A step with a model (model, "
-        "prepare, place) shows it on the model stage, the Scene view at the card's top, turned and zoomed there "
+        "place) shows it on the model stage, the Scene view at the card's top, turned and zoomed there "
         "as in the viewport; stage lays it over the map with the card at the window's right (\"map\") or puts it "
         "back (\"card\"), as its button does and Escape puts it back; choosing an object or a step puts it back "
         "too. wire draws its triangles' edges over the model and textures false draws it in one plain grey, as the stage's "
@@ -3546,10 +3548,7 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
         {
             wrapped(why, textX, textWidth, smallScale, Theme::TextGray);
         }
-        // What a set's step waits for in its parts: its build, each
-        // part's model; its prepare, each part's.
-        std::string partsStep = stepName == "model" ? "model" : (stepName == "prepare" ? "prepare" : "");
-        if (!partsStep.empty() && detail.contains("part_rows") && detail["part_rows"].is_array() &&
+        if (stepName == "model" && detail.contains("part_rows") && detail["part_rows"].is_array() &&
             !detail["part_rows"].empty())
         {
             // A set's parts (combined-modelling.md D38), which this step
@@ -3561,7 +3560,7 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
             {
                 for (const nlohmann::json& partStep : part.value("steps", nlohmann::json::array()))
                 {
-                    if (StringOf(partStep, "step") == partsStep && StringOf(partStep, "condition") == "passed")
+                    if (StringOf(partStep, "step") == stepName && StringOf(partStep, "condition") == "passed")
                     {
                         through++;
                     }
@@ -3569,8 +3568,7 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
             }
             y += 6.0f;
             line(std::to_string(through) + " of " + std::to_string(parts.size()) +
-                     (parts.size() == 1 ? " part " : " parts ") +
-                     (stepName == "model" ? "built" : "cut for the game"),
+                     (parts.size() == 1 ? " part built" : " parts built"),
                  textX, smallScale, Theme::TextLightGray);
             for (const nlohmann::json& part : parts)
             {
@@ -3617,7 +3615,7 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
         }
         std::string gate = StringOf(step, "gate");
         line("runs: " + JsonText(step.value("runs", nlohmann::json(0))) + " - passes on " +
-                 (gate == "user" ? "your yes" : (gate == "check" ? "Claude's check" : "its numbers")),
+                 (gate == "user" ? "your yes" : "its numbers"),
              textX, smallScale, dim);
 
         if (stepName == "model")
@@ -3657,7 +3655,9 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
             laid.action = {{"field", name}, {"submit", submit}};
             lines.push_back(laid);
         };
-        bool isDrawing = stepName == "look" && gate == "user";
+        // A design's brief is judged for nothing; once it stands, its ideas
+        // are what is left to run.
+        bool isDrawing = stepName == "design" && gate == "user" && !step.value("free", false);
         if (stepName == "model")
         {
             // Its views are drawn first, which costs; its Run builds it and
@@ -3687,26 +3687,24 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
                                         : "It draws with a paid model: Claude runs it, once you say so in chat.",
                     textX, textWidth, smallScale, Theme::TextGray);
         }
-        if (gate == "user" || gate == "check")
+        if (gate == "user")
         {
             y += 4.0f;
             line("your word", textX, smallScale, Theme::TextLightGray);
-            if (stepName == "look")
+            if (stepName == "design")
             {
-                wrapped(condition != "passed" ? "Pick one of the ideas below, with a word if you like. Or say what you "
-                                                "would rather see: Claude draws more."
-                                              : "If you would rather have others, say what to change: Claude draws "
-                                                "more, and you pick again.",
+                bool hasIdeas = !step.value("idea_files", nlohmann::json::array()).empty();
+                wrapped(!hasIdeas ? "Its ideas come once its brief is written. Say what you want in it: Claude reads it."
+                        : condition != "passed" ? "Pick one of the ideas below, with a word if you like. Or say what "
+                                                  "you would rather see: Claude draws more."
+                                                : "If you would rather have others, say what to change: Claude draws "
+                                                  "more, and you pick again.",
                         textX, textWidth, smallScale, Theme::TextGray);
-                field("words", "a word with your pick (optional)", textWidth, nullptr);
-                y += fieldHeight + 4.0f;
-            }
-            else if (gate == "check")
-            {
-                wrapped(condition != "passed" ? "Claude looks at it and passes it, saying what it saw. If something "
-                                                "should change, say what to mend: Claude reads it."
-                                              : "If something should change, say what to mend: Claude reads it.",
-                        textX, textWidth, smallScale, Theme::TextGray);
+                if (hasIdeas)
+                {
+                    field("words", "a word with your pick (optional)", textWidth, nullptr);
+                    y += fieldHeight + 4.0f;
+                }
             }
             else if (condition != "passed")
             {
@@ -3743,7 +3741,7 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
         bool numbersHeaded = false;
         for (const auto& [key, label] : numberNames)
         {
-            if (!numbers.contains(key) || stepName == "look")
+            if (!numbers.contains(key) || stepName == "design")
             {
                 continue;
             }
@@ -4449,11 +4447,10 @@ void EditorUIProjectScene::PressModelling(const nlohmann::json& action)
             return;
         }
         object = Trimmed(modelling.formName);
-        step = "brief";
+        step = "design";
         if (isPart)
         {
             command = "new_model_part";
-            step = "look";
             std::vector<double> cut = {modelling.formCut.x, modelling.formCut.y, modelling.formCut.z, modelling.formCut.w};
             MakeModelPart(reply, modelling.formSet, object, Trimmed(modelling.formTitle), cut, size);
         }
@@ -4479,7 +4476,7 @@ void EditorUIProjectScene::PressModelling(const nlohmann::json& action)
             command = "approve_model_step";
             if (kind == "pick")
             {
-                step = "look";
+                step = "design";
             }
             ApproveModelStep(reply, object, step, Trimmed(modelling.wordsField), StringOf(action, "choice"), "panel");
         }
@@ -4626,7 +4623,7 @@ void EditorUIProjectScene::LayOutModellingForm(float textX, float textWidth)
     wrapped(isPart ? "Its look is the box you drew, " + std::string(cut) +
                          " in the look's pixels (left, top, right, bottom). Its brief is the set's; from its "
                          "views on it is a model of its own, and you pass the set, not each part."
-                   : "It starts at its brief: tell Claude in chat what it is for, and its design is written there with "
+                   : "It starts at its design: tell Claude in chat what it is for, and its design is written there with "
                      "you before anything is drawn.",
             smallScale, Theme::TextGray);
     y += 8.0f;
@@ -4684,17 +4681,12 @@ void EditorUIProjectScene::UpdateModellingView()
     nlohmann::json size = nlohmann::json::array();
     const std::string& step = modelling.chosenStep;
     if (canShow && modelling.hasDetail && StringOf(modelling.detail, "name") == modelling.chosenObject &&
-        (step == "model" || step == "prepare" || step == "place"))
+        (step == "model" || step == "place"))
     {
         std::string root = StringOf(modelling.detail.value("where", nlohmann::json::object()), "root");
         // The place step's own model once placed, else the game's it places.
         std::vector<std::string> keys = {"build_model"};
-        if (step == "prepare")
-        {
-            // The one the game takes, and a character's rig is made of.
-            keys = {"game_model"};
-        }
-        else if (step == "place")
+        if (step == "place")
         {
             keys = {"asset", "game_model"};
         }

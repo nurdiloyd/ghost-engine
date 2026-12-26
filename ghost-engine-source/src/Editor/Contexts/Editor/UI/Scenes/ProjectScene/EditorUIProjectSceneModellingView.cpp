@@ -744,25 +744,13 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
     const nlohmann::json passed = step.value("passed", nlohmann::json());
     bool isHistory = passed.is_object() && TextOf(passed, "by") == "history";
     bool isUsers = TextOf(step, "gate") == "user";
-    if (isHistory && stepName == "brief")
+    if (isHistory && stepName == "design")
     {
         wrapped("Designed before the pipeline had this step.", textX, textWidth, Theme::TextGray);
         y += 4.0f;
     }
 
-    if (stepName == "brief")
-    {
-        nlohmann::json file = fileOf(stepName);
-        if (exists(file))
-        {
-            std::string relative = TextOf(file, "path");
-            const std::string& text = ModellingFileText(root + "/" + relative,
-                                                        file.contains("version") ? file["version"].dump() : "0");
-            LayOutModellingMarkdown(text, textX, textWidth, y);
-            wrapped(relative, textX, textWidth, dim);
-        }
-    }
-    else if (stepName == "look" && !isUsers)
+    if (stepName == "design" && !isUsers)
     {
         // A part's look: its cut of the set's look, outlined there, then the
         // cut itself (or a picture of its own the user approved).
@@ -785,7 +773,7 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
         }
         figure(fileOf("look"), "the part's look");
     }
-    else if (stepName == "look")
+    else if (stepName == "design")
     {
         if (isOwnDesign)
         {
@@ -868,8 +856,19 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
             }
             y = top + rowHeight + gap;
         }
+        // What they are drawn from, as it is written.
+        nlohmann::json brief = fileOf("brief");
+        if (exists(brief))
+        {
+            std::string relative = TextOf(brief, "path");
+            const std::string& text = ModellingFileText(root + "/" + relative,
+                                                        brief.contains("version") ? brief["version"].dump() : "0");
+            y += 6.0f;
+            LayOutModellingMarkdown(text, textX, textWidth, y);
+            wrapped(relative, textX, textWidth, dim);
+        }
     }
-    else if (stepName == "model" || stepName == "prepare" || stepName == "place")
+    else if (stepName == "model" || stepName == "place")
     {
         // The model beside its views, or, while none is laid there, the views
         // as they were drawn.
@@ -898,9 +897,7 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
         // step is shown (UpdateModellingView, M4 d, D8; project-flow.md M5 c),
         // turned by the stage's own camera; the place step puts it into the
         // game's scene by a press.
-        nlohmann::json model = fileOf(stepName == "place"  ? "asset"
-                                      : stepName == "prepare" ? "game_model"
-                                                           : "build_model");
+        nlohmann::json model = fileOf(stepName == "place" ? "asset" : "build_model");
         if (stepName == "place" && !exists(model))
         {
             model = fileOf("game_model");
@@ -943,9 +940,22 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
                         textX, textWidth, Theme::TextGray);
             }
         }
-        if (stepName == "prepare")
+        const nlohmann::json game = step.value("numbers", nlohmann::json::object()).value("game", nlohmann::json());
+        if (stepName == "model" && game.is_object() && game.contains("tris"))
         {
-            figure(fileOf("game_review"), "the full model on the left, the one the game draws on the right");
+            // What the game draws of it: the model itself, or one of fewer
+            // triangles its agent asked for, laid beside it.
+            y += 6.0f;
+            if (game["tris"] == game.value("full_tris", game["tris"]))
+            {
+                wrapped("The game draws this model as it is.", textX, textWidth, Theme::TextGray);
+            }
+            else
+            {
+                wrapped("The game draws it at " + NumberText(game["tris"]) + " triangles.", textX, textWidth,
+                        Theme::TextGray);
+                figure(fileOf("game_review"), "the full model on the left, the one the game draws on the right");
+            }
         }
         if (stepName == "place")
         {
@@ -1194,9 +1204,8 @@ nlohmann::json EditorUIProjectScene::ModellingStepPicture(const nlohmann::json& 
                               {"review", isReviewModel}};
     };
     static const std::map<std::string, std::vector<std::string>> keys = {
-        {"look", {"look"}},
-        {"model", {"review_look", "review", "sheet"}},
-        {"prepare", {"game_review"}}};
+        {"design", {"look"}},
+        {"model", {"review_look", "review", "sheet"}}};
     // Each step's own picture, the first of its keys whose file is there:
     // the review's model half, which the sheet beside it is not.
     auto found = keys.find(stepName);

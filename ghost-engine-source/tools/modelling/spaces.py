@@ -9,8 +9,6 @@ import re
 
 from core import Object, PipelineError, STATE, STEPS, STEP_NAMES
 
-FREE = {"brief", "model", "prepare", "place"}
-
 
 class Spaces:
     """The project's objects: those in its own folder, root, and nowhere else."""
@@ -62,7 +60,7 @@ def Detail(thing, jobs=None):
                           "role": "input" if index >= made and key in ("look", "sheet", "build_model",
                                                                                    "game_model") else "output"})
         row["files"] = files
-        if row["step"] == "look" and row["gate"] == "user":
+        if row["step"] == "design" and row["gate"] == "user":
             # Each idea drawn, to pick from: its picture and when it was drawn.
             folder = thing.FileOf("ideas_folder")
             row["idea_files"] = []
@@ -71,7 +69,8 @@ def Detail(thing, jobs=None):
                 row["idea_files"].append({"name": idea, "path": folder + "/" + idea + ".jpg",
                                           "version": int(os.path.getmtime(path))})
         row["notes"] = thing.StateOf(row["step"])["notes"]
-        row["free"] = row["step"] in FREE or row["gate"] == "numbers"
+        # What a press may run, for nothing: a design only until its brief stands, since its ideas are drawn.
+        row["free"] = row["step"] != "design" or row["gate"] == "numbers" or thing.MadeNow("brief")[0] != "passed"
     # The step map's boxes, ports and places.
     import maps
     summary["steps_graph"] = maps.Steps(thing)
