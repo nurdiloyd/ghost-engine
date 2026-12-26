@@ -11,11 +11,11 @@ in order, each with its outputs, its numbers and how it passed.
               for the object, drawn from it (views); the build script run
               at full detail, its maps baked, or a set's parts put
               together (build); the model beside the look, turned as the
-              look is, and beside the views (review); and the model the
+              look is, and beside the views (review); the model the
               game draws, the full one or one cut to the triangles its
-              agent asked for (prepare)
-    place     the model in the game, a character's rigged and animated      passes on the user's words
-              before it
+              agent asked for (prepare); and a character's, rigged and
+              animated (rig)
+    place     the model in the game                                         passes on the user's words
 
 The user's word is asked three times, once a step.  A set's parts have their set's design, cut from its look, and are
 reviewed as their set: a part's steps pass on their numbers.  The first two steps are made in a few runs, each a make
@@ -86,9 +86,12 @@ MAKES = {
                     ["game_stats", "game_model", "game_review"],
                     "the model the game draws, beside the full one: the full one itself, or one cut to the triangles "
                     "object.json's \"budget\" asks for"),
+    "rig": Make("model", ["game_model"], ["rigged"], "that model rigged and animated by the project's rig"),
 }
 # The makes a paid model draws: run only when the user has allowed it.
 DRAWN = ("look", "views")
+# The make no tool of the pipeline's makes: its files, made outside, are taken in when it is asked by name.
+OUTSIDE = ("rig",)
 
 # ---- an object.json of the steps before (format 1), carried over as it is read
 # Its files' names then and now.
@@ -619,8 +622,9 @@ class Object:
     # ---- what a step is made of
     def Makes(self, step):
         """What one of the object's steps makes, in order.  A part has its set's brief; it has no review, its set is
-        reviewed whole; and a set prepares nothing, its game model is its parts'."""
+        reviewed whole; a set prepares nothing, its game model is its parts'; and only a character is rigged."""
         none = {"brief"} if self.SetsDesign() else set()
+        none |= set() if self.IsRigged() else {"rig"}
         none |= {"review"} if self.data.get("parent") else {"prepare"} if self.IsSet() else set()
         return [name for name, make in MAKES.items() if make.step == step and name not in none]
 
@@ -630,12 +634,15 @@ class Object:
 
     def MadeOf(self, make):
         """What a make reads and writes.  A part's look reads the set's look (and is watched for its cut), or its own
-        picture; a set's build reads each part's model; an older object's build may be the game's model itself."""
+        picture; a set's build reads each part's model, and what it put together is rigged; an older object's build
+        may be the game's model itself."""
         inputs, outputs = MAKES[make].inputs, MAKES[make].outputs
         if make == "look" and self.SetsDesign():
             return ["look_source" if self.data.get("look_source") else "set_look"], ["look"]
         if make == "build" and self.IsSet():
             return ["assembly"] + ["part:{0}:assembled_model".format(part) for part in self.Parts()], outputs
+        if make == "rig" and self.IsSet():
+            return ["build_model"], outputs
         if make == "prepare" and self.data.get("game_is_build"):
             return ["build_model"], []
         return inputs, outputs
@@ -1067,7 +1074,7 @@ class Object:
         if name not in runners:
             raise PipelineError("{0} has no tool to run".format(name))
         # A set with no assembly.json has no part put elsewhere than it was built.
-        missing = self.Missing(step, [key for key in self.InputsOf(step) if key not in ("assembly", "rigged")])
+        missing = self.Missing(step, [key for key in self.InputsOf(step) if key != "assembly"])
         if missing:
             raise PipelineError("{0} cannot run: missing {1}".format(name, ", ".join(missing)))
         state = self.StateOf(name)
@@ -1105,19 +1112,19 @@ class Object:
         self.Save()
 
     def RunMakes(self, name, runners, only=None, spend=False, **options):
-        """The runs of a step made of several: the one asked (only), the drawn one (spend), or all that cost nothing.
-        Each stands until a file it saw changes; one off its numbers fails the step."""
+        """The runs of a step made of several: the one asked (only), the drawn one (spend), or all the pipeline makes
+        for nothing.  Each stands until a file it saw changes; one off its numbers fails the step."""
         makes = self.Makes(name)
         if only is not None and only not in makes:
             raise PipelineError("{0}'s {1} step makes its {2}{3}".format(
                 self.name, name, ", its ".join(makes), ": the rest is its set's" if self.data.get("parent") and
                 only in MAKES and MAKES[only].step == name else ""))
         state, dry_run = self.StateOf(name), options.get("dry_run")
-        wanted = [only] if only else [make for make in makes if self.IsDrawn(make) == bool(spend)]
+        wanted = [only] if only else [make for make in makes if self.IsDrawn(make) == bool(spend) and make not in OUTSIDE]
         if not wanted:
             raise PipelineError("{0}'s {1} draws nothing: run it without --spend".format(self.name, name))
         for make in wanted:
-            if make not in runners:
+            if make not in runners and make not in OUTSIDE:
                 raise PipelineError("the {0}'s {1} has no tool to run".format(name, make))
             needed = set(self.MadeOf(make)[0]) | ({"build_model"} if "assembled_model" in self.MadeOf(make)[0] else set())
             before = [earlier for earlier in makes[:makes.index(make)] if needed & set(self.MadeOf(earlier)[1]) and
@@ -1135,10 +1142,13 @@ class Object:
             missing = [self.FileOf(key) for key in self.MadeOf(make)[0] if key != "assembly" and
                        not (dry_run and key in ("build_model", "assembled_model")) and
                        not os.path.isfile(self.PathOf(key))]
+            if make in OUTSIDE:
+                missing += [self.FileOf(key) for key in self.MadeOf(make)[1] if not os.path.isfile(self.PathOf(key))]
             if missing:
                 raise PipelineError("its {0} cannot run: missing {1}".format(make, ", ".join(missing)))
             if dry_run:
-                runners[make](self, spend=spend, **options)
+                if make in runners:
+                    runners[make](self, spend=spend, **options)
                 continue
             if make == "build" and (self.data.pop("game_is_build", None) or self.data.pop("joined", None)):
                 # An older object made again is made like any other.
@@ -1147,7 +1157,7 @@ class Object:
             state["runs"] += 1
             self.Log(name, "run", run=state["runs"], makes=make)
             self.Save()
-            answer = runners[make](self, spend=spend, **options) or {}
+            answer = runners[make](self, spend=spend, **options) or {} if make in runners else {}
             held = state.get("numbers", {})
             if make in ("views", "prepare"):
                 held = dict(held, **{"sheet" if make == "views" else "game": answer})

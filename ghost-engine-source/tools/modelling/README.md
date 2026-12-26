@@ -47,7 +47,7 @@ or `character` (Sands' D249, G88). A vehicle's model is named
 `vehicle-<slug>` and placed as its parts ("A vehicle placed", below); a
 hand tool's `tool-<slug>`, turned into the frame the game holds it by ("A
 hand tool placed"); a character's `character-<slug>`, made of the model
-it was rigged and animated as ("A character placed"); a prop and a
+it was rigged and animated as ("A character rigged"); a prop and a
 building are copied as they are.
 `modelling.json`'s `"kinds"` may give a kind what it starts with: its
 brief's headings (`"brief"`, a file of the project's in place of
@@ -80,7 +80,7 @@ with it.
 | `vehicle` | `vehicle-<model>-body.glb` and its parts | `place_vehicle.py`: the parts the game's rig draws and `vehicle-<model>.rig.json` | `"rig"`, `"wheels"` |
 | `building` | as a prop's | as a prop's; `place_model` puts it loose, each part with its body and its walls' boxes (its kind's `"place"`) | `"wall"` on a part |
 | `tool` | `tool-<slug>.glb` | `place_tool.py`: turned as the game holds it, and `tool-<slug>.hold.json` | `"hold"` |
-| `character` | `character-<slug>.glb` | the project's character tool, of the model the project's rig made of the game's ("A character placed", below) | `"character"` |
+| `character` | `character-<slug>.glb` | the project's character tool, of the model the project's rig made of the game's ("A character rigged", below) | `"character"` |
 
 Every kind passes through these steps; `test_pipeline.py`'s
 `test_each_kind_goes_from_its_brief_to_its_place` walks one of each to
@@ -89,8 +89,8 @@ its place step (Sands' G88 f).
 | Step | What it makes | Passes on |
 |---|---|---|
 | design | two makes: **brief**, what the object is, written from the game's documents and the user's answers (`brief.md`, from `templates/brief.md`), every heading of its template answered; **look**, candidate looks drawn from it at 1K, four at a time (`ideas/idea-NN.jpg`, laid as `ideas.jpg`), which costs. The one picked is copied as the look (`look-crop.jpg`), the only reference from here on. A run judges the brief; with `--spend` it draws | **the user's pick** of an idea; a part's, a cut of its set's look, its numbers |
-| model | four makes: **views**, the look from up to three other sides, those that matter for the object ("The sheet's views", below), one Nano Banana edit of it at 4K, each view cut out of it (`views/<view>.jpg`) and the look itself kept beside them (`views/original.jpg`), which the build, the review and a part's cut read in the look's place; **build**, the build script at full detail, the wear baked to colour, normal, ORM, exported (`{drafts}/build/`), a part of a set with joints told them (`--match`, below), a set's its parts' models put together; **review**, the model beside the look, turned as the look is (`review-look.jpg`), and beside the views (`review.jpg`); **prepare**, the model the game draws (`{drafts}/optimize/`), laid beside the full one (`optimize.jpg`): the full model as it is, or, when `object.json`'s `"budget"` asks for one of so many triangles, the build script again with `--budget`, its maps baked from the full model. A part has no review, its set is reviewed whole; a set prepares nothing, its game model is its parts'. A run makes all but the views; with `--spend` it draws them | its build's and its game model's numbers (n-gons, their maps, their materials, a vehicle's wheels, a part's joints), then **the user's words**; a part's, its numbers |
-| place | the game's model copied into the project's models, finished, a character's as the project's rig made it ("A character placed", below) | **the user's words**; a part's, its numbers |
+| model | up to five makes: **views**, the look from up to three other sides, those that matter for the object ("The sheet's views", below), one Nano Banana edit of it at 4K, each view cut out of it (`views/<view>.jpg`) and the look itself kept beside them (`views/original.jpg`), which the build, the review and a part's cut read in the look's place; **build**, the build script at full detail, the wear baked to colour, normal, ORM, exported (`{drafts}/build/`), a part of a set with joints told them (`--match`, below), a set's its parts' models put together; **review**, the model beside the look, turned as the look is (`review-look.jpg`), and beside the views (`review.jpg`); **prepare**, the model the game draws (`{drafts}/optimize/`), laid beside the full one (`optimize.jpg`): the full model as it is, or, when `object.json`'s `"budget"` asks for one of so many triangles, the build script again with `--budget`, its maps baked from the full model; **rig**, a character's: that model rigged and animated by the project's rig, outside the pipeline, taken in with `--only rig` ("A character rigged", below). A part has no review, its set is reviewed whole; a set prepares nothing, its game model is its parts'. A run makes the build, the review and prepare; with `--spend` it draws the views | its build's and its game model's numbers (n-gons, their maps, their materials, a vehicle's wheels, a part's joints), then **the user's words**; a part's, its numbers |
+| place | the game's model copied into the project's models, finished; a character's made of its rigged one | **the user's words**; a part's, its numbers |
 
 The user is asked three times: for the design, for the model, and for the
 model in the game. A make is one run of its step, by itself when asked
@@ -523,14 +523,16 @@ their numbers within 2 mm, the spoon's tips within 7 mm, the auger's
 socket 13 mm aside and its head 5 mm deeper (its handle's points read
 again after a re-export).
 
-## A character placed
+## A character rigged, and placed
 
 A character (Sands' people) is built and baked as a prop is; then its game's model
 is rigged and animated outside the pipeline, by the project's rig (Sands
 rigs it by Tripo's API, `tools/art/tripo.py` rig-check, rig and
 retarget, each animation the user's choice and each task billed), so no
-run of the pipeline spends; once the user has passed the model, before it
-is placed. The place step of a `"kind": "character"`
+run of the pipeline spends. `run <name> model --only rig` takes in the
+file object.json's `"character"` names, and the user passes the model
+rigged; made again, the model asks for its rig again. A set is rigged
+whole, as its build put it together. The place step of a `"kind": "character"`
 makes the game's model of that rigged one with the project's character
 tool, which `modelling.json`'s `"character"` names (Sands':
 `tools/art/character-from-tripo.py`): `blender -b --factory-startup
@@ -541,7 +543,7 @@ object.json's `"character"` says `"animated"` (the rigged model, in the
 project), `"height"` (metres), and may say `"front"` (`+x`, Tripo's,
 unless said; `-x`, `+z`, `-z`) and `"options"` (the tool's other words,
 a list). The step refuses a project without the tool, a `"character"`
-it cannot read, an asset the tool does not write, a rigged model
-missing, and a run that wrote nothing. Checked on Sands' Desert Sweeper: its Tripo
+it cannot read, an asset the tool does not write and a run that wrote
+nothing. Checked on Sands' Desert Sweeper: its Tripo
 `animated.glb` placed so gave the game's `character-desert-sweeper.glb`
 byte for byte.

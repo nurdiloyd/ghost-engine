@@ -696,8 +696,6 @@ def PlaceCharacter(thing, dry_run):
     if not dry_run:
         if not os.path.isfile(tool):
             raise PipelineError("no character tool at {0}: modelling.json's \"character\" names it".format(tool))
-        if not os.path.isfile(animated):
-            raise PipelineError("no rigged model at {0}: rig {1} first".format(said["animated"], thing.FileOf("game_model")))
     name = asset[len(prefix):-len(".glb")]
     target = thing.PathOf("asset")
     before = os.path.getmtime(target) if os.path.isfile(target) else None

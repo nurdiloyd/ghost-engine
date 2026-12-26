@@ -133,15 +133,27 @@ class PipelineTests(unittest.TestCase):
         self.thing.Save()
         self.assertEqual(self.thing.FileOf("rigged"), "modelling/drafts/crate/rigged.glb")
         self.assertEqual(self.thing.InputsOf(STEPS[STEP_NAMES.index("place")]), ["game_model", "rigged"])
-        self.ThroughModel()                                      # its model is passed with no rig yet
+        self.ThroughViews()
+        self.thing.Run("model", self.runners)
+        self.assertEqual(self.tools.calls[-3:], ["build", "review", "prepare"])           # what the pipeline makes
+        self.assertEqual(self.thing.Condition("model"), ("pending", "its rig is pending: not made yet"))
+        with self.assertRaises(PipelineError):
+            self.thing.Approve("model", "olur")
         self.thing.data["character"] = {"animated": "art/crate/animated.glb"}
+        with self.assertRaises(PipelineError) as refused:
+            self.thing.Run("model", self.runners, only="rig")
+        self.assertIn("missing art/crate/animated.glb", str(refused.exception))
         Write(self.root, "art/crate/animated.glb", "rigged")
+        self.thing.Run("model", self.runners, only="rig")
+        self.thing.Approve("model", "olur")
         self.thing.Run("place", self.runners)
         self.thing.Approve("place", "olur")
         self.assertEqual(self.Condition("place"), "passed")
-        # Rigged anew, it is placed again.
+        # Rigged anew, it is passed and placed again; its model made anew, it is rigged again.
         Write(self.root, "art/crate/animated.glb", "rigged again")
-        self.assertEqual((self.Condition("model"), self.Condition("place")), ("passed", "stale"))
+        self.assertEqual((self.Condition("model"), self.Condition("place")), ("stale", "stale"))
+        self.thing.Run("model", self.runners)
+        self.assertIn("its rig is stale: changed since", self.thing.Condition("model")[1])
 
     def test_a_step_that_is_none_is_refused(self):
         for name in ("closeups", "rig", "brief", "prepare"):
@@ -323,7 +335,7 @@ class PipelineTests(unittest.TestCase):
         self.ThroughModel()
         Write(self.root, self.thing.FileOf("script"), "the script, mended")
         self.assertEqual((self.Condition("design"), self.Condition("model")), ("passed", "stale"))
-        self.assertEqual({make: self.thing.MadeNow(make)[0] for make in MAKES},
+        self.assertEqual({make: self.thing.MadeNow(make)[0] for make in self.thing.Makes("design") + self.thing.Makes("model")},
                          {"brief": "passed", "look": "passed", "views": "passed", "build": "stale", "review": "passed",
                           "prepare": "stale"})
         with self.assertRaises(PipelineError):
@@ -813,7 +825,10 @@ class SetTests(unittest.TestCase):
         Object.Load("yard_shed", self.root).Run("design", self.runners, only="look")
         self.Through("yard", "views", tools)
         self.Through("yard_shed", "place", tools)                # a part has no rig of its own
-        self.Through("yard", "review", tools, first="build")
+        self.assertEqual(Object.Load("yard", self.root).Makes("model"), ["views", "build", "review", "rig"])
+        self.assertNotIn("rig", Object.Load("yard_shed", self.root).Makes("model"))
+        Write(self.root, whole.FileOf("rigged"), "rigged")
+        self.Through("yard", "rig", tools, first="build")
         whole = Object.Load("yard", self.root)
         self.assertEqual(whole.Condition("model")[0], "passed")
         self.assertEqual(whole.InputsOf(STEPS[STEP_NAMES.index("place")])[-1], "rigged")
@@ -2111,10 +2126,6 @@ class KindTests(unittest.TestCase):
         for word in ("character.py", "--name clerk", "--height 1.75", "--front -z",
                      "--drop-clips walk", os.path.join(self.root, "art", "clerk", "animated.glb")):
             self.assertIn(word, said)
-        Write(self.root, "art/character.py")
-        with self.assertRaises(PipelineError) as raised:
-            runners.PlaceCharacter(clerk, dry_run=False)
-        self.assertIn("rig {0} first".format(clerk.FileOf("game_model")), str(raised.exception))
         clerk.data["asset"] = "prop-clerk"
         with self.assertRaises(PipelineError):
             runners.PlaceCharacter(clerk, dry_run=True)
@@ -2148,9 +2159,10 @@ class KindTests(unittest.TestCase):
             thing.Approve("design", "birincisi", choice="idea-01")
             thing.Run("model", steps, only="views")
             thing.Run("model", steps)
-            thing.Approve("model", "olur")
             if thing.IsRigged():
                 Write(self.root, thing.FileOf("rigged"), "rigged")
+                thing.Run("model", steps, only="rig")
+            thing.Approve("model", "olur")
             thing = Object.Load("kart", self.root)
             self.assertEqual((thing.Summary()["next"], thing.IsRigged()), ("place", kind == "character"), kind)
             printed = io.StringIO()
