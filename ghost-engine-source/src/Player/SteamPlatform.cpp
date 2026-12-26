@@ -336,11 +336,23 @@ bool SteamPlatform::Start(uint32_t appId)
     {
         return false;
     }
-    // A development player is started by the editor or an agent, not by
-    // Steam, which would have told it its app: it says so itself, as a
-    // steam_appid.txt would, so it can be tried against the Steam client
-    // running on this machine. A shipping player is told by Steam.
-    if (IsDevelopmentRuntime())
+    // Steam tells a player it starts its app, by the environment. A
+    // development player the editor or an agent started has not been told: it
+    // says the manifest's itself, as a steam_appid.txt would, so it can be
+    // tried against the Steam client running on this machine. One that Steam
+    // started keeps the app Steam gave it, which need not be the manifest's: a
+    // team's development build may be an app of its own (a Playtest).
+    const char* appIdFromSteam = std::getenv("SteamAppId");
+    const bool isToldByEnvironment = appIdFromSteam != nullptr && appIdFromSteam[0] != '\0';
+    if (IsDevelopmentRuntime() && isToldByEnvironment)
+    {
+        const unsigned long toldAppId = std::strtoul(appIdFromSteam, nullptr, 10);
+        if (toldAppId != 0)
+        {
+            appId = static_cast<uint32_t>(toldAppId);
+        }
+    }
+    else if (IsDevelopmentRuntime())
     {
         const std::string appIdText = std::to_string(appId);
         SetEnvironmentVariableA("SteamAppId", appIdText.c_str());
