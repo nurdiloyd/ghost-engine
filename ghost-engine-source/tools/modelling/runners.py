@@ -404,7 +404,7 @@ def Game(thing, dry_run=False, **unused):
     Call(thing, "game", [sys.executable, "-I", project.Tool("review-sheet.py"), "--model",
                          thing.PathOf("game_model"), "--against", full,
                          "--sheet", thing.PathOf("sheet"), "--out", thing.PathOf("game_review")] +
-         ReviewViews(thing, full, dry_run=dry_run), dry_run)
+         ReviewViews(thing, full, again=bool(thing.data.get("parent")), dry_run=dry_run), dry_run)
     if not dry_run and os.path.exists(thing.PathOf("build_stats")):
         with open(thing.PathOf("build_stats"), encoding="utf-8") as file:
             numbers["full_tris"] = json.load(file).get("tris")
@@ -443,7 +443,8 @@ def Lay(thing, model):
 
 def ReviewViews(thing, model, again=False, dry_run=False):
     """How review-sheet.py renders and lays the object's views, as its arguments: from where each view sees the
-    model, and where it lies there (Lay), found once for the review and read again by what is laid after it."""
+    model, and where it lies there (Lay), found for the review and read again by the game's (a part has no review: found
+    there)."""
     views = []
     if not dry_run and (again or not os.path.exists(thing.PathOf("laid"))):
         Lay(thing, model)
@@ -458,14 +459,12 @@ def ReviewViews(thing, model, again=False, dry_run=False):
     return views
 
 
-def Review(thing, dry_run=False, **unused):
-    """The model beside the look from the look's own angle (lookangle.py), and beside the views."""
+def Review(thing, dry_run=False, angle=None, **unused):
+    """The model beside the look (beside.py), and beside the views."""
     tool = project.Tool("review-sheet.py")
     model = thing.PathOf("build_model")
     numbers = {"model": thing.FileOf("build_model")}
-    if not thing.data.get("parent"):
-        # A part's look is a cut of its set's, other parts in it: the set is what is held beside it.
-        numbers["look"] = BesideLook(thing, model, dry_run)
+    numbers["angles"] = BesideLook(thing, model, angle, dry_run)
     Call(thing, "review", [sys.executable, "-I", tool, "--model", model, "--sheet", thing.PathOf("sheet"),
                            "--out", thing.PathOf("review")] +
          ReviewViews(thing, model, again=True, dry_run=dry_run), dry_run)
@@ -474,23 +473,16 @@ def Review(thing, dry_run=False, **unused):
     return numbers
 
 
-def BesideLook(thing, model, dry_run=False):
-    """The look and the model from the look's own angle, side by side (review_look): the angles found, or said by
-    object.json's "look_angles"."""
-    command = [sys.executable, "-I", project.Tool("lookangle.py"), "--model", model, "--look", thing.PathOf("look"),
+def BesideLook(thing, model, angles, dry_run=False):
+    """The look and the model side by side (review_look), the model turned as its agent says (run review --angle),
+    else as it was the last time, else to its front quarter.  Answers the angles."""
+    angles = angles or thing.StateOf("review").get("numbers", {}).get("angles") or [[-35.0, 15.0]]
+    command = [sys.executable, "-I", project.Tool("beside.py"), "--model", model, "--look", thing.PathOf("look"),
                "--out", thing.PathOf("review_look"), "--blender", Blender(thing.root)]
-    if thing.data.get("look_angles"):
-        command += ["--angles", json.dumps(thing.data["look_angles"])]
-    answer = os.path.join(thing.PathOf("check"), "look.json")
-    if not dry_run:
-        os.makedirs(thing.PathOf("check"), exist_ok=True)
-        if os.path.exists(answer):
-            os.remove(answer)
-    Call(thing, "review", command + ["--json", answer], dry_run)
-    if dry_run:
-        return {}
-    with open(answer, encoding="utf-8") as file:
-        return json.load(file)
+    for angle in angles:
+        command += ["--angle"] + [repr(float(value)) for value in angle]
+    Call(thing, "review", command, dry_run)
+    return angles
 
 
 # ---- rig: a character's model as the project's rig wrote it

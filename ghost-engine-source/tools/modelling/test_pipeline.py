@@ -325,6 +325,34 @@ class PipelineTests(unittest.TestCase):
         thing.Approve("review", "olur")
         self.assertEqual(thing.OpenNotes("review"), [])
 
+    def test_the_review_turns_the_model_as_its_agent_says_and_keeps_the_angle(self):
+        from unittest import mock
+        import runners
+        self.ThroughViews()
+        self.thing.Run("build", self.runners)
+        asked = []
+
+        def Call(thing, step, command, dry_run=False, check=True):
+            asked.append(command)
+            for key in ("review", "review_look"):
+                Write(self.root, thing.FileOf(key))
+            return 0
+
+        def Turned():
+            words = next(command for command in asked if any(word.endswith("beside.py") for word in command))
+            asked.clear()
+            return [words[at + 1:at + 3] for at, word in enumerate(words) if word == "--angle"]
+
+        with mock.patch.object(runners, "Call", Call), mock.patch.object(runners, "Lay", lambda thing, model: None), \
+                mock.patch.object(runners, "Blender", lambda root: "blender"):
+            self.thing.Run("review", {"review": runners.Review})
+            self.assertEqual(Turned(), [["-35.0", "15.0"]])
+            self.thing.Run("review", {"review": runners.Review}, angle=[[20.0, 10.0], [90.0, 0.0]])
+            self.assertEqual(Turned(), [["20.0", "10.0"], ["90.0", "0.0"]])
+            Object.Load("crate", self.root).Run("review", {"review": runners.Review})
+            self.assertEqual(Turned(), [["20.0", "10.0"], ["90.0", "0.0"]])
+        self.assertEqual(self.Condition("review"), "pending")                 # the user's words
+
     def test_an_older_review_that_passed_on_its_close_ups_stays_passed(self):
         self.ThroughReview()
         self.thing.StateOf("review")["fingerprint"]["closeups"] = "drawn then, read by nothing now"
@@ -524,8 +552,8 @@ class SetTests(unittest.TestCase):
         summary = part.Summary()
         self.assertEqual((summary["parent"], summary["cut"], summary["next"]), ("yard", [100, 0, 200, 100], "look"))
         self.assertEqual([(row["step"], row["gate"]) for row in summary["steps"]],
-                         [("look", "numbers"), ("views", "check"), ("build", "numbers"), ("review", "check"),
-                          ("game", "check"), ("place", "numbers")])
+                         [("look", "numbers"), ("views", "check"), ("build", "numbers"), ("game", "check"),
+                          ("place", "numbers")])
         self.assertEqual(part.FileOf("brief"), Object.Load("yard", self.root).FileOf("brief"))
         self.assertEqual(Object.Load("yard", self.root).Summary()["parts"], ["yard_shed"])
         part.Run("look", self.runners)
@@ -564,7 +592,7 @@ class SetTests(unittest.TestCase):
         # A vehicle's parts go into the game with its set, by its rig; a character of parts is rigged whole.
         whole.data["kind"] = "vehicle"
         whole.Save()
-        self.assertEqual(Object.Load("yard_shed", self.root).Steps(), ["look", "views", "build", "review", "game"])
+        self.assertEqual(Object.Load("yard_shed", self.root).Steps(), ["look", "views", "build", "game"])
         whole.data["kind"] = "character"
         whole.Save()
         whole = Object.Load("yard", self.root)
@@ -628,9 +656,9 @@ class SetTests(unittest.TestCase):
         whole = Object.Load("yard", self.root)
         with self.assertRaises(PipelineError) as refused:
             whole.Run("build", tools.Runners())
-        self.assertIn("yard_shed's review is pending", str(refused.exception))
-        self.Through("yard_shed", "review", tools)
-        self.Through("yard_gate", "review", tools)
+        self.assertIn("yard_shed's build is pending", str(refused.exception))
+        self.Through("yard_shed", "build", tools)
+        self.Through("yard_gate", "build", tools)
         whole = Object.Load("yard", self.root)
         whole.PlacePart("yard_shed", (4.0, 1.0, 0.0), 90)
         whole.PlacePart("yard_gate", (-6.0, 3.5, 0.0))
@@ -644,7 +672,6 @@ class SetTests(unittest.TestCase):
         # A part built again, a new place, or a new part: the set is put together again.
         Object.Load("yard_gate", self.root).Run("build", tools.Runners())
         self.assertEqual(Object.Load("yard", self.root).Condition("build")[0], "stale")
-        self.Through("yard_gate", "review", tools)
         Object.Load("yard", self.root).Run("build", tools.Runners())
         Object.Load("yard", self.root).PlacePart("yard_gate", (-6.0, 3.0, 0.0))
         self.assertEqual(Object.Load("yard", self.root).Condition("build")[0], "stale")
@@ -660,7 +687,10 @@ class SetTests(unittest.TestCase):
         self.Part()
         Object.Load("yard_shed", self.root).Run("look", self.runners)
         self.Through("yard", "views", tools)
-        self.Through("yard_shed", "review", tools)
+        self.Through("yard_shed", "build", tools)
+        with self.assertRaises(PipelineError) as refused:
+            Object.Load("yard_shed", self.root).Run("review", tools.Runners())
+        self.assertIn("it is its set's", str(refused.exception))
         with self.assertRaises(PipelineError) as refused:
             Object.Load("yard_shed", self.root).Run("game", tools.Runners())
         self.assertIn("yard's review is pending", str(refused.exception))
@@ -679,7 +709,7 @@ class SetTests(unittest.TestCase):
         # A part made again after it was cut: the set is not placed with the model cut before.
         Object.Load("yard_shed", self.root).Run("build", tools.Runners())
         Write(self.root, Object.Load("yard_shed", self.root).FileOf("build_model"), "made again")
-        self.Through("yard_shed", "review", tools, first="build")
+        self.Through("yard_shed", "build", tools, first="build")
         self.Through("yard", "review", tools, first="build")
         with self.assertRaises(PipelineError) as refused:
             Object.Load("yard", self.root).Run("place", tools.Runners())
@@ -734,8 +764,8 @@ class SetTests(unittest.TestCase):
         for part in ("yard_shed", "yard_gate"):
             Object.Load(part, self.root).Run("look", self.runners)
         self.Through("yard", "views", tools)
-        self.Through("yard_shed", "review", tools)
-        self.Through("yard_gate", "review", tools)
+        self.Through("yard_shed", "build", tools)
+        self.Through("yard_gate", "build", tools)
         whole = Object.Load("yard", self.root)
         whole.PlacePart("yard_shed", (4.0, 1.0, 0.0), 90)
         whole.PlacePart("yard_gate", (-6.0, 3.5, 0.0))
@@ -840,7 +870,7 @@ class SetTests(unittest.TestCase):
         self.assertEqual(office.Condition("look")[0], "passed")
         self.assertEqual([(name, office.Gate(name)) for name in office.Steps()],
                          [("brief", "numbers"), ("look", "user"), ("views", "check"), ("build", "numbers"),
-                          ("review", "check"), ("game", "check"), ("place", "numbers")])
+                          ("game", "check"), ("place", "numbers")])
         office.Reject("brief", "a note of its own")                   # its design is its own: no refusal
         self.assertIn("office", Object.Load("yard", self.root).Parts())
         for set_name, name in (("office", "yard"), ("yard", "office"), ("yard", "yard")):

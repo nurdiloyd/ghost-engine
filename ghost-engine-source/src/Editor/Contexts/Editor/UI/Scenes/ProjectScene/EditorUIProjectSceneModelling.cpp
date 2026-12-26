@@ -3539,8 +3539,8 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
             wrapped(why, textX, textWidth, smallScale, Theme::TextGray);
         }
         // What a set's step waits for in its parts: its build, each
-        // part's review; its game, each part's game.
-        std::string partsStep = stepName == "build" ? "review" : (stepName == "game" ? "game" : "");
+        // part's build; its game, each part's game.
+        std::string partsStep = stepName == "build" ? "build" : (stepName == "game" ? "game" : "");
         if (!partsStep.empty() && detail.contains("part_rows") && detail["part_rows"].is_array() &&
             !detail["part_rows"].empty())
         {
@@ -3562,7 +3562,7 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
             y += 6.0f;
             line(std::to_string(through) + " of " + std::to_string(parts.size()) +
                      (parts.size() == 1 ? " part " : " parts ") +
-                     (stepName == "build" ? "built and checked" : "cut for the game"),
+                     (stepName == "build" ? "built" : "cut for the game"),
                  textX, smallScale, Theme::TextLightGray);
             for (const nlohmann::json& part : parts)
             {

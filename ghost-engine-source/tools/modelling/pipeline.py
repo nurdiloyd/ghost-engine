@@ -345,6 +345,11 @@ def Main(argv):
     run.add_argument("--count", type=int, help="look: how many ideas to draw (four unless said)")
     run.add_argument("--from", dest="source", help="look: draw each idea as an edit of this idea (idea-NN), the prompt "
                                                    "saying what to change")
+    run.add_argument("--angle", type=float, nargs="+", action="append", metavar="DEGREES",
+                     help="review: where the model is seen from beside the look, turned until it stands as the look "
+                          "does: yaw from its front toward its own right, pitch up and, when it matters, the distance "
+                          "in its half diagonals; one for each figure of the look, from the left; as the last time "
+                          "when left out")
     run.add_argument("--json", action="store_true", help="answer with the step's row and the object's next step")
     Retired(run)
     approve = commands.add_parser("approve")
@@ -357,8 +362,8 @@ def Main(argv):
     approve.add_argument("--via", choices=["editor", "panel"], help="where the words were given, kept beside them")
     approve.add_argument("--json", action="store_true", help="answer with the step's row and the object's next step")
     Retired(approve)
-    checked = commands.add_parser("check", help="a step the session passes itself once it has looked (views, game, "
-                                                "a part's review): never one the user passes")
+    checked = commands.add_parser("check", help="a step the session passes itself once it has looked (views, game): "
+                                                "never one the user passes")
     checked.add_argument("name")
     checked.add_argument("step", choices=STEP_NAMES)
     checked.add_argument("--why", required=True, help="what was looked at and what was seen")
@@ -521,7 +526,7 @@ def Main(argv):
         Prompt(thing, options.which, options.force)
     elif options.command == "run":
         numbers = thing.Run(options.step, runners.RUNNERS, spend=options.spend, dry_run=options.dry_run,
-                            count=options.count, source=options.source)
+                            count=options.count, source=options.source, angle=options.angle)
         if options.json:
             ShowStep(Object.Load(options.name, root), options.step, numbers)
         elif not options.dry_run:

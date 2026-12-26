@@ -12,7 +12,7 @@ in order, each with its outputs, its numbers and how it passed.
               for the object, drawn from it
     build     the build script run at full detail, its maps baked; a        passes on its numbers
               set's, its parts put together
-    review    the model beside the look, from the look's own angle, and     passes on the user's words
+    review    the model beside the look, turned as the look is, and         passes on the user's words
               beside the views
     game      the model the game draws: the full one, or one cut to the     passes on its numbers, then on a
               triangles its agent asked for, its maps baked from it         check against the full model
@@ -21,8 +21,8 @@ in order, each with its outputs, its numbers and how it passed.
 
 The user's word is asked three times: the look, the review and the place.  A check is the session's own: it looks and
 says what it saw (Check).  An object has only the steps it needs (Steps): a set's parts
-have their set's brief, and their review and their place are the set's to pass, a part's own being a check and its
-numbers; only a character is rigged.
+have their set's brief and are reviewed as their set, and a part's place passes on its numbers; only a character is
+rigged.
 
 A step may be run or passed only when every step before it has passed and is fresh. A step is fresh while its inputs
 and outputs are as they were when it passed (their SHA-1s are kept), so running a step again, or editing a file it
@@ -70,7 +70,7 @@ STEPS = [
          ["build_stats", "build_model"],
          "the build script run at full detail, its maps baked"),
     Step("review", "user", ["build_model", "look", "sheet"], ["review"],
-         "the model beside the look, from the look's own angle, and beside the views"),
+         "the model beside the look, turned as the look is, and beside the views"),
     Step("game", "check", ["build_model", "script", "kit", "kit_helpers"],
          ["game_stats", "game_model", "game_review"],
          "the model the game draws, laid beside the full one: the full one itself, or, when object.json's \"budget\" "
@@ -450,8 +450,7 @@ class Object:
         own the user approved outside the pipeline (the office campus's buildings, each drawn and approved alone).
         Its brief is the set's; its look is cut from the set's, or copied from its picture (the look step, by its
         numbers), and turns stale when the set's look, the cut or the picture changes, and every step after it with
-        it.  From its views on, it is an object like any other, but that its review is a check and the set's is the
-        user's."""
+        it.  From its views on, it is an object like any other, but that it is reviewed as its set."""
         root = root or project.Root()
         whole = cls.Load(set_name, root)
         if whole.data.get("parent"):
@@ -550,10 +549,11 @@ class Object:
 
     # ---- the steps an object has, and who passes each
     def Steps(self):
-        """The names of the object's steps, in order.  A part has its set's brief, and is placed by its set's place when that takes the parts
-        whole (a vehicle's rig).  Only a character is rigged, a set of one as a whole."""
+        """The names of the object's steps, in order.  A part has its set's brief and its set's review, and is
+        placed by its set's place when that takes the parts whole (a vehicle's rig).  Only a character is rigged, a set
+        of one as a whole."""
         if self.data.get("parent"):
-            names = ["look", "views", "build", "review", "game"]
+            names = ["look", "views", "build", "game"]
             if not self.SetsDesign():
                 names.insert(0, "brief")
             return names + ([] if self.Whole().data.get("kind") == "vehicle" else ["place"])
@@ -561,13 +561,13 @@ class Object:
         return names + (["rig"] if self.data.get("kind") == "character" else []) + ["place"]
 
     def Gate(self, name):
-        """What passes a step of this object.  A part's look is cut by its numbers, its review a check and its place
-        its numbers: the user passes its set."""
+        """What passes a step of this object.  A part's look is cut by its numbers and its place passes on its
+        numbers: the user passes its set."""
         if self.data.get("parent"):
             if name == "look" and self.SetsDesign():
                 return "numbers"
-            if name in ("review", "place"):
-                return {"review": "check", "place": "numbers"}[name]
+            if name == "place":
+                return "numbers"
         return STEPS[STEP_NAMES.index(name)].gate
 
     def HasJoints(self):
@@ -744,8 +744,9 @@ class Object:
         self.Save()
 
     def PartsNotReady(self, step):
-        """What a set's step waits for in its parts, told in words: its build, each part's review; its game, each part's game; its place, that no part was made again since it was cut."""
-        wanted = {"build": "review", "game": "game", "place": "game"}[step]
+        """What a set's step waits for in its parts, told in words: its build, each part's build; its game,
+        each part's game; its place, that no part was made again since it was cut."""
+        wanted = {"build": "build", "game": "game", "place": "game"}[step]
         problems = []
         for name in self.Parts():
             part = Object.Load(name, self.root)

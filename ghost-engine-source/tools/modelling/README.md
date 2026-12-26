@@ -22,8 +22,8 @@ folder up from the working one with a `modelling.json`. Only that
 folder's objects are read: another worktree of the same repository is a
 project of its own, and an object made there is seen here once its
 branch is merged. The pipeline's own
-tools sit beside it: `lookangle.py` (the model beside the look, from the
-look's own angle), `review-sheet.py` (the model beside the views, and the
+tools sit beside it: `beside.py` (the model beside the look),
+`review-sheet.py` (the model beside the views, and the
 sheet's view finding), `assemble.py` (a set's parts as one model, in
 Blender), and the place
 steps of the kinds that need one,
@@ -92,7 +92,7 @@ its place step (Sands' G88 f).
 | look | candidate looks drawn from the brief at 1K, four at a time (`ideas/idea-NN.jpg`, laid as `ideas.jpg`); the one picked is copied as the look (`look-crop.jpg`), the only reference from here on | **the user's pick** of one |
 | views | the look from up to three other sides, those that matter for the object ("The sheet's views", below): one Nano Banana edit of it at 4K, each view cut out of it (`views/<view>.jpg`) | a check |
 | build | the build script at full detail, the wear baked to colour, normal, ORM, exported (`{drafts}/build/`); a part of a set with joints is told them (`--match`, below); a set's puts its parts' models together | its numbers: n-gons, its maps, its materials, a vehicle's wheels, a part's joints |
-| review | the model beside the look from the look's own angle (`review-look.jpg`) and beside the views (`review.jpg`) | **the user's words**; a part's, a check |
+| review | the model beside the look, turned as the look is (`review-look.jpg`), and beside the views (`review.jpg`); a part has none, its set is reviewed whole | **the user's words** |
 | game | the model the game draws (`{drafts}/optimize/`), laid beside the full one (`optimize.jpg`): the full model as it is, or, when `object.json`'s `"budget"` asks for one of so many triangles, the build script again with `--budget`, its maps baked from the full model; a set's is its parts' | its numbers (n-gons, maps, materials), then a check |
 | rig | a character's only: the game's model rigged and animated by the project's rig, outside the pipeline ("A character placed", below) | its numbers: the rigged model is there and made of the game's model as it is now |
 | place | the game's model copied into the project's models, finished: putting it in the scene is the AI's, in the chat (`place_model`; the engine's D64) | **the user's words**; a part's, its numbers |
@@ -329,8 +329,8 @@ cut from its look, and a set from then on, built of them. Its
 parts stand under it in the list.
 
 The user passes the set, never a part: a part's look is cut by its
-numbers, its views and its review are checks, its place passes on its
-numbers. A set is built once every part's review has passed, and a
+numbers, its views are a check, its place passes on its numbers, and it
+has no review. A set is built once every part's build has passed, and a
 part is cut for the game once the user has passed the set's review. The
 set's game passes on its parts'. A vehicle's parts are put in the game by
 the set's own place, through its rig, and have no place of their own.
@@ -404,22 +404,12 @@ written before keeps it until `prompt <name> views --force`.
 
 ## The model beside the look
 
-`lookangle.py` renders the model from the angle the look was drawn from
-and lays it beside the look, on a ground of the look's own colour, at the
-same place and size: what the user passes the review on. The look may
-hold one figure of the object or several (a figure from the front, the
-side and the back). Each is found apart from its ground, a shadow left
-out, and its angle found by the model itself: points of its surface are
-thrown on the picture from every side, the six sides whose outline lies
-nearest the drawn one are rendered small, the one whose colours lie
-nearest too is taken, and it is turned little by little to where it fits
-best. The run tells each figure's angle and how much of the two outlines
-is shared (`look`'s `overlap` in the review's numbers), which judges
-nothing. An angle found wrong is said by hand, one a figure from the
-left: object.json's `"look_angles"`, `[{"yaw": 330, "pitch": 13,
-"distance": 9.7}]` (yaw from the front toward the object's +X, distance in
-its half diagonals). A part's review has none: its look is a cut of its
-set's, with other parts in it.
+`beside.py` renders the model and lays it beside the look, on a ground of
+the look's own colour: what the user passes the review on. Its angle is
+its agent's: `run <name> review --angle <yaw> <pitch> [<distance>]` turns
+the model (yaw from its front toward its own right, pitch up, distance in
+its half diagonals), one `--angle` a figure when the look holds several,
+from the left. A run without it keeps the last ones.
 
 ## Where the model lies on the sheet
 
@@ -447,7 +437,7 @@ gauge's face) to its rows. `measures.json` is an input of the build, and
 tolerance) are how a build script reads it (the air tanks' `build.py`).
 
 Files: `core.py` the rules and the state, `runners.py` the tools each step
-runs, `sheetviews.py` the sheet's views, `lookangle.py` the look's angle, `pipeline.py` the command line,
+runs, `sheetviews.py` the sheet's views, `beside.py` the model beside the look, `pipeline.py` the command line,
 `spaces.py` the project's objects (its own folder, D9) and what the panel
 shows of one, `project.py` a project's `modelling.json`, `templates/` the
 method's prompts, `maps.py` the editor's maps, `placing.py` where a set's
