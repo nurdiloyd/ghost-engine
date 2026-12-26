@@ -44,7 +44,8 @@ ghost-engine MCP tools are connected. Every raw request names its agent
    platform). The two hold the same files and module unless the project's
    manifest gives one of them something of its own in `"exports"`: the
    developers' code, the agent server (dev alone), an icon, a Steam app,
-   paths left out (BUILD.md, "Dev and prod"). What each holds is
+   paths left out (BUILD.md, "Dev and prod"). A Windows dev export's icon
+   has the engine's red DEV ribbon by itself. What each holds is
    `show_export_popup`'s `kinds`. It takes minutes, longer than the scripts wait
    (70 s), so send it raw with a long timeout:
 

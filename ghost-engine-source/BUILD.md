@@ -523,13 +523,20 @@ Mac's Debug editor's own Mac exports, which are all dev ones; `"development":
 true` and `false` are the former spelling and still work). The engine makes no
 difference between them of its own. A project that says nothing gets the same
 files and the same module twice, the developers' code in neither, told apart by
-three things alone:
+four things alone:
 
 - the dev one's name ends in ` - Dev`, so both stand side by side in `export/`;
 - the dev one keeps its data in a folder ending in `-dev`
   (`%LOCALAPPDATA%\desert-sweepers-dev`), so it never touches a player's saves;
 - the dev one's `Resources/project/project.json` has a line more,
-  `"exportKind": "dev"`, which its player names that folder by.
+  `"exportKind": "dev"`, which its player names that folder by;
+- the dev one's icon has a red DEV ribbon across its lower right corner, which
+  the engine lays over the game's icon, or over its own for a game that names
+  none (`Builder/DevRibbon`, its drawing `assets/export/dev-ribbon.png`). It is
+  the same on every game. A project that gives its dev export an `icon` of its
+  own has that one as it was drawn. `add_dev_ribbon {"picture", "out"}` lays the
+  same ribbon over any other picture, a store's icon or a cover. On Windows
+  alone, as a game's icon is.
 
 What one of them has of its own the project says in its manifest, every key
 optional (`Builder/ExportSettings`):
@@ -542,8 +549,7 @@ optional (`Builder/ExportSettings`):
   "dev": {
     "developerCode": true,
     "agentServer": true,
-    "steamAppId": 5973530,
-    "icon": "art/game-dev.ico"
+    "steamAppId": 5973530
   },
   "prod": {
     "leavesOut": ["assets/text/development"]
@@ -556,7 +562,7 @@ optional (`Builder/ExportSettings`):
 | `icon`, `steamAppId`, `exportLeavesOut` | Outside `exports`: both exports' |
 | `developerCode` | The module is compiled with `GHOST_DEVELOPMENT_GAME` defined, so what stands between `#ifdef GHOST_DEVELOPMENT_GAME` and its `#endif` is in it. The editor's Play always has it; an export that does not ask has none of it, and is linked with nothing uncalled |
 | `agentServer` | The player runs the development runtime, which an agent drives with the token in its endpoint file, and which connects to Steam without being started by it; on Windows the folder also carries the agent's kit (`.claude/`, `.mcp.json`, `CLAUDE.md`). `run_export` needs it. **Dev alone**: `true` under `prod` stops the export, since a player's game must never listen |
-| `steamAppId`, `icon` | In place of the manifest's own; `null` for none |
+| `steamAppId`, `icon` | In place of the manifest's own; `null` for none, which for an icon is the engine's. A dev export's own icon is worn without the DEV ribbon |
 | `leavesOut` | Paths left out beside `exportLeavesOut`'s |
 
 A key nobody knows stops the export and says so, and so does

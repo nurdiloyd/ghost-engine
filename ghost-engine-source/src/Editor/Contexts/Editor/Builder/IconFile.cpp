@@ -169,26 +169,7 @@ namespace
             }
         }
 
-        std::vector<uint8_t> icon;
-        AppendNumber(icon, 0, 2);
-        AppendNumber(icon, 1, 2);
-        AppendNumber(icon, static_cast<uint32_t>(pictures.size()), 2);
-        std::vector<uint8_t> bodies;
-        const size_t bodiesOffset = IconFile::HeaderSize + pictures.size() * IconFile::EntrySize;
-        for (const IconFile::Picture& picture : pictures)
-        {
-            const std::vector<uint8_t> body = BitmapBytes(picture);
-            AppendNumber(icon, static_cast<uint32_t>(picture.width % 256), 1);
-            AppendNumber(icon, static_cast<uint32_t>(picture.height % 256), 1);
-            AppendNumber(icon, 0, 2);
-            AppendNumber(icon, 1, 2);
-            AppendNumber(icon, 32, 2);
-            AppendNumber(icon, static_cast<uint32_t>(body.size()), 4);
-            AppendNumber(icon, static_cast<uint32_t>(bodiesOffset + bodies.size()), 4);
-            bodies.insert(bodies.end(), body.begin(), body.end());
-        }
-        icon.insert(icon.end(), bodies.begin(), bodies.end());
-        return icon;
+        return IconFile::Make(pictures);
     }
 
     bool Decode(const uint8_t* bytes, size_t length, IconFile::Picture& outPicture)
@@ -353,6 +334,71 @@ bool IconFile::ReadOrMake(const std::string& path, std::vector<uint8_t>& outIcon
     outIcon = IconOf(picture);
     outIsMade = true;
     return true;
+}
+
+bool IconFile::ReadPicture(const std::string& path, Picture& outPicture, std::string& outReason)
+{
+    std::string text;
+    if (!SaveFiles::Read(path, text))
+    {
+        outReason = "the file is not there";
+        return false;
+    }
+    if (!Decode(reinterpret_cast<const uint8_t*>(text.data()), text.size(), outPicture))
+    {
+        outReason = "the file is neither a PNG nor a JPEG picture";
+        return false;
+    }
+    return true;
+}
+
+bool IconFile::ReadPictures(const std::vector<uint8_t>& icon, std::vector<Picture>& outPictures,
+                            std::string& outReason)
+{
+    outPictures.clear();
+    std::vector<Entry> entries;
+    if (!ReadEntries(icon, entries, outReason))
+    {
+        return false;
+    }
+    for (const Entry& entry : entries)
+    {
+        Picture picture;
+        if (DecodeEntry(icon, entry, picture))
+        {
+            outPictures.push_back(std::move(picture));
+        }
+    }
+    if (outPictures.empty())
+    {
+        outReason = "the icon's pictures are kept in a form this editor does not read";
+        return false;
+    }
+    return true;
+}
+
+std::vector<uint8_t> IconFile::Make(const std::vector<Picture>& pictures)
+{
+    std::vector<uint8_t> icon;
+    AppendNumber(icon, 0, 2);
+    AppendNumber(icon, 1, 2);
+    AppendNumber(icon, static_cast<uint32_t>(pictures.size()), 2);
+    std::vector<uint8_t> bodies;
+    const size_t bodiesOffset = HeaderSize + pictures.size() * EntrySize;
+    for (const Picture& picture : pictures)
+    {
+        const std::vector<uint8_t> body = BitmapBytes(picture);
+        AppendNumber(icon, static_cast<uint32_t>(picture.width % 256), 1);
+        AppendNumber(icon, static_cast<uint32_t>(picture.height % 256), 1);
+        AppendNumber(icon, 0, 2);
+        AppendNumber(icon, 1, 2);
+        AppendNumber(icon, 32, 2);
+        AppendNumber(icon, static_cast<uint32_t>(body.size()), 4);
+        AppendNumber(icon, static_cast<uint32_t>(bodiesOffset + bodies.size()), 4);
+        bodies.insert(bodies.end(), body.begin(), body.end());
+    }
+    icon.insert(icon.end(), bodies.begin(), bodies.end());
+    return icon;
 }
 
 bool IconFile::Draw(const std::vector<uint8_t>& icon, int size, Picture& outPicture)

@@ -435,7 +435,9 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   `"version"` (`Desert Sweepers 12 - Dev`, the player inside still
   `<title>`; `VersionedExportName`), so each version's is a folder of its own. The two, dev and prod
   (`export_project {"kind"}`), hold the same but for what the project's manifest gives one of them in `"exports"`: the
-  developers' code, the agent server, an icon, a Steam app, paths left out (BUILD.md "Dev and prod"). Dev is the
+  developers' code, the agent server, an icon, a Steam app, paths left out (BUILD.md "Dev and prod"). The engine
+  lays a red DEV ribbon over a dev export's icon itself; `add_dev_ribbon {"picture", "out"}` lays it over any
+  other picture. Dev is the
   only kind in a Mac's Debug editor, whose player carries the development runtime; a Release
   editor's carries the shipping one and swaps in
   `Resources/development-runtime/` for a dev export that asks for the agent server — with the module (built or cached) in

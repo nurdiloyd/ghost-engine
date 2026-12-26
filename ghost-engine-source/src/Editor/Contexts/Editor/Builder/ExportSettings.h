@@ -11,8 +11,8 @@
 // manifest says it. The engine makes no difference between the two of its
 // own: a project whose manifest says nothing gets two exports of the same
 // files and the same module, told apart by the dev one's name (" - Dev"), its
-// data folder ("-dev") and the one line in its manifest that names it
-// (WriteManifest).
+// data folder ("-dev"), the DEV ribbon on its icon (DevRibbon) and the one line
+// in its manifest that names it (WriteManifest).
 //
 // The manifest's "icon", "steamAppId" and "exportLeavesOut" are both exports'.
 // What one of them has of its own is in "exports", each key optional:
@@ -29,7 +29,8 @@
 //                drives with a token, and on Windows carries the agent's kit.
 //                The dev export's alone: a player's game never listens.
 // icon,
-// steamAppId     in place of the manifest's own; null for none.
+// steamAppId     in place of the manifest's own; null for none. An icon of the
+//                dev export's own goes in as it is, without the DEV ribbon.
 // leavesOut      paths left out beside "exportLeavesOut"'s.
 //
 // A key nobody knows stops the export, and so does the old
