@@ -405,7 +405,7 @@ namespace
 
     // The pipeline's steps, in order (core.STEPS), for the commands' schemas.
     const std::vector<std::string> ModelSteps = {"brief",  "look", "views", "build",
-                                                 "review", "game", "rig",   "place"};
+                                                 "review", "game", "place"};
 
     nlohmann::json StepProperty(const std::string& description)
     {
@@ -4661,14 +4661,14 @@ void EditorUIProjectScene::UpdateModellingView()
     nlohmann::json size = nlohmann::json::array();
     const std::string& step = modelling.chosenStep;
     if (canShow && modelling.hasDetail && StringOf(modelling.detail, "name") == modelling.chosenObject &&
-        (step == "build" || step == "review" || step == "game" || step == "rig" || step == "place"))
+        (step == "build" || step == "review" || step == "game" || step == "place"))
     {
         std::string root = StringOf(modelling.detail.value("where", nlohmann::json::object()), "root");
         // The place step's own model once placed, else the game's it places.
         std::vector<std::string> keys = {"build_model"};
-        if (step == "game" || step == "rig")
+        if (step == "game")
         {
-            // The one the game takes and the rig is made of.
+            // The one the game takes, and a character's rig is made of.
             keys = {"game_model"};
         }
         else if (step == "place")

@@ -9,7 +9,7 @@ import re
 
 from core import Object, PipelineError, STATE, STEPS, STEP_NAMES
 
-FREE = {"brief", "build", "review", "game", "rig", "place"}
+FREE = {"brief", "build", "review", "game", "place"}
 
 
 class Spaces:

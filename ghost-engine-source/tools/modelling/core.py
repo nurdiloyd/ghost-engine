@@ -15,14 +15,13 @@ in order, each with its outputs, its numbers and how it passed.
     review    the model beside the look, turned as the look is, and         passes on the user's words
               beside the views
     game      the model the game draws: the full one, or one cut to the     passes on its numbers, then on a
-              triangles its agent asked for, its maps baked from it         check against the full model
-    rig       a character's game model rigged and animated                  passes on its numbers
+              triangles its agent asked for, its maps baked from it; a      check against the full model
+              character's, rigged and animated
     place     the model in the game                                         passes on the user's words
 
 The user's word is asked three times: the look, the review and the place.  A check is the session's own: it looks and
 says what it saw (Check).  An object has only the steps it needs (Steps): a set's parts
-have their set's brief and are reviewed as their set, and a part's place passes on its numbers; only a character is
-rigged.
+have their set's brief and are reviewed as their set, and a part's place passes on its numbers.
 
 A step may be run or passed only when every step before it has passed and is fresh. A step is fresh while its inputs
 and outputs are as they were when it passed (their SHA-1s are kept), so running a step again, or editing a file it
@@ -75,8 +74,6 @@ STEPS = [
          ["game_stats", "game_model", "game_review"],
          "the model the game draws, laid beside the full one: the full one itself, or, when object.json's \"budget\" "
          "asks for one of so many triangles, the build script run again for it, its maps baked from the full model", judged=True),
-    Step("rig", "numbers", ["game_model"], ["rigged"],
-         "the game's model rigged and animated by the project's rig"),
     Step("place", "user", ["game_model"], ["asset"],
          "the model put into the project's models, and seen in the game"),
 ]
@@ -169,9 +166,6 @@ def Carried(data):
     if part and match["status"] == "passed" and (match.get("passed") or {}).get("by") != "history" and \
             (match.get("passed") or {}).get("choice") != "none":
         data["joined"] = True
-    if data.get("kind") == "character" and not part and new["place"]["status"] == "passed":
-        new["rig"] = {"status": "passed", "runs": 0, "notes": [], "why": "", "fingerprint": {},
-                      "passed": {"by": "history", "date": (new["place"].get("passed") or {}).get("date", Today())}}
     data["steps"] = new
     data["format"] = FORMAT
     data["files"] = {CARRIED_FILES.get(key, key): value for key, value in data.get("files", {}).items()}
@@ -550,15 +544,34 @@ class Object:
     # ---- the steps an object has, and who passes each
     def Steps(self):
         """The names of the object's steps, in order.  A part has its set's brief and its set's review, and is
-        placed by its set's place when that takes the parts whole (a vehicle's rig).  Only a character is rigged, a set
-        of one as a whole."""
+        placed by its set's place when that takes the parts whole (a vehicle's rig)."""
         if self.data.get("parent"):
             names = ["look", "views", "build", "game"]
             if not self.SetsDesign():
                 names.insert(0, "brief")
             return names + ([] if self.Whole().data.get("kind") == "vehicle" else ["place"])
         names = ["brief", "look", "views", "build", "review", "game"]
-        return names + (["rig"] if self.data.get("kind") == "character" else []) + ["place"]
+        return names + ["place"]
+
+    def IsRigged(self):
+        """Whether the object's game model is rigged: a character's, a set of one as a whole."""
+        return self.data.get("kind") == "character" and not self.data.get("parent")
+
+    def RigProblem(self):
+        """What is wrong with a character's rigged and animated model, told in words, or None: written by the project's
+        rig outside the pipeline (Sands' Tripo: each animation the user's choice, each task billed) where
+        object.json's "character" says, and made of the game's model as it is now."""
+        said = self.data.get("character")
+        if not isinstance(said, dict) or not isinstance(said.get("animated"), str):
+            return ("a character is rigged by the project's rig: say where it wrote the model, object.json's "
+                    "\"character\": {\"animated\": \"<its .glb>\", \"height\": <metres>}")
+        animated, made = self.PathOf("rigged"), self.PathOf("game_model")
+        if not os.path.isfile(animated):
+            return "no rigged model at {0}: rig {1} first".format(said["animated"], self.FileOf("game_model"))
+        if os.path.isfile(made) and os.path.getmtime(animated) < os.path.getmtime(made):
+            return "{0} is older than the game's model ({1}): it was rigged of another model; rig it again".format(
+                said["animated"], self.FileOf("game_model"))
+        return None
 
     def Gate(self, name):
         """What passes a step of this object.  A part's look is cut by its numbers and its place passes on its
@@ -660,8 +673,6 @@ class Object:
             if self.IsSet():
                 return ["part:{0}:game_model".format(part) for part in self.Parts()]
             return ["assembled_model", "script", "kit", "kit_helpers"]
-        if name == "rig" and self.IsSet():
-            return ["part:{0}:game_model".format(part) for part in self.Parts()]
         if name == "place":
             if self.IsSet():
                 placed = "game_model" if self.data.get("kind") == "vehicle" else "asset"
@@ -675,11 +686,12 @@ class Object:
         (an older object's) makes no other."""
         if step.name == "look" and self.Gate("look") == "numbers":
             return ["look"]
+        rigged = ["rigged"] if step.name == "game" and self.IsRigged() else []
         if self.IsSet() and step.name in ("game", "place"):
-            return []
+            return rigged
         if step.name == "game" and self.data.get("game_is_build"):
-            return []
-        return step.outputs
+            return rigged
+        return step.outputs + rigged
 
     def Assembly(self):
         """Where each part stands in the set: as it was built, at the set's own origin, unless its agent put it
@@ -990,9 +1002,9 @@ class Object:
             return {"dry_run": True}
         state["numbers"] = numbers
         state["time"] = Now()
-        # The look's own file is the user's pick, which waits for them.
-        missing = self.Missing(step, [key for key in self.OutputsOf(step)
-                                      if not (name == "look" and key == "look" and self.Gate(name) == "user")])
+        # The look's own file is the user's pick, which waits for them; a character's rig comes after its model.
+        missing = self.Missing(step, [key for key in self.OutputsOf(step) if key != "rigged" and
+                                      not (name == "look" and key == "look" and self.Gate(name) == "user")])
         if missing:
             self.Fail(name, "its run wrote no " + ", ".join(missing))
             return numbers
@@ -1005,26 +1017,29 @@ class Object:
         if gate == "numbers":
             self.Pass(name, by="numbers")
         elif name == "game" and self.IsSet():
-            # A set's game model is its parts': each was cut, and checked, by its own.
-            self.Pass(name, by="parts")
+            # A set's game model is its parts': each was cut, and checked, by its own.  A character's is rigged whole.
+            problem = self.RigProblem() if self.IsRigged() else None
+            if problem:
+                self.Fail(name, problem)
+            else:
+                self.Pass(name, by="parts")
         else:
             state["status"] = "pending"
             state["why"] = "run {0} waits for {1}".format(state["runs"],
-                                                          "its check" if gate == "check" else "the user's words")
+                                                          "its rig and its check" if name == "game" and self.IsRigged()
+                                                          else "its check" if gate == "check" else "the user's words")
             state.pop("fingerprint", None)
             self.Save()
         return numbers
 
     def IsItsStep(self, name):
-        """Refuses a step the object does not have, saying whose it is."""
+        """Refuses a step that is none, or a part's that is its set's."""
         if name not in STEP_NAMES:
             raise PipelineError("no step '{0}': the steps are {1}".format(name, ", ".join(STEP_NAMES)))
         if name in self.Steps():
             return
-        if self.data.get("parent"):
-            raise PipelineError("{0} has no {1} of its own: it is its set's, {2}".format(
-                self.name, name, self.data["parent"]))
-        raise PipelineError("{0} has no {1}: its steps are {2}".format(self.name, name, ", ".join(self.Steps())))
+        raise PipelineError("{0} has no {1} of its own: it is its set's, {2}".format(
+            self.name, name, self.data.get("parent")))
 
     def MaterialProblems(self, name, numbers):
         """A build's or a game model's materials against the project's library (materials.md M1): what the check
@@ -1057,7 +1072,7 @@ class Object:
         if name == "brief":
             return ["nothing is written yet under: " + ", ".join(numbers["unanswered"])] \
                 if numbers.get("unanswered") else []
-        if name in ("look", "views", "rig", "place") or (name == "game" and self.IsSet()):
+        if name in ("look", "views", "place") or (name == "game" and self.IsSet()):
             return []
         problems = []
         if numbers.get("tris") is None:
@@ -1144,6 +1159,9 @@ class Object:
                 name, "the user's words" if gate == "user" else "its numbers"))
         if name == "game" and self.IsSet():
             raise PipelineError("a set's game is its parts': each part's is checked on its own, then the set's is run")
+        problem = self.RigProblem() if name == "game" and self.IsRigged() else None
+        if problem:
+            raise PipelineError(problem)
         why = (why or "").strip()
         if not why:
             raise PipelineError("a check says what was looked at and what was seen: --why")
@@ -1208,7 +1226,9 @@ class Object:
                 "passed": state.get("passed"),
                 "numbers": state.get("numbers", {}),
                 "open_notes": [note["note"] for note in self.OpenNotes(name)],
-                "says": "the set's parts put together" if name == "build" and self.IsSet() else step.says,
+                "says": "the set's parts put together" if name == "build" and self.IsSet() else
+                        step.says + "; then rigged and animated by the project's rig" if name == "game" and
+                        self.IsRigged() else step.says,
                 "outputs": [self.FileOf(key) for key in self.OutputsOf(step)],
                 # Its outputs are all written: a step the user passes that is made and pending waits on them.
                 "made": not self.Missing(step, [key for key in self.OutputsOf(step)
