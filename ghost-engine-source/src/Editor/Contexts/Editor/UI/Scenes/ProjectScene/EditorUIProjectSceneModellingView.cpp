@@ -905,7 +905,7 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
         nlohmann::json rigged = fileOf("rigged");
         if (stepName == "model" && exists(rigged))
         {
-            // Its agent asked for a skeleton: the model as it was rigged.
+            // The game's model as it was rigged.
             y += 6.0f;
             wrapped("Rigged and animated: " + TextOf(rigged, "path") + ".", textX, textWidth, dim);
         }
@@ -1160,7 +1160,7 @@ void EditorUIProjectScene::DrawModellingButtonLine(const ModellingPanel::Line& l
     // outlined; while a press on the object is answered its buttons rest,
     // and Run says how long it has run.
     // The log's fold (M6 c) is the card's own, never resting.
-    bool isPress = kind == "run" || kind == "approve" || kind == "pick" || kind == "note" ||
+    bool isPress = kind == "run" || kind == "approve" || kind == "pick" ||
                    kind == "make" || kind == "make_part" || kind == "cancel" || kind == "log";
     bool isPrimary = laid.action.is_object() && laid.action.value("primary", false);
     bool isResting = false;
@@ -1225,11 +1225,10 @@ void EditorUIProjectScene::DrawModellingInputLine(const ModellingPanel::Line& la
     float scale = laid.scale > 0.0f ? laid.scale : Theme::LabelScale * 0.85f;
     bool isSubmitted = BendGUI::DrawInput(x, y, laid.width, laid.height, buffer, Theme::Button, Theme::TextLightGray,
                                           Theme::RadiusButtonSmall, Theme::StrokeRegular, Theme::Border, laid.text, scale);
-    // Enter presses what the field is for: Approve with the words, Fix with
-    // the note; a form's fields, Make.
+    // Enter presses what the field is for: a form's fields, Make.
     if (isSubmitted)
     {
-        nlohmann::json submit = laid.action.value("submit", nlohmann::json());
+        nlohmann::json submit;
         if (modelling.form == ModellingPanel::Form::Object)
         {
             submit = {{"kind", "make"}};

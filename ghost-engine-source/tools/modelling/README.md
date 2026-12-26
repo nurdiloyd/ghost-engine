@@ -87,13 +87,12 @@ its place step (Sands' G88 f).
 | Step | What it makes | Passes on |
 |---|---|---|
 | design | two makes: **brief**, what the object is, written from the game's documents and the user's answers (`brief.md`, from `templates/brief.md`), every heading of its template answered; **look**, candidate looks drawn from it at 1K, four at a time (`ideas/idea-NN.jpg`, laid as `ideas.jpg`), which costs. The one picked is copied as the look (`look-crop.jpg`), the only reference from here on. A run judges the brief; with `--spend` it draws | **the user's pick** of an idea; a part's, a cut of its set's look, once it is made |
-| model | four makes: **views**, the look from up to three other sides, those that matter for the object ("The sheet's views", below), one Nano Banana edit of it at 4K, each view cut out of it (`views/<view>.jpg`) and the look itself kept beside them (`views/original.jpg`), which the build and a part's cut read in the look's place; **build**, the build script at full detail, the wear baked to colour, normal, ORM, exported (`{drafts}/build/`), a part of a set with joints told them (`--match`, below), a set's its parts' models put together; **prepare**, the model the game draws (`{drafts}/optimize/`): the full model as it is, or, when `object.json`'s `"budget"` asks for one of so many triangles, the build script again with `--budget`, its maps baked from the full model; **rig**, that model rigged and animated by the project's rig, outside the pipeline, where the object needs it ("A model rigged", below): it stands by itself while no rigged model is named. A part has no rig, its set is rigged whole; a set prepares nothing, its game model is its parts'. A run makes the build and prepare; with `--spend` it draws the views | **the user's words**, once its files are made; a part's, once they are |
+| model | three makes: **views**, the look from up to three other sides, those that matter for the object ("The sheet's views", below), one Nano Banana edit of it at 4K, each view cut out of it (`views/<view>.jpg`) and the look itself kept beside them (`views/original.jpg`), which the build and a part's cut read in the look's place; **build**, the build script at full detail, the wear baked to colour, normal, ORM, exported (`{drafts}/build/`), a part of a set with joints told them (`--match`, below), a set's its parts' models put together; **prepare**, the model the game draws (`{drafts}/optimize/`): the full model as it is, or, when `object.json`'s `"budget"` asks for one of so many triangles, the build script again with `--budget`, its maps baked from the full model; and that model rigged and animated, where the object needs it ("A model rigged", below). A set prepares nothing but a rig of it whole, its game model is its parts'. A run makes the build and prepare; with `--spend` it draws the views | **the user's words**, once its files are made; a part's, once they are |
 | place | the game's model copied into the project's models, finished, or its rigged one | **the user's words**; a part's, once it is made |
 
 The user is asked three times: for the design, for the model, and for the
-model in the game. A make is one run of its step, by itself when asked
-(`run <name> model --only build`), and stands until a file it saw changes:
-a step waits for the user once all of its makes stand, and what they
+model in the game. A make stands until a file it saw changes: a run makes
+what does not stand, or all of it again when all does, and what the user
 passed stays passed as long as a run again changes none of its files.
 
 A set's build puts its parts together. A part has its set's
@@ -115,12 +114,10 @@ prepare one model. What had passed stays passed, on the same files.
   modelling panel, not stale: copy `images/props/drafts/<slug>/` in from the
   worktree that made it. A step that passed on a file it no longer reads
   is stale, told so: "it passed on ..., which it reads no more".
-- An approval is the user's: pressed in the editor's modelling panel it
-  needs no words (the user, 2026-12-04, "approve için yazı yazmak mecbur
-  olmasın"), kept as `"via": "panel"` with any words they add (`"app"` in
-  the records of the browser app before M4 e); told in chat, Claude records it
-  with their own words (`approve --words`). A rejection keeps what to
-  mend, open until the step passes again. Never approve for the user.
+- An approval is the user's: pressed in the editor's modelling panel
+  (`"via": "panel"`, `"app"` in the records of the browser app before M4 e),
+  or told in chat, where Claude records it with their own words
+  (`approve --words`). Never approve for the user.
 - What draws (the design's look, the model's views) costs money and
   refuses without `--spend`.
 - More ideas drawn after a pick (`run <name> design --spend [--count N]
@@ -158,7 +155,6 @@ python -I ghost-engine-source/tools/modelling/pipeline.py prompt toolbox views  
 python -I ghost-engine-source/tools/modelling/pipeline.py run toolbox model --spend   # its views
 python -I ghost-engine-source/tools/modelling/pipeline.py run toolbox model           # built, and made for the game
 python -I ghost-engine-source/tools/modelling/pipeline.py views toolbox              # the views' boxes, for cuts, and their sizes held together
-python -I ghost-engine-source/tools/modelling/pipeline.py reject toolbox model --note "başlık aynı değil"
 python -I ghost-engine-source/tools/modelling/pipeline.py file toolbox sheet_full "{drafts}/turn-02.jpg"
 python -I ghost-engine-source/tools/modelling/pipeline.py steps-map head --places '{"place": [64, 32]}'  # a box of its step map, in steps-map.json
 python -I ghost-engine-source/tools/modelling/pipeline.py objects-map --id new --at 416 160   # a box of the objects' map, in objects-map.json
@@ -185,7 +181,6 @@ ghost-engine MCP tools like any other:
 | `new_modelling_node` | a new Modelling node, by its name (`new-node`); every command of this table takes `node`, the node the Modelling workspace shows when left out (`--node`) |
 | `get_model` | one object, as `status --json` reads it |
 | `approve_model_step` | a step the user passes, on their own words for it, never empty (`approve --via editor`), the design with the idea they picked (`choice`); the panel's press needs none (`--via panel`) |
-| `note_model_step` | what to mend (`reject`) |
 | `run_model_step` | a step, or what it draws with `spend` on the user's go-ahead (`run`); `only` one of the step's makes |
 | `new_model` | a new object: its name, title, size in metres and kind (prop unless said); its slug and asset from the name and kind (`new --panel`), as the panel's + New makes it |
 | `new_model_part` | a new part of a set: the set, the part's name, title, its cut of the set's look in pixels and size (`part --cut --panel`), as a box dragged over the set's look makes it |
@@ -199,11 +194,11 @@ The modelling panel (M4, which took the browser app's place) stands in the Scene
 view's right column where the Hierarchy and the Inspector are, its left
 edge dragged to widen it. Its upper card lists the open project's own
 objects (its folder's, no other worktree's: D9), a set's parts under it,
-each with its steps as dots (green passed, amber stale, red failed or to
-mend, grey waiting, a green ring passed where the drafts are not) and its
+each with its steps as dots (green passed, amber stale, red failed, grey
+waiting, a green ring passed where the drafts are not) and its
 next step; a click chooses one. Its lower card is the chosen
 object: its steps as buttons, and the step shown with its condition and
-why, how it passed and on whose words, its numbers, its notes, the step's
+why, how it passed and on whose words, its numbers, the step's
 own view and the object's log. The view is the step's pictures (the ideas and the
 look with its parts' boxes, the views) and the brief as text, with its headings, lists, tables
 and code. A picture is read on a thread,
@@ -228,9 +223,8 @@ stage of its own, into a PNG of the editor's own data folder
 project's); a newer version takes the older's place, and `get_state`'s
 `editor.modelling.renders` counts them.
 
-The lower card takes the user's word (M4 c): under a step on their yes, a
-field for a word and Approve (or Pick this on each idea), and a field for
-what to mend with Fix with a note; Run on a step that costs nothing, its
+The lower card takes the user's yes (M4 c): Approve under a step on their
+word, or Pick this on each idea; Run on a step that costs nothing, its
 button counting seconds while it runs and the object's other buttons
 resting meanwhile. What draws has no Run: it costs money, and Claude
 runs it once the user says so in chat. + New, a node of the objects'
@@ -469,11 +463,12 @@ Any object may need a skeleton, a character first. Its game's model is
 rigged and animated outside the pipeline, by the project's rig (Sands
 rigs it by Tripo's API, `tools/art/tripo.py` rig-check, rig and
 retarget, each animation the user's choice and each task billed), so no
-run of the pipeline spends. Its agent asks the user when the model step
-comes to it. object.json then names the file the rig wrote, a character's
+run of the pipeline spends. Its agent asks the user once the game's model
+is made. object.json then names the file the rig wrote, a character's
 in its `"character"`, any other's with `file <name> rigged <path>`, and
-`run <name> model --only rig` takes it in: the user passes the model
-rigged, and a model made again asks for its rig again. A set is rigged
+the next `run <name> model` takes it in and makes nothing again: the user
+passes the model rigged. A model made again is another than the rig is
+of, and says so until a rigged one is taken in again. A set is rigged
 whole, as its build put it together. A rigged prop is placed as it was
 rigged.
 

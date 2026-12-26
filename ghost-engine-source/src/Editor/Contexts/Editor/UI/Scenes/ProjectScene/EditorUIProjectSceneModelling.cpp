@@ -446,11 +446,10 @@ namespace
     }
 
     // THE PRESSES (modelling-pipeline M4 c): what approve_model_step,
-    // note_model_step, run_model_step, new_model and new_model_part do, and
+    // run_model_step, new_model and new_model_part do, and
     // the panel's buttons with them, each answering `reply` from a thread.
 
-    // via "editor" keeps the user's words told in chat; "panel" is their press,
-    // words theirs to add or not.
+    // via "editor" keeps the user's words told in chat; "panel" is their press.
     void ApproveModelStep(CommandReply reply, const std::string& object, const std::string& step,
                           const std::string& words, const std::string& choice, const std::string& via)
     {
@@ -472,24 +471,9 @@ namespace
         }, object);
     }
 
-    void NoteModelStep(CommandReply reply, const std::string& object, const std::string& step, const std::string& note)
-    {
-        std::vector<std::string> arguments = {"reject", object, step, "--note=" + note, "--json"};
-        AnswerFromPipeline(reply, OpenProjectDirectory(), arguments,
-                           [object, step](const nlohmann::json& json, CommandReply& answering)
-        {
-            answering.Succeed("Noted on " + object + "'s " + step + "; it is to mend until it passes again.", json);
-        }, object);
-    }
-
-    void RunModelStep(CommandReply reply, const std::string& object, const std::string& step, bool spend,
-                      const std::string& only = std::string())
+    void RunModelStep(CommandReply reply, const std::string& object, const std::string& step, bool spend)
     {
         std::vector<std::string> arguments = {"run", object, step, "--json"};
-        if (!only.empty())
-        {
-            arguments.insert(arguments.end(), {"--only", only});
-        }
         if (spend)
         {
             arguments.push_back("--spend");
@@ -1093,7 +1077,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
     listModels.description =
         "List the open project's objects in the modelling pipeline (modelling-pipeline.md), as `pipeline.py list` "
         "does: each one's name, title, the set it is a part of or its parts, its model's asset name, its next step "
-        "and every step's condition (passed, pending, stale, absent, failed, rejected). Changes nothing. Needs "
+        "and every step's condition (passed, pending, stale, absent, failed). Changes nothing. Needs "
         "Python 3 with Pillow and numpy; says so when there is none.";
     listModels.category = "project";
     listModels.readsOnly = true;
@@ -1122,7 +1106,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
     getModel.description =
         "Read one object of the open project's modelling pipeline, as `pipeline.py status <name> --json` does: its "
         "size and texture, its set or parts and their places, and each step with its condition, why, how it "
-        "passed (the user's words, the date), its numbers, its open notes and its outputs. Changes nothing.";
+        "passed (the user's words, the date), its numbers and its outputs. Changes nothing.";
     getModel.category = "project";
     getModel.readsOnly = true;
     getModel.inputSchema = Schema({{"object", Property("string", "The object's name, as list_models names it.")}},
@@ -1166,31 +1150,6 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
             return;
         }
         ApproveModelStep(reply, object, step, words, args.value("choice", std::string()), "editor");
-    }, nullptr);
-
-    CommandSpec noteModelStep;
-    noteModelStep.name = "note_model_step";
-    noteModelStep.description =
-        "Leave what to mend on a step of an object in the modelling pipeline, as `pipeline.py reject` and the app's "
-        "Fix with a note do: the step is to mend, its note open until it passes again. The user's note, in their "
-        "words. Answers the step's row with its open notes.";
-    noteModelStep.category = "project";
-    noteModelStep.inputSchema = Schema(
-        {{"object", Property("string", "The object's name, as list_models names it.")},
-         {"step", StepProperty("The step to mend.")},
-         {"note", Property("string", "What to mend, in the user's words.")}},
-        {"object", "step", "note"});
-    add(noteModelStep, [](const nlohmann::json& args, CommandReply reply)
-    {
-        std::string object = args["object"].get<std::string>();
-        std::string step = args["step"].get<std::string>();
-        std::string note = Trimmed(args["note"].get<std::string>());
-        if (note.empty())
-        {
-            reply.Fail("A note says what to mend: note is empty.");
-            return;
-        }
-        NoteModelStep(reply, object, step, note);
     }, nullptr);
 
     CommandSpec moveGraphNode;
@@ -1408,25 +1367,20 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
     runModelStep.description =
         "Run a step of an object in the modelling pipeline, as `pipeline.py run` and the panel's Run do. The "
         "design's look (its ideas) and the model's views are drawn by a paid model and run only with spend true, which "
-        "only the user's go-ahead for that drawing gives, and draws that alone; the rest costs nothing. Takes as long "
+        "only the user's go-ahead for that drawing gives, and draws that alone; the rest costs nothing, and of it a run "
+        "makes what does not stand, or all of it again when all does. Takes as long "
         "as the step does (a build a minute or more); answers the step's row: ok when it passed or waits for the user, "
         "not ok with why when it could not run.";
     runModelStep.category = "project";
     runModelStep.inputSchema = Schema(
         {{"object", Property("string", "The object's name, as list_models names it.")},
          {"step", StepProperty("The step to run.")},
-         {"only", {{"type", "string"},
-                   {"enum", {"brief", "look", "views", "build", "prepare", "rig"}},
-                   {"description", "One of the step's makes alone: the design's brief or its look (drawn, with "
-                                   "spend); the model's views (drawn, with spend), its build, prepare, "
-                                   "the model the game draws, or rig, its rigged model taken in. All "
-                                   "the pipeline makes for nothing when left out."}}},
          {"spend", Property("boolean", "Let a drawing step draw, which costs money: only on the user's go-ahead.")}},
         {"object", "step"});
     add(runModelStep, [](const nlohmann::json& args, CommandReply reply)
     {
         RunModelStep(reply, args["object"].get<std::string>(), args["step"].get<std::string>(),
-                     args.value("spend", false), args.value("only", std::string()));
+                     args.value("spend", false));
     }, nullptr);
 
     nlohmann::json sizeProperty = {{"type", "array"},
@@ -2174,7 +2128,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
     openModellingApp.description =
         "Open the modelling panel, as show_modelling_panel with show true, the top bar's cube and Cmd+Shift+O "
         "(Ctrl+Shift+O on Windows) do: where the user reads each object's steps, its pictures and its "
-        "model, and approves, picks or leaves a note. The pipeline's app was a page in the system's browser "
+        "model, and approves or picks. The pipeline's app was a page in the system's browser "
         "(tools/modelling/app.py) until modelling-pipeline.md M4 e moved it into this panel and removed it; the "
         "command keeps its name for those who call it. port, host and open are no longer used, and nothing is "
         "started or opened in a browser.";
@@ -2376,8 +2330,6 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
             {
                 modelling.chosenStep = args["step"].get<std::string>();
                 modelling.hasOpenPicture = false;
-                modelling.wordsField.clear();
-                modelling.noteField.clear();
                 modelling.pressProblem.clear();
             }
             modelling.isStepCardOpen = true;
@@ -2579,15 +2531,11 @@ namespace
         {
             return "drafts not here";
         }
-        if (condition == "rejected")
-        {
-            return "to mend";
-        }
         return condition;
     }
 
     // A dot of a step's condition, as the app drew them: passed green, stale
-    // amber, failed and to mend red, waiting grey, and passed in another
+    // amber, failed red, waiting grey, and passed in another
     // worktree (its drafts not here) a green ring.
     void DrawConditionDot(float x, float y, float size, const std::string& condition)
     {
@@ -2603,7 +2551,7 @@ namespace
         {
             fill = Theme::StatusWaiting;
         }
-        else if (condition == "failed" || condition == "rejected")
+        else if (condition == "failed")
         {
             fill = Theme::StatusDown;
         }
@@ -2747,8 +2695,6 @@ void EditorUIProjectScene::ChooseModellingObject(const std::string& name)
     modelling.isStepCardOpen = false;
     modelling.isLogShown = false;
     modelling.hasOpenPicture = false;
-    modelling.wordsField.clear();
-    modelling.noteField.clear();
     modelling.pressProblem.clear();
     modelling.hasDetail = false;
     modelling.detail = nlohmann::json();
@@ -3373,7 +3319,7 @@ std::string EditorUIProjectScene::ModellingObjectWord(const nlohmann::json& obje
                                                       glm::vec4& color, std::string& state)
 {
     // What the list and the step map say of an object: changing, a step
-    // failed or to mend, a step waiting on the user, placed, or its next.
+    // failed, a step waiting on the user, placed, or its next.
     std::string next = StringOf(object, "next");
     color = Theme::TextGray;
     state.clear();
@@ -3383,15 +3329,15 @@ std::string EditorUIProjectScene::ModellingObjectWord(const nlohmann::json& obje
         state = "working";
         return "changing";
     }
-    // A step failed, or sent back to be mended.
+    // A step failed.
     for (const nlohmann::json& step : object.value("steps", nlohmann::json::array()))
     {
         std::string condition = StringOf(step, "condition");
-        if (condition == "failed" || condition == "rejected")
+        if (condition == "failed")
         {
             color = Theme::StatusDown;
             state = "failed";
-            return StringOf(step, "step") + (condition == "failed" ? " failed" : " to mend");
+            return StringOf(step, "step") + " failed";
         }
     }
     if (ModellingWaitsOnUser(object))
@@ -3499,7 +3445,7 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
     const nlohmann::json steps = detail.value("steps", nlohmann::json::array());
 
     // The step shown: what it is, its condition and why, how it passed, its
-    // runs and who passes it, its numbers and its notes.
+    // runs and who passes it, and its numbers.
     bool isProblemShown = false;
     auto layOutStep = [&](const nlohmann::json& step, const std::string& stepName)
     {
@@ -3590,8 +3536,7 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
         }
 
         // The user's press (M4 c): Run for a step that costs nothing; for a
-        // step on their word, Approve with a word if they like, or a note of
-        // what to mend.
+        // step on their word, Approve.
         const float fieldHeight = Theme::HeightButtonSmall + 4.0f;
         auto button = [&](const std::string& label, const nlohmann::json& action, float right)
         {
@@ -3607,27 +3552,12 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
             lines.push_back(laid);
             return laid.width;
         };
-        auto field = [&](const std::string& name, const std::string& placeholder, float width,
-                         const nlohmann::json& submit)
-        {
-            Line laid;
-            laid.kind = Line::Kind::Input;
-            laid.text = placeholder;
-            laid.x = textX;
-            laid.y = y;
-            laid.width = width;
-            laid.height = fieldHeight;
-            laid.scale = smallScale;
-            laid.action = {{"field", name}, {"submit", submit}};
-            lines.push_back(laid);
-        };
         // A design's brief is judged for nothing; once it stands, its ideas
         // are what is left to run.
         bool isDrawing = stepName == "design" && gate == "user" && !step.value("free", false);
         if (stepName == "model")
         {
-            // Its views are drawn first, which costs; its Run builds it and
-            // lays it beside the look.
+            // Its views are drawn first, which costs; its Run builds it.
             isDrawing = true;
             for (const nlohmann::json& file : step.value("files", nlohmann::json::array()))
             {
@@ -3660,37 +3590,27 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
             if (stepName == "design")
             {
                 bool hasIdeas = !step.value("idea_files", nlohmann::json::array()).empty();
-                wrapped(!hasIdeas ? "Its ideas come once its brief is written. Say what you want in it: Claude reads it."
-                        : condition != "passed" ? "Pick one of the ideas below, with a word if you like. Or say what "
-                                                  "you would rather see: Claude draws more."
-                                                : "If you would rather have others, say what to change: Claude draws "
-                                                  "more, and you pick again.",
+                wrapped(!hasIdeas ? "Its ideas come once its brief is written. Tell Claude in chat what you want in it."
+                        : condition != "passed" ? "Pick one of the ideas below. Or tell Claude in chat what you would "
+                                                  "rather see, and it draws more."
+                                                : "If you would rather have others, tell Claude in chat what to change: "
+                                                  "it draws more, and you pick again.",
                         textX, textWidth, smallScale, Theme::TextGray);
-                if (hasIdeas)
-                {
-                    field("words", "a word with your pick (optional)", textWidth, nullptr);
-                    y += fieldHeight + 4.0f;
-                }
             }
             else if (condition != "passed")
             {
-                wrapped("Approve, with a word if you like; it is kept with the date. Or say what to mend: Claude "
-                        "reads it.",
-                        textX, textWidth, smallScale, Theme::TextGray);
+                wrapped("Approve it, or tell Claude in chat what should change.", textX, textWidth, smallScale,
+                        Theme::TextGray);
                 nlohmann::json approve = {{"kind", "approve"}, {"step", stepName}, {"primary", true}};
-                float width = button("Approve", approve, textX + textWidth);
-                field("words", "a word with it (optional)", textWidth - width - 6.0f, approve);
+                float width = BendGUI::GetTextWidth("Approve", smallScale) + Theme::TextInset * 2.0f;
+                button("Approve", approve, textX + width);
                 y += fieldHeight + 4.0f;
             }
             else
             {
-                wrapped("It passed on your yes. If something should change, say what to mend: Claude reads it.", textX,
-                        textWidth, smallScale, Theme::TextGray);
+                wrapped("It passed on your yes. If something should change, tell Claude in chat.", textX, textWidth,
+                        smallScale, Theme::TextGray);
             }
-            nlohmann::json note = {{"kind", "note"}, {"step", stepName}};
-            float width = button("Fix with a note", note, textX + textWidth);
-            field("note", "what to mend", textWidth - width - 6.0f, note);
-            y += fieldHeight + 4.0f;
         }
         if (!modelling.pressProblem.empty() && !isProblemShown)
         {
@@ -3722,24 +3642,6 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
             line(label, textX, smallScale, Theme::TextGray);
             y -= lineHeight;
             line(value, valueX, smallScale, Theme::TextLightGray);
-        }
-
-        // Its notes: the open ones bright, the closed with how they closed.
-        const nlohmann::json notes = step.value("notes", nlohmann::json::array());
-        if (!notes.empty())
-        {
-            y += 6.0f;
-            line("notes", textX, smallScale, Theme::TextLightGray);
-            for (const nlohmann::json& note : notes)
-            {
-                bool open = note.value("open", false);
-                std::string text = StringOf(note, "date") + " - " + StringOf(note, "note");
-                if (!open)
-                {
-                    text += " (" + StringOf(note, "closed") + ")";
-                }
-                wrapped(text, textX, textWidth, smallScale, open ? glm::vec4(Theme::StatusWaiting) : dim);
-            }
         }
 
         // What it made, to see: its pictures and text (M4 b).
@@ -4255,9 +4157,7 @@ nlohmann::json EditorUIProjectScene::ModellingPanelState() const
                         {"form", forms[(int)modelling.form]},
                         {"formSet", modelling.formSet},
                         {"formCut", {modelling.formCut.x, modelling.formCut.y, modelling.formCut.z, modelling.formCut.w}},
-                        {"fields", {{"words", modelling.wordsField},
-                                    {"note", modelling.noteField},
-                                    {"name", modelling.formName},
+                        {"fields", {{"name", modelling.formName},
                                     {"title", modelling.formTitle},
                                     {"size", {modelling.formLong, modelling.formDeep, modelling.formHigh}}}}};
     // The model the chosen step shows in the Scene view (M4 d): its file,
@@ -4286,16 +4186,12 @@ nlohmann::json EditorUIProjectScene::ModellingPanelState() const
 
 // THE USER'S PRESSES (modelling-pipeline M4 c). A button of the panel is the
 // user's own press: it runs the function its command runs (ApproveModelStep
-// and the rest, above), on the object as the panel reads it, with via "panel" for an approval, whose words are the
-// user's to add or not. A drawing step is never run from here: it costs, and
+// and the rest, above), on the object as the panel reads it, with via "panel" for an approval.
+// A drawing step is never run from here: it costs, and
 // is Claude's to run with the user's leave (D6).
 
 std::string& EditorUIProjectScene::ModellingField(const std::string& field)
 {
-    if (field == "note")
-    {
-        return modelling.noteField;
-    }
     if (field == "name")
     {
         return modelling.formName;
@@ -4312,11 +4208,7 @@ std::string& EditorUIProjectScene::ModellingField(const std::string& field)
     {
         return modelling.formDeep;
     }
-    if (field == "high")
-    {
-        return modelling.formHigh;
-    }
-    return modelling.wordsField;
+    return modelling.formHigh;
 }
 
 bool EditorUIProjectScene::IsModellingObjectBusy(const std::string& object) const
@@ -4437,18 +4329,7 @@ void EditorUIProjectScene::PressModelling(const nlohmann::json& action)
             {
                 step = "design";
             }
-            ApproveModelStep(reply, object, step, Trimmed(modelling.wordsField), StringOf(action, "choice"), "panel");
-        }
-        else if (kind == "note")
-        {
-            std::string note = Trimmed(modelling.noteField);
-            if (note.empty())
-            {
-                refuse("Say what to mend first: the note is empty.");
-                return;
-            }
-            command = "note_model_step";
-            NoteModelStep(reply, object, step, note);
+            ApproveModelStep(reply, object, step, std::string(), StringOf(action, "choice"), "panel");
         }
         else
         {
@@ -4495,15 +4376,7 @@ void EditorUIProjectScene::UpdateModellingPresses()
             continue;
         }
         modelling.pressProblem.clear();
-        if (press.kind == "approve" || press.kind == "pick")
-        {
-            modelling.wordsField.clear();
-        }
-        else if (press.kind == "note")
-        {
-            modelling.noteField.clear();
-        }
-        else if (press.kind == "make" || press.kind == "make_part")
+        if (press.kind == "make" || press.kind == "make_part")
         {
             // The new object chosen, at its first step, and the list read
             // again for it.

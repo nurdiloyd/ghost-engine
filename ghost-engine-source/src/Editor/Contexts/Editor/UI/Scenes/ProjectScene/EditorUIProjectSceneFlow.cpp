@@ -464,9 +464,9 @@ namespace
 
     // An object of the modelling list waits on the user when its next step
     // is one the user passes and its outputs are written: ideas drawn and
-    // none picked, a model built and laid beside its look, a model placed
+    // none picked, a model built, a model placed
     // and not looked at. One not made yet is the agent's to
-    // make, and a rejected one the agent's to mend.
+    // make.
     bool WaitsOnUser(const nlohmann::json& object)
     {
         std::string next = TextOf(object, "next");

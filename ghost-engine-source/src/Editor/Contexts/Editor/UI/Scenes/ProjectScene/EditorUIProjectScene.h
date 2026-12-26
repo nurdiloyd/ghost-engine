@@ -706,10 +706,10 @@ private:
                 // A small button: a picture
                 // opened over the viewport (its action show_modelling_panel's
                 // arguments), or the user's press on the pipeline (M4 c: run,
-                // approve, pick, note, a form's).
+                // approve, pick, a form's).
                 Button,
-                // A field the user types into: the words with an approval, a
-                // note, a form's name, title and size. Its action names
+                // A field the user types into: a form's name, title and
+                // size. Its action names
                 // the field, and the press Enter makes.
                 Input
             };
@@ -796,10 +796,6 @@ private:
         // step is shown.
         std::string pressProblem;
         int pressVersion = 0;
-        // What the user types: the words with an approval or a pick, and a
-        // note of what to mend.
-        std::string wordsField;
-        std::string noteField;
         // A new object, or a part of a set dragged on its look, being made:
         // its form replaces the chosen object's card until made or cancelled.
         enum class Form
@@ -1143,7 +1139,7 @@ private:
     void DrawModellingButtonLine(const ModellingPanel::Line& laid, float x, float y, bool isPointerOverCard);
     void DrawModellingInputLine(const ModellingPanel::Line& laid, float x, float y);
     // The user's press on a button of the panel (M4 c): run, approve, pick,
-    // note, a form opened, made or cancelled. Each goes through the function
+    // a form opened, made or cancelled. Each goes through the function
     // its command runs, as the user's own press.
     void PressModelling(const nlohmann::json& action);
     // Takes in the presses answered since the last frame. Every frame.

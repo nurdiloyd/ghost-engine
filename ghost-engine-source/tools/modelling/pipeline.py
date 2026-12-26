@@ -9,8 +9,6 @@
         [--count 4] [--from idea-NN]
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] approve <name> <step> --words "<the user's own words>"
         [--choice idea-NN]
-    python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] check <name> <step> --why "<what was looked at and seen>"
-    python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] reject <name> <step> --note "<what to mend>"
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] file <name> <key> <path>
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] views <name>
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] outline <name> --view front --axis 0 --from 0.9 --to 1.11         [--step 0.01] [--save <part>]
@@ -24,13 +22,13 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import project  # noqa: E402
-from core import Object, PipelineError, MAKES, STEP_NAMES, DEFAULT_FILES, Today  # noqa: E402
+from core import Object, PipelineError, STEP_NAMES, DEFAULT_FILES, Today  # noqa: E402
 import runners  # noqa: E402
 import spaces  # noqa: E402
 import sheetviews  # noqa: E402
 
 TEMPLATES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates")
-MARKS = {"passed": "ok", "pending": "..", "stale": "!!", "absent": "--", "failed": "XX", "rejected": "no"}
+MARKS = {"passed": "ok", "pending": "..", "stale": "!!", "absent": "--", "failed": "XX"}
 
 
 def Metres(value):
@@ -85,18 +83,16 @@ def ShowStatus(thing, as_json):
         elif row["why"]:
             line += " " + row["why"]
         print(line)
-        for note in row["open_notes"]:
-            print("        to mend: " + note)
     print("  next: " + (summary["next"] or "nothing; every step has passed"))
 
 
 def ShowStep(thing, name, numbers=None):
-    """One step's row after a run, an approval or a note, as JSON: its condition, why, how it passed, its open
-    notes and numbers, and the object's next step (the editor's commands read it, modelling-pipeline M2 b)."""
+    """One step's row after a run or an approval, as JSON: its condition, why, how it passed, its numbers, and the
+    object's next step (the editor's commands read it, modelling-pipeline M2 b)."""
     summary = thing.Summary()
     row = next(row for row in summary["steps"] if row["step"] == name)
     print(json.dumps({"object": thing.name, "step": name, "condition": row["condition"], "why": row["why"],
-                      "passed": row["passed"], "open_notes": row["open_notes"],
+                      "passed": row["passed"],
                       "numbers": numbers if numbers is not None else row["numbers"], "outputs": row["outputs"],
                       "next": summary["next"]}, ensure_ascii=False))
 
@@ -339,10 +335,6 @@ def Main(argv):
     run.add_argument("--count", type=int, help="look: how many ideas to draw (four unless said)")
     run.add_argument("--from", dest="source", help="look: draw each idea as an edit of this idea (idea-NN), the prompt "
                                                    "saying what to change")
-    run.add_argument("--only", choices=list(MAKES), help="one of the step's makes alone (the design's brief or look, the "
-                                                         "model's views, build, prepare or rig, "
-                                                         "its rigged model taken in); all the pipeline makes "
-                                                         "for nothing when left out, or the drawn one with --spend")
     run.add_argument("--json", action="store_true", help="answer with the step's row and the object's next step")
     Retired(run)
     approve = commands.add_parser("approve")
@@ -355,13 +347,6 @@ def Main(argv):
     approve.add_argument("--via", choices=["editor", "panel"], help="where the words were given, kept beside them")
     approve.add_argument("--json", action="store_true", help="answer with the step's row and the object's next step")
     Retired(approve)
-    reject = commands.add_parser("reject")
-    reject.add_argument("name")
-    reject.add_argument("step", choices=STEP_NAMES)
-    reject.add_argument("--note", required=True)
-    reject.add_argument("--date")
-    reject.add_argument("--json", action="store_true", help="answer with the step's row and the object's next step")
-    Retired(reject)
     placed = commands.add_parser("file")
     placed.add_argument("name")
     placed.add_argument("key", choices=sorted(DEFAULT_FILES))
@@ -513,7 +498,7 @@ def Main(argv):
         Prompt(thing, options.which, options.force)
     elif options.command == "run":
         numbers = thing.Run(options.step, runners.RUNNERS, spend=options.spend, dry_run=options.dry_run,
-                            count=options.count, source=options.source, only=options.only)
+                            count=options.count, source=options.source)
         if options.json:
             ShowStep(Object.Load(options.name, root), options.step, numbers)
         elif not options.dry_run:
@@ -521,12 +506,6 @@ def Main(argv):
             ShowStatus(Object.Load(options.name, root), False)
     elif options.command == "approve":
         thing.Approve(options.step, options.words, options.date, via=options.via, choice=options.choice)
-        if options.json:
-            ShowStep(Object.Load(options.name, root), options.step)
-        else:
-            ShowStatus(thing, False)
-    elif options.command == "reject":
-        thing.Reject(options.step, options.note, options.date)
         if options.json:
             ShowStep(Object.Load(options.name, root), options.step)
         else:
