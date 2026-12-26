@@ -62,8 +62,8 @@ STEPS = [
          "candidate looks drawn from the brief at 1K, the object alone; the one the user picks is the look, the only "
          "reference from here on"),
     Step("model", "user", ["look", "sheet_prompt", "measures", "script", "kit", "kit_helpers"],
-         ["sheet_full", "sheet", "build_stats", "build_model", "review"],
-         "the look from up to three other sides, those that matter for the object, drawn from it; the model built at "
+         ["original", "sheet_full", "sheet", "build_stats", "build_model", "review"],
+         "the look, and it from up to three other sides, those that matter for the object, drawn from it; the model built at "
          "full detail, its maps baked; and the model laid beside the look, turned as the look is, and beside the views",
          judged=True),
     Step("prepare", "check", ["build_model", "script", "kit", "kit_helpers"],
@@ -76,10 +76,11 @@ STEPS = [
 STEP_NAMES = [step.name for step in STEPS]
 
 # What the model step makes, in order, each a run of its own when asked (run <name> model --only <it>): what it reads
-# and what it writes.
-MAKES = {"views": (["look", "sheet_prompt"], ["sheet_full", "sheet"]),
-         "build": (["look", "sheet", "measures", "script", "kit", "kit_helpers"], ["build_stats", "build_model"]),
-         "review": (["build_model", "look", "sheet"], ["review"])}
+# and what it writes.  The views keep the look itself beside those drawn of it (the original), and what comes after them
+# reads that and not the look.
+MAKES = {"views": (["look", "sheet_prompt"], ["original", "sheet_full", "sheet"]),
+         "build": (["original", "sheet", "measures", "script", "kit", "kit_helpers"], ["build_stats", "build_model"]),
+         "review": (["build_model", "original", "sheet"], ["review"])}
 
 # ---- an object.json of the steps before (format 1), carried over as it is read
 # Its files' names then and now.
@@ -860,11 +861,15 @@ class Object:
 
     def FileOf(self, key):
         """A file's path relative to the repository, forward slashes.  A part's design files are its set's: its
-        brief, its ideas and, as set_look, the set's look it is cut from."""
+        brief, its ideas and, as set_look, the set's look it is cut from, as its views keep it."""
+        if key == "original":
+            # An object whose views were drawn before they kept it has the look alone.
+            kept = self.FileOf("views") + "/original.jpg"
+            return kept if os.path.isfile(os.path.join(self.root, *kept.split("/"))) else self.FileOf("look")
         if (self.SetsDesign() and key in SET_FILES) or (self.data.get("parent") and key == "set_look"):
             if self.whole is None:
                 self.whole = Object.Load(self.data["parent"], self.root)
-            return self.whole.FileOf("look" if key == "set_look" else key)
+            return self.whole.FileOf("original" if key == "set_look" else key)
         if key == "look_source" and self.data.get("look_source"):
             return self.data["look_source"]
         if key.startswith("part:"):

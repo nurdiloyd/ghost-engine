@@ -226,6 +226,9 @@ def Views(thing, spend=False, dry_run=False, **unused):
     shutil.copyfile(draft, thing.PathOf("sheet_full"))
     kept = SaveScaled(draft, thing.PathOf("sheet"), half=True)
     CopyRecord(draft, thing.PathOf("sheet"))
+    # The look itself stands beside them: what comes after reads it here.
+    os.makedirs(thing.PathOf("views"), exist_ok=True)
+    shutil.copyfile(thing.PathOf("look"), os.path.join(thing.PathOf("views"), "original.jpg"))
     return {"draft": os.path.basename(draft), "kept": list(kept), "layout": thing.data["sheet_layout"],
             "views": CutViews(thing)}
 
@@ -476,7 +479,7 @@ def BesideLook(thing, model, angles, dry_run=False):
     """The look and the model side by side (review_look), the model turned as its agent says (run model --angle),
     else as it was the last time, else to its front quarter.  Answers the angles."""
     angles = angles or thing.StateOf("model").get("numbers", {}).get("angles") or [[-35.0, 15.0]]
-    command = [sys.executable, "-I", project.Tool("beside.py"), "--model", model, "--look", thing.PathOf("look"),
+    command = [sys.executable, "-I", project.Tool("beside.py"), "--model", model, "--look", thing.PathOf("original"),
                "--out", thing.PathOf("review_look"), "--blender", Blender(thing.root)]
     for angle in angles:
         command += ["--angle"] + [repr(float(value)) for value in angle]

@@ -2,6 +2,7 @@
 python -I ghost-engine-source/tools/modelling/test_pipeline.py"""
 import json
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -50,11 +51,21 @@ class FakeTools:
             return {"parts": thing.Parts()}
         return self.Writer("prepare", ["game_stats", "game_model", "game_review"])(thing, **options)
 
+    def Views(self, thing, **options):
+        # As runners.Views: the look kept beside them.
+        with open(thing.PathOf("look"), "rb") as look:
+            kept = look.read()
+        answer = self.Writer("views", ["sheet_full", "sheet"])(thing, **options)
+        Write(thing.root, thing.FileOf("views") + "/original.jpg", "")
+        with open(os.path.join(thing.PathOf("views"), "original.jpg"), "wb") as original:
+            original.write(kept)
+        return answer
+
     def Runners(self):
         return {
             "brief": self.Brief,
             "look": self.Ideas,
-            "views": self.Writer("views", ["sheet_full", "sheet"]),
+            "views": self.Views,
             "build": self.Writer("build", ["build_stats", "build_model"]),
             "review": self.Writer("review", ["review", "review_look"]),
             "prepare": self.Prepare,
@@ -509,6 +520,29 @@ class PipelineTests(unittest.TestCase):
         thing = Object.Load("crate", self.root)
         self.assertEqual(thing.StateOf("brief")["passed"]["by"], "history")
         self.assertEqual({thing.Condition(step)[0] for step in thing.Steps()}, {"passed"})
+
+    def test_what_comes_after_the_views_reads_the_look_as_they_keep_it(self):
+        from unittest import mock
+        import runners
+        self.ThroughLook()
+        self.assertEqual(self.thing.FileOf("original"), self.thing.FileOf("look"))       # none is drawn yet
+        drawn = []
+
+        def Draw(thing, step, image, prompt, out, size, aspect, dry_run):
+            drawn.append(image)
+            Write(self.root, os.path.relpath(out, self.root).replace(os.sep, "/"), "a sheet")
+
+        with mock.patch.object(runners, "Draw", Draw), mock.patch.object(runners, "CutViews", lambda thing: ["left"]), \
+                mock.patch.object(runners, "SaveScaled", lambda source, target, half: shutil.copyfile(source, target) and (1, 1)):
+            self.thing.Run("model", {"views": runners.Views}, only="views", spend=True)
+        self.assertEqual(drawn, [self.thing.PathOf("look")])
+        self.assertEqual(self.thing.FileOf("original"), self.thing.FileOf("views") + "/original.jpg")
+        with open(self.thing.PathOf("original"), encoding="utf-8") as original, \
+                open(self.thing.PathOf("look"), encoding="utf-8") as look:
+            self.assertEqual(original.read(), look.read())
+        for make in ("build", "review"):
+            self.assertNotIn("look", self.thing.MadeOf(make)[0])
+            self.assertIn("original", self.thing.MadeOf(make)[0])
 
     def test_a_record_of_views_build_and_review_is_read_as_one_model(self):
         # Format 2 kept the three as steps of their own: passed as long as each was, else as the first that was not.
@@ -1546,10 +1580,11 @@ class SheetViewsTests(unittest.TestCase):
         self.Said(thing, views=["left", "back", "top"])
         # A view of an earlier draw, which this one has not.
         Write(self.root, thing.FileOf("views") + "/front.jpg", "drawn before")
+        Write(self.root, thing.FileOf("look"), "the look")
         with mock.patch.object(runners, "Draw", lambda thing, step, look, prompt, out, *rest: self.Sheet(out)):
             numbers = runners.Views(thing, spend=True)
         self.assertEqual((numbers["layout"], numbers["views"]), ("left,back,top", ["left", "back", "top"]))
-        self.assertEqual(sorted(os.listdir(thing.PathOf("views"))), ["back.jpg", "left.jpg", "top.jpg"])
+        self.assertEqual(sorted(os.listdir(thing.PathOf("views"))), ["back.jpg", "left.jpg", "original.jpg", "top.jpg"])
         sheet = Image.open(thing.PathOf("sheet_full")).convert("RGB")
         found = sheetviews.Calibrate(sheet, thing.data["size"], **sheetviews.ReadAs(thing.data))
         self.assertEqual(list(found), ["left", "back", "top"])
@@ -1809,7 +1844,7 @@ class CommandLineTests(unittest.TestCase):
         rows = {row["id"]: row for row in maps.Steps(thing)}
         self.assertEqual(list(rows), list(thing.Steps()))
         self.assertEqual([port["port"] for port in rows["model"]["makes"]],
-                         ["sheet_full", "sheet", "build_stats", "build_model", "review"])
+                         ["original", "sheet_full", "sheet", "build_stats", "build_model", "review"])
         self.assertIn({"port": "look", "from": "look", "kind": "image"}, rows["model"]["reads"])
         self.assertIn({"port": "review", "from": "model", "kind": "image"}, rows["prepare"]["reads"])
         self.assertEqual({row["at"] is None for row in rows.values()}, {True})

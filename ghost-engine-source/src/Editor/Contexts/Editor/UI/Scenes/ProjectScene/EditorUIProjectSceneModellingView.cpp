@@ -891,6 +891,7 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
         else if (exists(sheet))
         {
             buttons({{"open", {{"kind", "picture"}, {"picture", TextOf(sheet, "path")}}}});
+            figure(fileOf("original"), "the look they were drawn from");
             figure(sheet, "its views");
         }
         // Its model stands on the model stage at the card's top while the

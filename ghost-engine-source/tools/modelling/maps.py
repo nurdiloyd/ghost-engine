@@ -8,7 +8,7 @@ from core import PipelineError, STEPS
 
 REACH = 100000.0          # a place's numbers lie within this of the map's corner
 # What flows out of a step, by its file's key: a picture, a mesh, or values (a text, numbers).
-STEP_FILE_KINDS = {"brief": "values", "ideas": "image", "look": "image", "sheet_full": "image", "sheet": "image",
+STEP_FILE_KINDS = {"brief": "values", "ideas": "image", "look": "image", "original": "image", "sheet_full": "image", "sheet": "image",
                    "build_stats": "values", "build_model": "mesh", "review": "image",
                    "game_stats": "values", "game_model": "mesh", "game_review": "image", "rigged": "mesh",
                    "assembly": "values", "asset": "mesh"}
