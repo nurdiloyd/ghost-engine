@@ -7,16 +7,19 @@ in order, each with its outputs, its numbers and how it passed.
     design    what the object is, written from the game's documents and     passes on the user's pick
               the user's answers (brief); and candidate looks drawn from
               it, the one the user picks what the model is made to (look)
-    model     the look from up to three other sides, those that matter      passes on the user's words
-              for the object, drawn from it (views); the build script run
-              at full detail, its maps baked (build), or a set's parts
-              put together (assemble); and the model the game draws, the full
-              one or one cut to the triangles its agent asked for, rigged
-              and animated where it needs it (prepare)
+    model     its shape: the look from up to three other sides, those        passes on the user's words
+              that matter for the object, drawn from it (views); its
+              modelling, of however many parts it is made: one, the
+              build script run at full detail, its maps baked (build),
+              or several, each through this same shape; and those put
+              together (assemble).  Then the model the game draws, the
+              full one or one cut to the triangles its agent asked
+              for, rigged and animated where it needs it (prepare)
     place     the model in the game                                         passes on the user's words
 
-The user's word is asked three times, once a step.  A set's parts have their set's design, cut from its look, and are
-passed as their set: a part's steps pass once they are made.  What the first two steps are
+The user's word is asked three times, once a step.  Every model is made of parts: one is the object itself, and
+several make it a set, each part an object of its own, which may be of several parts too.  A set's parts have their
+set's design, cut from its look, and are passed as their set: a part's steps pass once they are made.  What the first two steps are
 made of (MAKES) each stands until a file it saw changes; a run makes what does not stand.
 
 A step may be run or passed only when every step before it has passed and is fresh. A step is fresh while its inputs
@@ -31,6 +34,7 @@ import json
 import os
 import shutil
 
+import placing
 import project
 
 STATE = "object.json"
@@ -82,6 +86,9 @@ MAKES = {
                     "the model the game draws: the full one itself, or one cut to the triangles object.json's "
                     "\"budget\" asks for, rigged and animated by the project's rig where it needs it"),
 }
+# What a model's shape is made of, the whole's and each part's alike: its views, its modelling, its parts put together.
+# The modelling of an object of several parts is the shape of each of them.
+SHAPE = ("views", "build", "assemble")
 # The makes a paid model draws: run only when the user has allowed it.
 DRAWN = ("look", "views")
 
@@ -511,11 +518,10 @@ class Object:
         own the user approved outside the pipeline (the office campus's buildings, each drawn and approved alone).
         Its brief is the set's; its look is cut from the set's, or copied from its picture (the design step,
         by itself), and turns stale when the set's look, the cut or the picture changes, and every step after it with
-        it.  From its views on, it is an object like any other, but that it is passed as its set."""
+        it.  From its views on, it is an object like any other, and may have parts itself, but that it is passed as its
+        set."""
         root = root or project.Root()
         whole = cls.Load(set_name, root)
-        if whole.data.get("parent"):
-            raise PipelineError("{0} is a part of {1}: a part has no parts".format(set_name, whole.data["parent"]))
         if whole.Condition("design")[0] != "passed":
             raise PipelineError("{0}'s design has not passed: a part's is cut from it".format(set_name))
         if (cut is None) == (look is None):
@@ -569,14 +575,11 @@ class Object:
         root = root or project.Root()
         whole = cls.Load(set_name, root)
         thing = cls.Load(name, root)
-        if whole.data.get("parent"):
-            raise PipelineError("{0} is a part of {1}: a part has no parts".format(set_name, whole.data["parent"]))
-        if name == set_name:
-            raise PipelineError("a set is not its own part")
         if thing.data.get("parent"):
             raise PipelineError("{0} is a part of {1} already".format(name, thing.data["parent"]))
-        if thing.Parts():
-            raise PipelineError("{0} is a set: a set is not a part".format(name))
+        if whole.Top().name == name:
+            raise PipelineError("a set is not its own part" if name == set_name else
+                                "{0} is a part of {1}: it cannot hold it too".format(set_name, name))
         thing.data["parent"] = set_name
         thing.data["own_design"] = True
         thing.Log("new", "taken in as a part of " + set_name)
@@ -592,8 +595,16 @@ class Object:
         parent = self.data.get("parent")
         return Object.Load(parent, self.root) if parent else None
 
+    def Top(self):
+        """The outermost set this object is a part of, however deep; itself, of none."""
+        whole = self
+        while whole.data.get("parent"):
+            whole = whole.Whole()
+        return whole
+
     def Parts(self):
-        """The parts made of this object, in this checkout, in name order (read once an instance)."""
+        """The parts made of this object, in this checkout, in name order (read once an instance): none, when it is of
+        one part, itself."""
         if self.parts is not None:
             return list(self.parts)
         found = []
@@ -606,20 +617,22 @@ class Object:
         return list(found)
 
     def IsSet(self):
-        return not self.data.get("parent") and bool(self.Parts())
+        """Whether the object is made of several parts, each an object of its own; a part may be."""
+        return bool(self.Parts())
 
     # ---- the steps an object has, and who passes each
     def Steps(self):
         """The names of the object's steps, in order.  A part is placed by its set's place when that takes the parts
         whole (a vehicle's rig)."""
-        if self.data.get("parent") and self.Whole().data.get("kind") == "vehicle":
+        if self.data.get("parent") and self.Top().data.get("kind") == "vehicle":
             return ["design", "model"]
         return list(STEP_NAMES)
 
     # ---- what a step is made of
     def Makes(self, step):
-        """What one of the object's steps makes, in order.  A part has its set's brief; a set is not built, its parts
-        are put together, and then its parts are prepared for the game: its game model is theirs."""
+        """What one of the object's steps makes, in order.  A part has its set's brief; an object of one part is built,
+        one of several is its parts put together, each through its own shape first, and then prepared for the game:
+        its game model is theirs."""
         none = {"brief"} if self.SetsDesign() else set()
         none |= {"build"} if self.IsSet() else {"assemble"}
         return [name for name, make in MAKES.items() if make.step == step and name not in none]
@@ -673,15 +686,28 @@ class Object:
             return "pending", "not made yet"
         now = self.MadePrints(make)
         condition, why = self.Since(stored, now)
+        if condition == "passed" and make == "assemble":
+            waiting = self.PartsWithout("build")
+            if waiting:
+                return "stale", "modelled again first: " + ", ".join(waiting)
         if condition == "passed" and "rigged" in now and now["rigged"] != stored.get("rigged", ""):
             return "stale", "its rigged model, {0}, is not taken in yet: run it once the game's model is rigged".format(
                 self.FileOf("rigged"))
         return condition, why
 
+    def Shaped(self):
+        """Whether the object's shape stands: its build, or its parts put together."""
+        return self.MadeNow("assemble" if self.IsSet() else "build")
+
     def WaitsForItsSet(self, make):
-        """Whether a part's make waits for its set to be put together, of its build as it is now: what the game draws
-        of it is made once the whole has been seen to fit."""
-        return make == "prepare" and bool(self.data.get("parent")) and self.Whole().MadeNow("assemble")[0] != "passed"
+        """Whether a part's make waits for its set to be put together, and the sets that one is a part of, of its shape
+        as it is now: what the game draws of it is made once the whole has been seen to fit."""
+        whole = self.Whole() if make == "prepare" else None
+        while whole:
+            if whole.MadeNow("assemble")[0] != "passed":
+                return True
+            whole = whole.Whole()
+        return False
 
     def GameStands(self):
         """Whether the model the game draws stands as it was made, whatever is said of its rig: a set's is its parts'."""
@@ -802,8 +828,9 @@ class Object:
             return inputs
         rigged = ["rigged"] if self.IsRigged() else []
         if self.IsSet():
-            placed = "game_model" if self.data.get("kind") == "vehicle" else "asset"
-            return ["assembly"] + ["part:{0}:{1}".format(part, placed) for part in self.Parts()] + rigged
+            placed = "game_model" if self.Top().data.get("kind") == "vehicle" else "asset"
+            return ["assembly"] + ["part:{0}:assembly".format(name) for name in self.SetsWithin()] + \
+                ["part:{0}:{1}".format(part, placed) for part in self.Stood()] + rigged
         return step.inputs + rigged
 
     def OutputsOf(self, step):
@@ -821,6 +848,25 @@ class Object:
         somewhere (Placed).  Places() reads one place or several."""
         placed = self.Placed()
         return {part: placed.get(part) or {"at": [0.0, 0.0, 0.0], "turn": 0.0} for part in self.Parts()}
+
+    def SetsWithin(self):
+        """The parts of a set, however deep, that are of several parts themselves."""
+        return [name for part in (Object.Load(name, self.root) for name in self.Parts()) if part.IsSet()
+                for name in [part.name] + part.SetsWithin()]
+
+    def Stood(self):
+        """Where each model a set is made of stands in it, however deep: {part: its places}, a part that is of several
+        parts told as those, each where it stands there, moved as that part is."""
+        stood = {}
+        for name, places in self.Assembly().items():
+            part = Object.Load(name, self.root)
+            if not part.IsSet():
+                stood[name] = places
+                continue
+            for inner, held in part.Stood().items():
+                within = placing.Within(places, held)
+                stood[inner] = within[0] if len(within) == 1 else within
+        return stood
 
     def Placed(self):
         """The places written in the set's assembly.json: {part: {"at": [x, y, z] metres, "turn": degrees about up,
@@ -879,9 +925,14 @@ class Object:
         self.Save()
 
     def PartsWithout(self, make):
-        """The parts of a set one of whose makes does not stand; one that passed before stands as it passed."""
-        parts = [Object.Load(name, self.root) for name in self.Parts()]
-        return [part.name for part in parts if part.Condition("model")[0] != "passed" and part.MadeNow(make)[0] != "passed"]
+        """The parts of a set one of whose makes does not stand ("build": its shape, a part of several put together);
+        one that passed before stands as it passed, with the parts it has itself."""
+        def Stands(part):
+            if part.Condition("model")[0] == "passed":
+                return not part.PartsWithout(make)
+            return (part.Shaped() if make == "build" else part.MadeNow(make))[0] == "passed"
+
+        return [name for name in self.Parts() if not Stands(Object.Load(name, self.root))]
 
     @classmethod
     def All(cls, root=None):
@@ -1096,7 +1147,7 @@ class Object:
         if name not in runners:
             raise PipelineError("{0} has no tool to run".format(name))
         # A set with no assembly.json has no part put elsewhere than it was built.
-        missing = self.Missing(step, [key for key in self.InputsOf(step) if key != "assembly"])
+        missing = self.Missing(step, [key for key in self.InputsOf(step) if key.split(":")[-1] != "assembly"])
         if missing:
             raise PipelineError("{0} cannot run: missing {1}".format(name, ", ".join(missing)))
         state = self.StateOf(name)
@@ -1133,10 +1184,11 @@ class Object:
         state.pop("fingerprint", None)
         self.Save()
 
-    def RunMakes(self, name, runners, spend=False, **options):
+    def RunMakes(self, name, runners, spend=False, shape=False, **options):
         """A step made of several: what a paid model draws of it (spend), or what the pipeline makes for nothing, each
-        that does not stand, or all of them again when all do.  One that writes no model fails the step."""
-        makes = self.Makes(name)
+        that does not stand, or all of them again when all do; or its shape alone.  One that writes no model fails
+        the step."""
+        makes = [make for make in self.Makes(name) if make in SHAPE or not shape]
         state, dry_run = self.StateOf(name), options.get("dry_run")
         wanted = [make for make in makes if self.IsDrawn(make) == bool(spend)]
         if not wanted:
@@ -1148,7 +1200,7 @@ class Object:
             if self.WaitsForItsSet(make):
                 if not ran:
                     raise PipelineError("its {0} waits: its set, {1}, is put together first (run {1} model)".format(
-                        make, self.data["parent"]))
+                        make, self.Top().name))
                 continue
             if make not in runners:
                 raise PipelineError("the {0}'s {1} has no tool to run".format(name, make))
@@ -1161,13 +1213,10 @@ class Object:
                     make, unmade, " (run {0} {1} --spend)".format(self.name, name)
                     if unmade.startswith("its views") else ""))
             if make == "assemble":
-                waiting = self.PartsWithout("build")
-                if waiting:
-                    raise PipelineError("the set is put together once its parts are built: {0} {1} not".format(
-                        ", ".join(waiting), "is" if len(waiting) == 1 else "are"))
+                self.ShapeParts(runners, **options)
             # A set with no assembly.json has no part put elsewhere than it was built.
             missing = [self.FileOf(key) for key in self.MadeOf(make)[0] if key != "assembly" and
-                       not (dry_run and key in ("build_model", "assembled_model")) and
+                       not (dry_run and key.split(":")[-1] in ("build_model", "assembled_model")) and
                        not os.path.isfile(self.PathOf(key))]
             if missing:
                 raise PipelineError("its {0} cannot run: missing {1}".format(make, ", ".join(missing)))
@@ -1219,6 +1268,32 @@ class Object:
         self.Settle(name)
         return state["numbers"]
 
+    def ShapeParts(self, runners, **options):
+        """The modelling of an object of several parts: the shape of each that does not stand, its look cut first.  What
+        a part still waits for (its views drawn, its build script written, its drafts, which another worktree has) is
+        told of all of them at once."""
+        waiting = []
+        for name in self.PartsWithout("build"):
+            try:
+                part = Object.Load(name, self.root)
+                for condition, why in (part.Condition("model"), part.Shaped()):
+                    if condition == "absent":
+                        raise PipelineError(why)
+                if part.Gate("design") == "numbers" and part.Condition("design")[0] != "passed":
+                    part.Run("design", runners, **options)
+                    part = Object.Load(name, self.root)
+                part.Run("model", runners, shape=True, **options)
+            except PipelineError as problem:
+                waiting.append("{0}: {1}".format(name, problem))
+                continue
+            condition, why = part.Shaped()
+            if condition != "passed" and not options.get("dry_run"):
+                waiting.append("{0}: {1}".format(name, part.StateOf("model").get("why") or why))
+        if waiting:
+            raise PipelineError("{0} is put together once its parts are modelled; {1}".format(
+                self.name, "; ".join(waiting)))
+        self.loaded = {}
+
     def PrepareParts(self, runners, **options):
         """A set's prepare: each part's own that does not stand.  Answers how many triangles the game draws of the whole,
         each part as often as it stands in the set, beside the full models'."""
@@ -1229,8 +1304,7 @@ class Object:
             if condition != "passed":
                 raise PipelineError("{0}'s model is {1}: {2}".format(name, condition, why))
         drawn = [(Object.Load(name, self.root).StateOf("model").get("numbers", {}).get("game", {}).get("tris"),
-                  sum(2 if place.get("mirror") else 1 for place in self.Places(places)))
-                 for name, places in self.Assembly().items()]
+                  len(placing.Places(places))) for name, places in self.Stood().items()]
         if any(tris is None for tris, _ in drawn):
             return {}
         return {"tris": sum(tris * places for tris, places in drawn),
@@ -1362,5 +1436,5 @@ class Object:
                 "next": following, "steps": rows,
                 "parent": self.data.get("parent"), "cut": self.data.get("cut"),
                 "look_source": self.data.get("look_source"), "own_design": bool(self.data.get("own_design")),
-                "parts": [] if self.data.get("parent") else self.Parts(),
-                "assembly": self.Assembly() if self.IsSet() else {}}
+                "parts": self.Parts(),
+                "assembly": self.Stood() if self.IsSet() else {}}

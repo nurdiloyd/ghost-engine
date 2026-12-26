@@ -777,7 +777,8 @@ namespace
     // A part as one place of its set's assembly stands it (tools/modelling/
     // placing.py's Places): `part` where the place puts it, and, for a place
     // that says "mirror": "x", its twin after it, seen in the mirror across
-    // the set's middle (x = 0). Empty, with why, for a place it cannot read.
+    // the set's middle (x = 0), or, "only", that twin alone. Empty, with why,
+    // for a place it cannot read.
     std::vector<PlacedPart> PlacedOf(const nlohmann::json& place, const PlacedPart& part, std::string& outProblem)
     {
         const std::string said = part.name + "'s place in its set's assembly ";
@@ -819,15 +820,21 @@ namespace
         }
         placed.scale = scale.get<double>();
         nlohmann::json mirror = place.value("mirror", nlohmann::json());
-        bool isMirrored = (mirror.is_string() && mirror.get<std::string>() == "x") ||
+        bool isTwinAlone = mirror.is_string() && mirror.get<std::string>() == "only";
+        bool isMirrored = isTwinAlone || (mirror.is_string() && mirror.get<std::string>() == "x") ||
                           (mirror.is_boolean() && mirror.get<bool>());
         if (!isMirrored && !mirror.is_null() && !mirror.is_boolean())
         {
-            outProblem = said + "has a \"mirror\" that is not \"x\" (again, mirrored across the set's middle): " +
+            outProblem = said + "has a \"mirror\" that is not \"x\" (again, mirrored across the set's middle) or "
+                                "\"only\" (mirrored alone): " +
                          mirror.dump() + ".";
             return {};
         }
-        std::vector<PlacedPart> placedParts = {placed};
+        std::vector<PlacedPart> placedParts;
+        if (!isTwinAlone)
+        {
+            placedParts.push_back(placed);
+        }
         if (isMirrored)
         {
             // Mirrored across the scene's x = 0 (the sheet's along is the scene's x): its place's x turned
@@ -1550,8 +1557,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
             std::string mesh;
             std::string problem = status.problem;
             // A set is put as its parts, once its place step has run.
-            bool isSet = problem.empty() && !status.json.value("parent", nlohmann::json()).is_string() &&
-                         !status.json.value("parts", nlohmann::json::array()).empty();
+            bool isSet = problem.empty() && !status.json.value("parts", nlohmann::json::array()).empty();
             if (problem.empty() && !apart)
             {
                 placed = RunPipeline(projectDirectory, node, {"run", object, "place", "--json"});
@@ -1573,8 +1579,9 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
             if (problem.empty() && (apart || isSet))
             {
                 nlohmann::json assembly = status.json.value("assembly", nlohmann::json::object());
-                nlohmann::json names = status.json.value("parts", nlohmann::json::array());
-                if (names.empty())
+                // Its models, however deep: a part that is made of parts
+                // itself is told as those (core.Stood).
+                if (assembly.empty())
                 {
                     problem = object + " is no set: it has no parts to put apart.";
                 }
@@ -1583,16 +1590,10 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                 {
                     problem = listed.problem;
                 }
-                for (const nlohmann::json& name : names)
+                for (const auto& [part, places] : assembly.items())
                 {
                     if (!problem.empty())
                     {
-                        break;
-                    }
-                    std::string part = name.get<std::string>();
-                    if (!assembly.contains(part))
-                    {
-                        problem = part + " has no place in " + object + "'s assembly (pipeline.py assemble).";
                         break;
                     }
                     std::string asset;
@@ -1623,7 +1624,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                     found.mesh = "models/" + asset + ".glb";
                     found.wall = partWall && !partSize.empty();
                     found.size = partSize;
-                    for (const nlohmann::json& place : PlacesOf(assembly[part]))
+                    for (const nlohmann::json& place : PlacesOf(places))
                     {
                         std::vector<PlacedPart> placedParts = PlacedOf(place, found, problem);
                         parts.insert(parts.end(), placedParts.begin(), placedParts.end());
@@ -1937,21 +1938,16 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
             if (problem.empty() && apart)
             {
                 nlohmann::json assembly = status.json.value("assembly", nlohmann::json::object());
-                nlohmann::json names = status.json.value("parts", nlohmann::json::array());
-                if (names.empty())
+                // Its models, however deep: a part that is made of parts
+                // itself is told as those (core.Stood).
+                if (assembly.empty())
                 {
                     problem = object + " is no set: it has no parts to show apart.";
                 }
-                for (const nlohmann::json& name : names)
+                for (const auto& [part, places] : assembly.items())
                 {
                     if (!problem.empty())
                     {
-                        break;
-                    }
-                    std::string part = name.get<std::string>();
-                    if (!assembly.contains(part))
-                    {
-                        problem = part + " has no place in " + object + "'s assembly (pipeline.py assemble).";
                         break;
                     }
                     PipelineAnswer partStatus = RunPipeline(projectDirectory, node, {"status", part, "--json"});
@@ -1966,7 +1962,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
                     model.built = BuiltModel(projectDirectory, part, partStatus.json, problem);
                     // Shown once for each place: a part that stands twice is shown twice.
                     model.place.name = part;
-                    for (const nlohmann::json& place : PlacesOf(assembly[part]))
+                    for (const nlohmann::json& place : PlacesOf(places))
                     {
                         for (const PlacedPart& placed : PlacedOf(place, model.place, problem))
                         {
@@ -3432,7 +3428,7 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
     {
         about += std::string(about.empty() ? "" : " - ") + "a part of " + parent;
     }
-    else if (detail.contains("part_rows") && !detail["part_rows"].empty())
+    if (detail.contains("part_rows") && !detail["part_rows"].empty())
     {
         about += std::string(about.empty() ? "" : " - ") + std::to_string(detail["part_rows"].size()) +
                  (detail["part_rows"].size() == 1 ? " part, listed under it" : " parts, listed under it");
@@ -4545,7 +4541,6 @@ void EditorUIProjectScene::UpdateModellingView()
     // A set's place shows its parts' builds where its assembly puts them.
     bool isSetsPlace = step == "place" && canShow && modelling.hasDetail &&
                        StringOf(modelling.detail, "name") == modelling.chosenObject &&
-                       !modelling.detail.value("parent", nlohmann::json()).is_string() &&
                        !modelling.detail.value("part_rows", nlohmann::json::array()).empty();
     if (isSetsPlace)
     {

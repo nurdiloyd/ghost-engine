@@ -175,9 +175,10 @@ def Shown(spaces, thing, jobs=None):
         path = thing.PathOf("set_look")
         detail["set_look"] = {"path": thing.FileOf("set_look"), "exists": os.path.isfile(path),
                               "version": int(os.path.getmtime(path)) if os.path.isfile(path) else 0}
-    else:
+    parts = spaces.PartsOf(thing.name)
+    if parts or not thing.data.get("parent"):
         rows = []
-        for name in spaces.PartsOf(thing.name):
+        for name in parts:
             try:
                 summary = Object.Load(name, spaces.root).Summary()
             except PipelineError:

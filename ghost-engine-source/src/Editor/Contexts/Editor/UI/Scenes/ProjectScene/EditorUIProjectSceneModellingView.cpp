@@ -731,6 +731,41 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
         y += 4.0f;
     }
 
+    // The look, a set's with its parts' boxes over it. A box dragged over it
+    // makes a part, a model of its own; a part's look is cut so too.
+    auto lookWithParts = [&](const std::string& caption)
+    {
+        std::vector<Line::Cut> cuts;
+        for (const nlohmann::json& part : detail.value("part_rows", nlohmann::json::array()))
+        {
+            const nlohmann::json cut = part.value("cut", nlohmann::json());
+            if (cut.is_array() && cut.size() == 4)
+            {
+                Line::Cut outlined;
+                outlined.name = TextOf(part, "name");
+                outlined.box =
+                    glm::vec4(cut[0].get<float>(), cut[1].get<float>(), cut[2].get<float>(), cut[3].get<float>());
+                cuts.push_back(outlined);
+            }
+        }
+        size_t before = lines.size();
+        bool isCuttable = condition == "passed";
+        std::string under = caption + (cuts.empty() ? "" : ", each part's box over it");
+        if (isCuttable)
+        {
+            under += ". Drag a box over it for a part that is to be a model of its own.";
+        }
+        figure(fileOf("look"), under, Overlay::Cuts, cuts);
+        for (size_t index = before; index < lines.size() && isCuttable; ++index)
+        {
+            if (lines[index].kind == Line::Kind::Picture)
+            {
+                lines[index].action = {{"kind", "cut"}};
+                break;
+            }
+        }
+    };
+
     if (stepName == "design" && !isUsers)
     {
         // A part's look: its cut of the set's look, outlined there, then the
@@ -752,7 +787,7 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
         {
             wrapped("Its own picture, approved before it was a part: " + source, textX, textWidth, Theme::TextGray);
         }
-        figure(fileOf("look"), "the part's look");
+        lookWithParts("the part's look");
     }
     else if (stepName == "design")
     {
@@ -760,38 +795,8 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
         {
             wrapped("Designed on its own, then taken in as a part of " + parent + ".", textX, textWidth, Theme::TextGray);
         }
-        // The look picked, over the ideas it was picked from, a set's with
-        // its parts' boxes over it. A box dragged over it makes a part, a
-        // model of its own.
-        std::vector<Line::Cut> cuts;
-        for (const nlohmann::json& part : detail.value("part_rows", nlohmann::json::array()))
-        {
-            const nlohmann::json cut = part.value("cut", nlohmann::json());
-            if (cut.is_array() && cut.size() == 4)
-            {
-                Line::Cut outlined;
-                outlined.name = TextOf(part, "name");
-                outlined.box =
-                    glm::vec4(cut[0].get<float>(), cut[1].get<float>(), cut[2].get<float>(), cut[3].get<float>());
-                cuts.push_back(outlined);
-            }
-        }
-        size_t before = lines.size();
-        bool isCuttable = parent.empty() && condition == "passed";
-        std::string under = cuts.empty() ? "the look" : "the look, each part's box over it";
-        if (isCuttable)
-        {
-            under += ". Drag a box over it for a part that is to be a model of its own.";
-        }
-        figure(fileOf("look"), under, Overlay::Cuts, cuts);
-        for (size_t index = before; index < lines.size() && isCuttable; ++index)
-        {
-            if (lines[index].kind == Line::Kind::Picture)
-            {
-                lines[index].action = {{"kind", "cut"}};
-                break;
-            }
-        }
+        // The look picked, over the ideas it was picked from.
+        lookWithParts("the look");
         // The ideas, two to a row, each named under it; the one picked says
         // so. Picking one is the user's press (M4 c).
         const nlohmann::json ideas = step.value("idea_files", nlohmann::json::array());
@@ -868,8 +873,7 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
             model = fileOf("game_model");
         }
         // A set's place shows its parts' builds where its assembly puts them.
-        bool isSetsPlace = stepName == "place" && !detail.value("parent", nlohmann::json()).is_string() &&
-                           !detail.value("part_rows", nlohmann::json::array()).empty();
+        bool isSetsPlace = stepName == "place" && !detail.value("part_rows", nlohmann::json::array()).empty();
         if (isSetsPlace)
         {
             wrapped("Its parts, each its own model, where its assembly puts them.", textX, textWidth, dim);
