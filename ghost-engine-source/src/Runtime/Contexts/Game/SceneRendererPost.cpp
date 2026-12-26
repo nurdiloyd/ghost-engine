@@ -1220,16 +1220,30 @@ bool IsEmpty(ivec2 pixel)
     return (texelFetch(u_depth, pixel, 0).r - u_depthEmpty) * (u_depthEmpty * 2.0 - 1.0) >= 0.0;
 }
 
+// Where the way so many radians over the horizon is in a column of the
+// picture, up from its bottom: past 1 with the horizon over the picture's
+// top, under 0 with it under its bottom.
+float HorizonIn(float across, float radiansOver)
+{
+    vec3 up = vec3(u_viewToWorld[0][1], max(u_viewToWorld[1][1], 1.0e-3), u_viewToWorld[2][1]);
+    float side = (across * 2.0 - 1.0) / u_lens.x;
+    float height = (up.z - up.x * side) / up.y;
+    height += radiansOver * sqrt(side * side + height * height + 1.0) / up.y;
+    return height * u_lens.y * 0.5 + 0.5;
+}
+
 // The sky's light at a place of the picture, false where something stands
-// there, the sun's disk (half a degree across) among it. All of a small
-// cross round it has to be empty: a pixel on a lamp's edge is empty by its
+// there, the sun's disk (half a degree across) among it, and under the
+// horizon, where what is empty is no sky and is dark. All of a small cross
+// round the place has to be empty: a pixel on a lamp's edge is empty by its
 // depth and holds the lamp's light. A place far brighter than all the
 // cross's ends is a star's, and is held to what is round it.
 bool SkyAt(vec2 place, out vec3 light)
 {
     ivec2 pixel = clamp(ivec2(place * u_targetSize), ivec2(3), ivec2(u_targetSize) - 4);
     light = vec3(0.0);
-    if (!IsEmpty(pixel) || dot(WayThrough(place), u_sunDirection) > 0.99995)
+    if (place.y < HorizonIn(place.x, 0.004) || !IsEmpty(pixel) ||
+        dot(WayThrough(place), u_sunDirection) > 0.99995)
     {
         return false;
     }
@@ -1245,27 +1259,14 @@ bool SkyAt(vec2 place, out vec3 light)
     return open == 8;
 }
 
-// What the sky's cube (UpdateSkyCube) holds toward a place of the picture, as
-// the picture takes light: the sky without its clouds, its stars and its
-// sun's disk. No lower than one of its texels over the horizon, where they go
-// over to the ground; and never none, for the picture's light is told by it.
-vec3 CubeAt(vec2 place)
+// What the sky's cube (UpdateSkyCube) holds toward a way, as the picture takes
+// light: the sky without its clouds, its stars and its sun's disk. No lower
+// than one of its texels over the horizon, where they go over to the ground;
+// and never none, for the picture's light is told by it.
+vec3 CubeAt(vec3 way)
 {
-    vec3 way = WayThrough(place);
     vec3 light = textureLod(u_sky, vec3(way.x, max(way.y, 0.04), way.z), 0.0).rgb;
     return max(light * u_exposure, vec3(1.0e-6));
-}
-
-// Where the way a few hundredths of a radian over the horizon is in a column
-// of the picture, up from its bottom: past 1 with the horizon over the
-// picture's top, under 0 with it under its bottom.
-float HorizonIn(float across, float radiansOver)
-{
-    vec3 up = vec3(u_viewToWorld[0][1], max(u_viewToWorld[1][1], 1.0e-3), u_viewToWorld[2][1]);
-    float side = (across * 2.0 - 1.0) / u_lens.x;
-    float height = (up.z - up.x * side) / up.y;
-    height += radiansOver * sqrt(side * side + height * height + 1.0) / up.y;
-    return height * u_lens.y * 0.5 + 0.5;
 }
 
 // How high in the picture a row runs at a place across it: along the top, or
@@ -1283,7 +1284,7 @@ void Look(vec2 place, float weight, inout vec4 sum)
     bool isInPicture = place.x > 0.0 && place.x < 1.0 && place.y > 0.0 && place.y < 1.0;
     if (isInPicture && SkyAt(place, light))
     {
-        vec3 seen = (u_hasSky == 0) ? light : light / CubeAt(place);
+        vec3 seen = (u_hasSky == 0) ? light : light / CubeAt(WayThrough(place));
         sum += vec4(seen, 1.0) * weight;
     }
 }
@@ -1297,10 +1298,6 @@ vec4 SkyIn(float across, bool isTop)
     {
         return vec4(light, 1.0);
     }
-    // Under the horizon what is empty is no sky, but in a picture that looks
-    // on the water alone.
-    float horizon = HorizonIn(across, 0.004);
-    float lowest = (horizon < TOP) ? horizon : 0.0;
     // Looks along the row and up and down from it, close by the place and then
     // ever wider apart, each worth less the farther it is, and at other
     // distances from every place of the row: a thing's edge goes over them one
@@ -1317,10 +1314,7 @@ vec4 SkyIn(float across, bool isTop)
         Look(vec2(across - aside, RowAt(across - aside, isTop)), weight, sum);
         Look(vec2(across + aside, RowAt(across + aside, isTop)), weight, sum);
         Look(vec2(across, place.y + away), weight, sum);
-        if (place.y - away > lowest)
-        {
-            Look(vec2(across, place.y - away), weight, sum);
-        }
+        Look(vec2(across, place.y - away), weight, sum);
     }
     // A sky with no cube: the light round the place, counting by how much sky
     // there is.
@@ -1328,7 +1322,11 @@ vec4 SkyIn(float across, bool isTop)
     {
         return sum / (sum.a + CUBE_WEIGHT);
     }
-    return vec4(CubeAt(place) * (sum.rgb + CUBE_WEIGHT) / (sum.a + CUBE_WEIGHT), 1.0);
+    // With the horizon over the picture its top is water too, and stands for
+    // the sky that water mirrors; the horizon's own row is the sky at it still.
+    vec3 way = WayThrough(place);
+    way.y = isTop ? abs(way.y) : way.y;
+    return vec4(CubeAt(way) * (sum.rgb + CUBE_WEIGHT) / (sum.a + CUBE_WEIGHT), 1.0);
 }
 
 void main()
