@@ -421,14 +421,14 @@ Windows traps:
   VsDevCmd's `VCToolsRedistDir`, else the newest `VC/Redist/MSVC/<version>/`
   beside cl.exe, else `-DGHOST_WINDOWS_REDIST_DIR=`), `sdk/lib/` with that
   runtime's import library, `development-runtime/`, and
-  `development-tools/ghost-agent.exe`, the MCP server a development export
-  carries in its `.claude/` (a console program linking no runtime, with the
+  `development-tools/ghost-agent.exe`, the MCP server an export with the
+  agent server carries in its `.claude/` (a console program linking no runtime, with the
   C++ runtime static). An export builds the
   module for it (`ProjectBuilder::Target::WindowsX64`: `/MD`,
   `_ITERATOR_DEBUG_LEVEL=0`) and copies that player, so its folder runs on any
-  64-bit Windows 10 or later, the UCRT being Windows' own. A development
-  export swaps in the development runtime; `export_project {"development":
-  false}` makes a shipping one. `GHOST_WINDOWS_PLAYER=OFF` builds none, and
+  64-bit Windows 10 or later, the UCRT being Windows' own. One whose
+  project asks for the agent server ("Dev and prod", below) swaps in the
+  development runtime. `GHOST_WINDOWS_PLAYER=OFF` builds none, and
   an export then falls back to the Debug player, which runs only where the
   Build Tools are (the Export status line says so). Check an export with
   `dumpbin /dependents`: no name in it ends in `D.dll`. The Release kit is
@@ -498,7 +498,7 @@ or two when nothing changed; `GHOST_WINDOWS_PLAYER` (`AUTO`, `ON`, `OFF`)
 decides whether, and `GHOST_LLVM_DIR`, `GHOST_LLD_DIR` name other tools than
 Homebrew's.
 
-The Export popup (the project map's Export node) offers Windows beside macOS once the editor carries
+The Export popup (the project map's Export node) offers Windows beside macOS as the platform once the editor carries
 the Windows player and finds those tools; until then Windows is dimmed there,
 with what is missing under it. Its Windows choice, or
 `export_project {"platform": "windows"}` (the palette lists it), exports
@@ -515,12 +515,68 @@ module cache under a hash of its own. To check one without Windows, read it
 with `llvm-readobj --coff-imports` and `--coff-exports`: every name the
 module and `<title>.exe` import from the folder's DLLs is one they export.
 
+## Dev and prod
+
+A project has two exports, **dev** and **prod**: the two buttons of the Export
+popup, and `export_project {"kind": "dev"}` or `"prod"` (the default, but for a
+Mac's Debug editor's own Mac exports, which are all dev ones; `"development":
+true` and `false` are the former spelling and still work). The engine makes no
+difference between them of its own. A project that says nothing gets the same
+files and the same module twice, the developers' code in neither, told apart by
+three things alone:
+
+- the dev one's name ends in ` - Dev`, so both stand side by side in `export/`;
+- the dev one keeps its data in a folder ending in `-dev`
+  (`%LOCALAPPDATA%\desert-sweepers-dev`), so it never touches a player's saves;
+- the dev one's `Resources/project/project.json` has a line more,
+  `"exportKind": "dev"`, which its player names that folder by.
+
+What one of them has of its own the project says in its manifest, every key
+optional (`Builder/ExportSettings`):
+
+```json
+"icon": "art/game.ico",
+"steamAppId": 4835480,
+"exportLeavesOut": ["tests", "docs"],
+"exports": {
+  "dev": {
+    "developerCode": true,
+    "agentServer": true,
+    "steamAppId": 5973530,
+    "icon": "art/game-dev.ico"
+  },
+  "prod": {
+    "leavesOut": ["assets/text/development"]
+  }
+}
+```
+
+| Key | What it does |
+| --- | --- |
+| `icon`, `steamAppId`, `exportLeavesOut` | Outside `exports`: both exports' |
+| `developerCode` | The module is compiled with `GHOST_DEVELOPMENT_GAME` defined, so what stands between `#ifdef GHOST_DEVELOPMENT_GAME` and its `#endif` is in it. The editor's Play always has it; an export that does not ask has none of it, and is linked with nothing uncalled |
+| `agentServer` | The player runs the development runtime, which an agent drives with the token in its endpoint file, and which connects to Steam without being started by it; on Windows the folder also carries the agent's kit (`.claude/`, `.mcp.json`, `CLAUDE.md`). `run_export` needs it. **Dev alone**: `true` under `prod` stops the export, since a player's game must never listen |
+| `steamAppId`, `icon` | In place of the manifest's own; `null` for none |
+| `leavesOut` | Paths left out beside `exportLeavesOut`'s |
+
+A key nobody knows stops the export and says so, and so does
+`"shippingLeavesOut"`, which `exports.prod.leavesOut` took the place of on
+2026-12-26: one passed over would hand a developer's file to players with
+nothing said. A path in `leavesOut` that the project does not have is said in
+the log. The exported manifest has this export's own `icon` and `steamAppId`
+and no `exports`, so nothing of the dev one is written in the prod one. A
+project built by its own command (`build`) exports what that makes, the same
+for both. A Mac's Debug editor has only the player with the agent server in it:
+its Mac exports are dev ones and carry it whether the project asks or not.
+
 ## Steam
 
-A game on Steam names its app in its manifest, `"steamAppId": <id>`. Its player then opens Steam's own library,
+A game on Steam names its app in its manifest, `"steamAppId": <id>`, and
+another for one of its two exports in that one's own ("Dev and prod", above).
+Its player then opens Steam's own library,
 `steam_api64.dll`, from beside its `.exe` (`src/Player/SteamPlatform`): a
-shipping player started outside Steam asks Steam to start it and ends, a
-development one tells Steam its app by the environment and connects to the
+player started outside Steam asks Steam to start it and ends, but one with the
+agent server tells Steam its app by the environment and connects to the
 Steam client running on the machine. Without the library, or without Steam
 running, the game runs as before and its log says why (`[Steam]` lines).
 The language the user chose for the game in Steam comes before the system's in
@@ -699,7 +755,7 @@ the test hooks, as the development editor has them
 (`GHOST_SHIPPING_AGENT_SERVER`, on by default). So,
 like the development editor, it carries the Windows player its exports
 ship, built in `windows-x64/` with no server, and the development runtime a
-development export swaps in; a shipping export stays its default. It is
+dev export with the agent server swaps in; a prod export stays its default. It is
 configured on first use or with
 `--reconfigure` in `ghost-engine-source/cache/release` and staged in its
 `stage/`, so no development folder is touched. Its folder is `Ghost Engine
@@ -763,8 +819,9 @@ Each step of the script exists because of a trap that is easy to walk back into:
   the linker alone and does not verify on its own (`code has no resources but
   signature indicates they must be present`), though the editor's bundle
   verifies with it inside; exporting a project signs the copy it makes, which
-  verifies. A shipping export's player has no agent server: drive a
-  development export (`export_project {"development": true}`), whose server wants the token in its endpoint file.
+  verifies. A prod export's player has no agent server: drive a dev export
+  (`export_project {"kind": "dev"}`) of a project that gives it one ("Dev and
+  prod", above), whose server wants the token in its endpoint file.
 - **Staging.** The bundle path is the `GHOST_ENGINE_OUTPUT_DIR` variable (a plain
   one, deliberately not cached: a cached path survives reconfigures and keeps
   writing to the old location) so the export can build into
@@ -810,7 +867,7 @@ the running executable, so no path is ever compiled in:
   Mac) — `~/Library/Application Support/Ghost Engine/`.
 - **A shipped game's player** — a folder named for the game's title in lower
   case with dashes for spaces, `~/Library/Application Support/desert-sweepers/`
-  (`%LOCALAPPDATA%\desert-sweepers`), holding its `saves/` and `logs/`; a development export's has `-dev` after it,
+  (`%LOCALAPPDATA%\desert-sweepers`), holding its `saves/` and `logs/`; a dev export's has `-dev` after it,
   `desert-sweepers-dev`, whose `saves/` the editor's Play keeps the project's
   saves in too (except in a worktree's build or one started with
   `GHOST_DATA_DIR`, which keeps them in `work/game-saves/<project id>/`). A
@@ -894,8 +951,8 @@ installed but the developer tools behaviours already need.
   /Zc:__cplusplus /O1 /Z7 /X /diagnostics:column`, the editor's own C runtime
   (`/MDd /D_DEBUG` or `/MD`) and `_ITERATOR_DEBUG_LEVEL`, `/DNOMINMAX
   /DWIN32_LEAN_AND_MEAN /D_WIN32_WINNT=0x0A00 /D_USE_MATH_DEFINES
-  /DGLAD_GLAPI_EXPORT`, `/DGHOST_DEVELOPMENT_GAME` for any but a shipping
-  export's ("Export." below), `/I` the SDK, `src` and every toolset and Windows SDK
+  /DGLAD_GLAPI_EXPORT`, `/DGHOST_DEVELOPMENT_GAME` for the editor's own and
+  an export's that asks for it ("Export." below), `/I` the SDK, `src` and every toolset and Windows SDK
   include directory, `/Fo` into the build directory; the link names the C runtime
   again with `/LD`, the objects, `/Fe` into the build directory, then
   `/link /DLL /DEBUG /INCREMENTAL:NO /LIBPATH:<sdk>/lib ghost-engine-runtime.lib`
@@ -945,20 +1002,21 @@ installed but the developer tools behaviours already need.
   city's save) is not code and never asks.
 - **Export.** `EditorUIExportScene::StartModuleExport`: the code must be
   trusted; the module is built (`ProjectBuilder::BuildNow`, a cache hit when
-  nothing changed), a development export's as the editor plays it, with
-  `GHOST_DEVELOPMENT_GAME` defined, and a shipping export's compiled apart
-  without it and linked with nothing uncalled (`ProjectBuilder::Kind`), so what
-  a game keeps for its developers between `#ifdef GHOST_DEVELOPMENT_GAME` and its
-  `#endif` is not in what players are handed (a project built by its own
-  command has the one module that makes); `GhostPlayer.app` is copied to
+  nothing changed), as the editor plays it, with `GHOST_DEVELOPMENT_GAME`
+  defined, where the project asks for that (`developerCode`, "Dev and prod"
+  above), and everywhere else compiled apart without it and linked with nothing
+  uncalled (`ProjectBuilder::Kind`), so what a game keeps for its developers
+  between `#ifdef GHOST_DEVELOPMENT_GAME` and its `#endif` is not in what
+  players are handed (a project built by its own command has the one module
+  that makes); `GhostPlayer.app` is copied to
   `<project>/export/<title>.app` (`<title> <version>.app` when the manifest
   has a `"version"`, a whole number from 1; `- Dev` after either for a
-  development export), the module into its `Contents/PlugIns/`, and
+  dev export), the module into its `Contents/PlugIns/`, and
   the project's manifest and data — every top-level entry but `src/`,
   `export/`, `build/`, `cache/`, `project_log.txt`, hidden files and `*.dylib`,
   less the paths the manifest's `"exportLeavesOut"` names (a project's tests,
-  tools and notes, relative to it, at any depth) and, in a shipping export,
-  those its `"shippingLeavesOut"` names (what only a development build reads) —
+  tools and notes, relative to it, at any depth) and those this export's own
+  `leavesOut` names, its manifest written for this export alone —
   into `Contents/Resources/project/`; then `xattr -cr`, `codesign --force --deep
   --sign -` (no hardened runtime, so library validation does not refuse the ad
   hoc module) and `codesign --verify --deep --strict`. The player opens the

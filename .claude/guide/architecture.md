@@ -340,9 +340,9 @@ what this file says, change it here, in the same commit.
 - Saves: what a player does is never the project. GameHost hands a game a folder
   for its saves just before Load (`IGame::UseSaveDirectory`):
   a player's `saves/` in its own data folder, and the editor's Play the
-  `saves/` of the folder the project's development exports keep their data
+  `saves/` of the folder the project's dev exports keep their data
   in, `<title>-dev` as above (`Constants::GameSavesDir`, E7a), so a game
-  played in the editor goes on in a development export and back, kept from
+  played in the editor goes on in a dev export and back, kept from
   Play to Play until `clear_game_saves` (which empties it for both). An
   editor started with `GHOST_DATA_DIR` or built from a git worktree keeps
   them apart instead, in `work/game-saves/<project id>/`

@@ -858,13 +858,18 @@ int main()
     // A shipped game keeps what it writes in a folder named for it
     // (sands-engine.md E7): its title, read from the manifest it carries,
     // before anything, the log first, asks where that is — "desert-sweepers"
-    // for a shipping runtime, and for a development one "desert-sweepers-dev",
-    // the folder the editor's Play keeps the project's saves in (E7a).
+    // for a prod export, and for a dev one, whose manifest says so,
+    // "desert-sweepers-dev", the folder the editor's Play keeps the project's
+    // saves in (E7a). A player with the agent server is a dev one, marked or
+    // not: a Mac's Debug editor's own.
     // The title is empty where the manifest names none, which names the
     // folder "ghost-engine-game".
     nlohmann::json manifest = BundledManifest();
     std::string title = manifest.value("title", std::string());
-    Constants::UseGameDataFolder(title);
+    const bool isDevelopmentExport =
+        IsDevelopmentRuntime() ||
+        manifest.value(Constants::ExportKindKey, nlohmann::json()) == Constants::DevelopmentExportKind;
+    Constants::UseGameDataFolder(title, isDevelopmentExport);
     // What its agent server says it is, and so the port it takes: any the
     // system picks, never the editor's (drive-exports.md M1).
     AgentServer::UseIdentity("player", title.empty() ? std::string("Ghost Engine Game") : title,

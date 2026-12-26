@@ -641,7 +641,7 @@ def skills_place():
     if kind == "player":
         folder = (endpoint.get("skills") or {}).get("directory", "")
         if not folder:
-            return None, kind, ("The player %s carries no skills: only a development export made by an editor "
+            return None, kind, ("The player %s carries no skills: only a dev export with the agent server made by an editor "
                                 "that copies them does (project-skills.md M2)." % json.dumps(endpoint.get("name")))
     else:
         projectDirectory = (endpoint.get("project") or {}).get("directory", "")

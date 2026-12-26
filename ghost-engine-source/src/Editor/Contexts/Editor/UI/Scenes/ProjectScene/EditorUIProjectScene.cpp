@@ -19,6 +19,7 @@
 #include <memory>
 #include <sstream>
 #include "Contexts/Contexts.h"
+#include "Contexts/Editor/Builder/ExportSettings.h"
 #include "Contexts/Editor/Builder/ProjectBuilder.h"
 #include "Contexts/Editor/Tabs/TabService.h"
 #include "Contexts/Editor/Builder/UnbuiltGame.h"
@@ -3991,14 +3992,47 @@ void EditorUIProjectScene::OpenExportPopup()
 {
     macExportWhyNot = EditorUIExportScene::PlatformUnavailability("macos");
     windowsExportWhyNot = EditorUIExportScene::PlatformUnavailability("windows");
+    exportPlatform = EditorUIExportScene::HostPlatform();
     {
         ProjectService& projectService = *Contexts::Get<ProjectService>();
         std::lock_guard<std::mutex> lock(projectService.projectMutex);
         isExportByOwnBuild = !projectService.activeProjectBuild.empty();
     }
+    ReadExportKinds();
     isExportPopupOpen = true;
     // Escape held from before the popup opened is not a request to close it.
     wasEscapeDown = true;
+}
+
+void EditorUIProjectScene::ReadExportKinds()
+{
+    ProjectService& projectService = *Contexts::Get<ProjectService>();
+    const std::string directory = projectService.ActiveProjectDirectory();
+    std::string title;
+    {
+        std::lock_guard<std::mutex> lock(projectService.projectMutex);
+        title = projectService.activeProjectTitle;
+    }
+    const std::string& platformWhyNot = exportPlatform == "windows" ? windowsExportWhyNot : macExportWhyNot;
+    exportKinds[0] = ExportKindChoice();
+    exportKinds[0].kind = "dev";
+    exportKinds[0].label = "Dev";
+    exportKinds[0].isDevelopment = true;
+    exportKinds[1] = ExportKindChoice();
+    exportKinds[1].kind = "prod";
+    exportKinds[1].label = "Prod";
+    for (ExportKindChoice& choice : exportKinds)
+    {
+        choice.whyNot = platformWhyNot.empty()
+                            ? EditorUIExportScene::KindUnavailability(exportPlatform, choice.isDevelopment)
+                            : platformWhyNot;
+        if (isExportByOwnBuild || directory.empty())
+        {
+            continue;
+        }
+        choice.name = EditorUIExportScene::ExportFileName(directory, title, exportPlatform, choice.isDevelopment);
+        choice.holds = ExportSettings::Read(std::filesystem::u8path(directory), choice.isDevelopment).Describe();
+    }
 }
 
 void EditorUIProjectScene::DrawExportPopup(int win_w, int win_h)
@@ -4009,30 +4043,16 @@ void EditorUIProjectScene::DrawExportPopup(int win_w, int win_h)
     bool pressedEscape = isEscapeDown && !wasEscapeDown;
     wasEscapeDown = isEscapeDown;
 
-    // The two choices, in the order the popup lists them: the platform as
-    // export_project names it, as the button says it, and what is said under
-    // the button — why it cannot be chosen, or else what it makes.
-    struct ExportChoice
+    // The two platforms, as export_project names them and as their buttons
+    // say them, with why one cannot be chosen.
+    struct PlatformChoice
     {
         const char* platform;
         const char* label;
-        std::string note;
-        bool isChoosable;
+        const std::string& whyNot;
     };
-    std::string ownBuildMakes = "Whatever the project's own build command makes.";
-#ifdef _WIN32
-    std::string windowsMakes = "A folder for 64-bit Windows, unsigned, in the project's export folder.";
-#else
-    std::string windowsMakes = "A folder and its .zip for 64-bit Windows, unsigned, in the project's export folder.";
-#endif
-    std::string macMakes = "A signed .app, in the project's export folder.";
-    const int choiceCount = 2;
-    ExportChoice choices[choiceCount] = {
-        {"macos", "macOS", macExportWhyNot.empty() ? (isExportByOwnBuild ? ownBuildMakes : macMakes) : macExportWhyNot,
-         macExportWhyNot.empty()},
-        {"windows", "Windows",
-         windowsExportWhyNot.empty() ? (isExportByOwnBuild ? ownBuildMakes : windowsMakes) : windowsExportWhyNot,
-         windowsExportWhyNot.empty()}};
+    const PlatformChoice platforms[] = {{"macos", "macOS", macExportWhyNot},
+                                        {"windows", "Windows", windowsExportWhyNot}};
 
     // The Adjust popup's frame, side by side buttons under its lines, and as
     // tall as the longer of the notes under them needs.
@@ -4042,21 +4062,77 @@ void EditorUIProjectScene::DrawExportPopup(int win_w, int win_h)
     float choiceGap = 12.0f;
     float choiceWidth = (textWidth - choiceGap) / 2.0f;
     float choiceHeight = Theme::HeightButtonBig;
+    float bodyScale = 0.42f;
     float noteScale = 0.38f;
     float noteLineHeight = 18.0f;
-    std::vector<std::string> noteLines[choiceCount];
-    size_t noteLineCount = 1;
-    for (int choiceIndex = 0; choiceIndex < choiceCount; ++choiceIndex)
+
+    // Why a platform is dimmed, a line under the two; the kinds say it
+    // themselves when it is the one chosen.
+    std::vector<std::string> platformNotes;
+    for (const PlatformChoice& choice : platforms)
     {
-        noteLines[choiceIndex] = BendGUI::WrapText(choices[choiceIndex].note, choiceWidth, noteScale);
-        noteLineCount = std::max(noteLineCount, noteLines[choiceIndex].size());
+        if (!choice.whyNot.empty() && exportPlatform != choice.platform)
+        {
+            std::vector<std::string> lines = BendGUI::WrapText(choice.whyNot, textWidth, noteScale);
+            platformNotes.insert(platformNotes.end(), lines.begin(), lines.end());
+        }
     }
-    // From the popup's top: its separator, the project's line and the
-    // question's (their middles), the buttons, the notes and Cancel.
+
+    // Under each export: why it cannot be made, or the folder it makes, in
+    // the brighter colour, and what the project puts into it.
+    const int kindCount = 2;
+    std::vector<std::string> nameLines[kindCount];
+    std::vector<std::string> noteLines[kindCount];
+    size_t noteLineCount = 1;
+    const bool isSameInBoth = exportKinds[0].holds == exportKinds[1].holds;
+    for (int kindIndex = 0; kindIndex < kindCount; ++kindIndex)
+    {
+        const ExportKindChoice& choice = exportKinds[kindIndex];
+        std::string note;
+        if (!choice.whyNot.empty())
+        {
+            note = choice.whyNot;
+        }
+        else if (isExportByOwnBuild)
+        {
+            note = "Whatever the project's own build command makes, the same for both.";
+        }
+        else
+        {
+            nameLines[kindIndex] = BendGUI::WrapText(choice.name, choiceWidth, noteScale);
+            if (isSameInBoth)
+            {
+                note = std::string("The same game as ") + exportKinds[1 - kindIndex].label + ".";
+            }
+            else if (choice.holds.empty())
+            {
+                note = "Nothing of its own.";
+            }
+            for (const std::string& held : choice.holds)
+            {
+                if (!isSameInBoth)
+                {
+                    std::vector<std::string> lines = BendGUI::WrapText(held, choiceWidth, noteScale);
+                    noteLines[kindIndex].insert(noteLines[kindIndex].end(), lines.begin(), lines.end());
+                }
+            }
+        }
+        if (!note.empty())
+        {
+            noteLines[kindIndex] = BendGUI::WrapText(note, choiceWidth, noteScale);
+        }
+        noteLineCount = std::max(noteLineCount, nameLines[kindIndex].size() + noteLines[kindIndex].size());
+    }
+
+    // From the popup's top: its separator, the project's line, the platforms'
+    // row and why one is dimmed, the two exports' buttons, their notes and
+    // Cancel.
+    float platformHeight = Theme::HeightButton;
     float separatorOffset = padding + 36.0f;
     float projectOffset = separatorOffset + padding + 4.0f;
-    float questionOffset = projectOffset + 26.0f;
-    float choicesOffset = questionOffset + 22.0f;
+    float platformsOffset = projectOffset + 22.0f;
+    float platformNotesOffset = platformsOffset + platformHeight + 8.0f;
+    float choicesOffset = platformNotesOffset + (float)platformNotes.size() * noteLineHeight + 12.0f;
     float notesOffset = choicesOffset + choiceHeight + 8.0f;
     float cancelOffset = notesOffset + (float)noteLineCount * noteLineHeight + 16.0f;
     float popupHeight = cancelOffset + Theme::HeightButton + padding;
@@ -4088,7 +4164,6 @@ void EditorUIProjectScene::DrawExportPopup(int win_w, int win_h)
         std::lock_guard<std::mutex> lock(projectSvc.projectMutex);
         projectTitle = projectSvc.activeProjectTitle;
     }
-    float bodyScale = 0.42f;
     if (BendGUI::GetTextWidth(projectTitle, bodyScale) > textWidth)
     {
         while (!projectTitle.empty() && BendGUI::GetTextWidth(projectTitle + "...", bodyScale) > textWidth)
@@ -4100,37 +4175,83 @@ void EditorUIProjectScene::DrawExportPopup(int win_w, int win_h)
     BendGUI::DrawText(projectTitle, popupX + padding,
                       BendGUI::GetCenteredTextBaseline(popupY + projectOffset, bodyScale), bodyScale,
                       Theme::TextLightGray);
-    BendGUI::DrawText("Which platform is it for?", popupX + padding,
-                      BendGUI::GetCenteredTextBaseline(popupY + questionOffset, bodyScale), bodyScale, Theme::TextGray);
 
-    std::string chosenPlatform;
-    for (int choiceIndex = 0; choiceIndex < choiceCount; ++choiceIndex)
+    // A button that cannot be chosen stays where it is, as the shading buttons
+    // do where they would change nothing: dimmed, unlit by the pointer and
+    // deaf to a click, with why under it.
+    auto drawChoice = [](float x, float y, float width, float height, const char* label, float scale, float radius,
+                         bool isChoosable, bool isChosen)
     {
-        const ExportChoice& choice = choices[choiceIndex];
-        float choiceX = popupX + padding + (choiceWidth + choiceGap) * (float)choiceIndex;
-
-        // One that cannot be chosen stays where it is, as the shading buttons
-        // do where they would change nothing: dimmed, unlit by the pointer
-        // and deaf to a click, with why under it.
-        glm::vec4 restColor = choice.isChoosable ? glm::vec4(Theme::Button) : glm::vec4(Theme::Background);
-        glm::vec4 hoverColor = choice.isChoosable ? glm::vec4(Theme::ButtonHover) : restColor;
-        glm::vec4 labelColor = Theme::TextLightGray;
-        if (!choice.isChoosable)
+        glm::vec4 restColor = isChosen      ? glm::vec4(Theme::ButtonHover)
+                              : isChoosable ? glm::vec4(Theme::Button)
+                                            : glm::vec4(Theme::Background);
+        glm::vec4 hoverColor = isChoosable ? glm::vec4(Theme::ButtonHover) : restColor;
+        glm::vec4 labelColor = isChoosable && !isChosen ? glm::vec4(Theme::TextGray) : glm::vec4(Theme::TextLightGray);
+        if (!isChoosable)
         {
             labelColor = Theme::TextGray;
             labelColor.a *= 0.45f;
         }
-        bool clicked = BendGUI::DrawButtonWithText(choiceX, popupY + choicesOffset, choiceWidth, choiceHeight,
-                                                   choice.label, restColor, hoverColor, labelColor, 0.5f,
-                                                   Theme::RadiusButtonBig, Theme::StrokeRegular, Theme::Border,
-                                                   nullptr, choice.isChoosable);
-        if (clicked && choice.isChoosable)
+        return BendGUI::DrawButtonWithText(x, y, width, height, label, restColor, hoverColor, labelColor, scale,
+                                           radius, Theme::StrokeRegular, Theme::Border, nullptr, isChoosable) &&
+               isChoosable;
+    };
+
+    BendGUI::DrawText("Platform", popupX + padding,
+                      BendGUI::GetCenteredTextBaseline(popupY + platformsOffset + platformHeight / 2.0f, bodyScale),
+                      bodyScale, Theme::TextGray);
+    float platformScale = 0.45f;
+    float platformX = popupX + padding + BendGUI::GetTextWidth("Platform", bodyScale) + 16.0f;
+    std::string chosenPlatform;
+    for (const PlatformChoice& choice : platforms)
+    {
+        float width = BendGUI::GetTextWidth(choice.label, platformScale) + 32.0f;
+        if (drawChoice(platformX, popupY + platformsOffset, width, platformHeight, choice.label, platformScale,
+                       Theme::RadiusButton, choice.whyNot.empty(), exportPlatform == choice.platform))
         {
             chosenPlatform = choice.platform;
         }
+        platformX += width + 8.0f;
+    }
+    float platformNoteY = popupY + platformNotesOffset;
+    for (const std::string& line : platformNotes)
+    {
+        BendGUI::DrawText(line, popupX + padding,
+                          BendGUI::GetCenteredTextBaseline(platformNoteY + noteLineHeight / 2.0f, noteScale), noteScale,
+                          Theme::TextGray);
+        platformNoteY += noteLineHeight;
+    }
+
+    const ExportKindChoice* chosenKind = nullptr;
+    for (int kindIndex = 0; kindIndex < kindCount; ++kindIndex)
+    {
+        const ExportKindChoice& choice = exportKinds[kindIndex];
+        float choiceX = popupX + padding + (choiceWidth + choiceGap) * (float)kindIndex;
+        const bool isChoosable = choice.whyNot.empty();
+        glm::vec4 labelColor = Theme::TextLightGray;
+        if (!isChoosable)
+        {
+            labelColor = Theme::TextGray;
+            labelColor.a *= 0.45f;
+        }
+        glm::vec4 restColor = isChoosable ? glm::vec4(Theme::Button) : glm::vec4(Theme::Background);
+        glm::vec4 hoverColor = isChoosable ? glm::vec4(Theme::ButtonHover) : restColor;
+        if (BendGUI::DrawButtonWithText(choiceX, popupY + choicesOffset, choiceWidth, choiceHeight, choice.label,
+                                        restColor, hoverColor, labelColor, 0.5f, Theme::RadiusButtonBig,
+                                        Theme::StrokeRegular, Theme::Border, nullptr, isChoosable) &&
+            isChoosable)
+        {
+            chosenKind = &choice;
+        }
 
         float noteY = popupY + notesOffset;
-        for (const std::string& line : noteLines[choiceIndex])
+        for (const std::string& line : nameLines[kindIndex])
+        {
+            BendGUI::DrawText(line, choiceX, BendGUI::GetCenteredTextBaseline(noteY + noteLineHeight / 2.0f, noteScale),
+                              noteScale, Theme::TextLightGray);
+            noteY += noteLineHeight;
+        }
+        for (const std::string& line : noteLines[kindIndex])
         {
             BendGUI::DrawText(line, choiceX, BendGUI::GetCenteredTextBaseline(noteY + noteLineHeight / 2.0f, noteScale),
                               noteScale, Theme::TextGray);
@@ -4156,14 +4277,20 @@ void EditorUIProjectScene::DrawExportPopup(int win_w, int win_h)
                                                        Theme::ButtonHover, Theme::TextLightGray, cancelScale,
                                                        Theme::RadiusButton, Theme::StrokeRegular, Theme::Border);
 
-    // A choice is export_project's export. Shown in Finder when it is done
-    // only for a hand: while an agent drives, the click was the agent's, since
-    // the user's pointer is kept off everything then.
-    if (!chosenPlatform.empty())
+    // Dev and Prod are export_project's exports. Shown in Finder when it is
+    // done only for a hand: while an agent drives, the click was the agent's,
+    // since the user's pointer is kept off everything then.
+    if (chosenKind != nullptr)
     {
-        LogService::Log("[Action] Export popup: " + chosenPlatform + ".");
-        StartExport(!Contexts::Get<AgentServer>()->IsDriving(), EditorUIExportScene::PlatformTarget(chosenPlatform),
-                    EditorUIExportScene::IsDevelopmentDefault());
+        LogService::Log("[Action] Export popup: " + std::string(chosenKind->kind) + " for " + exportPlatform + ".");
+        StartExport(!Contexts::Get<AgentServer>()->IsDriving(), EditorUIExportScene::PlatformTarget(exportPlatform),
+                    chosenKind->isDevelopment);
+        return;
+    }
+    if (!chosenPlatform.empty() && chosenPlatform != exportPlatform)
+    {
+        exportPlatform = chosenPlatform;
+        ReadExportKinds();
         return;
     }
     if (clickedSettings)

@@ -210,7 +210,7 @@ function(ghost_configure_runtime target)
     target_link_libraries(${target} PRIVATE Jolt)
 
     # The agent protocol: a loopback server with no authentication at all, so it is
-    # in editors and development exports and in no game that ships (drive-exports.md
+    # in editors and the dev exports that ask for it and in no game that ships (drive-exports.md
     # D1, D5): the editor's Debug runtime, the optimised development editor's and
     # the shipping Windows editor's (above), and the development runtime below. A
     # shipped game's runtime, the carried Windows player's, has none of its code.
@@ -271,7 +271,8 @@ if(MSVC)
         COMPILE_OPTIONS "$<$<CONFIG:Debug>:/Ob2>")
 endif()
 
-# The runtime a development export carries (drive-exports.md M3, D1 b): the
+# The runtime a dev export that asks for the agent server carries (ExportSettings,
+# drive-exports.md M3, D1 b): the
 # same sources with the agent server compiled in and a token on it, under the
 # same name, so the player and a game module bind to it as to the other and an
 # export swaps one file for the other. Built on a Mac, for the Mac, and in
@@ -281,7 +282,7 @@ endif()
 # exports never carry.
 #
 # In a Debug build it is also the runtime the editor's player carries, so every
-# Debug export is a development one: the Debug runtime runs at -O0, and a game
+# Debug export is a dev one: the Debug runtime runs at -O0, and a game
 # exported with it spent two thirds of its frame outside the GPU (photoreal.md
 # M1), so this one is -O2. It keeps the asserts, and with them every struct's
 # layout. In a Release build it is a second compile, carried beside the

@@ -46,8 +46,9 @@ GHOST_API std::filesystem::path LocalApplicationDataDirectory();
 GHOST_API std::string& ProcessDataFolderName();
 
 // Whether this runtime is a development one, with the agent server
-// (GHOST_AGENT_SERVER): the Debug editor's, and the one a development export
-// carries (drive-exports.md M3). A shipping runtime is not. Asked of the
-// runtime rather than of a header, since a player is one executable that an
-// export hands either runtime; its data folder is named by it (E7a).
+// (GHOST_AGENT_SERVER): the Debug editor's, and the one a dev export whose
+// project asks for the agent server carries (drive-exports.md M3,
+// ExportSettings). A shipping runtime is not. Asked of the runtime rather than
+// of a header, since a player is one executable that an export hands either
+// runtime.
 GHOST_API bool IsDevelopmentRuntime();

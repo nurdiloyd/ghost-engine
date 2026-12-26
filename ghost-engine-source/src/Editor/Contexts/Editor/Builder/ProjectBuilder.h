@@ -80,13 +80,14 @@ public:
     };
 
     // Whom a module is built for. A development one, what the editor plays and
-    // a development export carries, is compiled with GHOST_DEVELOPMENT_GAME
-    // defined: what a game keeps for its own developers (an admin screen, a
-    // test level, a free camera) goes between `#ifdef GHOST_DEVELOPMENT_GAME`
-    // and its #endif, and is not in what players are handed at all. A shipping
-    // one, a shipping export's, is compiled without it and linked with nothing
-    // that nothing calls. It is the development one that is marked, so a build
-    // that forgot to say leaves the tools out rather than hands them out.
+    // an export whose project asks for "developerCode" carries
+    // (ExportSettings), is compiled with GHOST_DEVELOPMENT_GAME defined: what
+    // a game keeps for its own developers (an admin screen, a test level, a
+    // free camera) goes between `#ifdef GHOST_DEVELOPMENT_GAME` and its
+    // #endif, and is not in any other export at all. A shipping one, every
+    // other export's, is compiled without it and linked with nothing that
+    // nothing calls. It is the development one that is marked, so a build that
+    // forgot to say leaves the tools out rather than hands them out.
     enum class Kind
     {
         Development,
