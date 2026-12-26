@@ -187,7 +187,7 @@ and `part` it is `--panel`'s old name); `detail` lost `--here`.
 
 `object.json`'s `"look"` fills the prompt templates (`templates/`): the
 subject, its description, its joints, its size, which way its front
-faces, its colours, its wear and its scale. The close-ups' spec,
+faces, its colours, its wear (only when one was asked for) and its scale. The close-ups' spec,
 `<images>/close/closeups.json`, lists each panel: its id, its cut in the
 4K views' pixels, its aspect and its prompt (under the object's
 `prompts/`); `prompt <name> closeups` writes each prompt from the template

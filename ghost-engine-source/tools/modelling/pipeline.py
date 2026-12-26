@@ -178,9 +178,10 @@ def SheetViewWords(look):
 
 def Prompt(thing, which, force):
     look = dict(thing.data.get("look", {}))
+    look.setdefault("wear", "")  # asked only when it matters: unsaid, the prompts say nothing of it
     if which == "look":
         # The ideas are drawn from the brief: object.json's "look" says it in the template's words (subject,
-        # description, size, front, colours, wear and, unless the object says its own, its kind's in
+        # description, size, front, colours, its wear if one was asked for and, unless the object says its own, its kind's in
         # modelling.json's "kinds" (a vehicle's style and light, the vehicles' language), else the project's
         # style, modelling.json's "style").
         for key, value in project.Kind(thing.data.get("kind", "prop"), thing.root).get("look", {}).items():

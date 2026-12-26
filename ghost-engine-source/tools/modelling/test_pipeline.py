@@ -2064,6 +2064,20 @@ class KindTests(unittest.TestCase):
     LOOK = {"subject": "a small sweeper", "description": "It sweeps.", "front": "looking at its nozzle",
             "colours": "azure blue", "wear": "Nearly new."}
 
+    def test_a_look_no_wear_was_asked_for_says_nothing_of_it(self):
+        import pipeline
+        self.Say({})
+        crate = Object.Create("crate", "the crate", "crate", None, (1.0, 0.5, 0.6), 1000, root=self.root)
+        crate.data["look"] = {key: value for key, value in self.LOOK.items() if key != "wear"}
+        crate.data["look"]["joints"] = "how its parts meet."
+        for which, prompt in (("look", "ideas_prompt"), ("views", "sheet_prompt")):
+            pipeline.Prompt(crate, which, True)
+            with open(crate.PathOf(prompt), encoding="utf-8") as file:
+                text = file.read()
+            self.assertIn("azure blue.", text)
+            self.assertNotIn("earl", text.split("azure blue.")[1].split("\n")[0])
+            self.assertNotIn("{wear}", text)
+
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
         self.root = self.folder.name

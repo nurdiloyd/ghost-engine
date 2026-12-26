@@ -18,10 +18,6 @@ The parts it cannot be without, and how they work.
 
 From {palette}.
 
-## Wear
-
-Light, unless the user says otherwise.
-
 ## What to avoid
 
 What the user has turned down before (the plan and `props.md` keep
