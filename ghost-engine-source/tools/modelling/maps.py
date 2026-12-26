@@ -87,17 +87,19 @@ def Steps(thing):
     port of its kind) and what it reads that another step makes (each a port wired from that step's output), and
     where the user put its box (steps-map.json)."""
     steps = [step for step in STEPS if step.name in thing.Steps()]
-    maker = {key: step.name for step in steps for key in step.outputs}
+    # A character's game model is rigged there, and placed as rigged.
+    makes = {step.name: step.outputs + (["rigged"] if step.name == "game" and thing.IsRigged() else []) for step in steps}
+    maker = {key: step.name for step in steps for key in makes[step.name]}
     places = Read(thing.PathOf("steps_map"))
     rows = []
     for step in steps:
         inputs = list(step.inputs)
         if step.name == "game":
             inputs.append("review")          # it waits for the user's yes there
-        if step.name == "place" and "rig" in thing.Steps():
+        if step.name == "place" and thing.IsRigged():
             inputs.append("rigged")
         rows.append({"id": step.name,
-                     "makes": [{"port": key, "kind": STEP_FILE_KINDS.get(key, "values")} for key in step.outputs],
+                     "makes": [{"port": key, "kind": STEP_FILE_KINDS.get(key, "values")} for key in makes[step.name]],
                      "reads": [{"port": key, "from": maker[key], "kind": STEP_FILE_KINDS.get(key, "values")}
                                for key in inputs if key in maker],
                      "at": places.get(step.name)})

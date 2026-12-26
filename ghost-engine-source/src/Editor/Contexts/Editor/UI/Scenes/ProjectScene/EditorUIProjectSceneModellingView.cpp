@@ -895,15 +895,15 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
                    Overlay::Wipe);
         }
     }
-    else if (stepName == "build" || stepName == "game" || stepName == "rig" || stepName == "place")
+    else if (stepName == "build" || stepName == "game" || stepName == "place")
     {
         // Its model stands on the model stage at the card's top while the
         // step is shown (UpdateModellingView, M4 d, D8; project-flow.md M5 c),
         // turned by the stage's own camera; the place step puts it into the
         // game's scene by a press.
-        nlohmann::json model = fileOf(stepName == "place"                          ? "asset"
-                                      : stepName == "game" || stepName == "rig" ? "game_model"
-                                                                                : "build_model");
+        nlohmann::json model = fileOf(stepName == "place"  ? "asset"
+                                      : stepName == "game" ? "game_model"
+                                                           : "build_model");
         if (stepName == "place" && !exists(model))
         {
             model = fileOf("game_model");

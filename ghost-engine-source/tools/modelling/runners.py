@@ -485,28 +485,6 @@ def BesideLook(thing, model, angles, dry_run=False):
     return angles
 
 
-# ---- rig: a character's model as the project's rig wrote it
-def Rig(thing, dry_run=False, **unused):
-    """The rigged and animated model, written by the project's rig outside the pipeline (Sands' Tripo: each
-    animation the user's choice, each task billed) where object.json's "character" says: there, and made of the
-    game's model as it is now."""
-    said = thing.data.get("character")
-    if not isinstance(said, dict) or not isinstance(said.get("animated"), str):
-        raise PipelineError("a character is rigged by the project's rig: say where it wrote the model, object.json's "
-                            "\"character\": {\"animated\": \"<its .glb>\", \"height\": <metres>}")
-    animated = thing.PathOf("rigged")
-    if dry_run:
-        print("would read " + thing.FileOf("rigged"))
-        return {}
-    if not os.path.isfile(animated):
-        raise PipelineError("no rigged model at {0}: rig {1} first".format(said["animated"], thing.FileOf("game_model")))
-    made = thing.PathOf("game_model")
-    if os.path.isfile(made) and os.path.getmtime(animated) < os.path.getmtime(made):
-        raise PipelineError("{0} is older than the game's model ({1}): it was rigged of another model; rig it "
-                            "again".format(said["animated"], thing.FileOf("game_model")))
-    return {"rigged": said["animated"], "bytes": os.path.getsize(animated)}
-
-
 # ---- place: the game's model into the game's assets; the scene is placed by hand, in an editor
 def Place(thing, dry_run=False, **unused):
     source, target = thing.PathOf("game_model"), thing.PathOf("asset")
@@ -692,7 +670,7 @@ CHARACTER_FRONTS = ("+x", "-x", "+z", "-z")
 
 
 def PlaceCharacter(thing, dry_run):
-    """A character's model for the game (Sands' G88 e): made of the rigged one (Rig) by the project's character tool
+    """A character's model for the game (Sands' G88 e): made of the rigged one by the project's character tool
     (modelling.json's "character"). object.json's "character" says which file the rig wrote ("animated", in the
     project), the figure's height in metres, the way it faces as rigged ("front", +x unless said) and the tool's
     other "options"; a rig older than the game's model is refused, since it was made of another model."""
@@ -724,13 +702,9 @@ def PlaceCharacter(thing, dry_run):
     if not dry_run:
         if not os.path.isfile(tool):
             raise PipelineError("no character tool at {0}: modelling.json's \"character\" names it".format(tool))
-        if not os.path.isfile(animated):
-            raise PipelineError("no rigged model at {0}: rig {1} first".format(
-                said["animated"], thing.FileOf("game_model")))
-        made = thing.PathOf("game_model")
-        if os.path.isfile(made) and os.path.getmtime(animated) < os.path.getmtime(made):
-            raise PipelineError("{0} is older than the game's model ({1}): it was rigged of another model; rig it "
-                                "again".format(said["animated"], thing.FileOf("game_model")))
+        problem = thing.RigProblem()
+        if problem:
+            raise PipelineError(problem)
     name = asset[len(prefix):-len(".glb")]
     target = thing.PathOf("asset")
     before = os.path.getmtime(target) if os.path.isfile(target) else None
@@ -748,4 +722,4 @@ def PlaceCharacter(thing, dry_run):
 
 
 RUNNERS = {"brief": Brief, "look": Look, "views": Views, "build": Build, "review": Review,
-           "game": Game, "rig": Rig, "place": Place}
+           "game": Game, "place": Place}

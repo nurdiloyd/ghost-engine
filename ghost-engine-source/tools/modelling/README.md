@@ -80,7 +80,7 @@ with it.
 | `vehicle` | `vehicle-<model>-body.glb` and its parts | `place_vehicle.py`: the parts the game's rig draws and `vehicle-<model>.rig.json` | `"rig"`, `"wheels"` |
 | `building` | as a prop's | as a prop's; `place_model` puts it loose, each part with its body and its walls' boxes (its kind's `"place"`) | `"wall"` on a part |
 | `tool` | `tool-<slug>.glb` | `place_tool.py`: turned as the game holds it, and `tool-<slug>.hold.json` | `"hold"` |
-| `character` | `character-<slug>.glb` | the project's character tool, of the model the project's rig made of the game's (its `rig` step) | `"character"` |
+| `character` | `character-<slug>.glb` | the project's character tool, of the model the project's rig made of the game's ("A character placed", below) | `"character"` |
 
 Every kind passes through these steps; `test_pipeline.py`'s
 `test_each_kind_goes_from_its_brief_to_its_place` walks one of each to
@@ -93,8 +93,7 @@ its place step (Sands' G88 f).
 | views | the look from up to three other sides, those that matter for the object ("The sheet's views", below): one Nano Banana edit of it at 4K, each view cut out of it (`views/<view>.jpg`) | a check |
 | build | the build script at full detail, the wear baked to colour, normal, ORM, exported (`{drafts}/build/`); a part of a set with joints is told them (`--match`, below); a set's puts its parts' models together | its numbers: n-gons, its maps, its materials, a vehicle's wheels, a part's joints |
 | review | the model beside the look, turned as the look is (`review-look.jpg`), and beside the views (`review.jpg`); a part has none, its set is reviewed whole | **the user's words** |
-| game | the model the game draws (`{drafts}/optimize/`), laid beside the full one (`optimize.jpg`): the full model as it is, or, when `object.json`'s `"budget"` asks for one of so many triangles, the build script again with `--budget`, its maps baked from the full model; a set's is its parts' | its numbers (n-gons, maps, materials), then a check |
-| rig | a character's only: the game's model rigged and animated by the project's rig, outside the pipeline ("A character placed", below) | its numbers: the rigged model is there and made of the game's model as it is now |
+| game | the model the game draws (`{drafts}/optimize/`), laid beside the full one (`optimize.jpg`): the full model as it is, or, when `object.json`'s `"budget"` asks for one of so many triangles, the build script again with `--budget`, its maps baked from the full model; a set's is its parts'; a character's is then rigged and animated by the project's rig, outside the pipeline ("A character placed", below) | its numbers (n-gons, maps, materials), then a check, which a character's takes only once its rigged model is there and made of the game's model as it is now |
 | place | the game's model copied into the project's models, finished: putting it in the scene is the AI's, in the chat (`place_model`; the engine's D64) | **the user's words**; a part's, its numbers |
 
 The user is asked three times: for the look, for the model, and for the
@@ -103,8 +102,7 @@ at what was made and passes it itself, saying what it looked at and what
 it saw (`check <name> <step> --why "..."`); it passes nothing that is the
 user's. The rest pass on their numbers.
 
-An object has only the steps it needs: only a character is rigged, and a
-set's build puts its parts together. A part has its set's
+A set's build puts its parts together. A part has its set's
 brief, its look is a cut of its set's, and the user passes its set, not
 the part ("Sets", below).
 
@@ -537,7 +535,7 @@ A character (Sands' people) is built and baked as a prop is; then its game's mod
 is rigged and animated outside the pipeline, by the project's rig (Sands
 rigs it by Tripo's API, `tools/art/tripo.py` rig-check, rig and
 retarget, each animation the user's choice and each task billed), so no
-run of the pipeline spends. The `rig` step passes once the rigged model
+run of the pipeline spends. Its game step is checked once the rigged model
 is there and no older than the game's. The place step of a `"kind": "character"`
 makes the game's model of that rigged one with the project's character
 tool, which `modelling.json`'s `"character"` names (Sands':
