@@ -1192,9 +1192,7 @@ class Object:
         state, dry_run = self.StateOf(name), options.get("dry_run")
         wanted = [make for make in makes if self.IsDrawn(make) == bool(spend)]
         if not wanted:
-            raise PipelineError("{0}'s {1} draws nothing: {2}".format(
-                self.name, name, "the views are its parts', drawn by each one's own run ({0})".format(
-                    ", ".join(self.Parts())) if self.IsSet() and name == "model" else "run it without --spend"))
+            raise PipelineError("{0}'s {1} draws nothing: run it without --spend".format(self.name, name))
         again, ran = bool(spend) or not self.Unmade(wanted), []
         for make in wanted:
             if not again and not self.Unmade([make]):

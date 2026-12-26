@@ -661,13 +661,13 @@ class SetTests(unittest.TestCase):
         # One part, itself: its own views are drawn, and it is built from them.
         whole = Object.Load("yard", self.root)
         self.assertEqual((whole.IsDrawn("views"), whole.Makes("model")[:2]), (True, ["views", "build"]))
-        # Of several, none are drawn of the whole: each part's own are.
+        # Of several, each part's own are.
         self.Part()
         whole = Object.Load("yard", self.root)
         self.assertNotIn("views", whole.Makes("model"))
         with self.assertRaises(PipelineError) as refused:
             whole.Run("model", tools.Runners(), spend=True)
-        self.assertIn("the views are its parts', drawn by each one's own run (yard_shed)", str(refused.exception))
+        self.assertIn("yard's model draws nothing", str(refused.exception))
         self.Drawn("yard_shed", tools)
         Object.Load("yard_shed", self.root).Run("model", tools.Runners())
         Object.Load("yard", self.root).Run("model", tools.Runners())
