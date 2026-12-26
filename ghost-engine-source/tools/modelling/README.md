@@ -533,8 +533,7 @@ again after a re-export).
 
 ## A character placed
 
-A character (Sands' people) is built and baked as a prop is, the whole
-figure standing in an A-pose, its hands open; then its game's model
+A character (Sands' people) is built and baked as a prop is; then its game's model
 is rigged and animated outside the pipeline, by the project's rig (Sands
 rigs it by Tripo's API, `tools/art/tripo.py` rig-check, rig and
 retarget, each animation the user's choice and each task billed), so no

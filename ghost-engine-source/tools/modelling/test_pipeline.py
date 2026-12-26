@@ -1910,7 +1910,6 @@ class KindTests(unittest.TestCase):
                               kind="character")
         said = Sheet(clerk)
         self.assertIn("a finished figure of a game character, to be rigged and animated", said)
-        self.assertIn("A-pose", said)
         self.assertIn("Nothing else in frame: no other figures,", said)
         self.assertNotIn("piece of equipment", said)
         self.assertNotIn("no people", said)
@@ -2010,13 +2009,13 @@ class KindTests(unittest.TestCase):
             with self.assertRaises(PipelineError, msg=json.dumps(said)):
                 runners.PlaceCharacter(clerk, dry_run=True)
         clerk.data["character"] = {"animated": "art/clerk/animated.glb", "height": 1.75, "front": "-z",
-                                   "options": ["--headwear-colour", "0F6B45"]}
+                                   "options": ["--drop-clips", "walk"]}
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed):
             self.assertEqual(runners.Place(clerk, dry_run=True), {})
         said = printed.getvalue()
         for word in ("character.py", "--name clerk", "--height 1.75", "--front -z",
-                     "--headwear-colour 0F6B45", os.path.join(self.root, "art", "clerk", "animated.glb")):
+                     "--drop-clips walk", os.path.join(self.root, "art", "clerk", "animated.glb")):
             self.assertIn(word, said)
         Write(self.root, "art/character.py")
         with self.assertRaises(PipelineError) as raised:

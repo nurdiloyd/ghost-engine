@@ -129,14 +129,12 @@ DEFAULT_IDEAS_TAKE = ("This is one of several takes on the same brief: make it a
 
 
 # What the sheet asks an object to be made as and what else may stand in its frame, by its kind (a part's are its
-# set's): a prop is a working piece of equipment with no people near it; a character is a figure, standing as it
-# will be rigged, and its parts are pieces of it (Sands' D251, the Sand Officer's sheet).
+# set's): a prop is a working piece of equipment with no people near it; a character is a figure, and its parts
+# are pieces of it (Sands' D251, the Sand Officer's sheet).
 SHEET_SAYS = {
     "prop": {"made": "made as a real, working piece of equipment.",
              "alone": "no people, no floor, no sand, no other objects."},
-    "character": {"made": "made as a finished figure of a game character, to be rigged and animated; where the "
-                          "whole figure is shown it stands in an A-pose, its arms held well out from its sides, its "
-                          "hands open with the fingers apart.",
+    "character": {"made": "made as a finished figure of a game character, to be rigged and animated.",
                   "alone": "no other figures, no floor, no sand, no other objects."},
 }
 
