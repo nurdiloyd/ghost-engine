@@ -9489,6 +9489,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         sea.view = viewMatrix;
         sea.projection = projection;
         sea.sunDirection = light.sunDirection;
+        sea.exposure = light.exposure;
         // The haze as the frame has it: none while the air is on (E89).
         if (frameHazeAndClouds.hasHaze)
         {

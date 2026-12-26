@@ -48,6 +48,14 @@ namespace
     constexpr int kPostGroundUnit = 3;
     // The light's own samples, which the last pass reads.
     constexpr int kPostLightUnit = 4;
+    // The sky's cube, and the light the sea takes of the sky (kSeaSkyShader):
+    // past the scene's own units, which stay bound through the sea's pass.
+    constexpr int kPostSkyUnit = 22;
+    constexpr int kPostSeaSkyUnit = 23;
+    // The places that light is read at, a pixel for each, and what is read:
+    // the sky's light, and what stands there.
+    constexpr int kSeaSkyPlaces = 24;
+    constexpr int kSeaSkyRows = 2;
     // What is brought into the bloom: a pixel whose luminance, as the screen
     // shows it, reaches past kBloomFrom, all of it at 1.
     constexpr float kBloomFrom = 0.82f;
@@ -1171,6 +1179,201 @@ void main()
 }
 )GLSL";
 
+    // The sky's light the whole water takes, read off the frame before the sea
+    // is drawn, into a picture with a pixel for each place it is read at: 8
+    // along the frame's top and 16 just over the horizon. A pixel holds the
+    // light there and how much it counts beside its row's others. What stands
+    // before the sky at a place is looked past, to the sky round it. Taken as
+    // it stood there, a balloon or a sail that came to the frame's edge was the
+    // sky, and the whole sea flashed its colour. The pixel over it holds what
+    // stands at the place, be it the sky or not.
+    const char* kSeaSkyShader = R"GLSL(#version 330 core
+uniform sampler2D u_color;
+uniform sampler2D u_depth;
+uniform samplerCube u_sky;
+uniform int u_hasSky;
+uniform float u_exposure;
+uniform float u_depthEmpty;
+uniform vec2 u_targetSize;
+uniform vec2 u_lens;
+uniform mat4 u_viewToWorld;
+uniform vec3 u_sunDirection;
+out vec4 FragColor;
+
+const float TOP = 0.975;
+// How many looks go out from a covered place to each side, how much farther
+// along its row than up and down, the sky's light being more alike there, and
+// what the sky's own cube weighs beside them: as much as all of them past an
+// edge a tenth of the picture's height away.
+const int LOOKS = 64;
+const float ALONG = 3.0;
+const float CUBE_WEIGHT = 2.2;
+
+// The way out of the eye through a place of the picture, in the world.
+vec3 WayThrough(vec2 place)
+{
+    return normalize(mat3(u_viewToWorld) * vec3((place * 2.0 - 1.0) / u_lens, -1.0));
+}
+
+bool IsEmpty(ivec2 pixel)
+{
+    return (texelFetch(u_depth, pixel, 0).r - u_depthEmpty) * (u_depthEmpty * 2.0 - 1.0) >= 0.0;
+}
+
+// Where the way so many radians over the horizon is in a column of the
+// picture, up from its bottom: past 1 with the horizon over the picture's
+// top, under 0 with it under its bottom.
+float HorizonIn(float across, float radiansOver)
+{
+    vec3 up = vec3(u_viewToWorld[0][1], max(u_viewToWorld[1][1], 1.0e-3), u_viewToWorld[2][1]);
+    float side = (across * 2.0 - 1.0) / u_lens.x;
+    float height = (up.z - up.x * side) / up.y;
+    height += radiansOver * sqrt(side * side + height * height + 1.0) / up.y;
+    return height * u_lens.y * 0.5 + 0.5;
+}
+
+// The sky's light at a place of the picture, false where something stands
+// there, the sun's disk (half a degree across) among it, and under the
+// horizon, where what is empty is no sky and is dark. All of a small cross
+// round the place has to be empty: a pixel on a lamp's edge is empty by its
+// depth and holds the lamp's light. A place far brighter than all the
+// cross's ends is a star's, and is held to what is round it.
+bool SkyAt(vec2 place, out vec3 light)
+{
+    ivec2 pixel = clamp(ivec2(place * u_targetSize), ivec2(3), ivec2(u_targetSize) - 4);
+    light = vec3(0.0);
+    if (place.y < HorizonIn(place.x, 0.004) || !IsEmpty(pixel) ||
+        dot(WayThrough(place), u_sunDirection) > 0.99995)
+    {
+        return false;
+    }
+    const ivec2 arms[4] = ivec2[](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+    vec3 brightest = vec3(0.0);
+    int open = 0;
+    for (int arm = 0; arm < 4; arm++)
+    {
+        brightest = max(brightest, texelFetch(u_color, pixel + 3 * arms[arm], 0).rgb);
+        open += (IsEmpty(pixel + arms[arm]) ? 1 : 0) + (IsEmpty(pixel + 3 * arms[arm]) ? 1 : 0);
+    }
+    light = min(texelFetch(u_color, pixel, 0).rgb, 1.25 * brightest);
+    return open == 8;
+}
+
+// What the sky's cube (UpdateSkyCube) holds toward a way, as the picture takes
+// light: the sky without its clouds, its stars and its sun's disk. No lower
+// than one of its texels over the horizon, where they go over to the ground;
+// and never none, for the picture's light is told by it.
+vec3 CubeAt(vec3 way)
+{
+    vec3 light = textureLod(u_sky, vec3(way.x, max(way.y, 0.04), way.z), 0.0).rgb;
+    return max(light * u_exposure, vec3(1.0e-6));
+}
+
+// How high in the picture a row runs at a place across it: along the top, or
+// just over the horizon.
+float RowAt(float across, bool isTop)
+{
+    return isTop ? TOP : clamp(HorizonIn(across, 0.02), 0.001, TOP);
+}
+
+// Adds a look at the sky to a sum of them: how far the picture is off the
+// sky's cube there, its clouds, or the light itself where the sky has none.
+void Look(vec2 place, float weight, inout vec4 sum)
+{
+    vec3 light;
+    bool isInPicture = place.x > 0.0 && place.x < 1.0 && place.y > 0.0 && place.y < 1.0;
+    if (isInPicture && SkyAt(place, light))
+    {
+        vec3 seen = (u_hasSky == 0) ? light : light / CubeAt(WayThrough(place));
+        sum += vec4(seen, 1.0) * weight;
+    }
+}
+
+// The sky's light in a row at a place across it, and how much it counts.
+vec4 SkyIn(float across, bool isTop)
+{
+    vec2 place = vec2(across, RowAt(across, isTop));
+    vec3 light;
+    if (SkyAt(place, light))
+    {
+        return vec4(light, 1.0);
+    }
+    // Looks along the row and up and down from it, close by the place and then
+    // ever wider apart, each worth less the farther it is, and at other
+    // distances from every place of the row: a thing's edge goes over them one
+    // by one, be it straight along the whole row, and the light goes on with it
+    // and does not jump.
+    float first = 0.1 + 0.9 * fract(4.944 * across);
+    vec4 sum = vec4(0.0);
+    for (int look = 0; look < LOOKS; look++)
+    {
+        float reach = (float(look) + first) / float(LOOKS);
+        float away = reach * reach;
+        float aside = ALONG * away * u_lens.x / u_lens.y;
+        float weight = 1.0 / (away * float(LOOKS));
+        Look(vec2(across - aside, RowAt(across - aside, isTop)), weight, sum);
+        Look(vec2(across + aside, RowAt(across + aside, isTop)), weight, sum);
+        Look(vec2(across, place.y + away), weight, sum);
+        Look(vec2(across, place.y - away), weight, sum);
+    }
+    // A sky with no cube: the light round the place, counting by how much sky
+    // there is.
+    if (u_hasSky == 0)
+    {
+        return sum / (sum.a + CUBE_WEIGHT);
+    }
+    // With the horizon over the picture its top is water too, and stands for
+    // the sky that water mirrors; the horizon's own row is the sky at it still.
+    vec3 way = WayThrough(place);
+    way.y = isTop ? abs(way.y) : way.y;
+    return vec4(CubeAt(way) * (sum.rgb + CUBE_WEIGHT) / (sum.a + CUBE_WEIGHT), 1.0);
+}
+
+void main()
+{
+    int place = int(gl_FragCoord.x);
+    bool isTop = place < 8;
+    float across = isTop ? 0.06 + 0.125 * float(place) : 0.03 + 0.06 * float(place - 8);
+    FragColor = (gl_FragCoord.y < 1.0) ? SkyIn(across, isTop) : texture(u_color, vec2(across, RowAt(across, isTop)));
+}
+)GLSL";
+
+    // The sea's triangle, and the light of the sky at the picture's top and
+    // over the horizon (kSeaSkyShader), the horizon's no brighter than the
+    // water shows any light of the sky.
+    const char* kSeaVertexShader = R"GLSL(#version 330 core
+uniform sampler2D u_seaSky;
+flat out vec3 v_skyTop;
+flat out vec3 v_skyHorizon;
+flat out vec3 v_brightest;
+
+// A row's light, the mean of its places, none brighter than `most`. With
+// hardly any sky in a picture whose sky has no cube it goes over to what
+// stands in the row, all there is for the water to mirror.
+vec3 LightOf(int first, int end, vec3 most)
+{
+    vec4 sky = vec4(0.0);
+    vec3 standing = vec3(0.0);
+    for (int place = first; place < end; place++)
+    {
+        vec4 light = texelFetch(u_seaSky, ivec2(place, 0), 0);
+        sky += vec4(min(light.rgb, most * light.a), light.a);
+        standing += min(texelFetch(u_seaSky, ivec2(place, 1), 0).rgb, most);
+    }
+    float count = float(end - first);
+    return mix(standing / count, sky.rgb / max(sky.a, 1.0e-6), smoothstep(0.0, 0.02, sky.a / count));
+}
+
+void main()
+{
+    vec2 corners[3] = vec2[](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+    gl_Position = vec4(corners[gl_VertexID], 0.0, 1.0);
+    v_skyTop = LightOf(0, 8, vec3(1.0e6));
+    v_brightest = 1.6 * v_skyTop + vec3(0.05);
+    v_skyHorizon = LightOf(8, 24, v_brightest);
+}
+)GLSL";
+
     // The sea (E90 b). A pixel's ray from the eye meets the sea's level (a
     // plane without end) at `t`; where the frame's depth holds ground nearer
     // than that, or the eye is under the level, or the ray looks up, the
@@ -1207,6 +1410,9 @@ uniform float u_reflection;
 uniform float u_hazeAmount;
 uniform float u_hazeStart;
 uniform float u_hazeDistance;
+flat in vec3 v_skyTop;
+flat in vec3 v_skyHorizon;
+flat in vec3 v_brightest;
 out vec4 FragColor;
 
 float SeaHash(vec2 cell)
@@ -1274,23 +1480,11 @@ vec2 PlaceToward(vec3 eye, vec3 way)
     return clip.xy / clip.w * 0.5 + 0.5;
 }
 
-// The picture's top across its whole width: what stands for the sky over
-// what the picture holds, the same for every column.
-vec3 TopOfPicture()
-{
-    vec3 sum = vec3(0.0);
-    for (int tap = 0; tap < 8; tap++)
-    {
-        sum += texture(u_color, vec2(0.06 + 0.125 * float(tap), 0.975)).rgb;
-    }
-    return sum / 8.0;
-}
-
 // The frame's colour about a place, over a spread, wider across than up,
 // each tap no brighter than `brightest` (the sun's disk is the glitter's,
 // not a reflection read off the frame): where the spread nears the
-// picture's top, going over to its top's colour before any tap reaches it,
-// so no column of the water reads its own column of the sky.
+// picture's top, going over to the sky's colour there before any tap reaches
+// it, so no column of the water reads its own column of the sky.
 vec3 SpreadAt(vec2 centre, vec2 spread, vec3 brightest)
 {
     vec3 sum = vec3(0.0);
@@ -1310,7 +1504,7 @@ vec3 SpreadAt(vec2 centre, vec2 spread, vec3 brightest)
     }
     vec3 seen = sum / weights;
     float over = smoothstep(0.8, 0.95, centre.y + spread.y);
-    return (over > 0.0) ? mix(seen, min(TopOfPicture(), brightest), over) : seen;
+    return mix(seen, min(v_skyTop, brightest), over);
 }
 
 // What rough water reflects toward a way: the picture there read over a
@@ -1346,18 +1540,10 @@ void main()
     vec2 slope = SeaSlope(surface.xz, fade);
     vec3 normal = normalize(vec3(-slope.x, 1.0, -slope.y));
     // The light the sky gives over the horizon, the water's colours its
-    // shares.
-    // Read wide across, so a cloud by the horizon does not stripe the sea.
-    vec3 brightest = 1.6 * TopOfPicture() + vec3(0.05);
+    // shares: the whole horizon's for the most, so a cloud by it does not
+    // stripe the sea, and a little of what is over the pixel's own.
     vec2 horizonPlace = PlaceToward(eye, normalize(vec3(ray.x, 0.02, ray.z)));
-    vec3 horizonWide = vec3(0.0);
-    for (int tap = 0; tap < 16; tap++)
-    {
-        vec2 at = clamp(vec2(0.03 + 0.06 * float(tap), horizonPlace.y), vec2(0.001), vec2(0.999));
-        horizonWide += min(texture(u_color, at).rgb, brightest);
-    }
-    horizonWide /= 16.0;
-    vec3 horizonSky = mix(horizonWide, SpreadAt(horizonPlace, vec2(0.15, 0.004), brightest), 0.3);
+    vec3 horizonSky = mix(v_skyHorizon, SpreadAt(horizonPlace, vec2(0.15, 0.004), v_brightest), 0.3);
     float skyLight = dot(horizonSky, vec3(0.2126, 0.7152, 0.0722));
     // Seen through: the seabed the frame drew, through as much water as the
     // ray goes, toward the deep, tinted by the shallow's colour first.
@@ -1376,7 +1562,7 @@ void main()
     reflected.y = max(reflected.y, 0.03);
     float facing = max(clamp(dot(-ray, normal), 0.0, 1.0), 0.18 * fade);
     float fresnel = u_reflection * (0.02 + 0.98 * pow(1.0 - facing, 5.0));
-    vec3 mirrored = ReflectedToward(eye, normalize(reflected), fade, brightest);
+    vec3 mirrored = ReflectedToward(eye, normalize(reflected), fade, v_brightest);
     vec3 water = mix(body, mirrored, fresnel);
     // The sun's glitter, while it is up.
     // Near, off each wave's own slope; far off, where the waves are under a
@@ -2297,7 +2483,8 @@ void SceneRenderer::ReleasePost()
     dustShadow.Release();
     ReleaseSkyCube();
     for (GLuint* program : {&postDownProgram, &postUpProgram, &postCompositeProgram, &postBlurProgram, &mirageProgram,
-                            &seaProgram, &uncoveredProgram, &contactProgram, &contactBlurProgram, &airProgram})
+                            &seaProgram, &seaSkyProgram, &uncoveredProgram, &contactProgram, &contactBlurProgram,
+                            &airProgram})
     {
         if (*program != 0)
         {
@@ -2311,6 +2498,13 @@ void SceneRenderer::ReleasePost()
         glDeleteFramebuffers(1, &contactFramebuffer);
         contactTexture = 0;
         contactFramebuffer = 0;
+    }
+    if (seaSkyTexture != 0)
+    {
+        glDeleteTextures(1, &seaSkyTexture);
+        glDeleteFramebuffers(1, &seaSkyFramebuffer);
+        seaSkyTexture = 0;
+        seaSkyFramebuffer = 0;
     }
     if (postVertexArray != 0)
     {
@@ -2349,11 +2543,12 @@ void SceneRenderer::DrawSea(int targetWidth, int targetHeight, const SeaFrame& f
         // The air's sums (E89) after its #version line.
         std::string source = kSeaShader;
         source.insert(source.find('\n') + 1, AirGlsl());
-        seaProgram = GLProgram::LinkProgramOrNone(kPostVertexShader, source.c_str(), "SceneRenderer/sea");
-        if (seaProgram == 0)
+        seaProgram = GLProgram::LinkProgramOrNone(kSeaVertexShader, source.c_str(), "SceneRenderer/sea");
+        seaSkyProgram = GLProgram::LinkProgramOrNone(kPostVertexShader, kSeaSkyShader, "SceneRenderer/sea-sky");
+        if (seaProgram == 0 || seaSkyProgram == 0)
         {
             hasSeaProgramFailed = true;
-            LogService::Log("[SceneRenderer] The sea's program did not link; no sea is drawn.");
+            LogService::Log("[SceneRenderer] The sea's programs did not link; no sea is drawn.");
             return;
         }
     }
@@ -2366,6 +2561,10 @@ void SceneRenderer::DrawSea(int targetWidth, int targetHeight, const SeaFrame& f
     if (!EnsurePostResources(targetWidth, targetHeight) || !EnsurePuffDepth(targetWidth, targetHeight))
     {
         return;
+    }
+    if (seaSkyTexture == 0)
+    {
+        seaSkyTexture = MakeLevel(GL_RGBA16F, kSeaSkyPlaces, kSeaSkyRows, seaSkyFramebuffer);
     }
 
     GLint previousProgram = 0;
@@ -2390,33 +2589,58 @@ void SceneRenderer::DrawSea(int targetWidth, int targetHeight, const SeaFrame& f
                                                                   : GL_DEPTH_BUFFER_BIT;
     glBlitFramebuffer(0, 0, targetWidth, targetHeight, 0, 0, targetWidth, targetHeight, copied, GL_NEAREST);
 
-    // Written over the target where the sea lies, its colour and its depth,
-    // every sample of a pixel alike; everywhere else it is left as drawn.
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(drawFramebuffer));
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(readFramebuffer));
-    glViewport(0, 0, targetWidth, targetHeight);
     glDisable(GL_BLEND);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_ALWAYS);
     glDepthMask(GL_TRUE);
     glDisable(GL_CULL_FACE);
     glDisable(GL_SCISSOR_TEST);
-    glUseProgram(seaProgram);
+    glBindVertexArray(postVertexArray);
+    glActiveTexture(GL_TEXTURE0 + kPostColorUnit);
+    glBindTexture(GL_TEXTURE_2D, postColorTexture);
+    glActiveTexture(GL_TEXTURE0 + kPostDepthUnit);
+    glBindTexture(GL_TEXTURE_2D, puffDepthTexture);
+    glm::mat4 viewToWorld = glm::inverse(frame.view);
+    GLuint program = 0;
     auto location = [&](const char* name)
     {
-        return glGetUniformLocation(seaProgram, name);
+        return glGetUniformLocation(program, name);
     };
-    glUniform1i(location("u_color"), kPostColorUnit);
-    glUniform1i(location("u_depth"), kPostDepthUnit);
-    glUniform2f(location("u_targetSize"), static_cast<float>(targetWidth), static_cast<float>(targetHeight));
+    // Takes a program into use and gives it what both of the sea's read.
+    auto use = [&](GLuint nextProgram)
+    {
+        program = nextProgram;
+        glUseProgram(program);
+        glUniform1i(location("u_color"), kPostColorUnit);
+        glUniform1i(location("u_depth"), kPostDepthUnit);
+        DepthRange::SetUniforms(program);
+        glUniform2f(location("u_targetSize"), static_cast<float>(targetWidth), static_cast<float>(targetHeight));
+        glUniform2f(location("u_lens"), frame.projection[0][0], frame.projection[1][1]);
+        glUniformMatrix4fv(location("u_viewToWorld"), 1, GL_FALSE, glm::value_ptr(viewToWorld));
+        glUniform3fv(location("u_sunDirection"), 1, glm::value_ptr(frame.sunDirection));
+    };
+
+    // The sky's light first, a pixel for each place it is read at.
+    glBindFramebuffer(GL_FRAMEBUFFER, seaSkyFramebuffer);
+    glViewport(0, 0, kSeaSkyPlaces, kSeaSkyRows);
+    use(seaSkyProgram);
+    glUniform1i(location("u_sky"), kPostSkyUnit);
+    glUniform1i(location("u_hasSky"), hasSkyCube ? 1 : 0);
+    glUniform1f(location("u_exposure"), frame.exposure);
+    glActiveTexture(GL_TEXTURE0 + kPostSkyUnit);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, hasSkyCube ? skyCubeTexture : 0);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
+
+    // Then the sea, written over the target where it lies, its colour and its
+    // depth, every sample of a pixel alike; everywhere else it is left as drawn.
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(drawFramebuffer));
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(readFramebuffer));
+    glViewport(0, 0, targetWidth, targetHeight);
+    use(seaProgram);
     glUniform2f(location("u_depthTerms"), frame.projection[2][2], frame.projection[3][2]);
-    DepthRange::SetUniforms(seaProgram);
-    glUniform2f(location("u_lens"), frame.projection[0][0], frame.projection[1][1]);
-    glm::mat4 viewToWorld = glm::inverse(frame.view);
-    glUniformMatrix4fv(location("u_viewToWorld"), 1, GL_FALSE, glm::value_ptr(viewToWorld));
     glm::mat4 worldToClip = frame.projection * frame.view;
     glUniformMatrix4fv(location("u_worldToClip"), 1, GL_FALSE, glm::value_ptr(worldToClip));
-    glUniform3fv(location("u_sunDirection"), 1, glm::value_ptr(frame.sunDirection));
     glUniform1f(location("u_level"), frame.level);
     glUniform3fv(location("u_deep"), 1, glm::value_ptr(frame.deepColor));
     glUniform3fv(location("u_shallow"), 1, glm::value_ptr(frame.shallowColor));
@@ -2431,14 +2655,12 @@ void SceneRenderer::DrawSea(int targetWidth, int targetHeight, const SeaFrame& f
     glUniform1f(location("u_hazeDistance"), frame.hazeDistance);
     // The air (E89), none at the far plane: the sea reaches the horizon.
     UseAirIn(seaProgram);
-    glActiveTexture(GL_TEXTURE0 + kPostColorUnit);
-    glBindTexture(GL_TEXTURE_2D, postColorTexture);
-    glActiveTexture(GL_TEXTURE0 + kPostDepthUnit);
-    glBindTexture(GL_TEXTURE_2D, puffDepthTexture);
-    glBindVertexArray(postVertexArray);
+    glUniform1i(location("u_seaSky"), kPostSeaSkyUnit);
+    glActiveTexture(GL_TEXTURE0 + kPostSeaSkyUnit);
+    glBindTexture(GL_TEXTURE_2D, seaSkyTexture);
     glDrawArrays(GL_TRIANGLES, 0, 3);
 
-    for (int unit : {kPostColorUnit, kPostDepthUnit})
+    for (int unit : {kPostColorUnit, kPostDepthUnit, kPostSeaSkyUnit})
     {
         glActiveTexture(GL_TEXTURE0 + unit);
         glBindTexture(GL_TEXTURE_2D, 0);
