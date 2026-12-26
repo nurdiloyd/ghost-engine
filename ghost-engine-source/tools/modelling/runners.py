@@ -38,8 +38,8 @@ def DrawTool(thing):
 def LogPath(thing, step):
     folder = thing.PathOf("logs")
     os.makedirs(folder, exist_ok=True)
-    # The model step's makes are logged by their own names.
-    runs = thing.StateOf("model" if step in MAKES else step)["runs"]
+    # A step's makes are logged by their own names.
+    runs = thing.StateOf(MAKES[step].step if step in MAKES else step)["runs"]
     return os.path.join(folder, "{0}-{1:02d}.log".format(step, runs))
 
 
@@ -226,6 +226,9 @@ def Views(thing, spend=False, dry_run=False, **unused):
     shutil.copyfile(draft, thing.PathOf("sheet_full"))
     kept = SaveScaled(draft, thing.PathOf("sheet"), half=True)
     CopyRecord(draft, thing.PathOf("sheet"))
+    # The look itself stands beside them: what comes after reads it here.
+    os.makedirs(thing.PathOf("views"), exist_ok=True)
+    shutil.copyfile(thing.PathOf("look"), os.path.join(thing.PathOf("views"), "original.jpg"))
     return {"draft": os.path.basename(draft), "kept": list(kept), "layout": thing.data["sheet_layout"],
             "views": CutViews(thing)}
 
@@ -373,15 +376,9 @@ def Clearance(thing):
 
 
 def Prepare(thing, dry_run=False, **unused):
-    """The model the game draws, once the user has passed the model at full detail: that model as it is, or, when
-    object.json's "budget" says how many triangles its agent wants, its build script run again for them, its maps
-    baked from the full model.  The two are laid side by side (game_review) for the check.  A set's is its parts',
-    and nothing is run."""
-    if thing.IsSet():
-        if dry_run:
-            print("would pass on its parts' game: " + ", ".join(thing.Parts()))
-            return {}
-        return {"parts": thing.Parts()}
+    """The model the game draws: the full one as it is, or, when object.json's "budget" says how many triangles its
+    agent wants, its build script run again for them, its maps baked from the full model.  The two are laid side by
+    side (game_review)."""
     if not thing.data.get("budget"):
         if dry_run:
             print("would take {0} as {1}".format(thing.FileOf("assembled_model"), thing.FileOf("game_model")))
@@ -476,7 +473,7 @@ def BesideLook(thing, model, angles, dry_run=False):
     """The look and the model side by side (review_look), the model turned as its agent says (run model --angle),
     else as it was the last time, else to its front quarter.  Answers the angles."""
     angles = angles or thing.StateOf("model").get("numbers", {}).get("angles") or [[-35.0, 15.0]]
-    command = [sys.executable, "-I", project.Tool("beside.py"), "--model", model, "--look", thing.PathOf("look"),
+    command = [sys.executable, "-I", project.Tool("beside.py"), "--model", model, "--look", thing.PathOf("original"),
                "--out", thing.PathOf("review_look"), "--blender", Blender(thing.root)]
     for angle in angles:
         command += ["--angle"] + [repr(float(value)) for value in angle]
@@ -720,6 +717,6 @@ def PlaceCharacter(thing, dry_run):
     return {"bytes": os.path.getsize(target), "rigged": said["animated"]}
 
 
-# Each step's tool; the model step's three, by what each makes (core.MAKES).
+# Each step's tool; the design's and the model's, by what each makes (core.MAKES).
 RUNNERS = {"brief": Brief, "look": Look, "views": Views, "build": Build, "review": Review,
            "prepare": Prepare, "place": Place}
