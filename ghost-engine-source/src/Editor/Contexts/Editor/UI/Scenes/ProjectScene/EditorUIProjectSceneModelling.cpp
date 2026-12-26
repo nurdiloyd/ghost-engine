@@ -404,7 +404,7 @@ namespace
     }
 
     // The pipeline's steps, in order (core.STEPS), for the commands' schemas.
-    const std::vector<std::string> ModelSteps = {"brief",  "look", "views", "build", "assemble",
+    const std::vector<std::string> ModelSteps = {"brief",  "look", "views", "build",
                                                  "review", "game", "rig",   "place"};
 
     nlohmann::json StepProperty(const std::string& description)
@@ -902,7 +902,7 @@ namespace
         shownModels.clear();
     }
 
-    // The model the object's build wrote (a set's, its assembling), from its
+    // The model the object's build wrote (a set's, its parts put together), from its
     // status: the file in the project, or empty with why.
     std::filesystem::path BuiltModel(const std::string& projectDirectory, const std::string& object,
                                      const nlohmann::json& status, std::string& outProblem)
@@ -910,7 +910,7 @@ namespace
         for (const nlohmann::json& step : status.value("steps", nlohmann::json::array()))
         {
             std::string name = step.value("step", std::string());
-            if (name != "build" && name != "assemble")
+            if (name != "build")
             {
                 continue;
             }
@@ -2216,7 +2216,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         "map beside its node, as a click on the node does (\"\" shuts it, as Escape, a click on the node "
         "again or on the map outside it do); both put away a new object's or part's form being filled, which opens "
         "in a card beside + New or the look's node. It is drawn in the Scene view only. A step with a model (build, "
-        "assemble, review, game, place) shows it on the model stage, the Scene view at the card's top, turned and zoomed there "
+        "review, game, place) shows it on the model stage, the Scene view at the card's top, turned and zoomed there "
         "as in the viewport; stage lays it over the map with the card at the window's right (\"map\") or puts it "
         "back (\"card\"), as its button does and Escape puts it back; choosing an object or a step puts it back "
         "too. wire draws its triangles' edges over the model and textures false draws it in one plain grey, as the stage's "
@@ -2224,7 +2224,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         "it, as a click on it does (\"\" or Escape shuts it); "
         "review shows the review's sheet and model wiped, blended or alone, wipe "
         "where its line stands. parts true shows the chosen set's parts as boxes in its step map's place, as a "
-        "double click on its assemble step's box does (false, Escape or the top bar's path go back); enter goes into "
+        "double click on its build step's box does (false, Escape or the top bar's path go back); enter goes into "
         "one (D42), as a click on its box does: the part chosen, its steps shown; leave, as Escape there does, comes "
         "back to the map of the set's parts as it was zoomed and moved. graphSelected chooses boxes together, as a "
         "rectangle drawn on the map does, for move_graph_node's places. "
@@ -3538,9 +3538,9 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
         {
             wrapped(why, textX, textWidth, smallScale, Theme::TextGray);
         }
-        // What a set's step waits for in its parts: its assembling, each
-        // part's review; its game, each part's game.
-        std::string partsStep = stepName == "assemble" ? "review" : (stepName == "game" ? "game" : "");
+        // What a set's step waits for in its parts: its build, each
+        // part's build; its game, each part's game.
+        std::string partsStep = stepName == "build" ? "build" : (stepName == "game" ? "game" : "");
         if (!partsStep.empty() && detail.contains("part_rows") && detail["part_rows"].is_array() &&
             !detail["part_rows"].empty())
         {
@@ -3562,7 +3562,7 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
             y += 6.0f;
             line(std::to_string(through) + " of " + std::to_string(parts.size()) +
                      (parts.size() == 1 ? " part " : " parts ") +
-                     (stepName == "assemble" ? "built and checked" : "cut for the game"),
+                     (stepName == "build" ? "built" : "cut for the game"),
                  textX, smallScale, Theme::TextLightGray);
             for (const nlohmann::json& part : parts)
             {
@@ -4661,8 +4661,7 @@ void EditorUIProjectScene::UpdateModellingView()
     nlohmann::json size = nlohmann::json::array();
     const std::string& step = modelling.chosenStep;
     if (canShow && modelling.hasDetail && StringOf(modelling.detail, "name") == modelling.chosenObject &&
-        (step == "build" || step == "assemble" || step == "review" || step == "game" || step == "rig" ||
-         step == "place"))
+        (step == "build" || step == "review" || step == "game" || step == "rig" || step == "place"))
     {
         std::string root = StringOf(modelling.detail.value("where", nlohmann::json::object()), "root");
         // The place step's own model once placed, else the game's it places.

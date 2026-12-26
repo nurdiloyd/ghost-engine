@@ -729,13 +729,13 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
     };
     if (isLookAlone)
     {
-        // The look beside the model from the look's own angle: what the user
+        // The look beside the model: what the user
         // passes the model on, over the word they give.
         nlohmann::json look = fileOf("review_look");
         if (exists(look))
         {
             y += 4.0f;
-            figure(look, "the look on the left, the model from the same angle on the right; a click opens it large");
+            figure(look, "the look on the left, the model on the right; a click opens it large");
         }
         return;
     }
@@ -895,8 +895,7 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
                    Overlay::Wipe);
         }
     }
-    else if (stepName == "build" || stepName == "assemble" || stepName == "game" || stepName == "rig" ||
-             stepName == "place")
+    else if (stepName == "build" || stepName == "game" || stepName == "rig" || stepName == "place")
     {
         // Its model stands on the model stage at the card's top while the
         // step is shown (UpdateModellingView, M4 d, D8; project-flow.md M5 c),
