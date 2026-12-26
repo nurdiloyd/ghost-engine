@@ -877,7 +877,6 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
             buttons({{"open", {{"kind", "picture"}, {"picture", TextOf(sheet, "path")}}}});
             figure(sheet, "");
         }
-        figure(fileOf("closeups"), "a closer look at what the views do not say");
     }
     else if (stepName == "review")
     {
@@ -895,7 +894,6 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
                            "sheet",
                    Overlay::Wipe);
         }
-        figure(fileOf("review_close"), "each close-up beside the model from its camera");
     }
     else if (stepName == "build" || stepName == "assemble" || stepName == "game" || stepName == "rig" ||
              stepName == "place")
@@ -951,8 +949,7 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
         }
         if (stepName == "game")
         {
-            figure(fileOf("game_review"), "the full model on the left, the one cut to its budget for the game on the "
-                                          "right");
+            figure(fileOf("game_review"), "the full model on the left, the one the game draws on the right");
         }
         if (stepName == "place")
         {
@@ -1184,7 +1181,6 @@ void EditorUIProjectScene::DrawModellingPicture(const ModellingPanel::Line& laid
                     modelling.formLong.clear();
                     modelling.formDeep.clear();
                     modelling.formHigh.clear();
-                    modelling.formBudget = "3000";
                     modelling.pressProblem.clear();
                     modelling.pressVersion++;
                     BendGUI::FocusInput(modelling.formName);

@@ -4,7 +4,7 @@ The build of an object with a recipe.json is combine.py's (combined-modelling.md
 Each runner takes the object and its options and answers the numbers the step keeps; what it writes are the
 step's outputs (core.STEPS).  A drawing costs money (the project's drawing tool, modelling.json's "draw": Sands'
 is Gemini's Nano Banana), so what
-draws (the look's ideas, the views, a close-up) refuses without spend=True; dry_run prints the commands and runs
+draws (the look's ideas, the views) refuses without spend=True; dry_run prints the commands and runs
 nothing.  Every run's output goes to a log in the object's drafts, {drafts}/logs/<step>-<run>.log.
 """
 import json
@@ -20,10 +20,8 @@ from core import Object, PipelineError
 IDEA_SIZE, IDEA_ASPECT = "1K", "1:1"          # each candidate look: cheap, many (G82 i); the picked one is the look
 IDEAS_AT_ONCE = 4
 SHEET_SIZE, SHEET_ASPECT = "4K", "16:9"      # the overall sheet, drawn whole at 4K, kept in git at half
-CLOSEUP_SIZE = "1K"                           # each close-up, drawn from its own cut and kept in git at 1024:
-                                              # 2K was only ever in the drafts (the user, for the cost, 2026-12-04)
-CLOSEUP_KEPT = 1024
-CELL, GAP, BACKGROUND = 900, 20, (226, 226, 226)
+VIEW_KEPT = 1024                              # each view cut out of it, at most this long
+GAP, BACKGROUND = 20, (226, 226, 226)
 
 
 def Blender(root=None):
@@ -222,7 +220,7 @@ def Views(thing, spend=False, dry_run=False, **unused):
     kept = SaveScaled(draft, thing.PathOf("sheet"), half=True)
     CopyRecord(draft, thing.PathOf("sheet"))
     return {"draft": os.path.basename(draft), "kept": list(kept), "layout": thing.data["sheet_layout"],
-            "views": CutViews(thing), "views_agree": ViewsAgree(thing)}
+            "views": CutViews(thing)}
 
 
 def CutViews(thing):
@@ -245,104 +243,17 @@ def CutViews(thing):
         area = (max(0, box[0] - margin), max(0, box[1] - margin),
                 min(sheet.width, box[2] + margin), min(sheet.height, box[3] + margin))
         picture = sheet.crop(area)
-        picture.thumbnail((CLOSEUP_KEPT, CLOSEUP_KEPT), Image.LANCZOS)
+        picture.thumbnail((VIEW_KEPT, VIEW_KEPT), Image.LANCZOS)
         picture.save(os.path.join(folder, view + ".jpg"), quality=92)
         cut.append(view)
     return cut
 
 
-def ViewsAgree(thing):
-    """The sizes the sheet's orthographic views must share, held against one another (sheetviews.Agreement,
-    modelling-pipeline.md D13), for nothing, told with the sheet before it is checked.  A sheet whose
-    views cannot be read is told so: the drawing is paid for and kept whatever the check makes of it."""
-    import sheetviews
-    from PIL import Image
-    try:
-        sheet = Image.open(thing.PathOf("sheet_full")).convert("RGB")
-        found = sheetviews.Calibrate(sheet, thing.data["size"], **sheetviews.ReadAs(thing.data))
-    except (SystemExit, ValueError, IndexError) as error:
-        return {"error": str(error) or type(error).__name__, "problems": []}
-    return sheetviews.Agreement(found, thing.data["size"])
-
-
-# ---- a close-up of a part the views do not say, asked for when the build or the review needs one: each panel an
-# edit of its own cut of the views, then laid as one sheet (pipeline.py closeup)
-def ReadSpec(thing):
-    with open(thing.PathOf("closeups_spec"), encoding="utf-8") as file:
-        spec = json.load(file)
-    if not spec.get("panels"):
-        raise PipelineError(thing.FileOf("closeups_spec") + " lists no panels")
-    for panel in spec["panels"]:
-        for key in ("id", "cut", "prompt"):
-            if key not in panel:
-                raise PipelineError("a panel of {0} has no '{1}'".format(thing.FileOf("closeups_spec"), key))
-    return spec
-
-
-def Closeups(thing, spend=False, dry_run=False, only=None):
-    from PIL import Image
-    spec = ReadSpec(thing)
-    panels = spec["panels"]
-    wanted = set(only) if only else None
-    unknown = (wanted or set()) - {panel["id"] for panel in panels}
-    if unknown:
-        raise PipelineError("no panel " + ", ".join(sorted(unknown)))
-    images = os.path.dirname(thing.PathOf("closeups_spec"))
-    drafts = os.path.join(os.path.dirname(thing.PathOf("sheet_full")), "cuts")
-    object_folder = os.path.dirname(thing.PathOf("script"))
-    sheet = Image.open(thing.PathOf("sheet_full")).convert("RGB")
-    drawn = []
-    for panel in panels:
-        kept = os.path.join(images, panel["id"] + ".jpg")
-        if wanted is None and os.path.exists(kept) or wanted is not None and panel["id"] not in wanted:
-            continue
-        NeedsSpend("a close-up", spend, dry_run)
-        cut = os.path.join(images, "cut-" + panel["id"] + ".jpg")
-        x0, y0, x1, y1 = panel["cut"]
-        if not dry_run:
-            sheet.crop((x0, y0, x1, y1)).save(cut, quality=95)
-        draft = NextDraft(drafts, panel["id"])
-        prompt = os.path.join(object_folder, *panel["prompt"].split("/"))
-        if not os.path.exists(prompt):
-            raise PipelineError("panel {0}: its prompt {1} is missing".format(panel["id"], prompt))
-        Draw(thing, "views", cut, prompt, draft, CLOSEUP_SIZE, panel.get("aspect", "1:1"), dry_run)
-        if not dry_run:
-            SaveScaled(draft, kept, longest=CLOSEUP_KEPT)
-            CopyRecord(draft, kept)
-        drawn.append(panel["id"])
-    if dry_run:
-        return {}
-    missing = [panel["id"] for panel in panels if not os.path.exists(os.path.join(images, panel["id"] + ".jpg"))]
-    if missing:
-        raise PipelineError("no picture yet for panel " + ", ".join(missing))
-    LayCloseups(thing, spec)
-    return {"panels": len(panels), "drawn": drawn}
-
-
-def LayCloseups(thing, spec):
-    """The panels in the spec's grid, in its order, each fitted in a square cell."""
-    from PIL import Image
-    panels = spec["panels"]
-    columns = spec.get("grid", [4, 2])[0]
-    rows = -(-len(panels) // columns)
-    images = os.path.dirname(thing.PathOf("closeups_spec"))
-    laid = Image.new("RGB", (columns * CELL + (columns + 1) * GAP, rows * CELL + (rows + 1) * GAP), BACKGROUND)
-    for index, panel in enumerate(panels):
-        picture = Image.open(os.path.join(images, panel["id"] + ".jpg")).convert("RGB")
-        scale = CELL / max(picture.size)
-        picture = picture.resize((round(picture.width * scale), round(picture.height * scale)), Image.LANCZOS)
-        column, row = index % columns, index // columns
-        x = GAP + column * (CELL + GAP) + (CELL - picture.width) // 2
-        y = GAP + row * (CELL + GAP) + (CELL - picture.height) // 2
-        laid.paste(picture, (x, y))
-    laid.save(thing.PathOf("closeups"), quality=92)
-
-
 # ---- build, assemble and game: the object's build script in Blender, or its graph
 def RunScript(thing, step, out_key, stats_key, model_key, bake, dry_run, budget=None, joints=None):
-    """The build script run into out_key.  With a budget (the game's model) it is told the object's triangle budget,
-    --budget N, and makes the model the game draws within it, its maps baked from the full model; without one (the
-    build) it makes the model with no budget at all.  With joints (a set's part) it is told --match <the set's
+    """The build script run into out_key.  With a budget (the game's model, when object.json asks for
+    one) it is told --budget N and makes the model the game draws of about so many triangles, its maps baked from the
+    full model; without one (the build) it makes the full model.  With joints (a set's part) it is told --match <the set's
     joints as a JSON file> and builds the part to them where its drawing differs."""
     out = thing.PathOf(out_key)
     stats = thing.PathOf(stats_key)
@@ -456,24 +367,27 @@ def Fit(thing):
 
 
 def Game(thing, dry_run=False, **unused):
-    """The model the game draws: once the user has passed the model at full detail, its build script is run again
-    with --budget, its maps baked from the full model, and the two are laid side by side (game_review) for the
-    check.  A set's is its parts': each is cut by its own, and nothing is run.  A recipe's is its build, taken as
-    it is."""
+    """The model the game draws, once the user has passed the model at full detail: that model as it is, or, when
+    object.json's "budget" says how many triangles its agent wants, its build script run again for them, its maps
+    baked from the full model.  The two are laid side by side (game_review) for the check.  A set's is its parts',
+    and nothing is run.  A recipe's is its build, taken as it is."""
     if thing.IsSet():
         if dry_run:
             print("would pass on its parts' game: " + ", ".join(thing.Parts()))
             return {}
         return {"parts": thing.Parts()}
-    if thing.HasRecipe():
+    if thing.HasRecipe() or not thing.data.get("budget"):
         if dry_run:
-            print("would take {0} as {1}".format(thing.FileOf("build_model"), thing.FileOf("game_model")))
+            print("would take {0} as {1}".format(thing.FileOf("assembled_model"), thing.FileOf("game_model")))
             return {}
         os.makedirs(thing.PathOf("game_folder"), exist_ok=True)
-        for source, target in (("build_model", "game_model"), ("build_stats", "game_stats")):
+        for source, target in (("assembled_model", "game_model"), ("build_stats", "game_stats")):
             shutil.copyfile(thing.PathOf(source), thing.PathOf(target))
         with open(thing.PathOf("game_stats"), encoding="utf-8") as file:
             numbers = json.load(file)
+        held = Materials(thing, "game_model")
+        if held is not None and not thing.HasRecipe():
+            numbers["materials"] = held
     else:
         joints = WriteJoints(thing, dry_run) if thing.HasJoints() else None
         numbers = RunScript(thing, "game", "game_folder", "game_stats", "game_model", True, dry_run,
@@ -504,7 +418,7 @@ def WriteJoints(thing, dry_run=False):
     return path
 
 
-# ---- review: review-sheet.py (beside the pipeline), the sheet's views and each close-up beside the model
+# ---- review: review-sheet.py (beside the pipeline), the sheet's views beside the model
 def Lay(thing, model):
     """Where a model lies on the overall sheet's views (sheetviews.Lay), kept as the drafts' check/laid.json for the
     review to put its pictures there; a sheet whose views cannot be read leaves none, and the review finds them
@@ -541,8 +455,7 @@ def ReviewViews(thing, model, again=False, dry_run=False):
 
 
 def Review(thing, dry_run=False, **unused):
-    """The model beside the look from the look's own angle (lookangle.py), beside the views, and beside each
-    close-up that was drawn, from its camera."""
+    """The model beside the look from the look's own angle (lookangle.py), and beside the views."""
     tool = project.Tool("review-sheet.py")
     model = thing.PathOf("build_model")
     numbers = {"model": thing.FileOf("build_model")}
@@ -554,13 +467,6 @@ def Review(thing, dry_run=False, **unused):
          ReviewViews(thing, model, again=True, dry_run=dry_run), dry_run)
     if thing.IsSet():
         numbers["parts"] = thing.Parts()
-    elif thing.Panels():
-        # Each close-up's camera fitted to how its drawing framed its cut (register.py), so the pairs compare.
-        if not dry_run:
-            import register
-            numbers["registered"] = register.Register(thing.PathOf("closeups_spec"), thing.PathOf("panels"))
-        Call(thing, "review", [sys.executable, "-I", tool, "--model", model, "--sheet", thing.PathOf("closeups"),
-                               "--panels", thing.PathOf("panels"), "--out", thing.PathOf("review_close")], dry_run)
     return numbers
 
 

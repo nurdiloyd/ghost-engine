@@ -49,7 +49,7 @@ def Detail(thing, jobs=None):
         files = []
         # What it makes, what else is shown of it when it is there, and the model and pictures it reads.
         keys = list(thing.OutputsOf(step))
-        keys += [key for key in {"views": ["closeups"], "review": ["review_look", "review_close"]}.get(step.name, [])
+        keys += [key for key in {"review": ["review_look"]}.get(step.name, [])
                  if os.path.isfile(thing.PathOf(key))]
         keys += [key for key in thing.InputsOf(step)
                  if key in ("look", "sheet", "build_model", "game_model") and key not in keys]
@@ -244,7 +244,7 @@ def Sized(size):
     return size
 
 
-def MakeObject(spaces, name, title, size, budget, kind="prop"):
+def MakeObject(spaces, name, title, size, budget=None, kind="prop"):
     """A new object, as the editor's panel's New object makes one: in the project, its name its
     folder's (a-z, 0-9, _) and no object's of the project already, its pictures' folder and its model following it (the
     toolbox's: toolbox, prop-toolbox; a vehicle's vehicle-<slug>), its brief's headings waiting for the user's
@@ -255,16 +255,13 @@ def MakeObject(spaces, name, title, size, budget, kind="prop"):
     if not title:
         raise PipelineError("say what it is, as its title (\"the survey cone\")")
     size = Sized(size)
-    budget = int(budget or 3000)
-    if not 200 <= budget <= 20000:
-        raise PipelineError("its triangle budget lies between 200 and 20000")
     if name in spaces.Names():
         raise PipelineError("object '{0}' exists already".format(name))
     slug = name.replace("_", "-")
     return Object.Create(name, title, slug, None, size, budget, root=spaces.root, kind=kind)
 
 
-def MakePart(spaces, set_name, name, title, cut, size, budget):
+def MakePart(spaces, set_name, name, title, cut, size, budget=None):
     """A part of a set, its box dragged on the set's look (G82 k), made beside it."""
     name, title = str(name or "").strip(), str(title or "").strip()
     if set_name not in spaces.Names():
@@ -277,7 +274,4 @@ def MakePart(spaces, set_name, name, title, cut, size, budget):
     if name in spaces.Names():
         raise PipelineError("object '{0}' exists already".format(name))
     size = Sized(size)
-    budget = int(budget or 3000)
-    if not 200 <= budget <= 40000:
-        raise PipelineError("a part's triangle budget lies between 200 and 40000")
     return Object.CreatePart(set_name, name, title, cut, size, budget, root=whole.root)

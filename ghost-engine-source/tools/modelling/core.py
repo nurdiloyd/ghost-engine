@@ -1,7 +1,7 @@
 """The modelling pipeline's core: an object made in steps, each with its gate.
 
 An object is a folder beside its build script, <the project's objects>/<name>/ (project.py), and a state file there,
-object.json: what the object is (its size, triangle budget and texture), where each of its files lies, and its steps
+object.json: what the object is (its size and texture), where each of its files lies, and its steps
 in order, each with its outputs, its numbers and how it passed.
 
     brief     what the object is, written from the game's documents and     passes once it is written
@@ -14,8 +14,8 @@ in order, each with its outputs, its numbers and how it passed.
     assemble  a set's parts put together where its assembly says            passes on its numbers
     review    the model beside the look, from the look's own angle, and     passes on the user's words
               beside the views
-    game      the build script run again within the triangle budget, its    passes on its numbers, then on a
-              maps baked from the full model: the model the game draws      check against the full model
+    game      the model the game draws: the full one, or one cut to the     passes on its numbers, then on a
+              triangles its agent asked for, its maps baked from it         check against the full model
     rig       a character's game model rigged and animated                  passes on its numbers
     place     the model in the game                                         passes on the user's words
 
@@ -68,15 +68,15 @@ STEPS = [
          "sheet and each cut out as a picture of its own"),
     Step("build", "numbers", ["look", "sheet", "measures", "script", "kit", "kit_helpers"],
          ["build_stats", "build_model"],
-         "the build script run at full detail, with no triangle budget, its maps baked"),
+         "the build script run at full detail, its maps baked"),
     Step("assemble", "numbers", ["assembly"], ["build_stats", "build_model"],
          "the set's parts put together where its assembly says"),
     Step("review", "user", ["build_model", "look", "sheet"], ["review"],
          "the model beside the look, from the look's own angle, and beside the views"),
     Step("game", "check", ["build_model", "script", "kit", "kit_helpers"],
          ["game_stats", "game_model", "game_review"],
-         "the build script run again within the object's triangle budget, its maps baked from the full model: the "
-         "model the game draws, laid beside the full one", judged=True),
+         "the model the game draws, laid beside the full one: the full one itself, or, when object.json's \"budget\" "
+         "asks for one of so many triangles, the build script run again for it, its maps baked from the full model", judged=True),
     Step("rig", "numbers", ["game_model"], ["rigged"],
          "the game's model rigged and animated by the project's rig"),
     Step("place", "user", ["game_model"], ["asset"],
@@ -158,7 +158,7 @@ def Carried(data, is_set):
         if key in new["game"].get("fingerprint", {}):
             new["game"]["fingerprint"]["assembled_model"] = new["game"]["fingerprint"].pop(key)
     built, optimize = old.get("build") or Blank(), old.get("optimize")
-    # Built within its budget before there was a step for it, or cut before its bake: its build is the game's model.
+    # Built as the game draws it before there was a step for it, or cut before its bake: its build is the game's model.
     if (optimize is None and built["status"] == "passed") or (optimize or {}).get("status") == "passed" and (
             (optimize.get("passed") or {}).get("by") == "history" or "check_model" in optimize.get("fingerprint", {})):
         data["game_is_build"] = True
@@ -202,8 +202,6 @@ DEFAULT_FILES = {
     "sheet_prompt": "{object}/prompts/sheet.txt",
     "sheet_full": "{drafts}/turn.jpg",
     "sheet": "{images}/turn.jpg",
-    "closeups_spec": "{images}/close/closeups.json",
-    "closeups": "{images}/closeups.jpg",
     "views": "{images}/views",
     "breakdown": "{concepts}/{slug}-parts.md",
     "script": "{object}/build.py",
@@ -226,11 +224,9 @@ DEFAULT_FILES = {
     "game_stats": "{drafts}/optimize/stats.json",
     "game_model": "{drafts}/optimize/{asset}.glb",
     "game_review": "{images}/optimize.jpg",
-    "panels": "{images}/close/panels.json",
     "laid": "{drafts}/check/laid.json",
     "review": "{images}/review.jpg",
     "review_look": "{images}/review-look.jpg",
-    "review_close": "{images}/review-close.jpg",
     "assembly": "{object}/assembly.json",
     "asset": "{models}/{asset}.glb",
 }
@@ -349,12 +345,13 @@ class Object:
         return {"vehicle": "vehicle-", "tool": "tool-", "character": "character-"}.get(kind, "prop-") + slug
 
     @classmethod
-    def Create(cls, name, title, slug, asset, size, budget, texture=None, tolerance=5.0, root=None, brief=True,
+    def Create(cls, name, title, slug, asset, size, budget=None, texture=None, tolerance=5.0, root=None, brief=True,
                kind="prop"):
         """A new object at its brief.  Its kind (Sands' D249, G88 b) says what it starts with: its model's name
         when none is given (AssetOf), its maps' size when none is given, its brief's headings and its ideas'
         style and light (modelling.json's "kinds"); a vehicle's model is placed as its parts, its body the
-        asset (place_vehicle.py)."""
+        asset (place_vehicle.py).  A budget is its agent's own choice, written when one is given: how many triangles
+        its game step cuts it to."""
         root = root or project.Root()
         if kind not in project.KINDS:
             raise PipelineError("no kind '{0}': the kinds are {1}".format(kind, ", ".join(project.KINDS)))
@@ -380,13 +377,14 @@ class Object:
             "slug": slug,
             "asset": asset,
             "size": [float(value) for value in size],
-            "budget": int(budget),
             "texture": int(texture),
             "tolerance_mm": float(tolerance),
             "files": {},
             "steps": {step.name: Blank() for step in STEPS},
             "log": [],
         }
+        if budget:
+            data["budget"] = int(budget)
         if kind == "vehicle":
             # The game draws a vehicle of parts (body, wheel, broom, steering, glass): its body is its asset.
             data["files"]["asset"] = "{models}/{asset}-body.glb"
@@ -453,7 +451,7 @@ class Object:
 
     # ---- a set and its parts (G82 k): one look, several models
     @classmethod
-    def CreatePart(cls, set_name, name, title, cut, size, budget, texture=1024, tolerance=5.0, root=None,
+    def CreatePart(cls, set_name, name, title, cut, size, budget=None, texture=1024, tolerance=5.0, root=None,
                    look=None):
         """A part of a set: an object of its own, whose look is a cut of the set's look, or (look) a picture of its
         own the user approved outside the pipeline (the office campus's buildings, each drawn and approved alone).
@@ -671,8 +669,6 @@ class Object:
                 import recipe
                 read += ["recipe"] + ["path:" + pattern for pattern in recipe.Watched(self)]
             return read
-        if name == "review" and self.Panels():
-            return step.inputs + ["closeups"]
         if name == "game":
             if self.data.get("game_is_build"):
                 return [] if self.IsSet() else ["build_model"]
@@ -690,11 +686,6 @@ class Object:
             if self.data.get("kind") == "character":
                 return ["game_model", "rigged"]
         return step.inputs
-
-    def Panels(self):
-        """Whether the object has close-ups drawn: each a picture of one of its parts, asked for when the views do
-        not say it (pipeline.py closeup), and each with its camera."""
-        return os.path.isfile(self.PathOf("closeups")) and os.path.isfile(self.PathOf("panels"))
 
     def HasRecipe(self):
         """Whether the object is one model built by a recipe (recipe.json in its folder) in place of build.py
@@ -961,7 +952,8 @@ class Object:
         step = STEPS[STEP_NAMES.index(name)]
         if state["status"] != "passed":
             return state["status"], state.get("why", "")
-        stored = state.get("fingerprint", {})
+        # An older object's review passed on close-ups too, which nothing reads now.
+        stored = {key: value for key, value in state.get("fingerprint", {}).items() if key != "closeups"}
         now = self.Fingerprint(step, stored.keys())
         # A file it passed on that it reads no more: it passed by another way of making it, and is done again.
         gone = [key for key in stored if key not in now and not key.startswith("part:")]
@@ -1120,8 +1112,6 @@ class Object:
         problems = []
         if numbers.get("tris") is None:
             problems.append("no triangle count")
-        elif name == "game" and numbers["tris"] > self.data["budget"]:
-            problems.append("{0} triangles over its budget of {1}".format(numbers["tris"], self.data["budget"]))
         problems += self.MaterialProblems(name, numbers)
         if numbers.get("ngons") and name != "assemble":
             problems.append("{0} n-gons".format(numbers["ngons"]))
@@ -1289,7 +1279,7 @@ class Object:
                 "wall": bool(self.data.get("wall")),
                 "place": project.Kind(self.data.get("kind", "prop"), self.root).get("place", {}),
                 "asset": self.data["asset"],
-                "size": self.data["size"], "budget": self.data["budget"], "texture": self.data["texture"],
+                "size": self.data["size"], "budget": self.data.get("budget"), "texture": self.data["texture"],
                 "tolerance_mm": self.data["tolerance_mm"], "next": following, "steps": rows,
                 "parent": self.data.get("parent"), "cut": self.data.get("cut"),
                 "look_source": self.data.get("look_source"), "own_design": bool(self.data.get("own_design")),

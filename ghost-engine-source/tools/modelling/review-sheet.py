@@ -235,133 +235,6 @@ def RenderViews(model, folder, vehicle=False, swap_ends=False, laid_path=None, v
         json.dump({"pixelsPerMetre": pixels_per_metre, "height": high.z - low.z}, file)
 
 
-def RenderPanels(model, folder, spec_path):
-    """The model from each close-up panel's place (AnyMachine: a big object
-    is rendered from the camera of each close-up panel too): each panel a
-    target in the model's metres, the way from it to the camera, the width
-    seen and what to hide (a part's name in the model, as "glass")."""
-    import bpy
-    from mathutils import Matrix, Vector
-
-    with open(spec_path, encoding="utf-8") as file:
-        spec = json.load(file)
-    panels = spec["panels"]
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=model)
-    ViewingGlow()
-    scene = bpy.context.scene
-    scene.render.engine = "CYCLES"
-    scene.cycles.samples = 48
-    scene.cycles.use_denoising = True
-    try:
-        preferences = bpy.context.preferences.addons["cycles"].preferences
-        preferences.compute_device_type = "OPTIX"
-        preferences.get_devices()
-        if any(device.type == "OPTIX" for device in preferences.devices):
-            for device in preferences.devices:
-                device.use = device.type == "OPTIX"
-            scene.cycles.device = "GPU"
-    except Exception:
-        pass
-    scene.render.film_transparent = True
-    # Each panel the shape of the sheet's cells (a 2752 by 1536 sheet's are
-    # 1.19 wide to high), so what fills a cell on the sheet fills it here.
-    scene.render.resolution_x = round(1000 * spec.get("aspect", 1.19))
-    scene.render.resolution_y = 1000
-    scene.view_settings.view_transform = "Standard"
-    world = bpy.data.worlds.new("Studio")
-    world.use_nodes = True
-    world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.75, 0.75, 0.75, 1.0)
-    world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.9
-    scene.world = world
-    sun_data = bpy.data.lights.new("Sun", "SUN")
-    sun_data.energy = 2.2
-    sun_data.angle = math.radians(25.0)
-    sun = bpy.data.objects.new("Sun", sun_data)
-    scene.collection.objects.link(sun)
-    sun.rotation_euler = (math.radians(40.0), 0.0, math.radians(150.0))
-    camera_data = bpy.data.cameras.new("Camera")
-    camera_data.type = "ORTHO"
-    camera = bpy.data.objects.new("Camera", camera_data)
-    scene.collection.objects.link(camera)
-    scene.camera = camera
-    meshes = [obj for obj in scene.objects if obj.type == "MESH"]
-    for index, panel in enumerate(panels):
-        for obj in meshes:
-            obj.hide_render = any(part in obj.name for part in panel.get("hide", []))
-        toward = Vector(panel["toward"]).normalized()
-        forward = -toward
-        up_hint = Vector(panel.get("up", (0.0, 0.0, 1.0)))
-        right = forward.cross(up_hint).normalized()
-        up = right.cross(forward)
-        rotation = Matrix((right, up, -forward)).transposed()
-        # A panel may have a shape of its own (the toolbox's 4:5, 16:9, 3:2), its
-        # width always across the picture.
-        scene.render.resolution_x = round(1000 * panel.get("aspect", spec.get("aspect", 1.19)))
-        camera_data.sensor_fit = "HORIZONTAL"
-        camera_data.ortho_scale = panel["width"]
-        camera_data.clip_end = 200.0
-        camera.matrix_world = Matrix.Translation(Vector(panel["target"]) + toward * 40.0) @ rotation.to_4x4()
-        scene.render.filepath = os.path.join(folder, "panel-{0}.png".format(index))
-        bpy.ops.render.render(write_still=True)
-    with open(os.path.join(folder, "views.json"), "w", newline="\n") as file:
-        json.dump({"panels": len(panels)}, file)
-
-
-# Outside ---------------------------------------------------------------------------
-
-def ComposePairs(spec_path, folder, out):
-    """Close-ups drawn one a picture (the air tanks', plan G81): each panel's
-    own picture (the spec's "image", beside the spec) and the model rendered
-    from its camera, side by side, the pairs in two columns."""
-    from PIL import Image
-
-    with open(spec_path, encoding="utf-8") as file:
-        panels = json.load(file)["panels"]
-    side = 640
-    gap = 16
-    columns = 2
-    rows = (len(panels) + columns - 1) // columns
-    review = Image.new("RGB", (columns * (2 * side + gap) + (columns + 1) * 3 * gap, rows * (side + gap) + gap),
-                       (200, 200, 202))
-    for index, panel in enumerate(panels):
-        left = 3 * gap + (index % columns) * (2 * side + 4 * gap)
-        top = gap + (index // columns) * (side + gap)
-        drawn = Image.open(os.path.join(os.path.dirname(spec_path), panel["image"])).convert("RGB")
-        drawn.thumbnail((side, side))
-        review.paste(drawn, (left + (side - drawn.width) // 2, top + (side - drawn.height) // 2))
-        render = Image.open(os.path.join(folder, "panel-{0}.png".format(index))).convert("RGBA")
-        render.thumbnail((side, side))
-        review.paste(render, (left + side + gap + (side - render.width) // 2, top + (side - render.height) // 2), render)
-    review.save(out, quality=90)
-    print(json.dumps({"saved": str(out), "panels": len(panels)}))
-
-
-def ComposePanels(sheet_path, folder, out):
-    """The close-up sheet on the left, and on the right the model's panels
-    laid in its three-by-two cells, each fitted to its cell."""
-    from PIL import Image
-
-    sheet = Image.open(sheet_path).convert("RGB")
-    # A plain studio grey: a sheet's corner may be a part of the machine.
-    laid = Image.new("RGB", sheet.size, (200, 200, 202))
-    cell_width, cell_height = sheet.width // 3, sheet.height // 2
-    for index in range(6):
-        path = os.path.join(folder, "panel-{0}.png".format(index))
-        if not os.path.exists(path):
-            continue
-        render = Image.open(path).convert("RGBA")
-        scale = min((cell_width - 24) / render.width, (cell_height - 24) / render.height)
-        render = render.resize((round(render.width * scale), round(render.height * scale)), Image.LANCZOS)
-        left = (index % 3) * cell_width + (cell_width - render.width) // 2
-        top = (index // 3) * cell_height + (cell_height - render.height) // 2
-        laid.paste(render, (left, top), render)
-    review = Image.new("RGB", (sheet.width * 2 + 8, sheet.height), (200, 40, 40))
-    review.paste(sheet, (0, 0))
-    review.paste(laid, (sheet.width + 8, 0))
-    review.save(out, quality=90)
-    print(json.dumps({"saved": str(out), "panels": 6}))
-
 def ObjectRows(counts, gap=24, thin=2, tallest_thin=20):
     """The rows of a view's cell the object stands in, given how many pixels each row has drawn: the longest run
     of rows over 6 pixels, gaps under `gap` bridged, so a label written under the view (the crew post's sheet,
@@ -562,13 +435,9 @@ def Lay(sheet, boxes, background, folder, fit_top, places):
 def Main():
     if "--render" in sys.argv:
         arguments = sys.argv[sys.argv.index("--") + 1:]
-        if "--panels" in arguments:
-            RenderPanels(arguments[1], arguments[2], arguments[arguments.index("--panels") + 1])
-        else:
-            laid_path = arguments[arguments.index("--laid") + 1] if "--laid" in arguments else None
-            views = arguments[arguments.index("--views") + 1].split(",") if "--views" in arguments else None
-            RenderViews(arguments[1], arguments[2], "--vehicle" in arguments, "--swap-ends" in arguments,
-                        laid_path, views)
+        laid_path = arguments[arguments.index("--laid") + 1] if "--laid" in arguments else None
+        views = arguments[arguments.index("--views") + 1].split(",") if "--views" in arguments else None
+        RenderViews(arguments[1], arguments[2], "--vehicle" in arguments, "--swap-ends" in arguments, laid_path, views)
         return
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--model", required=True)
@@ -576,9 +445,6 @@ def Main():
     parser.add_argument("--out", required=True)
     parser.add_argument("--vehicle", action="store_true",
                         help="the sheet is a vehicle's: its left side its own left, its plan's front at the top")
-    parser.add_argument("--panels", help="a close-up sheet's panels (a JSON file: each panel's target, the way "
-                                         "to the camera, the width seen, what to hide): the model rendered from "
-                                         "each, laid in the sheet's three-by-two cells")
     parser.add_argument("--boxes", help="the views' boxes on the sheet in its order, six or eight, read by hand "
                                         "where the background is too shaded to find them: x0,y0,x1,y1;... in its "
                                         "pixels")
@@ -597,8 +463,6 @@ def Main():
                                           "laid in the sheet's place on the left, the two side by side")
     parser.add_argument("--blender", default=DefaultBlender())
     options = parser.parse_args()
-    if options.against and options.panels:
-        raise SystemExit("--against lays the sheet's views, not a close-up sheet's panels")
     boxes = None
     if options.boxes:
         boxes = [tuple(int(value) for value in box.split(",")) for box in options.boxes.split(";")]
@@ -608,13 +472,10 @@ def Main():
         extra = (["--vehicle"] if options.vehicle else []) + (["--swap-ends"] if options.swap_ends else [])
         if options.laid:
             extra += ["--laid", str(pathlib.Path(options.laid).resolve())]
-        if options.panels:
-            extra = ["--panels", str(pathlib.Path(options.panels).resolve())]
-        else:
-            # Only the views the sheet draws are rendered: read its layout first.
-            from PIL import Image
-            found = boxes or SheetViews(Image.open(options.sheet).convert("RGB"), options.hidden, options.layout)[0]
-            extra += ["--views", ",".join(ViewsOf(found))]
+        # Only the views the sheet draws are rendered: read its layout first.
+        from PIL import Image
+        found = boxes or SheetViews(Image.open(options.sheet).convert("RGB"), options.hidden, options.layout)[0]
+        extra += ["--views", ",".join(ViewsOf(found))]
         for model, into in [(options.model, folder)] + ([(options.against, against)] if options.against else []):
             done = subprocess.run([options.blender, "-b", "--factory-startup", "--python-exit-code", "1", "--python",
                                    str(pathlib.Path(__file__).resolve()), "--", "--render",
@@ -623,19 +484,9 @@ def Main():
             if done.returncode != 0 or not os.path.exists(os.path.join(into, "views.json")):
                 sys.stderr.write(done.stdout[-3000:] + done.stderr[-3000:])
                 raise SystemExit("the renders failed")
-        if options.panels:
-            with open(options.panels, encoding="utf-8") as file:
-                paired = all("image" in panel for panel in json.load(file)["panels"])
-            # Panels drawn one a picture are laid each beside its own.
-            if paired:
-                ComposePairs(options.panels, folder, options.out)
-            else:
-                ComposePanels(options.sheet, folder, options.out)
-        else:
-            # A vehicle's sheet draws its plan smaller than its elevations:
-            # fitted.
-            Compose(options.sheet, folder, options.out, boxes, options.vehicle, options.laid, options.hidden,
-                    against if options.against else None, options.layout)
+        # A vehicle's sheet draws its plan smaller than its elevations: fitted.
+        Compose(options.sheet, folder, options.out, boxes, options.vehicle, options.laid, options.hidden,
+                against if options.against else None, options.layout)
 
 
 Main()

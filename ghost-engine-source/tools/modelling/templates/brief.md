@@ -2,8 +2,7 @@
 
 Written with the user by question and answer before anything is drawn
 (the pipeline's brief step, plan G82 i). Their words are quoted as they
-said them. The ideas are drawn from this; the user approves it in the
-app or in chat.
+said them. The ideas are drawn from this once every heading is answered.
 
 ## What it is
 
@@ -18,10 +17,6 @@ The parts it cannot be without, and how they work.
 ## Colours and materials
 
 From {palette}.
-
-## Wear
-
-Light, unless the user says otherwise.
 
 ## What to avoid
 
