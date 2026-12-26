@@ -43,9 +43,6 @@ namespace DepthRange
     GLenum NearerOrEqual();
     GLenum Farther();
     GLenum FartherOrEqual();
-    // The sign glPolygonOffset's arguments take to push toward the camera's
-    // side as they did: 1, or -1 when reversed.
-    float OffsetSign();
 
     // The depth a cleared pixel has: 1, or 0 when reversed.
     float EmptyDepth();
