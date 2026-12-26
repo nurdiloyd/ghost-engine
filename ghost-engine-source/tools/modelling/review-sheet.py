@@ -387,11 +387,8 @@ def SheetViews(sheet, hidden=(), layout=None):
     return boxes, tuple(int(value) for value in background)
 
 
-def Compose(sheet_path, folder, out, given_boxes=None, fit_top=False, laid_path=None, hidden=(), against=None,
-            layout=None):
-    """The sheet on the left and the model's renders (in folder) laid the same on the right; with `against`, a
-    folder of another model's renders, that model's laid in the sheet's place on the left: the full model beside
-    the one cut from it (the modelling pipeline's game)."""
+def Compose(sheet_path, folder, out, given_boxes=None, fit_top=False, laid_path=None, hidden=(), layout=None):
+    """The sheet on the left and the model's renders (in folder) laid the same on the right."""
     from PIL import Image
 
     sheet = Image.open(sheet_path).convert("RGB")
@@ -404,13 +401,11 @@ def Compose(sheet_path, folder, out, given_boxes=None, fit_top=False, laid_path=
             placed = json.load(file)
     named = dict(zip(ViewsOf(boxes, layout), boxes))
     laid = Lay(sheet, named, background, folder, fit_top, placed)
-    left = sheet if against is None else Lay(sheet, named, background, against, fit_top, placed)
     review = Image.new("RGB", (sheet.width * 2 + 8, sheet.height), (200, 40, 40))
-    review.paste(left, (0, 0))
+    review.paste(sheet, (0, 0))
     review.paste(laid, (sheet.width + 8, 0))
     review.save(out, quality=90)
-    print(json.dumps({"saved": str(out), "views": named,
-                      "against": bool(against)}))
+    print(json.dumps({"saved": str(out), "views": named}))
 
 
 def Lay(sheet, named, background, folder, fit_top, places):
@@ -484,8 +479,6 @@ def Main():
                                        "says, at its scale, a plan drawn turned turned the same")
     parser.add_argument("--hidden", nargs="*", default=[], choices=ORTHOGRAPHIC,
                         help="views the object's set hides (object.json's \"hidden_views\"): no box, nothing laid")
-    parser.add_argument("--against", help="another model, the full one --model was cut from: rendered the same and "
-                                          "laid in the sheet's place on the left, the two side by side")
     parser.add_argument("--blender", default=DefaultBlender())
     options = parser.parse_args()
     boxes = None
@@ -493,7 +486,7 @@ def Main():
         boxes = [tuple(int(value) for value in box.split(",")) for box in options.boxes.split(";")]
         if len(boxes) != len(ViewsOf(boxes, options.layout)):
             raise SystemExit("--boxes needs a box for each of the layout's views")
-    with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as against:
+    with tempfile.TemporaryDirectory() as folder:
         extra = (["--vehicle"] if options.vehicle else []) + (["--swap-ends"] if options.swap_ends else [])
         if options.laid:
             extra += ["--laid", str(pathlib.Path(options.laid).resolve())]
@@ -501,17 +494,16 @@ def Main():
         from PIL import Image
         found = boxes or SheetViews(Image.open(options.sheet).convert("RGB"), options.hidden, options.layout)[0]
         extra += ["--views", ",".join(ViewsOf(found, options.layout))]
-        for model, into in [(options.model, folder)] + ([(options.against, against)] if options.against else []):
-            done = subprocess.run([options.blender, "-b", "--factory-startup", "--python-exit-code", "1", "--python",
-                                   str(pathlib.Path(__file__).resolve()), "--", "--render",
-                                   str(pathlib.Path(model).resolve()), into] + extra,
-                                  capture_output=True, text=True)
-            if done.returncode != 0 or not os.path.exists(os.path.join(into, "views.json")):
-                sys.stderr.write(done.stdout[-3000:] + done.stderr[-3000:])
-                raise SystemExit("the renders failed")
+        done = subprocess.run([options.blender, "-b", "--factory-startup", "--python-exit-code", "1", "--python",
+                               str(pathlib.Path(__file__).resolve()), "--", "--render",
+                               str(pathlib.Path(options.model).resolve()), folder] + extra,
+                              capture_output=True, text=True)
+        if done.returncode != 0 or not os.path.exists(os.path.join(folder, "views.json")):
+            sys.stderr.write(done.stdout[-3000:] + done.stderr[-3000:])
+            raise SystemExit("the renders failed")
         # A vehicle's sheet draws its plan smaller than its elevations: fitted.
         Compose(options.sheet, folder, options.out, boxes, options.vehicle, options.laid, options.hidden,
-                against if options.against else None, options.layout)
+                options.layout)
 
 
 Main()

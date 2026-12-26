@@ -11,11 +11,11 @@ in order, each with its outputs, its numbers and how it passed.
               for the object, drawn from it (views); the build script run
               at full detail, its maps baked, or a set's parts put
               together (build); the model beside the look, turned as the
-              look is, and beside the views (review); and the model the
+              look is, and beside the views (review); the model the
               game draws, the full one or one cut to the triangles its
-              agent asked for (prepare)
-    place     the model in the game, a character's rigged and animated      passes on the user's words
-              before it
+              agent asked for (prepare); and that model rigged and
+              animated, where it needs it (rig)
+    place     the model in the game                                         passes on the user's words
 
 The user's word is asked three times, once a step.  A set's parts have their set's design, cut from its look, and are
 reviewed as their set: a part's steps pass on their numbers.  The first two steps are made in a few runs, each a make
@@ -83,18 +83,22 @@ MAKES = {
     "review": Make("model", ["build_model", "original", "sheet"], ["review"],
                    "the model beside the look, turned as the look is, and beside the views"),
     "prepare": Make("model", ["assembled_model", "script", "kit", "kit_helpers"],
-                    ["game_stats", "game_model", "game_review"],
-                    "the model the game draws, beside the full one: the full one itself, or one cut to the triangles "
-                    "object.json's \"budget\" asks for"),
+                    ["game_stats", "game_model"],
+                    "the model the game draws: the full one itself, or one cut to the triangles object.json's "
+                    "\"budget\" asks for"),
+    "rig": Make("model", ["game_model"], ["rigged"], "that model rigged and animated by the project's rig, where it needs it"),
 }
 # The makes a paid model draws: run only when the user has allowed it.
 DRAWN = ("look", "views")
+# The make no tool of the pipeline's makes: its file, made outside, is named in object.json and taken in when the make
+# is asked by name.  It stands by itself while none is named.
+OUTSIDE = ("rig",)
 
 # ---- an object.json of the steps before (format 1), carried over as it is read
 # Its files' names then and now.
 CARRIED_FILES = {"bake": "build_folder", "bake_stats": "build_stats", "bake_model": "build_model",
                  "optimize": "game_folder", "optimize_stats": "game_stats", "optimize_model": "game_model",
-                 "optimize_review": "game_review", "parts": "breakdown"}
+                 "parts": "breakdown"}
 # What its log says of these steps is kept under the step that does their work now; of the others, dropped.
 CARRIED_STEPS = {"ideas": "look", "sheet": "views", "bake": "build", "optimize": "game"}
 
@@ -273,8 +277,8 @@ DEFAULT_FILES = {
     "game_folder": "{drafts}/optimize",
     "game_stats": "{drafts}/optimize/stats.json",
     "game_model": "{drafts}/optimize/{asset}.glb",
-    "game_review": "{images}/optimize.jpg",
     "laid": "{drafts}/check/laid.json",
+    "rigged": "{drafts}/rigged.glb",
     "review": "{images}/review.jpg",
     "review_look": "{images}/review-look.jpg",
     "assembly": "{object}/assembly.json",
@@ -618,10 +622,10 @@ class Object:
 
     # ---- what a step is made of
     def Makes(self, step):
-        """What one of the object's steps makes, in order.  A part has its set's brief; it has no review, its set is
-        reviewed whole; and a set prepares nothing, its game model is its parts'."""
+        """What one of the object's steps makes, in order.  A part has its set's brief; it has no review and no rig, its
+        set is reviewed and rigged whole; and a set prepares nothing, its game model is its parts'."""
         none = {"brief"} if self.SetsDesign() else set()
-        none |= {"review"} if self.data.get("parent") else {"prepare"} if self.IsSet() else set()
+        none |= {"review", "rig"} if self.data.get("parent") else {"prepare"} if self.IsSet() else set()
         return [name for name, make in MAKES.items() if make.step == step and name not in none]
 
     def IsDrawn(self, make):
@@ -630,12 +634,15 @@ class Object:
 
     def MadeOf(self, make):
         """What a make reads and writes.  A part's look reads the set's look (and is watched for its cut), or its own
-        picture; a set's build reads each part's model; an older object's build may be the game's model itself."""
+        picture; a set's build reads each part's model, and what it put together is rigged; an older object's build
+        may be the game's model itself."""
         inputs, outputs = MAKES[make].inputs, MAKES[make].outputs
         if make == "look" and self.SetsDesign():
             return ["look_source" if self.data.get("look_source") else "set_look"], ["look"]
         if make == "build" and self.IsSet():
             return ["assembly"] + ["part:{0}:assembled_model".format(part) for part in self.Parts()], outputs
+        if make == "rig" and self.IsSet():
+            return ["build_model"], outputs
         if make == "prepare" and self.data.get("game_is_build"):
             return ["build_model"], []
         return inputs, outputs
@@ -657,6 +664,8 @@ class Object:
 
     def MadeNow(self, make):
         """Whether a make stands as it was made: 'passed', 'pending' (not made yet), 'stale' or 'absent', and why."""
+        if make in OUTSIDE and not self.IsRigged():
+            return "passed", ""
         stored = self.StateOf(MAKES[make].step).get("made", {}).get(make)
         if stored is None:
             return "pending", "not made yet"
@@ -677,8 +686,14 @@ class Object:
         return "; ".join(said.get(make, MAKES[make].says) for make in self.Makes(step.name)) or step.says
 
     def IsRigged(self):
-        """Whether the object's game model is rigged: a character's, a set of one as a whole."""
-        return self.data.get("kind") == "character" and not self.data.get("parent")
+        """Whether a rigged model is named for the object: a character's in its "character", any other's among its
+        files (pipeline.py file <name> rigged <path>)."""
+        return bool(self.data["files"].get("rigged") or self.Animated())
+
+    def Animated(self):
+        """The file object.json's "character" says its rig wrote, or None."""
+        said = self.data.get("character")
+        return said.get("animated") if isinstance(said, dict) else None
 
     def Gate(self, name):
         """What passes a step of this object: the user, but for a part of a set, whose steps pass on their numbers."""
@@ -897,11 +912,8 @@ class Object:
             # What its set puts together and its game is cut from: its build, or an older part's model made again
             # to its set's joints.
             return self.FileOf("joined_model" if self.data.get("joined") else "build_model")
-        if key == "rigged":
-            # The model the project's rig wrote (object.json's "character").
-            said = self.data.get("character")
-            return (said.get("animated") if isinstance(said, dict) else None) or \
-                "{drafts}/rigged.glb".format(**self.Folders())
+        if key == "rigged" and self.Animated():
+            return self.Animated()
         pattern = self.data["files"].get(key, DEFAULT_FILES.get(key))
         if pattern is None:
             raise PipelineError("no file named '{0}'".format(key))
@@ -977,7 +989,9 @@ class Object:
         return digest
 
     def Missing(self, step, keys):
-        return [self.FileOf(key) for key in keys if not os.path.isfile(self.PathOf(key))]
+        """The files among these that are not there; a rigged model only where one is named."""
+        return [self.FileOf(key) for key in keys if not os.path.isfile(self.PathOf(key)) and
+                not (key == "rigged" and not self.IsRigged())]
 
     def Condition(self, name):
         """'pending', 'passed', 'stale', 'absent', 'failed' or 'rejected', and why: a step that passed is stale when
@@ -1004,13 +1018,13 @@ class Object:
         if state["status"] != "passed":
             unmade = self.Unmade(self.Makes(name)) if state["status"] == "pending" else None
             return state["status"], unmade or state.get("why", "")
-        # An older object's review passed on close-ups too, which nothing reads now.
-        stored = {key: value for key, value in state.get("fingerprint", {}).items() if key != "closeups"}
-        return self.Since(stored, self.Fingerprint(step, stored.keys()))
+        return self.Since(state.get("fingerprint", {}), self.Fingerprint(step, state.get("fingerprint", {}).keys()))
 
     def Since(self, stored, now):
         """Whether files stand as they were ('passed'), have changed ('stale') or are drafts this worktree lacks
         ('absent'), and why: their prints as stored, and now."""
+        # Pictures older objects passed on too, which nothing makes or reads now.
+        stored = {key: digest for key, digest in stored.items() if key not in ("closeups", "game_review", "optimize_review")}
         # A file it passed on that it reads no more: it passed by another way of making it, and is done again.
         gone = [key for key in stored if key not in now and not key.startswith("part:")]
         if gone:
@@ -1067,7 +1081,7 @@ class Object:
         if name not in runners:
             raise PipelineError("{0} has no tool to run".format(name))
         # A set with no assembly.json has no part put elsewhere than it was built.
-        missing = self.Missing(step, [key for key in self.InputsOf(step) if key not in ("assembly", "rigged")])
+        missing = self.Missing(step, [key for key in self.InputsOf(step) if key != "assembly"])
         if missing:
             raise PipelineError("{0} cannot run: missing {1}".format(name, ", ".join(missing)))
         state = self.StateOf(name)
@@ -1105,20 +1119,23 @@ class Object:
         self.Save()
 
     def RunMakes(self, name, runners, only=None, spend=False, **options):
-        """The runs of a step made of several: the one asked (only), the drawn one (spend), or all that cost nothing.
-        Each stands until a file it saw changes; one off its numbers fails the step."""
+        """The runs of a step made of several: the one asked (only), the drawn one (spend), or all the pipeline makes
+        for nothing.  Each stands until a file it saw changes; one off its numbers fails the step."""
         makes = self.Makes(name)
         if only is not None and only not in makes:
             raise PipelineError("{0}'s {1} step makes its {2}{3}".format(
                 self.name, name, ", its ".join(makes), ": the rest is its set's" if self.data.get("parent") and
                 only in MAKES and MAKES[only].step == name else ""))
         state, dry_run = self.StateOf(name), options.get("dry_run")
-        wanted = [only] if only else [make for make in makes if self.IsDrawn(make) == bool(spend)]
+        wanted = [only] if only else [make for make in makes if self.IsDrawn(make) == bool(spend) and make not in OUTSIDE]
         if not wanted:
             raise PipelineError("{0}'s {1} draws nothing: run it without --spend".format(self.name, name))
         for make in wanted:
-            if make not in runners:
+            if make not in runners and make not in OUTSIDE:
                 raise PipelineError("the {0}'s {1} has no tool to run".format(name, make))
+            if make in OUTSIDE and not self.IsRigged():
+                raise PipelineError("{0} names no rigged model to take in: pipeline.py file {0} rigged <its path>".format(
+                    self.name))
             needed = set(self.MadeOf(make)[0]) | ({"build_model"} if "assembled_model" in self.MadeOf(make)[0] else set())
             before = [earlier for earlier in makes[:makes.index(make)] if needed & set(self.MadeOf(earlier)[1]) and
                       not (dry_run and earlier in wanted)]
@@ -1135,10 +1152,13 @@ class Object:
             missing = [self.FileOf(key) for key in self.MadeOf(make)[0] if key != "assembly" and
                        not (dry_run and key in ("build_model", "assembled_model")) and
                        not os.path.isfile(self.PathOf(key))]
+            if make in OUTSIDE:
+                missing += [self.FileOf(key) for key in self.MadeOf(make)[1] if not os.path.isfile(self.PathOf(key))]
             if missing:
                 raise PipelineError("its {0} cannot run: missing {1}".format(make, ", ".join(missing)))
             if dry_run:
-                runners[make](self, spend=spend, **options)
+                if make in runners:
+                    runners[make](self, spend=spend, **options)
                 continue
             if make == "build" and (self.data.pop("game_is_build", None) or self.data.pop("joined", None)):
                 # An older object made again is made like any other.
@@ -1147,7 +1167,7 @@ class Object:
             state["runs"] += 1
             self.Log(name, "run", run=state["runs"], makes=make)
             self.Save()
-            answer = runners[make](self, spend=spend, **options) or {}
+            answer = runners[make](self, spend=spend, **options) or {} if make in runners else {}
             held = state.get("numbers", {})
             if make in ("views", "prepare"):
                 held = dict(held, **{"sheet" if make == "views" else "game": answer})

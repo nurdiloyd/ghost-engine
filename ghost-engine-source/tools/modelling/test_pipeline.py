@@ -62,7 +62,7 @@ class FakeTools:
             "views": self.Views,
             "build": self.Writer("build", ["build_stats", "build_model"]),
             "review": self.Writer("review", ["review", "review_look"]),
-            "prepare": self.Writer("prepare", ["game_stats", "game_model", "game_review"]),
+            "prepare": self.Writer("prepare", ["game_stats", "game_model"]),
             "place": lambda thing, **options: {} if thing.IsSet() else self.Writer("place", ["asset"])(thing),
         }
 
@@ -129,19 +129,42 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(summary["next"], "design")
 
     def test_a_character_is_placed_as_it_was_rigged_of_its_model(self):
-        self.thing.data["kind"] = "character"
+        # Any object's model step ends in its rig, which stands by itself while no rigged model is named.
+        self.assertEqual(self.thing.Makes("model")[-1], "rig")
+        self.assertEqual(self.thing.InputsOf(STEPS[STEP_NAMES.index("place")]), ["game_model"])
+        self.assertEqual(self.thing.MadeNow("rig")[0], "passed")
+        self.ThroughModel()
+        with self.assertRaises(PipelineError) as refused:
+            self.thing.Run("model", self.runners, only="rig")
+        self.assertIn("names no rigged model", str(refused.exception))
+        self.thing.data["files"]["rigged"] = "{drafts}/skeleton.glb"
+        self.assertEqual((self.thing.IsRigged(), self.thing.FileOf("rigged")), (True, "modelling/drafts/crate/skeleton.glb"))
+        Write(self.root, "modelling/drafts/crate/skeleton.glb", "rigged")
         self.thing.Save()
-        self.assertEqual(self.thing.FileOf("rigged"), "modelling/drafts/crate/rigged.glb")
-        self.assertEqual(self.thing.InputsOf(STEPS[STEP_NAMES.index("place")]), ["game_model", "rigged"])
-        self.ThroughModel()                                      # its model is passed with no rig yet
+        self.assertEqual(self.Condition("model"), "stale")                          # passed with none, it has one now
+        del self.thing.data["files"]["rigged"]
         self.thing.data["character"] = {"animated": "art/crate/animated.glb"}
+        self.assertEqual(self.thing.InputsOf(STEPS[STEP_NAMES.index("place")]), ["game_model", "rigged"])
+        self.ThroughViews()
+        self.thing.Run("model", self.runners)
+        self.assertEqual(self.tools.calls[-3:], ["build", "review", "prepare"])           # what the pipeline makes
+        self.assertEqual(self.thing.Condition("model"), ("pending", "its rig is pending: not made yet"))
+        with self.assertRaises(PipelineError):
+            self.thing.Approve("model", "olur")
+        with self.assertRaises(PipelineError) as refused:
+            self.thing.Run("model", self.runners, only="rig")
+        self.assertIn("missing art/crate/animated.glb", str(refused.exception))
         Write(self.root, "art/crate/animated.glb", "rigged")
+        self.thing.Run("model", self.runners, only="rig")
+        self.thing.Approve("model", "olur")
         self.thing.Run("place", self.runners)
         self.thing.Approve("place", "olur")
         self.assertEqual(self.Condition("place"), "passed")
-        # Rigged anew, it is placed again.
+        # Rigged anew, it is passed and placed again; its model made anew, it is rigged again.
         Write(self.root, "art/crate/animated.glb", "rigged again")
-        self.assertEqual((self.Condition("model"), self.Condition("place")), ("passed", "stale"))
+        self.assertEqual((self.Condition("model"), self.Condition("place")), ("stale", "stale"))
+        self.thing.Run("model", self.runners)
+        self.assertIn("its rig is stale: changed since", self.thing.Condition("model")[1])
 
     def test_a_step_that_is_none_is_refused(self):
         for name in ("closeups", "rig", "brief", "prepare"):
@@ -323,9 +346,9 @@ class PipelineTests(unittest.TestCase):
         self.ThroughModel()
         Write(self.root, self.thing.FileOf("script"), "the script, mended")
         self.assertEqual((self.Condition("design"), self.Condition("model")), ("passed", "stale"))
-        self.assertEqual({make: self.thing.MadeNow(make)[0] for make in MAKES},
+        self.assertEqual({make: self.thing.MadeNow(make)[0] for make in self.thing.Makes("design") + self.thing.Makes("model")},
                          {"brief": "passed", "look": "passed", "views": "passed", "build": "stale", "review": "passed",
-                          "prepare": "stale"})
+                          "prepare": "stale", "rig": "passed"})
         with self.assertRaises(PipelineError):
             self.thing.Run("model", self.runners, only="review")
 
@@ -400,20 +423,20 @@ class PipelineTests(unittest.TestCase):
         self.ThroughModel()
         files = {key: self.thing.FileOf(key) for key in (
             "brief", "ideas_prompt", "ideas", "look", "sheet_prompt", "sheet_full", "sheet", "script", "kit",
-            "kit_helpers", "measures", "build_stats", "build_model", "game_stats", "game_model", "game_review",
+            "kit_helpers", "measures", "build_stats", "build_model", "game_stats", "game_model",
             "review", "asset")}
         Write(self.root, self.thing.FileOf("breakdown"), "the parts")
-        for key in ("game_stats", "game_model", "game_review", "asset"):
+        for key in ("game_stats", "game_model", "asset"):
             Write(self.root, files[key], key)
         for name, key in (("check_model", "modelling/drafts/crate/check/prop-crate.glb"),
+                          ("optimize_review", "modelling/crate/optimize.jpg"),
                           ("breakdown", self.thing.FileOf("breakdown"))):
             Write(self.root, key, name)
             files[name] = key
 
         def Files(*names):
             return {name: files[{"build_model": "build_model", "bake_stats": "build_stats",
-                                 "optimize_model": "game_model", "optimize_stats": "game_stats",
-                                 "optimize_review": "game_review"}.get(name, name)] for name in names}
+                                 "optimize_model": "game_model", "optimize_stats": "game_stats"}.get(name, name)] for name in names}
 
         def Step(*names, **said):
             return Passed(self.root, self.thing, Files(*names), **said)
@@ -671,19 +694,19 @@ class SetTests(unittest.TestCase):
     def test_a_sets_build_puts_its_parts_together(self):
         whole = Object.Load("yard", self.root)
         self.assertEqual((whole.Makes("model"), whole.MadeOf("build")),             # one model until it is cut
-                         (["views", "build", "review", "prepare"], (MAKES["build"].inputs, MAKES["build"].outputs)))
+                         (["views", "build", "review", "prepare", "rig"], (MAKES["build"].inputs, MAKES["build"].outputs)))
         self.Part()
         whole = Object.Load("yard", self.root)
-        self.assertEqual((whole.Steps(), whole.Makes("model")), (["design", "model", "place"], ["views", "build", "review"]))
+        self.assertEqual((whole.Steps(), whole.Makes("model")), (["design", "model", "place"], ["views", "build", "review", "rig"]))
         self.assertEqual(whole.MadeOf("build")[0], ["assembly", "part:yard_shed:assembled_model"])
         self.assertEqual(Object.Load("yard_shed", self.root).Makes("model"), ["views", "build", "prepare"])
         with self.assertRaises(PipelineError):
             whole.Run("model", self.runners, only="build")
-        # A vehicle's parts go into the game with its set, by its rig; a character of parts is rigged whole.
+        # A vehicle's parts go into the game with its set, by its rig; what is made of parts is rigged whole.
         whole.data["kind"] = "vehicle"
         whole.Save()
         self.assertEqual(Object.Load("yard_shed", self.root).Steps(), ["design", "model"])
-        whole.data["kind"] = "character"
+        whole.data["files"]["rigged"] = "art/yard/rigged.glb"
         whole.Save()
         whole = Object.Load("yard", self.root)
         self.assertEqual(whole.InputsOf(STEPS[STEP_NAMES.index("place")])[-1], "rigged")
@@ -722,9 +745,13 @@ class SetTests(unittest.TestCase):
 
     def Through(self, name, last, tools, first="views"):
         """Walk an object's steps from first to last, each make by itself, all by the fake tools; approved at a step's
-        last where it is the user's."""
+        last where it is the user's.  A rig is walked only where one is named."""
         whole = Object.Load(name, self.root)
-        steps = [make for step in whole.Steps() for make in whole.Makes(step) or [step]]
+
+        def Makes(step):
+            return [make for make in whole.Makes(step) if make != "rig" or whole.IsRigged()]
+
+        steps = [make for step in whole.Steps() for make in Makes(step) or [step]]
         for step in steps[steps.index(first):steps.index(last) + 1]:
             thing = Object.Load(name, self.root)
             for key in ("sheet_prompt", "script", "measures", "kit", "kit_helpers"):
@@ -733,7 +760,7 @@ class SetTests(unittest.TestCase):
             if step in MAKES:
                 make, step = step, MAKES[step].step
                 thing.Run(step, tools.Runners(), only=make)
-                if make != whole.Makes(step)[-1]:
+                if make != Makes(step)[-1]:
                     continue
             else:
                 thing.Run(step, tools.Runners())
@@ -809,11 +836,15 @@ class SetTests(unittest.TestCase):
         self.Part()
         whole = Object.Load("yard", self.root)
         whole.data["kind"] = "character"
+        whole.data["character"] = {"animated": "art/yard/animated.glb"}
         whole.Save()
         Object.Load("yard_shed", self.root).Run("design", self.runners, only="look")
         self.Through("yard", "views", tools)
         self.Through("yard_shed", "place", tools)                # a part has no rig of its own
-        self.Through("yard", "review", tools, first="build")
+        self.assertEqual(Object.Load("yard", self.root).Makes("model"), ["views", "build", "review", "rig"])
+        self.assertNotIn("rig", Object.Load("yard_shed", self.root).Makes("model"))
+        Write(self.root, whole.FileOf("rigged"), "rigged")
+        self.Through("yard", "rig", tools, first="build")
         whole = Object.Load("yard", self.root)
         self.assertEqual(whole.Condition("model")[0], "passed")
         self.assertEqual(whole.InputsOf(STEPS[STEP_NAMES.index("place")])[-1], "rigged")
@@ -1766,25 +1797,24 @@ class CommandLineTests(unittest.TestCase):
         thing = Object.Load("crate", self.root)
         Write(self.root, thing.FileOf("build_model"), "full")
         Write(self.root, thing.FileOf("build_stats"), json.dumps({"tris": 250000, "ngons": 0}))
-        with mock.patch.object(runners, "Call", Call), mock.patch.object(runners, "ReviewViews", lambda *a, **k: []), \
-                mock.patch.object(runners, "Blender", lambda root: "blender"):
+        with mock.patch.object(runners, "Call", Call), mock.patch.object(runners, "Blender", lambda root: "blender"):
             thing.data.pop("budget", None)
             numbers = runners.Prepare(thing)
             with open(thing.PathOf("game_model"), encoding="utf-8") as file:
                 self.assertEqual(file.read(), "full")
-            self.assertEqual((numbers["tris"], numbers["full_tris"], len(ran)), (250000, 250000, 1))
+            self.assertEqual((numbers["tris"], numbers["full_tris"], len(ran)), (250000, 250000, 0))
             self.assertEqual(thing.Judge("prepare", numbers), [])
             thing.data["budget"] = 800
             numbers = runners.Prepare(thing)
             with open(thing.PathOf("game_model"), encoding="utf-8") as file:
                 self.assertEqual(file.read(), "cut")
             self.assertEqual((numbers["tris"], numbers["full_tris"]), (700, 250000))
-            self.assertIn("800", ran[1])
+            self.assertIn("800", ran[0])
             # Its maps are as large as its script makes them, unless object.json says a size.
-            self.assertFalse({"--size", "--nobake"} & set(ran[1]))
+            self.assertFalse({"--size", "--nobake"} & set(ran[0]))
             thing.data["texture"] = 512
             runners.Prepare(thing)
-            self.assertEqual(ran[3][ran[3].index("--size") + 1], "512")
+            self.assertEqual(ran[1][ran[1].index("--size") + 1], "512")
 
     def test_the_step_map_is_told_as_boxes_and_they_are_moved(self):
         # Each step a box, its ports what it makes and what it reads that another makes, its places in steps-map.json.
@@ -1794,7 +1824,7 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(list(rows), list(thing.Steps()))
         self.assertEqual([port["port"] for port in rows["model"]["makes"]],
                          ["original", "sheet_full", "sheet", "build_stats", "build_model", "review", "game_stats", "game_model",
-                          "game_review"])
+                          "rigged"])
         self.assertIn({"port": "look", "from": "design", "kind": "image"}, rows["model"]["reads"])
         self.assertEqual([(port["port"], port["from"]) for port in rows["place"]["reads"]], [("game_model", "model")])
         self.assertEqual({row["at"] is None for row in rows.values()}, {True})
@@ -2111,10 +2141,6 @@ class KindTests(unittest.TestCase):
         for word in ("character.py", "--name clerk", "--height 1.75", "--front -z",
                      "--drop-clips walk", os.path.join(self.root, "art", "clerk", "animated.glb")):
             self.assertIn(word, said)
-        Write(self.root, "art/character.py")
-        with self.assertRaises(PipelineError) as raised:
-            runners.PlaceCharacter(clerk, dry_run=False)
-        self.assertIn("rig {0} first".format(clerk.FileOf("game_model")), str(raised.exception))
         clerk.data["asset"] = "prop-clerk"
         with self.assertRaises(PipelineError):
             runners.PlaceCharacter(clerk, dry_run=True)
@@ -2148,9 +2174,10 @@ class KindTests(unittest.TestCase):
             thing.Approve("design", "birincisi", choice="idea-01")
             thing.Run("model", steps, only="views")
             thing.Run("model", steps)
-            thing.Approve("model", "olur")
             if thing.IsRigged():
                 Write(self.root, thing.FileOf("rigged"), "rigged")
+                thing.Run("model", steps, only="rig")
+            thing.Approve("model", "olur")
             thing = Object.Load("kart", self.root)
             self.assertEqual((thing.Summary()["next"], thing.IsRigged()), ("place", kind == "character"), kind)
             printed = io.StringIO()

@@ -937,22 +937,23 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
                         textX, textWidth, Theme::TextGray);
             }
         }
+        nlohmann::json rigged = fileOf("rigged");
+        if (stepName == "model" && exists(rigged))
+        {
+            // Its agent asked for a skeleton: the model as it was rigged.
+            y += 6.0f;
+            wrapped("Rigged and animated: " + TextOf(rigged, "path") + ".", textX, textWidth, dim);
+        }
         const nlohmann::json game = step.value("numbers", nlohmann::json::object()).value("game", nlohmann::json());
         if (stepName == "model" && game.is_object() && game.contains("tris"))
         {
             // What the game draws of it: the model itself, or one of fewer
-            // triangles its agent asked for, laid beside it.
+            // triangles its agent asked for.
             y += 6.0f;
-            if (game["tris"] == game.value("full_tris", game["tris"]))
-            {
-                wrapped("The game draws this model as it is.", textX, textWidth, Theme::TextGray);
-            }
-            else
-            {
-                wrapped("The game draws it at " + NumberText(game["tris"]) + " triangles.", textX, textWidth,
-                        Theme::TextGray);
-                figure(fileOf("game_review"), "the full model on the left, the one the game draws on the right");
-            }
+            bool isFull = game["tris"] == game.value("full_tris", game["tris"]);
+            wrapped(isFull ? "The game draws this model as it is."
+                           : "The game draws it at " + NumberText(game["tris"]) + " triangles.",
+                    textX, textWidth, Theme::TextGray);
         }
         if (stepName == "place")
         {

@@ -1434,10 +1434,11 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         {{"object", Property("string", "The object's name, as list_models names it.")},
          {"step", StepProperty("The step to run.")},
          {"only", {{"type", "string"},
-                   {"enum", {"brief", "look", "views", "build", "review", "prepare"}},
+                   {"enum", {"brief", "look", "views", "build", "review", "prepare", "rig"}},
                    {"description", "One of the step's makes alone: the design's brief or its look (drawn, with "
-                                   "spend); the model's views (drawn, with spend), its build, its review or prepare, "
-                                   "the model the game draws. All that cost nothing when left out."}}},
+                                   "spend); the model's views (drawn, with spend), its build, its review, prepare, "
+                                   "the model the game draws, or rig, its rigged model taken in. All "
+                                   "the pipeline makes for nothing when left out."}}},
          {"spend", Property("boolean", "Let a drawing step draw, which costs money: only on the user's go-ahead.")}},
         {"object", "step"});
     add(runModelStep, [](const nlohmann::json& args, CommandReply reply)
