@@ -970,7 +970,7 @@ bool EditorUIProjectScene::DrawFlowCard(const ProjectFlow::Node& node, const glm
                 {
                     DrawDot(dotX, rowY + 20.0f, 6.0f, WithAlpha(Theme::TextGray, 0.7f));
                 }
-                else if (condition == "failed" || condition == "rejected")
+                else if (condition == "failed")
                 {
                     DrawDot(dotX, rowY + 20.0f, 6.0f, Theme::StatusDown);
                 }

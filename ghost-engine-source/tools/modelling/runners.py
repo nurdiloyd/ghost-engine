@@ -202,7 +202,7 @@ def CutLook(thing, dry_run=False):
 
 # ---- views: the look from up to three other sides, one draw of them at 4K, each cut out of it
 def SheetLayout(prompt_path):
-    """How a sheet drawn from this prompt lays its views (review-sheet.py's Layout): the views it asks for, one a
+    """How a sheet drawn from this prompt lays its views (sheetviews.Layout): the views it asks for, one a
     line, in one row; or, a prompt written before 2026-12-26, eight in four columns when it asks for the bottom
     plan, else six in three."""
     import sheetviews
@@ -289,7 +289,7 @@ def RunScript(thing, step, out_key, stats_key, model_key, bake, dry_run, budget=
     for key in (stats_key, model_key):
         if os.path.exists(thing.PathOf(key)):
             os.remove(thing.PathOf(key))
-    # The script refuses its own numbers by its exit code after writing them: the numbers are judged here.
+    # What its script says by its exit code, once it has written the model, is its agent's to read (its log).
     code = Call(thing, step, command, check=False)
     if not os.path.exists(stats):
         raise PipelineError("{0}: the script wrote no {1} (exit {2}); its log {3}".format(
@@ -297,26 +297,7 @@ def RunScript(thing, step, out_key, stats_key, model_key, bake, dry_run, budget=
     with open(stats, encoding="utf-8") as file:
         numbers = json.load(file)
     numbers["exit"] = code
-    if bake:
-        numbers["missing"] = [name for name in ("color", "normal", "orm")
-                              if not os.path.exists(os.path.join(out, "{0}_{1}.png".format(thing.data["asset"], name)))]
-        held = Materials(thing, model_key)
-        if held is not None:
-            numbers["materials"] = held
     return numbers
-
-
-def Materials(thing, model_key):
-    """A baked model's materials against the project's library (materials.py, materials.md M1), None when the
-    project keeps none or the model was not written."""
-    import materials
-    path = project.MaterialsPath(thing.root)
-    if not path or not os.path.exists(thing.PathOf(model_key)):
-        return None
-    try:
-        return materials.Check(thing.PathOf(model_key), materials.Library(path))
-    except materials.LibraryError as error:
-        return {"library": None, "read": {}, "problems": [str(error)]}
 
 
 def JointsOf(thing, dry_run=False):
@@ -327,17 +308,12 @@ def JointsOf(thing, dry_run=False):
 
 
 def Build(thing, dry_run=False, **unused):
-    if thing.IsSet():
-        return Assemble(thing, dry_run)
-    numbers = RunScript(thing, "build", "build_folder", "build_stats", "build_model", True, dry_run,
-                        joints=JointsOf(thing, dry_run))
-    if thing.data.get("kind") == "vehicle" and not dry_run and os.path.exists(thing.PathOf("build_model")):
-        numbers["clearance"] = Clearance(thing)
-    return numbers
+    return RunScript(thing, "build", "build_folder", "build_stats", "build_model", True, dry_run,
+                     joints=JointsOf(thing, dry_run))
 
 
-def Assemble(thing, dry_run=False):
-    """A set's build: its parts' models put together (assemble.py), each as it was built, or where its agent put it."""
+def Assemble(thing, dry_run=False, **unused):
+    """A set's parts' models put together (assemble.py), each as it was built, or where its agent put it."""
     assembly = os.path.join(thing.PathOf("check"), "assembly.json")
     if not dry_run:
         os.makedirs(os.path.dirname(assembly), exist_ok=True)
@@ -353,26 +329,11 @@ def Assemble(thing, dry_run=False):
         for key in ("build_model", "build_stats"):
             if os.path.exists(thing.PathOf(key)):
                 os.remove(thing.PathOf(key))
-    Call(thing, "build", command, dry_run)
+    Call(thing, "assemble", command, dry_run)
     if dry_run:
         return {}
     with open(thing.PathOf("build_stats"), encoding="utf-8") as file:
         return json.load(file)
-
-
-def Clearance(thing):
-    """A vehicle's wheels against the rest of it, at rest and steered to its lock (clearance.py): no view
-    of the sheet shows a wheel sunk into the body (Sands' Sand Kart, G85 b)."""
-    answer = os.path.join(thing.PathOf("check"), "clearance.json")
-    os.makedirs(thing.PathOf("check"), exist_ok=True)
-    if os.path.exists(answer):
-        os.remove(answer)
-    Call(thing, "build", [Blender(thing.root), "-b", "--factory-startup", "--python-exit-code", "1", "--python",
-                          project.Tool("clearance.py"), "--", thing.PathOf("build_model"), answer,
-                          json.dumps(thing.data.get("wheels", {}))])
-    with open(answer, encoding="utf-8") as file:
-        found = json.load(file)
-    return {"lock_degrees": found["lock_degrees"], "steered": found["steered"], "problems": found["problems"]}
 
 
 def Prepare(thing, dry_run=False, **unused):
@@ -387,9 +348,6 @@ def Prepare(thing, dry_run=False, **unused):
             shutil.copyfile(thing.PathOf(source), thing.PathOf(target))
         with open(thing.PathOf("game_stats"), encoding="utf-8") as file:
             numbers = json.load(file)
-        held = Materials(thing, "game_model")
-        if held is not None:
-            numbers["materials"] = held
     else:
         joints = WriteJoints(thing, dry_run) if thing.HasJoints() else None
         numbers = RunScript(thing, "prepare", "game_folder", "game_stats", "game_model", True, dry_run,
@@ -411,65 +369,6 @@ def WriteJoints(thing, dry_run=False):
         with open(path, "w", encoding="utf-8", newline="\n") as file:
             file.write(json.dumps(joints, indent=1, sort_keys=True) + "\n")
     return path
-
-
-# ---- review: review-sheet.py (beside the pipeline), the sheet's views beside the model
-def Lay(thing, model):
-    """Where a model lies on the overall sheet's views (sheetviews.Lay), kept as the drafts' check/laid.json for the
-    review to put its pictures there; a sheet whose views cannot be read leaves none, and the review finds them
-    itself."""
-    import sheetviews
-    report = thing.PathOf("laid")
-    if os.path.exists(report):
-        os.remove(report)
-    try:
-        return sheetviews.Lay(model, thing.PathOf("sheet_full"), thing.data["size"], report=report,
-                              blender=Blender(thing.root), drawn_threshold=thing.data.get("drawn", sheetviews.DRAWN),
-                              hole_differs=thing.data.get("hole_differs"), solid=thing.data.get("solid", False),
-                              hidden=thing.data.get("hidden_views", []), layout=thing.data.get("sheet_layout"))
-    except (SystemExit, ValueError, IndexError) as error:
-        print("the model was not laid on the sheet: {0}".format(str(error) or type(error).__name__))
-        return None
-
-
-def ReviewViews(thing, model, dry_run=False):
-    """How review-sheet.py renders and lays the object's views, as its arguments: from where each view sees the
-    model, and where it lies there (Lay)."""
-    views = []
-    if not dry_run:
-        Lay(thing, model)
-    if os.path.exists(thing.PathOf("laid")):
-        views = ["--laid", thing.PathOf("laid")]
-    if thing.data.get("kind") == "vehicle":
-        views.append("--vehicle")
-    if thing.data.get("hidden_views"):
-        views += ["--hidden"] + list(thing.data["hidden_views"])
-    if thing.data.get("sheet_layout"):
-        views += ["--layout", thing.data["sheet_layout"]]
-    return views
-
-
-def Review(thing, dry_run=False, angle=None, **unused):
-    """The model beside the look (beside.py), and beside the views."""
-    tool = project.Tool("review-sheet.py")
-    model = thing.PathOf("build_model")
-    numbers = {"angles": BesideLook(thing, model, angle, dry_run)}
-    Call(thing, "review", [sys.executable, "-I", tool, "--model", model, "--sheet", thing.PathOf("sheet"),
-                           "--out", thing.PathOf("review")] +
-         ReviewViews(thing, model, dry_run), dry_run)
-    return numbers
-
-
-def BesideLook(thing, model, angles, dry_run=False):
-    """The look and the model side by side (review_look), the model turned as its agent says (run model --angle),
-    else as it was the last time, else to its front quarter.  Answers the angles."""
-    angles = angles or thing.StateOf("model").get("numbers", {}).get("angles") or [[-35.0, 15.0]]
-    command = [sys.executable, "-I", project.Tool("beside.py"), "--model", model, "--look", thing.PathOf("original"),
-               "--out", thing.PathOf("review_look"), "--blender", Blender(thing.root)]
-    for angle in angles:
-        command += ["--angle"] + [repr(float(value)) for value in angle]
-    Call(thing, "review", command, dry_run)
-    return angles
 
 
 # ---- place: the game's model into the game's assets; the scene is placed by hand, in an editor
@@ -704,5 +603,5 @@ def PlaceCharacter(thing, dry_run):
 
 
 # Each step's tool; the design's and the model's, by what each makes (core.MAKES).
-RUNNERS = {"brief": Brief, "look": Look, "views": Views, "build": Build, "review": Review,
+RUNNERS = {"brief": Brief, "look": Look, "views": Views, "build": Build, "assemble": Assemble,
            "prepare": Prepare, "place": Place}

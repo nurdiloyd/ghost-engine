@@ -76,7 +76,7 @@ namespace
         {
             return Theme::StatusWaiting;
         }
-        if (state == "failed" || state == "to mend")
+        if (state == "failed")
         {
             return Theme::StatusDown;
         }
@@ -325,10 +325,6 @@ namespace
             {
                 return "failed";
             }
-            if (box.state == "rejected")
-            {
-                return "to mend";
-            }
             if (box.state == "stale" || box.state == "passed")
             {
                 return box.state;
@@ -402,7 +398,7 @@ namespace
         {
             return Theme::StatusWaiting;
         }
-        if (condition == "failed" || condition == "rejected")
+        if (condition == "failed")
         {
             return Theme::StatusDown;
         }
@@ -1528,7 +1524,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
             stroke = Theme::StatusWaiting;
             strokeWidth = 1.5f;
         }
-        else if (word == "failed" || word == "to mend")
+        else if (word == "failed")
         {
             stroke = Theme::StatusDown;
             strokeWidth = 1.5f;
@@ -1578,7 +1574,7 @@ void EditorUIProjectScene::DrawModellingGraph(float x, float width, float top, f
         {
             float pictureX = std::round(box.x + (box.width - box.pictureSide) * 0.5f);
             float pictureY = box.y + box.titleHeight;
-            bool isDrawn = DrawModellingThumb(box.picturePath, box.pictureVersion, false, pictureX, pictureY,
+            bool isDrawn = DrawModellingThumb(box.picturePath, box.pictureVersion, pictureX, pictureY,
                                               box.pictureSide, box.pictureSide);
             pictureShown = {{"rect", RectJson(pictureX, pictureY, box.pictureSide, box.pictureSide)},
                             {"path", box.picturePath},

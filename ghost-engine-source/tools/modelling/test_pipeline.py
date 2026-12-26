@@ -30,7 +30,7 @@ class FakeTools:
             self.calls.append(step)
             for key in keys:
                 Write(thing.root, thing.FileOf(key), "{0} run {1}".format(step, len(self.calls)))
-            return dict(self.numbers) if step in ("build", "prepare") else {}
+            return dict(self.numbers) if step in ("build", "assemble", "prepare") else {}
         return Run
 
     def Brief(self, thing, **options):
@@ -61,7 +61,7 @@ class FakeTools:
             "look": self.Ideas,
             "views": self.Views,
             "build": self.Writer("build", ["build_stats", "build_model"]),
-            "review": self.Writer("review", ["review", "review_look"]),
+            "assemble": self.Writer("assemble", ["build_stats", "build_model"]),
             "prepare": self.Writer("prepare", ["game_stats", "game_model"]),
             "place": lambda thing, **options: {} if thing.IsSet() else self.Writer("place", ["asset"])(thing),
         }
@@ -86,7 +86,7 @@ def Passed(root, thing, keys, runs=1, **said):
     prints = {}
     for name, key in keys.items():
         prints[name] = thing.HashOf(os.path.join(root, *key.split("/")))
-    return {"status": "passed", "runs": runs, "notes": [], "why": "", "fingerprint": prints,
+    return {"status": "passed", "runs": runs, "why": "", "fingerprint": prints,
             "passed": Said(**said)}
 
 
@@ -108,13 +108,13 @@ class PipelineTests(unittest.TestCase):
         return Object.Load("crate", self.root).Condition(step)[0]
 
     def ThroughLook(self):
-        self.thing.Run("design", self.runners, only="brief")
-        self.thing.Run("design", self.runners, only="look")
+        self.thing.Run("design", self.runners)
+        self.thing.Run("design", self.runners, spend=True)
         self.thing.Approve("design", "ikincisi", choice="idea-02")
 
     def ThroughViews(self):
         self.ThroughLook()
-        self.thing.Run("model", self.runners, only="views")
+        self.thing.Run("model", self.runners, spend=True)
 
     def ThroughModel(self):
         self.ThroughViews()
@@ -129,42 +129,47 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(summary["next"], "design")
 
     def test_a_character_is_placed_as_it_was_rigged_of_its_model(self):
-        # Any object's model step ends in its rig, which stands by itself while no rigged model is named.
-        self.assertEqual(self.thing.Makes("model")[-1], "rig")
+        # Any object may be rigged once the model the game draws is there: prepare takes in what the rig wrote.
+        self.assertEqual(self.thing.Makes("model"), ["views", "build", "prepare"])
+        self.assertEqual(self.thing.MadeOf("prepare")[1], ["game_stats", "game_model"])
         self.assertEqual(self.thing.InputsOf(STEPS[STEP_NAMES.index("place")]), ["game_model"])
-        self.assertEqual(self.thing.MadeNow("rig")[0], "passed")
         self.ThroughModel()
-        with self.assertRaises(PipelineError) as refused:
-            self.thing.Run("model", self.runners, only="rig")
-        self.assertIn("names no rigged model", str(refused.exception))
         self.thing.data["files"]["rigged"] = "{drafts}/skeleton.glb"
         self.assertEqual((self.thing.IsRigged(), self.thing.FileOf("rigged")), (True, "modelling/drafts/crate/skeleton.glb"))
-        Write(self.root, "modelling/drafts/crate/skeleton.glb", "rigged")
-        self.thing.Save()
-        self.assertEqual(self.Condition("model"), "stale")                          # passed with none, it has one now
+        self.assertIn("its rigged model, modelling/drafts/crate/skeleton.glb, is not taken in yet",
+                      self.thing.MadeNow("prepare")[1])
         del self.thing.data["files"]["rigged"]
+        self.assertEqual(self.thing.MadeNow("prepare")[0], "passed")
         self.thing.data["character"] = {"animated": "art/crate/animated.glb"}
         self.assertEqual(self.thing.InputsOf(STEPS[STEP_NAMES.index("place")]), ["game_model", "rigged"])
-        self.ThroughViews()
-        self.thing.Run("model", self.runners)
-        self.assertEqual(self.tools.calls[-3:], ["build", "review", "prepare"])           # what the pipeline makes
-        self.assertEqual(self.thing.Condition("model"), ("pending", "its rig is pending: not made yet"))
-        with self.assertRaises(PipelineError):
-            self.thing.Approve("model", "olur")
         with self.assertRaises(PipelineError) as refused:
-            self.thing.Run("model", self.runners, only="rig")
-        self.assertIn("missing art/crate/animated.glb", str(refused.exception))
+            self.thing.Run("model", self.runners)
+        self.assertIn("its rigged model, art/crate/animated.glb, is not there", str(refused.exception))
         Write(self.root, "art/crate/animated.glb", "rigged")
-        self.thing.Run("model", self.runners, only="rig")
+        # Taken in, and nothing is made again: the rig is of the model that stands.
+        self.tools.calls.clear()
+        self.thing.Run("model", self.runners)
+        self.assertEqual(self.tools.calls, [])
+        self.assertEqual(self.thing.StateOf("model")["numbers"]["game"]["tris"], 900)
         self.thing.Approve("model", "olur")
         self.thing.Run("place", self.runners)
         self.thing.Approve("place", "olur")
         self.assertEqual(self.Condition("place"), "passed")
-        # Rigged anew, it is passed and placed again; its model made anew, it is rigged again.
+        # Rigged anew, it is passed and placed again.
         Write(self.root, "art/crate/animated.glb", "rigged again")
         self.assertEqual((self.Condition("model"), self.Condition("place")), ("stale", "stale"))
         self.thing.Run("model", self.runners)
-        self.assertIn("its rig is stale: changed since", self.thing.Condition("model")[1])
+        self.assertEqual((self.Condition("model"), self.tools.calls[-1]), ("pending", "place"))
+        self.thing.Approve("model", "olur")
+        # Its model made anew, the rig is the earlier one's: said so, and taken in as it is only by a run of its own.
+        Write(self.root, self.thing.FileOf("script"), "the script, mended")
+        self.thing.Run("model", self.runners)
+        self.assertEqual(self.tools.calls[-2:], ["build", "prepare"])
+        with self.assertRaises(PipelineError) as refused:
+            self.thing.Approve("model", "olur")
+        self.assertIn("is not taken in yet", str(refused.exception))
+        self.thing.Run("model", self.runners)
+        self.thing.Approve("model", "olur")
 
     def test_a_step_that_is_none_is_refused(self):
         for name in ("closeups", "rig", "brief", "prepare"):
@@ -177,15 +182,15 @@ class PipelineTests(unittest.TestCase):
             text = file.read()
         self.assertIn("# the crate: the brief", text)
         self.assertIn("## What to avoid", text)
-        self.thing.Run("design", runners.RUNNERS, only="brief")
+        self.thing.Run("design", runners.RUNNERS)
         condition, why = Object.Load("crate", self.root).Condition("design")
         self.assertEqual(condition, "failed")
         self.assertIn("What to avoid", why)
         with self.assertRaises(PipelineError):
-            Object.Load("crate", self.root).Run("design", self.runners, only="look")    # no idea of a brief not written
+            Object.Load("crate", self.root).Run("design", self.runners, spend=True)     # no idea of a brief not written
         lines = [line if line.startswith("#") or not line.strip() else "Answered." for line in text.split("\n")]
         Write(self.root, self.thing.FileOf("brief"), "\n".join(lines))
-        Object.Load("crate", self.root).Run("design", runners.RUNNERS, only="brief")
+        Object.Load("crate", self.root).Run("design", runners.RUNNERS)
         self.assertEqual(Object.Load("crate", self.root).Condition("design"),
                          ("pending", "its look is pending: not made yet"))
         with self.assertRaises(PipelineError):
@@ -217,7 +222,7 @@ class PipelineTests(unittest.TestCase):
 
     def test_more_ideas_after_a_pick_ask_for_a_pick_again(self):
         self.ThroughModel()
-        Object.Load("crate", self.root).Run("design", self.runners, count=2, only="look")
+        Object.Load("crate", self.root).Run("design", self.runners, count=2, spend=True)
         self.assertEqual(self.Condition("design"), "pending")
         self.assertEqual(Object.Load("crate", self.root).Ideas(), ["idea-01", "idea-02", "idea-03", "idea-04"])
         self.assertEqual(self.Condition("model"), "stale")
@@ -229,50 +234,44 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(self.Condition("model"), "stale")
 
     def test_a_step_waits_for_every_step_before_it(self):
-        for only in (None, "views", "build"):
+        for spend in (False, True):
             with self.assertRaises(PipelineError):
-                self.thing.Run("model", self.runners, only=only)
+                self.thing.Run("model", self.runners, spend=spend)
         with self.assertRaises(PipelineError):
             self.thing.Approve("model", "onay")
         self.assertEqual(self.tools.calls, [])
 
-    def test_the_model_step_makes_its_four_in_order(self):
+    def test_a_run_makes_what_does_not_stand_in_order(self):
         self.ThroughLook()
         self.assertEqual(self.thing.Condition("model"), ("pending", "its views are pending: not made yet"))
         with self.assertRaises(PipelineError) as refused:
             self.thing.Run("model", self.runners)
-        self.assertIn("run crate model --only views --spend", str(refused.exception))
+        self.assertIn("run crate model --spend", str(refused.exception))
         self.thing.Run("model", self.runners, spend=True)                     # what is drawn, and it alone
         self.assertEqual(self.thing.Condition("model"), ("pending", "its build is pending: not made yet"))
-        for only in ("review", "prepare"):
-            with self.assertRaises(PipelineError) as refused:
-                self.thing.Run("model", self.runners, only=only)
-            self.assertIn("its {0} cannot run: its build is pending".format(only), str(refused.exception))
         with self.assertRaises(PipelineError) as refused:
             self.thing.Approve("model", "olur")
         self.assertIn("its build is pending", str(refused.exception))
         self.assertFalse(self.thing.Summary()["steps"][1]["made"])
-        # What costs nothing is made together unless one is asked.
         self.thing.Run("model", self.runners)
-        self.assertEqual(self.tools.calls[-4:], ["views", "build", "review", "prepare"])
-        self.assertEqual(self.thing.Condition("model"), ("pending", "run 4 waits for the user's words"))
+        self.assertEqual(self.tools.calls[-3:], ["views", "build", "prepare"])
+        self.assertEqual(self.thing.Condition("model"), ("pending", "run 3 waits for the user's words"))
         self.assertTrue(self.thing.Summary()["steps"][1]["made"])
-        # Built again, its review and its game's model are of another; its views drawn again, all three are.
-        self.thing.Run("model", self.runners, only="build")
-        self.assertIn("its review is stale: changed since", self.thing.Condition("model")[1])
-        self.thing.Run("model", self.runners, only="review")
-        self.assertIn("its prepare is stale: changed since", self.thing.Condition("model")[1])
-        with self.assertRaises(PipelineError):
-            self.thing.Approve("model", "olur")
-        self.thing.Run("model", self.runners, only="prepare")
-        self.thing.Run("model", self.runners, only="views")
+        # Another number of triangles asked for in the game: the full model stands, the game's is made again.
+        self.thing.data["budget"] = 500
+        self.assertIn("its prepare is stale: changed since it passed: its budget", self.thing.Unmade(["build", "prepare"]))
+        self.tools.calls.clear()
+        self.thing.Run("model", self.runners)
+        self.assertEqual(self.tools.calls, ["prepare"])
+        # All of it stands: asked again, all of it is made again.
+        self.thing.Run("model", self.runners)
+        self.assertEqual(self.tools.calls, ["prepare", "build", "prepare"])
+        # Its views drawn again, both are of others.
+        self.thing.Run("model", self.runners, spend=True)
         self.assertIn("its build is stale: changed since", self.thing.Condition("model")[1])
-        self.assertEqual(self.thing.StateOf("model")["numbers"]["tris"], 900)
         self.thing.Run("model", self.runners)
         self.thing.Approve("model", "olur")
         self.assertEqual(self.Condition("model"), "passed")
-        with self.assertRaises(PipelineError):
-            self.thing.Run("place", self.runners, only="build")               # the place is made in one run
 
     def test_drafts_missing_from_a_worktree_are_absent_not_stale(self):
         # Another worktree of the branch has the object's record but none of its drafts (git keeps none): its
@@ -286,50 +285,33 @@ class PipelineTests(unittest.TestCase):
         Write(self.root, self.thing.FileOf("sheet"), "drawn again")
         self.assertEqual(self.Condition("model"), "stale")
 
-    def test_a_vehicles_wheel_through_its_body_fails_the_build(self):
-        # clearance.py's answer for a vehicle (runners.Clearance), judged with the build's numbers.
+    def test_a_model_is_judged_by_its_agent_and_the_user_not_by_its_numbers(self):
         self.ThroughViews()
-        self.tools.numbers = {"tris": 900, "bbox_err_mm": 1.0, "ngons": 0,
-                              "clearance": {"problems": ["wheel_fl crosses body (at 21.5 degrees: 159 face pairs; "
-                                                         "at 13 angles of 13)"]}}
-        self.thing.Run("model", self.runners, only="build")
+        for numbers in ({"tris": 250000}, {"tris": 900, "ngons": 2}, {"tris": 900, "missing": ["orm"]}, {},
+                        {"tris": 900, "clearance": {"problems": ["wheel_fl crosses body"]},
+                         "materials": {"library": None, "read": {}, "problems": ["no such material"]}}):
+            self.tools.numbers = numbers
+            self.thing.Run("model", self.runners)
+            self.assertEqual(self.Condition("model"), "pending")
+        self.thing.Approve("model", "olur")
+        self.assertEqual(self.Condition("model"), "passed")
+
+    def test_a_build_that_writes_no_model_fails(self):
+        self.ThroughViews()
+        written = dict(self.runners, build=lambda thing, **options: Write(thing.root, thing.FileOf("build_stats"), "{}"))
+        self.thing.Run("model", written)
         condition, why = Object.Load("crate", self.root).Condition("model")
         self.assertEqual(condition, "failed")
-        self.assertIn("wheel_fl crosses body", why)
-
-    def test_a_build_passes_on_its_numbers_however_many_its_triangles(self):
-        self.ThroughViews()
-        self.tools.numbers = {"tris": 250000, "bbox_err_mm": 1.0, "ngons": 0}
-        self.thing.Run("model", self.runners, only="build")
-        self.assertIsNone(self.thing.Unmade(["views", "build"]))
-        for numbers, said in (({"tris": 900, "ngons": 2}, "2 n-gons"), ({"tris": 900, "missing": ["orm"]}, "no orm"),
-                              ({"ngons": 0}, "no triangle count")):
-            self.tools.numbers = numbers
-            self.thing.Run("model", self.runners, only="build")
-            condition, why = Object.Load("crate", self.root).Condition("model")
-            self.assertEqual(condition, "failed")
-            self.assertIn(said, why)
-            with self.assertRaises(PipelineError):
-                self.thing.Run("model", self.runners, only="review")
+        self.assertIn("its build wrote no", why)
+        with self.assertRaises(PipelineError):
+            self.thing.Approve("model", "olur")
 
     def test_the_games_model_is_passed_with_the_model_however_many_its_triangles(self):
-        self.tools.numbers = {"tris": 250000, "bbox_err_mm": 1.0, "ngons": 0}
+        self.tools.numbers = {"tris": 250000}
         self.ThroughViews()
-        with self.assertRaises(PipelineError):
-            self.thing.Run("model", self.runners, only="prepare")                      # nothing is built yet
-        self.thing.Run("model", self.runners, only="build")
-        self.thing.Run("model", self.runners, only="review")
-        self.tools.numbers = {"tris": 990, "ngons": 2}
-        self.thing.Run("model", self.runners, only="prepare")
-        condition, why = Object.Load("crate", self.root).Condition("model")
-        self.assertEqual((condition, why), ("failed", "2 n-gons"))
-        with self.assertRaises(PipelineError):
-            self.thing.Approve("model", "güzel")                      # its game's model is off its limits
-        self.assertEqual(self.thing.data["budget"], 1000)
-        self.tools.numbers = {"tris": 260000, "bbox_err_mm": 1.0, "ngons": 0}
-        self.thing.Run("model", self.runners, only="prepare")
+        self.thing.Run("model", self.runners)
         numbers = self.thing.StateOf("model")["numbers"]
-        self.assertEqual((numbers["tris"], numbers["game"]["tris"]), (250000, 260000))
+        self.assertEqual((self.thing.data["budget"], numbers["tris"], numbers["game"]["tris"]), (1000, 250000, 250000))
         with self.assertRaises(PipelineError):
             self.thing.Run("place", self.runners)
         self.thing.Approve("model", "güzel")
@@ -339,7 +321,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(self.Condition("place"), "passed")
         self.assertIsNone(Object.Load("crate", self.root).Summary()["next"])
         # The model made again asks for its word again, and the place after it.
-        self.thing.Run("model", self.runners, only="review")
+        self.thing.Run("model", self.runners)
         self.assertEqual((self.Condition("model"), self.Condition("place")), ("pending", "stale"))
 
     def test_an_edited_input_makes_its_step_and_those_after_it_stale(self):
@@ -347,10 +329,8 @@ class PipelineTests(unittest.TestCase):
         Write(self.root, self.thing.FileOf("script"), "the script, mended")
         self.assertEqual((self.Condition("design"), self.Condition("model")), ("passed", "stale"))
         self.assertEqual({make: self.thing.MadeNow(make)[0] for make in self.thing.Makes("design") + self.thing.Makes("model")},
-                         {"brief": "passed", "look": "passed", "views": "passed", "build": "stale", "review": "passed",
-                          "prepare": "stale", "rig": "passed"})
-        with self.assertRaises(PipelineError):
-            self.thing.Run("model", self.runners, only="review")
+                         {"brief": "passed", "look": "passed", "views": "passed", "build": "stale",
+                          "prepare": "stale"})
 
     def test_running_a_step_again_makes_the_next_stale(self):
         self.ThroughModel()
@@ -361,51 +341,11 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaises(PipelineError):
             self.thing.Run("place", self.runners)
 
-    def test_a_rejections_note_stays_open_until_the_step_passes(self):
-        self.ThroughViews()
-        self.thing.Run("model", self.runners, only="build")
-        self.thing.Run("model", self.runners, only="review")
-        self.thing.Reject("model", "başlık da yeterince aynı değil")
-        thing = Object.Load("crate", self.root)
-        self.assertEqual(thing.Condition("model")[0], "rejected")
-        self.assertEqual([note["note"] for note in thing.OpenNotes("model")], ["başlık da yeterince aynı değil"])
-        thing.Run("model", self.runners)
-        self.assertEqual(len(thing.OpenNotes("model")), 1)
-        thing.Approve("model", "olur")
-        self.assertEqual(thing.OpenNotes("model"), [])
-
-    def test_the_review_turns_the_model_as_its_agent_says_and_keeps_the_angle(self):
-        from unittest import mock
-        import runners
-        self.ThroughViews()
-        self.thing.Run("model", self.runners, only="build")
-        asked = []
-
-        def Call(thing, step, command, dry_run=False, check=True):
-            asked.append(command)
-            for key in ("review", "review_look"):
-                Write(self.root, thing.FileOf(key))
-            return 0
-
-        def Turned():
-            words = next(command for command in asked if any(word.endswith("beside.py") for word in command))
-            asked.clear()
-            return [words[at + 1:at + 3] for at, word in enumerate(words) if word == "--angle"]
-
-        with mock.patch.object(runners, "Call", Call), mock.patch.object(runners, "Lay", lambda thing, model: None), \
-                mock.patch.object(runners, "Blender", lambda root: "blender"):
-            self.thing.Run("model", {"review": runners.Review}, only="review")
-            self.assertEqual(Turned(), [["-35.0", "15.0"]])
-            self.thing.Run("model", {"review": runners.Review}, angle=[[20.0, 10.0], [90.0, 0.0]], only="review")
-            self.assertEqual(Turned(), [["20.0", "10.0"], ["90.0", "0.0"]])
-            Object.Load("crate", self.root).Run("model", {"review": runners.Review}, only="review")
-            self.assertEqual(Turned(), [["20.0", "10.0"], ["90.0", "0.0"]])
-        self.assertEqual([os.path.basename(runners.LogPath(self.thing, step)) for step in ("look", "review")],
-                         ["look-02.log", "review-04.log"])
-
-    def test_an_older_review_that_passed_on_its_close_ups_stays_passed(self):
+    def test_an_older_model_that_passed_on_pictures_nothing_makes_now_stays_passed(self):
+        # Its close-ups, and the model laid beside its look and its views.
         self.ThroughModel()
-        self.thing.StateOf("model")["fingerprint"]["closeups"] = "drawn then, read by nothing now"
+        for key in ("closeups", "review"):
+            self.thing.StateOf("model")["fingerprint"][key] = "made then, read by nothing now"
         self.thing.Save()
         self.assertEqual(self.Condition("model"), "passed")
         Write(self.root, self.thing.FileOf("sheet"), "drawn again")
@@ -424,12 +364,12 @@ class PipelineTests(unittest.TestCase):
         files = {key: self.thing.FileOf(key) for key in (
             "brief", "ideas_prompt", "ideas", "look", "sheet_prompt", "sheet_full", "sheet", "script", "kit",
             "kit_helpers", "measures", "build_stats", "build_model", "game_stats", "game_model",
-            "review", "asset")}
+            "asset")}
         Write(self.root, self.thing.FileOf("breakdown"), "the parts")
         for key in ("game_stats", "game_model", "asset"):
             Write(self.root, files[key], key)
         for name, key in (("check_model", "modelling/drafts/crate/check/prop-crate.glb"),
-                          ("optimize_review", "modelling/crate/optimize.jpg"),
+                          ("review", "modelling/crate/review.jpg"), ("optimize_review", "modelling/crate/optimize.jpg"),
                           ("breakdown", self.thing.FileOf("breakdown"))):
             Write(self.root, key, name)
             files[name] = key
@@ -493,7 +433,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(thing.FileOf("game_model"), thing.FileOf("build_model"))
         self.assertEqual(thing.Condition("place")[0], "passed")
         # Built again, its game's model is made after it, like any other's.
-        thing.Run("model", self.runners, only="build")
+        thing.Run("model", self.runners)
         thing = Object.Load("crate", self.root)
         self.assertEqual(thing.FileOf("game_model"), "modelling/drafts/crate/optimize/prop-crate.glb")
         self.assertEqual((thing.Condition("model")[0], thing.Condition("place")[0]), ("pending", "stale"))
@@ -521,22 +461,24 @@ class PipelineTests(unittest.TestCase):
 
         with mock.patch.object(runners, "Draw", Draw), mock.patch.object(runners, "CutViews", lambda thing: ["left"]), \
                 mock.patch.object(runners, "SaveScaled", lambda source, target, half: shutil.copyfile(source, target) and (1, 1)):
-            self.thing.Run("model", {"views": runners.Views}, only="views", spend=True)
+            self.thing.Run("model", {"views": runners.Views}, spend=True)
         self.assertEqual(drawn, [self.thing.PathOf("look")])
         self.assertEqual(self.thing.FileOf("original"), self.thing.FileOf("views") + "/original.jpg")
         with open(self.thing.PathOf("original"), encoding="utf-8") as original, \
                 open(self.thing.PathOf("look"), encoding="utf-8") as look:
             self.assertEqual(original.read(), look.read())
-        for make in ("build", "review"):
-            self.assertNotIn("look", self.thing.MadeOf(make)[0])
-            self.assertIn("original", self.thing.MadeOf(make)[0])
+        self.assertNotIn("look", self.thing.MadeOf("build")[0])
+        self.assertIn("original", self.thing.MadeOf("build")[0])
 
     def test_a_record_of_steps_since_gathered_is_read_as_the_step_they_are_in(self):
         # Format 2 kept each make as a step of its own: passed as long as each was, else as the first that was not.
         self.ThroughModel()
         data = ReadJson(self.path)
         model = data["steps"].pop("model")
-        three = {make: {"status": "passed", "runs": 2, "notes": [], "why": "", "fingerprint": model["made"][make],
+        # The model beside its look was a step of its own, passed by the user: its word is the model's.
+        model["made"]["review"] = {"build_model": model["made"]["build"]["build_model"], "review": "nothing makes it now"}
+        del model["made"]["prepare"]["budget"]                          # which no record kept then
+        three = {make: {"status": "passed", "runs": 2, "why": "", "fingerprint": model["made"][make],
                         "passed": {"by": "user" if make == "review" else "numbers", "date": "2026-12-26"}}
                  for make in ("views", "build", "review", "prepare")}
         three["views"]["numbers"], three["build"]["numbers"] = {"layout": "x"}, {"tris": 900, "ngons": 0}
@@ -554,16 +496,18 @@ class PipelineTests(unittest.TestCase):
         WriteJson(self.path, data)
         state = Object.Load("crate", self.root).StateOf("model")
         self.assertEqual((self.Condition("model"), state["runs"], state["passed"]["words"]), ("passed", 8, "olur"))
-        self.assertEqual(state["numbers"], {"tris": 900, "ngons": 0, "sheet": {"layout": "x"}, "angles": [[20.0, 10.0]],
+        self.assertEqual(state["numbers"], {"tris": 900, "ngons": 0, "sheet": {"layout": "x"},
                                             "game": {"tris": 800, "ngons": 0}})
+        self.assertNotIn("review", state["made"])
         chosen = Object.Load("crate", self.root)
         self.assertEqual((self.Condition("design"), chosen.Chosen(), chosen.StateOf("design")["runs"]), ("passed", "idea-02", 2))
         three["review"].update(status="rejected", why="daha sade", notes=[{"note": "daha sade", "open": True}])
         WriteJson(self.path, data)
         thing = Object.Load("crate", self.root)
-        self.assertEqual((thing.Condition("model"), len(thing.OpenNotes("model"))), (("rejected", "daha sade"), 1))
+        # Sent back with a note, a state of its own then: it is to be made again, and the note stays in the record.
+        self.assertEqual((thing.Condition("model"), len(thing.StateOf("model")["notes"])), (("pending", "daha sade"), 1))
         self.assertIsNone(thing.Unmade(["views", "build"]))           # what stood of it stands: nothing is drawn again
-        thing.Run("model", self.runners, only="review")
+        thing.Run("model", self.runners)
         thing.Approve("model", "olur")
         self.assertEqual(self.Condition("model"), "passed")
 
@@ -575,7 +519,7 @@ class PipelineTests(unittest.TestCase):
             Object.Load("crate", self.root)
 
     def test_the_state_file_is_json_with_its_log(self):
-        self.thing.Run("design", self.runners, only="brief")
+        self.thing.Run("design", self.runners)
         data = ReadJson(self.path)
         self.assertEqual(data["format"], 4)
         self.assertEqual([(entry["event"], entry.get("makes")) for entry in data["log"]], [("made", None), ("run", "brief")])
@@ -598,7 +542,7 @@ class SetTests(unittest.TestCase):
         whole = Object.Create("yard", "the yard", "yard", "prop-yard", (16.0, 7.5, 9.0), 40000, root=self.root)
         Write(self.root, whole.FileOf("brief"), "the yard's brief")
         Write(self.root, whole.FileOf("ideas_prompt"), "the yard's ideas")
-        whole.Run("design", self.runners, only="brief")
+        whole.Run("design", self.runners)
         # Two halves of another colour, so a cut shows which half it took.
         picture = Image.new("RGB", (200, 100), (200, 120, 60))
         picture.paste((40, 60, 200), (100, 0, 200, 100))
@@ -606,7 +550,7 @@ class SetTests(unittest.TestCase):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         picture.save(path)
         Write(self.root, whole.FileOf("ideas"), "gallery")
-        whole.Approve("design", "", via="app", choice="idea-01")
+        whole.Approve("design", "", via="panel", choice="idea-01")
 
     def tearDown(self):
         self.folder.cleanup()
@@ -676,14 +620,14 @@ class SetTests(unittest.TestCase):
 
     def test_a_part_turns_stale_with_the_sets_look_or_its_cut(self):
         self.Part()
-        Object.Load("yard_shed", self.root).Run("design", self.runners, only="look")
+        Object.Load("yard_shed", self.root).Run("design", self.runners)
         part = Object.Load("yard_shed", self.root)
         part.data["cut"] = [0, 0, 100, 100]
         part.Save()
         condition, why = Object.Load("yard_shed", self.root).Condition("design")
         self.assertEqual(condition, "stale")
         self.assertIn("cut", why)
-        Object.Load("yard_shed", self.root).Run("design", self.runners, only="look")
+        Object.Load("yard_shed", self.root).Run("design", self.runners)
         self.assertEqual(Object.Load("yard_shed", self.root).Condition("design")[0], "passed")
         from PIL import Image
         Image.new("RGB", (200, 100), (0, 0, 0)).save(Object.Load("yard", self.root).PathOf("look"))
@@ -694,14 +638,14 @@ class SetTests(unittest.TestCase):
     def test_a_sets_build_puts_its_parts_together(self):
         whole = Object.Load("yard", self.root)
         self.assertEqual((whole.Makes("model"), whole.MadeOf("build")),             # one model until it is cut
-                         (["views", "build", "review", "prepare", "rig"], (MAKES["build"].inputs, MAKES["build"].outputs)))
+                         (["views", "build", "prepare"], (MAKES["build"].inputs, MAKES["build"].outputs)))
         self.Part()
         whole = Object.Load("yard", self.root)
-        self.assertEqual((whole.Steps(), whole.Makes("model")), (["design", "model", "place"], ["views", "build", "review", "rig"]))
-        self.assertEqual(whole.MadeOf("build")[0], ["assembly", "part:yard_shed:assembled_model"])
+        self.assertEqual((whole.Steps(), whole.Makes("model")), (["design", "model", "place"], ["views", "assemble"]))
+        self.assertEqual(whole.MadeOf("assemble")[0], ["assembly", "part:yard_shed:assembled_model"])
         self.assertEqual(Object.Load("yard_shed", self.root).Makes("model"), ["views", "build", "prepare"])
         with self.assertRaises(PipelineError):
-            whole.Run("model", self.runners, only="build")
+            whole.Run("model", self.runners)
         # A vehicle's parts go into the game with its set, by its rig; what is made of parts is rigged whole.
         whole.data["kind"] = "vehicle"
         whole.Save()
@@ -715,9 +659,7 @@ class SetTests(unittest.TestCase):
     def test_a_parts_design_is_its_sets(self):
         self.Part()
         part = Object.Load("yard_shed", self.root)
-        with self.assertRaises(PipelineError) as refused:
-            part.Run("design", self.runners, only="brief")
-        self.assertIn("the rest is its set's", str(refused.exception))
+        self.assertEqual(part.Makes("design"), ["look"])
         with self.assertRaises(PipelineError):
             part.Approve("design", "onay", choice="idea-01")
 
@@ -725,7 +667,7 @@ class SetTests(unittest.TestCase):
         # Its own record holds no pick; its ideas are the set's pictures, so the one shown is the set's.
         whole = Object.Load("yard", self.root)
         Write(self.root, whole.FileOf("ideas_folder") + "/idea-02.jpg", "idea 2")
-        whole.Approve("design", "", via="app", choice="idea-02")
+        whole.Approve("design", "", via="panel", choice="idea-02")
         self.Older("yard_shed")
         part = Object.Load("yard_shed", self.root)
         self.assertEqual(part.Chosen(), "idea-02")
@@ -744,14 +686,10 @@ class SetTests(unittest.TestCase):
         return Object.Load(name, self.root)
 
     def Through(self, name, last, tools, first="views"):
-        """Walk an object's steps from first to last, each make by itself, all by the fake tools; approved at a step's
-        last where it is the user's.  A rig is walked only where one is named."""
+        """Walk an object's steps from first to last, all by the fake tools: a run for what is drawn of a step, one for
+        the rest and one more for a rig; approved at the step's end where it is the user's."""
         whole = Object.Load(name, self.root)
-
-        def Makes(step):
-            return [make for make in whole.Makes(step) if make != "rig" or whole.IsRigged()]
-
-        steps = [make for step in whole.Steps() for make in Makes(step) or [step]]
+        steps = [make for step in whole.Steps() for make in whole.Makes(step) or [step]]
         for step in steps[steps.index(first):steps.index(last) + 1]:
             thing = Object.Load(name, self.root)
             for key in ("sheet_prompt", "script", "measures", "kit", "kit_helpers"):
@@ -759,9 +697,13 @@ class SetTests(unittest.TestCase):
                     Write(self.root, thing.FileOf(key), "{}")
             if step in MAKES:
                 make, step = step, MAKES[step].step
-                thing.Run(step, tools.Runners(), only=make)
-                if make != Makes(step)[-1]:
+                is_last = make == whole.Makes(step)[-1]
+                if thing.IsDrawn(make) or is_last:
+                    thing.Run(step, tools.Runners(), spend=thing.IsDrawn(make))
+                if not is_last:
                     continue
+                if thing.IsRigged():
+                    thing.Run(step, tools.Runners())
             else:
                 thing.Run(step, tools.Runners())
             thing = Object.Load(name, self.root)
@@ -773,11 +715,11 @@ class SetTests(unittest.TestCase):
         self.Part()
         Object.CreatePart("yard", "yard_gate", "the yard's gate", (0, 0, 100, 100), (2.0, 0.2, 2.0), 1000, root=self.root)
         for part in ("yard_shed", "yard_gate"):
-            Object.Load(part, self.root).Run("design", self.runners, only="look")
+            Object.Load(part, self.root).Run("design", self.runners)
         self.Through("yard", "views", tools)
         whole = Object.Load("yard", self.root)
         with self.assertRaises(PipelineError) as refused:
-            whole.Run("model", tools.Runners(), only="build")
+            whole.Run("model", tools.Runners())
         self.assertIn("yard_shed's model is pending", str(refused.exception))
         self.Through("yard_shed", "prepare", tools)
         self.Through("yard_gate", "prepare", tools)
@@ -786,48 +728,46 @@ class SetTests(unittest.TestCase):
         whole.PlacePart("yard_gate", (-6.0, 3.5, 0.0))
         with self.assertRaises(PipelineError):
             whole.PlacePart("crate", (0, 0, 0))
-        Object.Load("yard", self.root).Run("model", tools.Runners(), only="build")
+        Object.Load("yard", self.root).Run("model", tools.Runners())
         whole = Object.Load("yard", self.root)
-        self.assertEqual(whole.MadeNow("build")[0], "passed")
-        self.assertEqual(sorted(key for key in whole.StateOf("model")["made"]["build"] if key.startswith("part:")),
+        self.assertEqual(whole.MadeNow("assemble")[0], "passed")
+        self.assertEqual(sorted(key for key in whole.StateOf("model")["made"]["assemble"] if key.startswith("part:")),
                          ["part:yard_gate:assembled_model", "part:yard_shed:assembled_model"])
         # A part built again, a new place, or a new part: the set is put together again.
         Object.Load("yard_gate", self.root).Run("model", tools.Runners())
-        self.assertEqual(Object.Load("yard", self.root).MadeNow("build")[0], "stale")
-        Object.Load("yard", self.root).Run("model", tools.Runners(), only="build")
+        self.assertEqual(Object.Load("yard", self.root).MadeNow("assemble")[0], "stale")
+        Object.Load("yard", self.root).Run("model", tools.Runners())
         Object.Load("yard", self.root).PlacePart("yard_gate", (-6.0, 3.0, 0.0))
-        self.assertEqual(Object.Load("yard", self.root).MadeNow("build")[0], "stale")
-        Object.Load("yard", self.root).Run("model", tools.Runners(), only="build")
-        self.assertEqual(Object.Load("yard", self.root).MadeNow("build")[0], "passed")
+        self.assertEqual(Object.Load("yard", self.root).MadeNow("assemble")[0], "stale")
+        Object.Load("yard", self.root).Run("model", tools.Runners())
+        self.assertEqual(Object.Load("yard", self.root).MadeNow("assemble")[0], "passed")
         Object.CreatePart("yard", "yard_lamp", "the yard's lamp", (0, 0, 20, 20), (0.3, 0.3, 3.0), 500, root=self.root)
-        condition, why = Object.Load("yard", self.root).MadeNow("build")
+        # A set put together before that was a make of its own was so by its build: it stands on what it was made of.
+        whole = Object.Load("yard", self.root)
+        made = whole.StateOf("model")["made"]
+        made["build"] = made.pop("assemble")
+        whole.Save()
+        condition, why = Object.Load("yard", self.root).MadeNow("assemble")
         self.assertEqual(condition, "stale")
         self.assertIn("yard_lamp", why)
 
     def test_a_parts_model_is_ready_for_the_game_before_its_set_is_put_together(self):
         tools = FakeTools()
         self.Part()
-        Object.Load("yard_shed", self.root).Run("design", self.runners, only="look")
+        Object.Load("yard_shed", self.root).Run("design", self.runners)
         self.Through("yard", "views", tools)
         self.Through("yard_shed", "views", tools)
-        with self.assertRaises(PipelineError) as refused:
-            Object.Load("yard_shed", self.root).Run("model", tools.Runners(), only="review")
-        self.assertIn("the rest is its set's", str(refused.exception))
-        self.Through("yard_shed", "build", tools, first="build")
-        self.assertEqual(Object.Load("yard_shed", self.root).Condition("model"),
-                         ("pending", "its prepare is pending: not made yet"))
-        self.Through("yard_shed", "prepare", tools, first="prepare")
+        self.Through("yard_shed", "prepare", tools, first="build")
         shed = Object.Load("yard_shed", self.root)
         self.assertEqual((shed.Condition("model")[0], shed.StateOf("model")["passed"]["by"]), ("passed", "numbers"))
-        with self.assertRaises(PipelineError) as refused:
-            Object.Load("yard", self.root).Run("model", tools.Runners(), only="prepare")
-        self.assertIn("makes its views, its build, its review", str(refused.exception))
         Object.Load("yard", self.root).PlacePart("yard_shed", (4.0, 1.0, 0.0), 90)
-        self.Through("yard", "review", tools, first="build")
+        self.Through("yard", "assemble", tools, first="assemble")
         self.assertEqual(Object.Load("yard", self.root).Condition("model")[0], "passed")
         self.Through("yard_shed", "place", tools, first="place")
         # A part prepared again is no reason for its set to wait: what the set passed on stands.
-        self.Through("yard_shed", "prepare", tools, first="prepare")
+        shed = Object.Load("yard_shed", self.root)
+        shed.data["budget"] = 900
+        shed.Run("model", tools.Runners())
         self.Through("yard", "place", tools, first="place")
         self.assertIsNone(Object.Load("yard", self.root).Summary()["next"])
 
@@ -838,13 +778,14 @@ class SetTests(unittest.TestCase):
         whole.data["kind"] = "character"
         whole.data["character"] = {"animated": "art/yard/animated.glb"}
         whole.Save()
-        Object.Load("yard_shed", self.root).Run("design", self.runners, only="look")
+        Object.Load("yard_shed", self.root).Run("design", self.runners)
         self.Through("yard", "views", tools)
         self.Through("yard_shed", "place", tools)                # a part has no rig of its own
-        self.assertEqual(Object.Load("yard", self.root).Makes("model"), ["views", "build", "review", "rig"])
-        self.assertNotIn("rig", Object.Load("yard_shed", self.root).Makes("model"))
+        self.assertEqual((Object.Load("yard", self.root).Makes("model"), whole.MadeOf("prepare")),
+                         (["views", "assemble", "prepare"], (["build_model"], ["rigged"])))
+        self.assertNotIn("rigged", Object.Load("yard_shed", self.root).MadeOf("prepare")[1])
         Write(self.root, whole.FileOf("rigged"), "rigged")
-        self.Through("yard", "rig", tools, first="build")
+        self.Through("yard", "prepare", tools, first="assemble")
         whole = Object.Load("yard", self.root)
         self.assertEqual(whole.Condition("model")[0], "passed")
         self.assertEqual(whole.InputsOf(STEPS[STEP_NAMES.index("place")])[-1], "rigged")
@@ -893,7 +834,7 @@ class SetTests(unittest.TestCase):
         Object.CreatePart("yard", "yard_gate", "the yard's gate", (0, 0, 100, 100), (2.0, 0.2, 2.0), 1000,
                           root=self.root)
         for part in ("yard_shed", "yard_gate"):
-            Object.Load(part, self.root).Run("design", self.runners, only="look")
+            Object.Load(part, self.root).Run("design", self.runners)
         self.Through("yard", "views", tools)
         self.Through("yard_shed", "prepare", tools)
         self.Through("yard_gate", "prepare", tools)
@@ -914,11 +855,11 @@ class SetTests(unittest.TestCase):
             Write(self.root, thing.FileOf("build_stats"), json.dumps({"tris": 48, "ngons": 0, "missing": []}))
             return 0
 
-        ran = {"build": runners.Build}
+        ran = {"assemble": runners.Assemble}
         with mock.patch.object(runners, "Call", Call), \
                 mock.patch.object(runners, "Blender", lambda root: "blender"):
-            whole.Run("model", ran, only="build")
-        self.assertEqual(Object.Load("yard", self.root).MadeNow("build")[0], "passed")
+            whole.Run("model", ran)
+        self.assertEqual(Object.Load("yard", self.root).MadeNow("assemble")[0], "passed")
         words = asked[0]
         self.assertTrue(words[words.index("--python") + 1].endswith("assemble.py"))
         with open(words[words.index("--assembly") + 1], encoding="utf-8") as file:
@@ -926,8 +867,8 @@ class SetTests(unittest.TestCase):
         self.assertEqual([(words[at + 1], words[at + 2]) for at, word in enumerate(words) if word == "--part"],
                          [(part, Object.Load(part, self.root).PathOf("build_model")) for part in whole.Parts()])
         # A part built again, or moved, makes it stale.
-        Object.Load("yard_gate", self.root).Run("model", FakeTools().Runners(), only="build")
-        self.assertEqual(Object.Load("yard", self.root).MadeNow("build")[0], "stale")
+        Object.Load("yard_gate", self.root).Run("model", FakeTools().Runners())
+        self.assertEqual(Object.Load("yard", self.root).MadeNow("assemble")[0], "stale")
 
     def test_a_part_stands_as_it_was_built_unless_it_is_put_elsewhere(self):
         whole = self.Yard(FakeTools())
@@ -935,13 +876,13 @@ class SetTests(unittest.TestCase):
         whole = Object.Load("yard", self.root)
         built = {"at": [0.0, 0.0, 0.0], "turn": 0.0}
         self.assertEqual((whole.Assembly(), whole.Placed()), ({"yard_gate": built, "yard_shed": built}, {}))
-        whole.Run("model", FakeTools().Runners(), only="build")
-        self.assertEqual(Object.Load("yard", self.root).MadeNow("build")[0], "passed")
+        whole.Run("model", FakeTools().Runners())
+        self.assertEqual(Object.Load("yard", self.root).MadeNow("assemble")[0], "passed")
         # Put somewhere after it was assembled, it is assembled again; the other stays as it was built.
         whole = Object.Load("yard", self.root)
         whole.PlacePart("yard_gate", (1.0, 0.0, 0.0))
         whole = Object.Load("yard", self.root)
-        self.assertEqual(whole.MadeNow("build")[0], "stale")
+        self.assertEqual(whole.MadeNow("assemble")[0], "stale")
         self.assertEqual((whole.Assembly()["yard_gate"]["at"], whole.Assembly()["yard_shed"]), ([1.0, 0.0, 0.0], built))
 
     def test_a_part_stands_more_than_once(self):
@@ -972,7 +913,7 @@ class SetTests(unittest.TestCase):
         self.assertEqual(part.InputsOf(STEPS[STEP_NAMES.index("design")]),
                          ["look_source"])
         self.assertEqual(part.FileOf("brief"), Object.Load("yard", self.root).FileOf("brief"))
-        part.Run("design", self.runners, only="look")
+        part.Run("design", self.runners)
         part = Object.Load("yard_shed", self.root)
         self.assertEqual(part.Condition("design")[0], "passed")
         with Image.open(part.PathOf("look")) as look:
@@ -990,10 +931,10 @@ class SetTests(unittest.TestCase):
         tools = FakeTools()
         office = Object.Create("office", "the office", "office", "prop-office", (16.0, 7.5, 9.0), 40000, root=self.root)
         Write(self.root, office.FileOf("brief"), "the office's own brief")
-        office.Run("design", tools.Runners(), only="brief")
+        office.Run("design", tools.Runners())
         Write(self.root, office.FileOf("ideas_prompt"), "the office alone")
-        Object.Load("office", self.root).Run("design", tools.Runners(), count=1, only="look")
-        Object.Load("office", self.root).Approve("design", "", via="app", choice="idea-01")
+        Object.Load("office", self.root).Run("design", tools.Runners(), count=1, spend=True)
+        Object.Load("office", self.root).Approve("design", "", via="panel", choice="idea-01")
         Object.Adopt("yard", "office", root=self.root)
         office = Object.Load("office", self.root)
         self.assertEqual((office.data["parent"], office.SetsDesign()), ("yard", False))
@@ -1001,7 +942,6 @@ class SetTests(unittest.TestCase):
         self.assertEqual(office.Condition("design")[0], "passed")
         self.assertEqual([(name, office.Gate(name)) for name in office.Steps()],
                          [("design", "user"), ("model", "numbers"), ("place", "numbers")])
-        office.Reject("design", "a note of its own")                   # its design is its own: no refusal
         self.assertIn("office", Object.Load("yard", self.root).Parts())
         for set_name, name in (("office", "yard"), ("yard", "office"), ("yard", "yard")):
             with self.assertRaises(PipelineError):
@@ -1019,7 +959,7 @@ class SetTests(unittest.TestCase):
     def SetWithJoints(self, tools, joints):
         """The yard with joints its parts meet, its views and its shed's checked."""
         self.Part()
-        Object.Load("yard_shed", self.root).Run("design", self.runners, only="look")
+        Object.Load("yard_shed", self.root).Run("design", self.runners)
         whole = Object.Load("yard", self.root)
         whole.PlacePart("yard_shed", (4.0, 1.0, 0.0), 90)
         self.Joined(joints)
@@ -1045,17 +985,7 @@ class SetTests(unittest.TestCase):
         whole = Object.Load("yard", self.root)
         whole.PlacePart("yard_shed", (5.0, 1.0, 0.0), 90)
         self.assertEqual(whole.Joints(), {"kerb_height": 0.06, "bed_height": 0.02})
-        # A build script that takes no joints is refused, and so is one that reports a joint off the set's.
-        for numbers, said in (({"tris": 900, "ngons": 0}, "to read --match"),
-                              ({"tris": 900, "ngons": 0, "match": {"kerb_height": 0.05, "bed_height": 0.02}},
-                               "kerb_height: 0.05 where the set's joints say 0.06")):
-            tools.numbers = numbers
-            Object.Load("yard_shed", self.root).Run("model", tools.Runners(), only="build")
-            condition, why = Object.Load("yard_shed", self.root).Condition("model")
-            self.assertEqual(condition, "failed")
-            self.assertIn(said, why)
-        # Within the object's tolerance (5 mm) it passes, and its joints changed make it stale.
-        tools.numbers = {"tris": 900, "ngons": 0, "match": {"kerb_height": 0.0585, "bed_height": 0.02}}
+        # Its joints changed make it stale.
         Object.Load("yard_shed", self.root).Run("model", tools.Runners())
         self.assertEqual(Object.Load("yard_shed", self.root).Condition("model")[0], "passed")
         self.Joined({"kerb_height": 0.025, "bed_height": 0.02})
@@ -1105,10 +1035,10 @@ class SetTests(unittest.TestCase):
         for key in ("script", "measures", "kit", "kit_helpers"):
             Write(self.root, shed.FileOf(key), "{}")
         tools.numbers = {"tris": 900, "ngons": 0, "match": {"kerb_height": 0.06}}
-        shed.Run("model", tools.Runners(), only="build")
+        shed.Run("model", tools.Runners())
         shed = Object.Load("yard_shed", self.root)
         self.assertEqual((shed.FileOf("assembled_model"), shed.Condition("model")),
-                         (shed.FileOf("build_model"), ("pending", "its prepare is pending: not made yet")))
+                         (shed.FileOf("build_model"), ("passed", "")))
 
     def test_a_set_is_placed_as_its_parts(self):
         import runners
@@ -1119,7 +1049,7 @@ class SetTests(unittest.TestCase):
         place = STEPS[STEP_NAMES.index("place")]
         whole = Object.Load("yard", self.root)
         self.assertEqual(whole.OutputsOf(place), [])
-        self.assertEqual(whole.InputsOf(place), ["review", "assembly", "part:yard_shed:asset"])
+        self.assertEqual(whole.InputsOf(place), ["assembly", "part:yard_shed:asset"])
         shed = Object.Load("yard_shed", self.root)
         Write(self.root, shed.FileOf("asset"), "the shed's model")
         numbers = runners.Place(whole)
@@ -1205,31 +1135,9 @@ class SheetViewTests(unittest.TestCase):
         self.assertFalse(filled[40:46, 14:20].any())
         self.assertFalse(filled[40:46, 40:46].any())
 
-    def test_where_the_model_was_laid_is_kept_in_the_sheets_pixels(self):
-        import numpy
-        import sheetviews
-        mask = numpy.zeros((100, 200), dtype=bool)
-        mask[20:60, 30:130] = True
-        view = {"mask": mask, "box": (530, 320, 630, 360), "origin": (500, 300), "ground": 60, "turned": False}
-        _, _, scale, laid = sheetviews.Place(view, numpy.pad(numpy.ones((40, 100), dtype=bool), 10))
-        self.assertEqual(scale, 1.0)
-        self.assertEqual(laid, {"x": 530, "y": 320, "width": 100, "height": 40, "turns": 0})
-
-    def test_a_plan_drawn_turned_is_laid_turned(self):
-        import numpy
-        import sheetviews
-        mask = numpy.zeros((100, 200), dtype=bool)
-        mask[30:70, 50:150] = True
-        view = {"mask": mask, "box": (550, 330, 650, 370), "origin": (500, 300), "ground": None, "turned": True}
-        _, _, _, laid = sheetviews.Place(view, numpy.ones((100, 40), dtype=bool))
-        self.assertIn(laid["turns"], (1, 3))
-        # The plan is fitted in scale too (to within its steps of 1 %).
-        self.assertLessEqual(abs(laid["width"] - 100) + abs(laid["height"] - 40), 3)
-        self.assertLessEqual(abs(laid["x"] - 550) + abs(laid["y"] - 330), 3)
-
 
 class ViewFindingTests(unittest.TestCase):
-    """The sheet's views found by review-sheet.py and calibrated by sheetviews.py, on a drawn stand-in: a mast with a
+    """The sheet's views found and calibrated by sheetviews.py, on a drawn stand-in: a mast with a
     thin antenna over it and a label under it, as the crew post's sheet has (Sands' plan G82, 206a2f30)."""
 
     @staticmethod
@@ -1328,24 +1236,6 @@ class ViewFindingTests(unittest.TestCase):
         self.assertEqual(sorted(views), ["front", "left", "right", "top"])
         self.assertAlmostEqual(views["front"]["pixelsPerMetre"], 121 / 0.17, delta=2.0)
         self.assertAlmostEqual(views["left"]["pixelsPerMetre"], 121 / 0.17, delta=4.0)
-
-    def test_the_review_renders_the_views_left_out_of_the_sheet(self):
-        # The Sand Officer's eyes: read on the front and the sides alone, their back and plan hidden. The
-        # review renders every view, the hidden ones from their own directions, and turns its three-quarter view
-        # to the side the left view (or, with it left out, the right one) is seen from.
-        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "review-sheet.py")
-        with open(path, encoding="utf-8") as file:
-            source = file.read()
-        namespace = {"__name__": "review_sheet_test"}
-        exec(compile(source.replace("\nMain()\n", "\n"), path, "exec"), namespace)
-        directions, laid = namespace["DIRECTIONS"], namespace["LaidDirections"]
-        found = laid({"views": {"front": {"seen_from": "front"}, "left": {"seen_from": "left"},
-                                    "right": {"seen_from": "right"}}})
-        self.assertEqual(sorted(found), sorted(directions))
-        self.assertEqual(found["back"], directions["back"])
-        swapped = laid({"views": {"front": {"seen_from": "front"}, "right": {"seen_from": "left"}}})
-        self.assertEqual(swapped["right"], directions["left"])
-        self.assertEqual(swapped["threequarter"][0][0], -found["threequarter"][0][0])
 
     def test_a_flat_object_takes_its_scale_from_its_width(self):
         # The forecourt's water slab (Sands' G86): 9 m long, 0.3 m high, drawn a little thick on its long views.
@@ -1472,22 +1362,6 @@ class EightViewSheetTests(unittest.TestCase):
                 with open(old, "w", encoding="utf-8") as file:
                     file.write(said)
                 self.assertEqual(runners.SheetLayout(old), layout)
-
-    def test_the_review_renders_the_bottom_plan_and_the_back_three_quarter_view(self):
-        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "review-sheet.py")
-        with open(path, encoding="utf-8") as file:
-            source = file.read()
-        namespace = {"__name__": "review_sheet_test"}
-        exec(compile(source.replace("\nMain()\n", "\n"), path, "exec"), namespace)
-        for directions in (namespace["DIRECTIONS"], namespace["VEHICLE_DIRECTIONS"]):
-            self.assertTrue(all(view in directions for _, views in namespace["LAYOUTS"].values() for view in views))
-            self.assertEqual(directions["bottom"], ((0.0, 0.0, -1.0), (0.0, 1.0, 0.0)))
-            (x, y, z), _ = directions["threequarter"]
-            self.assertEqual(directions["rearquarter"][0], (-x, -y, z))
-        found = namespace["LaidDirections"]({"views": {"front": {"seen_from": "front"},
-                                                           "left": {"seen_from": "right"}}})
-        self.assertEqual(found["rearquarter"][0][0], -found["threequarter"][0][0])
-        self.assertEqual(found["rearquarter"][0][1], -found["threequarter"][0][1])
 
 
 class SheetViewsTests(unittest.TestCase):
@@ -1650,20 +1524,18 @@ class CommandLineTests(unittest.TestCase):
             pipeline.Main(["--project", self.root] + list(arguments))
         return json.loads(printed.getvalue().strip().splitlines()[-1])
 
-    def test_list_reject_and_approve_answer_json(self):
+    def test_list_run_and_approve_answer_json(self):
         listed = self.Answer("list", "--json")
         self.assertEqual([item["name"] for item in listed["objects"]], ["crate"])
         self.assertEqual(listed["objects"][0]["next"], "design")
-        noted = self.Answer("reject", "crate", "design", "--note", "daha sade", "--json")
-        self.assertEqual((noted["condition"], noted["open_notes"]), ("rejected", ["daha sade"]))
         written = self.Answer("run", "crate", "design", "--json")
-        self.assertEqual((written["condition"], written["why"], written["open_notes"], written["next"]),
-                         ("pending", "its look is pending: not made yet", ["daha sade"], "design"))
+        self.assertEqual((written["condition"], written["why"], written["next"]),
+                         ("pending", "its look is pending: not made yet", "design"))
         self.Ideas()
         passed = self.Answer("approve", "crate", "design", "--choice", "idea-01", "--words", "tamam", "--via", "editor",
                              "--json")
-        self.assertEqual((passed["condition"], passed["passed"]["words"], passed["passed"]["via"], passed["next"],
-                          passed["open_notes"]), ("passed", "tamam", "editor", "model", []))
+        self.assertEqual((passed["condition"], passed["passed"]["words"], passed["passed"]["via"], passed["next"]),
+                         ("passed", "tamam", "editor", "model"))
         thing = Object.Load("crate", self.root)
         for key in ("sheet_prompt", "sheet_full", "sheet"):
             Write(self.root, thing.FileOf(key))
@@ -1674,21 +1546,20 @@ class CommandLineTests(unittest.TestCase):
         """One idea drawn for the crate, as its look's run leaves it."""
         thing = Object.Load("crate", self.root)
         Write(self.root, thing.FileOf("ideas_prompt"))
-        thing.Run("design", {"look": FakeTools().Ideas}, only="look", count=1)
+        thing.Run("design", {"look": FakeTools().Ideas}, spend=True, count=1)
 
     def test_the_editors_panel_reads_the_project_and_one_object(self):
         # The modelling panel's two readings (modelling-pipeline M4 a): the list with the folder each object is read
-        # in, the project's own (D9), and everything shown of one, its log and its steps' notes with it.
+        # in, the project's own (D9), and everything shown of one, its log with it.
         listed = self.Answer("list", "--json")
         self.assertEqual([(item["name"], item["next"], item["where"]["root"]) for item in listed["objects"]],
                          [("crate", "design", os.path.abspath(self.root))])
-        self.Answer("reject", "crate", "design", "--note", "daha sade", "--json")
+        self.Answer("run", "crate", "design", "--json")
         shown = self.Answer("detail", "crate")
         self.assertEqual((shown["name"], shown["next"], shown["where"]["root"], shown["part_rows"]),
                          ("crate", "design", os.path.abspath(self.root), []))
         design = next(row for row in shown["steps"] if row["step"] == "design")
-        self.assertEqual(([note["note"] for note in design["notes"]], design["free"]), (["daha sade"], True))
-        self.assertEqual(shown["log"][-1]["event"], "rejected")
+        self.assertEqual((design["free"], shown["log"][-1]["event"]), (False, "run"))
         with self.assertRaises(PipelineError):
             self.Answer("detail", "barrel")
 
@@ -1823,8 +1694,7 @@ class CommandLineTests(unittest.TestCase):
         rows = {row["id"]: row for row in maps.Steps(thing)}
         self.assertEqual(list(rows), list(thing.Steps()))
         self.assertEqual([port["port"] for port in rows["model"]["makes"]],
-                         ["original", "sheet_full", "sheet", "build_stats", "build_model", "review", "game_stats", "game_model",
-                          "rigged"])
+                         ["original", "sheet_full", "sheet", "build_stats", "build_model", "game_stats", "game_model"])
         self.assertIn({"port": "look", "from": "design", "kind": "image"}, rows["model"]["reads"])
         self.assertEqual([(port["port"], port["from"]) for port in rows["place"]["reads"]], [("game_model", "model")])
         self.assertEqual({row["at"] is None for row in rows.values()}, {True})
@@ -1863,8 +1733,8 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(placing.Places({"at": [0, 0, 0]})[0]["matrix"], placing.Matrix([0, 0, 0]))
 
     def test_the_editors_panel_presses(self):
-        # The panel's presses (modelling-pipeline M4 c): a press is the user's yes, words theirs to add or not, an
-        # approval told in chat still keeps them; a new object as the app's form made one, its name no object's.
+        # The panel's presses (modelling-pipeline M4 c): a press is the user's yes, and an approval told in chat keeps
+        # their words; a new object as the app's form made one, its name no object's.
         import contextlib
         import io
         import pipeline
@@ -1877,8 +1747,6 @@ class CommandLineTests(unittest.TestCase):
                              "--json")
         self.assertEqual((passed["condition"], passed["passed"]["via"], "words" in passed["passed"]),
                          ("passed", "panel", False))
-        noted = self.Answer("reject", "crate", "design", "--note", "kapak yok", "--json")
-        self.assertEqual(noted["open_notes"], ["kapak yok"])
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed):
             pipeline.Main(["--project", self.root, "new", "tool_chest", "--title", "the tool chest", "--size", "0.6",
@@ -1957,12 +1825,12 @@ class ProjectTests(unittest.TestCase):
         thing = Object.Create("crate", "the crate", "crate", "prop-crate", (1.0, 0.5, 0.6), 1000, root=self.root)
         Write(self.root, thing.FileOf("brief"))
         tools = FakeTools()
-        thing.Run("design", tools.Runners(), only="brief")
+        thing.Run("design", tools.Runners())
         Write(self.root, thing.FileOf("ideas_prompt"))
-        Object.Load("crate", self.root).Run("design", tools.Runners(), count=1, only="look")
-        Object.Load("crate", self.root).Approve("design", "", via="app", choice="idea-01")
+        Object.Load("crate", self.root).Run("design", tools.Runners(), count=1, spend=True)
+        Object.Load("crate", self.root).Approve("design", "", via="panel", choice="idea-01")
         Write(self.root, thing.FileOf("sheet_prompt"))
-        Object.Load("crate", self.root).Run("model", tools.Runners(), only="views")
+        Object.Load("crate", self.root).Run("model", tools.Runners(), spend=True)
         shutil.rmtree(os.path.join(self.root, "scratch"))
         condition, why = Object.Load("crate", self.root).Condition("model")
         self.assertEqual((condition, why.split(":")[0]), ("pending", "its views are absent"))
@@ -2169,14 +2037,14 @@ class KindTests(unittest.TestCase):
             thing.Save()
             for key in ("ideas_prompt", "sheet_prompt", "script", "measures", "kit", "kit_helpers"):
                 Write(self.root, thing.FileOf(key))
-            thing.Run("design", steps, only="brief")
-            thing.Run("design", steps, only="look")
+            thing.Run("design", steps)
+            thing.Run("design", steps, spend=True)
             thing.Approve("design", "birincisi", choice="idea-01")
-            thing.Run("model", steps, only="views")
+            thing.Run("model", steps, spend=True)
             thing.Run("model", steps)
             if thing.IsRigged():
                 Write(self.root, thing.FileOf("rigged"), "rigged")
-                thing.Run("model", steps, only="rig")
+                thing.Run("model", steps)
             thing.Approve("model", "olur")
             thing = Object.Load("kart", self.root)
             self.assertEqual((thing.Summary()["next"], thing.IsRigged()), ("place", kind == "character"), kind)
@@ -2334,196 +2202,6 @@ class KindTests(unittest.TestCase):
         self.assertEqual(project.Kind("building", self.root)["place"], said)
         self.Say({"kinds": {"building": {"place": {"body": "convexHull"}}}})
         project.Settings(self.root)
-
-
-def TinyGlb(path, materials):
-    """A binary glTF of one triangle a material, each material's maps one colour: what a build writes, small.
-    materials: [{"name", "extras", "orm": (occlusion, roughness, metal) 0-255 or None, "colour": (r, g, b) 0-255,
-    "metal": factor, "rough": factor, "extensions": {...}, "emissive": [r, g, b]}]."""
-    import io
-    import struct
-    from PIL import Image
-    binary = bytearray()
-    views, accessors, images, textures, gltf_materials, primitives = [], [], [], [], [], []
-
-    def View(data):
-        while len(binary) % 4:
-            binary.append(0)
-        views.append({"buffer": 0, "byteOffset": len(binary), "byteLength": len(data)})
-        binary.extend(data)
-        return len(views) - 1
-
-    def Texture(colour, size=(4, 4)):
-        picture = io.BytesIO()
-        Image.new("RGB", size, colour).save(picture, "PNG")
-        images.append({"bufferView": View(picture.getvalue()), "mimeType": "image/png"})
-        textures.append({"source": len(images) - 1})
-        return {"index": len(textures) - 1}
-
-    for index, own in enumerate(materials):
-        positions = struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0)
-        uvs = struct.pack("<6f", 0.1, 0.1, 0.9, 0.1, 0.1, 0.9)
-        corners = struct.pack("<3H", 0, 1, 2)
-        accessors.append({"bufferView": View(positions), "componentType": 5126, "count": 3, "type": "VEC3",
-                          "min": [0, 0, 0], "max": [1, 1, 0]})
-        accessors.append({"bufferView": View(uvs), "componentType": 5126, "count": 3, "type": "VEC2"})
-        accessors.append({"bufferView": View(corners), "componentType": 5123, "count": 3, "type": "SCALAR"})
-        pbr = {"metallicFactor": own.get("metal", 1.0), "roughnessFactor": own.get("rough", 1.0)}
-        if own.get("orm") is not None:
-            pbr["metallicRoughnessTexture"] = Texture(own["orm"])
-        if own.get("colour") is not None:
-            pbr["baseColorTexture"] = Texture(own["colour"])
-        made = {"name": own["name"], "pbrMetallicRoughness": pbr}
-        if own.get("extras") is not None:
-            made["extras"] = own["extras"]
-        if own.get("extensions"):
-            made["extensions"] = own["extensions"]
-        if own.get("emissive"):
-            made["emissiveFactor"] = own["emissive"]
-        gltf_materials.append(made)
-        primitives.append({"attributes": {"POSITION": len(accessors) - 3, "TEXCOORD_0": len(accessors) - 2},
-                           "indices": len(accessors) - 1, "material": index})
-    while len(binary) % 4:
-        binary.append(0)
-    document = {"asset": {"version": "2.0"}, "buffers": [{"byteLength": len(binary)}], "bufferViews": views,
-                "accessors": accessors, "images": images, "textures": textures, "materials": gltf_materials,
-                "meshes": [{"primitives": primitives}], "nodes": [{"mesh": 0}], "scenes": [{"nodes": [0]}],
-                "scene": 0}
-    text = json.dumps(document).encode("utf-8")
-    while len(text) % 4:
-        text += b" "
-    whole = struct.pack("<III", 0x46546C67, 2, 12 + 8 + len(text) + 8 + len(binary))
-    whole += struct.pack("<II", len(text), 0x4E4F534A) + text + struct.pack("<II", len(binary), 0x004E4942) + bytes(binary)
-    with open(path, "wb") as file:
-        file.write(whole)
-
-
-class MaterialTests(unittest.TestCase):
-    """A project's material library and a model held to it (materials.md M1, Sands' D270, G120 b)."""
-
-    LIBRARY = {"materials": {
-        "rubber": {"metallic": 0, "roughness": [0.78, 0.95], "albedo": [0.008, 0.1], "coat": None,
-                   "sheen": {"weight": 0.35, "roughness": 0.5}},
-        "painted-metal": {"metallic": 0, "roughness": [0.3, 0.5], "albedo": [0.02, 0.8],
-                          "coat": {"weight": 0.5, "roughness": 0.15}, "chips": "bare-steel"},
-        "bare-steel": {"metallic": 1, "roughness": [0.3, 0.55], "albedo": [0.25, 0.65]},
-        "glass": {"metallic": 0, "roughness": [0.0, 0.1], "albedo": [0.3, 1.0],
-                  "transmission": {"weight": 0.9, "ior": 1.5}},
-        "screen": {"metallic": 0, "roughness": [0.1, 0.35], "albedo": [0.0, 0.6], "glow": "required"}}}
-
-    def setUp(self):
-        import materials
-        self.materials = materials
-        self.folder = tempfile.TemporaryDirectory()
-        self.root = self.folder.name
-        Write(self.root, "materials.json", json.dumps(self.LIBRARY))
-        self.library = materials.Library(os.path.join(self.root, "materials.json"))
-
-    def tearDown(self):
-        self.folder.cleanup()
-
-    def Check(self, *materials):
-        path = os.path.join(self.root, "model.glb")
-        TinyGlb(path, list(materials))
-        return self.materials.Check(path, self.library)
-
-    # Each in the library's numbers: what a build by its kit writes.
-    RUBBER = {"name": "tyre", "extras": {"material": "rubber"}, "orm": (255, 222, 0), "colour": (42, 42, 42),
-              "extensions": {"KHR_materials_sheen": {"sheenColorFactor": [0.35, 0.35, 0.35],
-                                                     "sheenRoughnessFactor": 0.5}}}
-    PAINT = {"name": "body", "extras": {"material": "painted-metal"}, "orm": (255, 102, 0), "colour": (200, 150, 60),
-             "extensions": {"KHR_materials_clearcoat": {"clearcoatFactor": 0.5, "clearcoatRoughnessFactor": 0.15}}}
-    STEEL = {"name": "hub", "extras": {"material": "bare-steel"}, "orm": (255, 110, 255), "colour": (150, 150, 155)}
-    GLASS = {"name": "pane", "extras": {"material": "glass"}, "metal": 0.0, "rough": 0.05, "colour": None,
-             "extensions": {"KHR_materials_transmission": {"transmissionFactor": 0.9}}}
-    SCREEN = {"name": "screen", "extras": {"material": "screen"}, "metal": 0.0, "rough": 0.3, "colour": (20, 30, 40),
-              "emissive": [1.0, 1.0, 1.0]}
-
-    def Changed(self, own, **said):
-        changed = dict(own)
-        changed.update(said)
-        return changed
-
-    def test_a_library_is_refused_for_a_half_metal_a_range_reversed_or_chips_of_nothing(self):
-        for name, broken, told in (
-                ("half", {"metallic": 0.55, "roughness": [0.3, 0.5], "albedo": [0, 1]}, "metallic is 0 or 1"),
-                ("reversed", {"metallic": 0, "roughness": [0.6, 0.4], "albedo": [0, 1]}, "roughness is [least, most]"),
-                ("chipped", {"metallic": 0, "roughness": [0.3, 0.5], "albedo": [0, 1], "chips": "gold"},
-                 "its chips name no material"),
-                ("glowing", {"metallic": 0, "roughness": [0.3, 0.5], "albedo": [0, 1], "glow": "bright"},
-                 "glow is one of"),
-                ("dazzling", {"metallic": 0, "roughness": [0.3, 0.5], "albedo": [0, 1], "glow": "allowed",
-                              "glowStrength": -1}, "glowStrength is a number")):
-            Write(self.root, "broken.json", json.dumps({"materials": {name: broken}}))
-            with self.assertRaises(self.materials.LibraryError) as raised:
-                self.materials.Library(os.path.join(self.root, "broken.json"))
-            self.assertIn(told, str(raised.exception))
-
-    def test_a_model_of_the_librarys_materials_passes_and_tells_what_it_read(self):
-        found = self.Check(self.RUBBER, self.PAINT, self.STEEL, self.GLASS, self.SCREEN)
-        self.assertEqual(found["problems"], [])
-        self.assertEqual(found["library"], self.library["hash"])
-        self.assertEqual(found["read"]["tyre"]["material"], "rubber")
-        self.assertEqual(found["read"]["tyre"]["roughness"][2], 0.87)
-        self.assertEqual(found["read"]["hub"]["metallic"][2], 1.0)
-        self.assertEqual(found["read"]["tyre"]["samples"], 4)
-
-    def test_a_material_named_nowhere_or_off_its_numbers_is_refused(self):
-        for broken, told in (
-                (self.Changed(self.RUBBER, extras=None), "tyre names no library material"),
-                (self.Changed(self.RUBBER, extras={"material": "leather"}), "'leather', which is not in the library"),
-                (self.Changed(self.STEEL, orm=(255, 110, 140)), "hub (bare-steel): metallic"),
-                (self.Changed(self.RUBBER, orm=(255, 117, 0)), "tyre (rubber): roughness"),
-                (self.Changed(self.RUBBER, colour=(200, 200, 200)), "tyre (rubber): base colour's luminance"),
-                (self.Changed(self.PAINT, extensions={}), "no coat (KHR_materials_clearcoat)"),
-                (self.Changed(self.PAINT, extensions={"KHR_materials_clearcoat": {"clearcoatFactor": 0.2,
-                                                                                   "clearcoatRoughnessFactor": 0.15}}),
-                 "its coat's weight is 0.2"),
-                (self.Changed(self.STEEL, extensions={"KHR_materials_clearcoat": {"clearcoatFactor": 0.5}}),
-                 "hub (bare-steel) has a coat"),
-                (self.Changed(self.GLASS, extensions={}), "no transmission"),
-                (self.Changed(self.RUBBER, extensions={"KHR_materials_sheen": {"sheenColorFactor": [1.0, 1.0, 1.0],
-                                                                               "sheenRoughnessFactor": 0.5}}),
-                 "its sheen's weight is 1.0"),
-                (self.Changed(self.RUBBER, emissive=[0.5, 0.2, 0.0]), "tyre (rubber) glows"),
-                (self.Changed(self.SCREEN, emissive=None), "screen (screen) does not glow")):
-            found = self.Check(broken)
-            self.assertTrue(any(told in problem for problem in found["problems"]),
-                            "{0} not in {1}".format(told, found["problems"]))
-
-    def test_a_paint_may_show_its_chips_numbers_where_the_wear_bares_them(self):
-        found = self.Check(self.Changed(self.PAINT, orm=(255, 110, 255), colour=(150, 150, 155)))
-        self.assertEqual(found["problems"], [])
-
-    def test_a_build_off_the_library_or_judged_by_another_is_refused_and_a_project_with_none_is_not_held(self):
-        import runners
-        thing = Object.Create("wheel", "the wheel", "wheel", "prop-wheel", (0.6, 0.3, 0.6), 1000, root=self.root)
-        path = thing.PathOf("build_model")
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        TinyGlb(path, [self.Changed(self.STEEL, orm=(255, 110, 140))])
-        self.assertIsNone(runners.Materials(thing, "build_model"))
-        Write(self.root, "modelling.json", json.dumps({"materials": "materials.json"}))
-        held = runners.Materials(thing, "build_model")
-        numbers = {"tris": 900, "bbox_err_mm": 1.0, "ngons": 0, "missing": [], "materials": held}
-        self.assertTrue(any("materials: hub (bare-steel): metallic" in problem
-                            for problem in thing.Judge("build", numbers)))
-        TinyGlb(path, [self.STEEL])
-        numbers["materials"] = runners.Materials(thing, "build_model")
-        self.assertEqual(thing.Judge("build", numbers), [])
-        # A library changed in what the model does not use, or still meets, leaves it as it was.
-        changed = json.loads(json.dumps(self.LIBRARY))
-        changed["materials"]["lamp"] = {"metallic": 0, "roughness": [0.1, 0.4], "albedo": [0.0, 1.0],
-                                        "glow": "allowed", "glowStrength": 0.6}
-        Write(self.root, "materials.json", json.dumps(changed))
-        self.assertEqual(thing.Judge("build", numbers), [])
-        # One that refuses it now is told, the model checked again.
-        changed["materials"]["bare-steel"]["roughness"] = [0.6, 0.9]
-        Write(self.root, "materials.json", json.dumps(changed))
-        self.assertTrue(any(problem.startswith("materials (the library as it is now): hub (bare-steel): roughness")
-                            for problem in thing.Judge("build", numbers)))
-        # With no model to check again, the build is asked again.
-        os.remove(path)
-        self.assertIn("materials: judged against another library; run it again", thing.Judge("build", numbers))
 
 
 if __name__ == "__main__":

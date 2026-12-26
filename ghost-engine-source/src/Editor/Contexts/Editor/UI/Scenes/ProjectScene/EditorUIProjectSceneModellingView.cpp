@@ -1,6 +1,6 @@
 // What the modelling panel shows of a step (modelling-pipeline.md M4 b): its
 // pictures, read on threads into the editor's textures; a set's look with its
-// parts' boxes; the sheet; the review's sheet and model wiped or blended; a
+// parts' boxes; the sheet; a
 // brief as text; and a picture opened over the viewport.
 // What the browser app's step view showed (the browser app's renderView),
 // drawn by the editor.
@@ -43,16 +43,6 @@ namespace
     // Pictures read at once, and how long one not drawn is kept.
     const int PictureLoadsAtOnce = 2;
     const auto PictureKeptFor = std::chrono::seconds(15);
-    // review.jpg is the sheet on its left and the model laid out the same on
-    // its right, this many pixels between (review-sheet.py).
-    const int ReviewGap = 8;
-
-    enum Crop
-    {
-        Whole = 0,
-        ReviewSheet = 1,
-        ReviewModel = 2
-    };
 
     std::string TextOf(const nlohmann::json& object, const char* key)
     {
@@ -84,9 +74,9 @@ namespace
         double seconds = 0.0;
     };
 
-    // Reads a picture, takes its half of a review, and makes it no more than
-    // maxSide on its long side by averaging whole blocks of its pixels.
-    LandedPicture DecodePicture(const std::string& key, const std::string& path, int crop, int maxSide)
+    // Reads a picture, and makes it no more than maxSide on its long side by
+    // averaging whole blocks of its pixels.
+    LandedPicture DecodePicture(const std::string& key, const std::string& path, int maxSide)
     {
         std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
         LandedPicture landed;
@@ -102,15 +92,8 @@ namespace
             landed.problem = std::string("could not read it: ") + (reason != nullptr ? reason : "unknown");
             return landed;
         }
-        int left = 0;
-        int cropWidth = width;
-        if (crop != Whole)
-        {
-            cropWidth = std::max((width - ReviewGap) / 2, 1);
-            left = crop == ReviewSheet ? 0 : std::min(cropWidth + ReviewGap, width - cropWidth);
-        }
-        int factor = std::max(1, (int)std::ceil((double)std::max(cropWidth, height) / (double)maxSide));
-        int outWidth = std::max(cropWidth / factor, 1);
+        int factor = std::max(1, (int)std::ceil((double)std::max(width, height) / (double)maxSide));
+        int outWidth = std::max(width / factor, 1);
         int outHeight = std::max(height / factor, 1);
         landed.pixels.resize((size_t)outWidth * (size_t)outHeight * 4);
         unsigned int area = (unsigned int)(factor * factor);
@@ -122,7 +105,7 @@ namespace
                 for (int down = 0; down < factor; ++down)
                 {
                     const unsigned char* source =
-                        data + (((size_t)(row * factor + down) * (size_t)width) + (size_t)(left + column * factor)) * 4;
+                        data + (((size_t)(row * factor + down) * (size_t)width) + (size_t)(column * factor)) * 4;
                     for (int across = 0; across < factor; ++across)
                     {
                         for (int channel = 0; channel < 4; ++channel)
@@ -191,16 +174,15 @@ const std::string& EditorUIProjectScene::ModellingFileText(const std::string& pa
 }
 
 const EditorUIProjectScene::ModellingPanel::Picture* EditorUIProjectScene::ModellingPictureFor(
-    const std::string& path, const std::string& version, int crop, int maxSide)
+    const std::string& path, const std::string& version, int maxSide)
 {
-    std::string key = path + "|" + version + "|" + std::to_string(crop) + "|" + std::to_string(maxSide);
+    std::string key = path + "|" + version + "|" + std::to_string(maxSide);
     std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
     auto found = modelling.pictures.find(key);
     if (found == modelling.pictures.end())
     {
         ModellingPanel::Picture asked;
         asked.path = path;
-        asked.crop = crop;
         asked.maxSide = maxSide;
         asked.lastDrawn = now;
         found = modelling.pictures.emplace(key, asked).first;
@@ -288,11 +270,10 @@ void EditorUIProjectScene::UpdateModellingPictures()
             shared->running++;
         }
         std::string path = next->path;
-        int crop = next->crop;
         int maxSide = next->maxSide;
-        std::thread([shared, nextKey, path, crop, maxSide]()
+        std::thread([shared, nextKey, path, maxSide]()
         {
-            LandedPicture picture = DecodePicture(nextKey, path, crop, maxSide);
+            LandedPicture picture = DecodePicture(nextKey, path, maxSide);
             {
                 std::lock_guard<std::mutex> guard(shared->lock);
                 shared->landed.push_back(std::move(picture));
@@ -674,7 +655,7 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
         laid.picturePath = path;
         laid.pictureRelative = relative;
         laid.pictureVersion = version;
-        laid.pictureWidth = overlay == Overlay::Wipe ? std::max((size.first - ReviewGap) / 2, 1) : size.first;
+        laid.pictureWidth = size.first;
         laid.pictureHeight = size.second;
         laid.height = std::round(width * (float)laid.pictureHeight / (float)laid.pictureWidth);
         laid.overlay = overlay;
@@ -729,13 +710,13 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
     };
     if (isLookAlone)
     {
-        // The look beside the model: what the user
-        // passes the model on, over the word they give.
-        nlohmann::json look = fileOf("review_look");
+        // The look the model is made to, over the word the user gives: the
+        // model itself stands on the stage at the card's top.
+        nlohmann::json look = fileOf("original");
         if (exists(look))
         {
             y += 4.0f;
-            figure(look, "the look on the left, the model on the right; a click opens it large");
+            figure(look, "the look you picked; the model is at the top, drag on it to turn it");
         }
         return;
     }
@@ -870,27 +851,11 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
     }
     else if (stepName == "model" || stepName == "place")
     {
-        // The model beside its views, or, while none is laid there, the views
-        // as they were drawn.
-        nlohmann::json review = stepName == "model" ? fileOf("review") : nlohmann::json();
+        // Its views, as they were drawn; the look is over the word (isLookAlone).
         nlohmann::json sheet = stepName == "model" ? fileOf("sheet") : nlohmann::json();
-        if (exists(review))
-        {
-            std::vector<std::pair<std::string, nlohmann::json>> row;
-            for (const char* mode : {"wipe", "blend", "sheet", "model"})
-            {
-                row.push_back({mode, {{"kind", "review"}, {"review", mode}}});
-            }
-            row.push_back({"open", {{"kind", "picture"}, {"picture", TextOf(review, "path")}}});
-            buttons(row);
-            figure(review, "wipe: the views left of the line, the model right of it; drag it. blend: the model over the "
-                           "sheet",
-                   Overlay::Wipe);
-        }
-        else if (exists(sheet))
+        if (exists(sheet))
         {
             buttons({{"open", {{"kind", "picture"}, {"picture", TextOf(sheet, "path")}}}});
-            figure(fileOf("original"), "the look they were drawn from");
             figure(sheet, "its views");
         }
         // Its model stands on the model stage at the card's top while the
@@ -940,7 +905,7 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
         nlohmann::json rigged = fileOf("rigged");
         if (stepName == "model" && exists(rigged))
         {
-            // Its agent asked for a skeleton: the model as it was rigged.
+            // The game's model as it was rigged.
             y += 6.0f;
             wrapped("Rigged and animated: " + TextOf(rigged, "path") + ".", textX, textWidth, dim);
         }
@@ -994,17 +959,12 @@ void EditorUIProjectScene::DrawModellingPicture(const ModellingPanel::Line& laid
                                                 float height, int maxSide)
 {
     using Overlay = ModellingPanel::Line::Overlay;
-    bool isWipe = laid.overlay == Overlay::Wipe;
-    const ModellingPanel::Picture* first =
-        ModellingPictureFor(laid.picturePath, laid.pictureVersion, isWipe ? ReviewSheet : Whole, maxSide);
-    const ModellingPanel::Picture* second =
-        isWipe ? ModellingPictureFor(laid.picturePath, laid.pictureVersion, ReviewModel, maxSide) : nullptr;
-    bool isReady = first->texture != 0 && (!isWipe || second->texture != 0);
-    if (!isReady)
+    const ModellingPanel::Picture* picture = ModellingPictureFor(laid.picturePath, laid.pictureVersion, maxSide);
+    if (picture->texture == 0)
     {
         // Its place held while it is read, or why it could not be.
         BendGUI::DrawPanel(x, y, width, height, Theme::Button, Theme::RadiusButtonSmall);
-        std::string problem = !first->problem.empty() ? first->problem : (isWipe ? second->problem : "");
+        const std::string& problem = picture->problem;
         float scale = Theme::LabelScale * 0.85f;
         std::string said = problem.empty() ? "reading the picture..." : problem;
         BendGUI::DrawText(said, x + Theme::TextInset, BendGUI::GetCenteredTextBaseline(y + std::min(height, 40.0f) * 0.5f, scale),
@@ -1012,47 +972,7 @@ void EditorUIProjectScene::DrawModellingPicture(const ModellingPanel::Line& laid
         return;
     }
 
-    if (!isWipe)
-    {
-        BendGUI::DrawImage(first->texture, x, y, width, height);
-    }
-    else
-    {
-        // The sheet, then the model over it: past the line, faded in, or
-        // alone.
-        const std::string& mode = modelling.reviewMode;
-        BendGUI::DrawImage(mode == "model" ? second->texture : first->texture, x, y, width, height);
-        if (mode == "blend")
-        {
-            BendGUI::DrawImage(second->texture, x, y, width, height, glm::vec4(1.0f, 1.0f, 1.0f, modelling.wipeAt));
-        }
-        if (mode == "wipe")
-        {
-            float cut = std::round(width * modelling.wipeAt);
-            BendGUI::BeginRoundedClip(x + cut, y, width - cut, height, BendGUI::Corner(0.0f));
-            BendGUI::DrawImage(second->texture, x, y, width, height);
-            if (modelling.hasCardClip)
-            {
-                BendGUI::BeginRoundedClip(modelling.cardClip.x, modelling.cardClip.y, modelling.cardClip.z,
-                                          modelling.cardClip.w, modelling.cardClipRadius);
-            }
-            else
-            {
-                BendGUI::EndRoundedClip();
-            }
-            BendGUI::DrawPanel(x + cut - 1.0f, y, 2.0f, height, glm::vec4(0.75f, 0.22f, 0.17f, 1.0f));
-        }
-        // Pressed on it, the line (or the blend) follows the pointer while
-        // the button is held.
-        if (modelling.isLeftPressed && BendGUI::IsPointerOver(x, y, width, height))
-        {
-            modelling.isDraggingWipe = true;
-        }
-        if (modelling.isDraggingWipe && modelling.isLeftDown && BendGUI::IsPointerOver(x - 40.0f, y, width + 80.0f, height))
-        {
-            modelling.wipeAt = std::clamp(((float)uiSvc->currentMouseX - x) / std::max(width, 1.0f), 0.0f, 1.0f);
-        }
-    }
+    BendGUI::DrawImage(picture->texture, x, y, width, height);
 
     // A box dragged over a set's look (M4 c): pressed on it, it follows the
     // pointer while the button is held; let go, a box of some size opens the
@@ -1161,15 +1081,14 @@ void EditorUIProjectScene::DrawModellingPicture(const ModellingPanel::Line& laid
     }
 }
 
-bool EditorUIProjectScene::DrawModellingThumb(const std::string& path, const std::string& version, bool isReviewModel,
-                                              float x, float y, float width, float height)
+bool EditorUIProjectScene::DrawModellingThumb(const std::string& path, const std::string& version, float x, float y,
+                                              float width, float height)
 {
     // Read at twice the box's long side, in three sizes so a box a little
     // wider or narrower reads the same one.
     float wanted = std::max(width, height) * 2.0f;
     int maxSide = wanted <= 128.0f ? 128 : (wanted <= 256.0f ? 256 : 512);
-    const ModellingPanel::Picture* picture =
-        ModellingPictureFor(path, version, isReviewModel ? ReviewModel : Whole, maxSide);
+    const ModellingPanel::Picture* picture = ModellingPictureFor(path, version, maxSide);
     glm::vec4 fill = Theme::SceneBackground;
     BendGUI::DrawPanel(x, y, width, height, fill, Theme::RadiusButtonSmall);
     if (picture->texture == 0 || picture->width <= 0 || picture->height <= 0)
@@ -1189,19 +1108,17 @@ nlohmann::json EditorUIProjectScene::ModellingStepPicture(const nlohmann::json& 
     const nlohmann::json& detail = modelling.detail;
     std::string root = detail.contains("where") ? TextOf(detail["where"], "root") : "";
     std::string stepName = TextOf(step, "step");
-    auto made = [&](const nlohmann::json& file, bool isReviewModel)
+    auto made = [&](const nlohmann::json& file)
     {
         std::string relative = TextOf(file, "path");
         return nlohmann::json{{"path", root + "/" + relative},
                               {"relative", relative},
-                              {"version", file.contains("version") ? file["version"].dump() : "0"},
-                              {"review", isReviewModel}};
+                              {"version", file.contains("version") ? file["version"].dump() : "0"}};
     };
     static const std::map<std::string, std::vector<std::string>> keys = {
         {"design", {"look"}},
-        {"model", {"review_look", "review", "sheet"}}};
-    // Each step's own picture, the first of its keys whose file is there:
-    // the review's model half, which the sheet beside it is not.
+        {"model", {"sheet"}}};
+    // Each step's own picture, the first of its keys whose file is there.
     auto found = keys.find(stepName);
     if (found == keys.end())
     {
@@ -1214,13 +1131,13 @@ nlohmann::json EditorUIProjectScene::ModellingStepPicture(const nlohmann::json& 
         {
             if (TextOf(file, "key") == key && file.value("exists", false))
             {
-                return made(file, key == "review" || key == "review_look");
+                return made(file);
             }
         }
     }
     // Ideas drawn and none picked yet: the first of them.
     const nlohmann::json ideas = step.value("idea_files", nlohmann::json::array());
-    return ideas.empty() ? nlohmann::json() : made(ideas[0], false);
+    return ideas.empty() ? nlohmann::json() : made(ideas[0]);
 }
 
 void EditorUIProjectScene::DrawModellingButtonLine(const ModellingPanel::Line& laid, float x, float y,
@@ -1229,12 +1146,7 @@ void EditorUIProjectScene::DrawModellingButtonLine(const ModellingPanel::Line& l
     std::string kind = TextOf(laid.action, "kind");
     bool isOn = false;
     nlohmann::json args = nlohmann::json::object();
-    if (kind == "review")
-    {
-        isOn = modelling.reviewMode == TextOf(laid.action, "review");
-        args["review"] = TextOf(laid.action, "review");
-    }
-    else if (kind == "picture")
+    if (kind == "picture")
     {
         std::string picture = TextOf(laid.action, "picture");
         isOn = modelling.hasOpenPicture && modelling.openPicture.pictureRelative == picture;
@@ -1248,7 +1160,7 @@ void EditorUIProjectScene::DrawModellingButtonLine(const ModellingPanel::Line& l
     // outlined; while a press on the object is answered its buttons rest,
     // and Run says how long it has run.
     // The log's fold (M6 c) is the card's own, never resting.
-    bool isPress = kind == "run" || kind == "approve" || kind == "pick" || kind == "note" ||
+    bool isPress = kind == "run" || kind == "approve" || kind == "pick" ||
                    kind == "make" || kind == "make_part" || kind == "cancel" || kind == "log";
     bool isPrimary = laid.action.is_object() && laid.action.value("primary", false);
     bool isResting = false;
@@ -1313,11 +1225,10 @@ void EditorUIProjectScene::DrawModellingInputLine(const ModellingPanel::Line& la
     float scale = laid.scale > 0.0f ? laid.scale : Theme::LabelScale * 0.85f;
     bool isSubmitted = BendGUI::DrawInput(x, y, laid.width, laid.height, buffer, Theme::Button, Theme::TextLightGray,
                                           Theme::RadiusButtonSmall, Theme::StrokeRegular, Theme::Border, laid.text, scale);
-    // Enter presses what the field is for: Approve with the words, Fix with
-    // the note; a form's fields, Make.
+    // Enter presses what the field is for: a form's fields, Make.
     if (isSubmitted)
     {
-        nlohmann::json submit = laid.action.value("submit", nlohmann::json());
+        nlohmann::json submit;
         if (modelling.form == ModellingPanel::Form::Object)
         {
             submit = {{"kind", "make"}};
@@ -1352,13 +1263,6 @@ void EditorUIProjectScene::DrawModellingOpenPicture(float left, float top, float
     float rowHeight = Theme::HeightButtonSmall;
     float rowY = top + inset;
     std::vector<std::pair<std::string, nlohmann::json>> row;
-    if (open.overlay == Line::Overlay::Wipe)
-    {
-        for (const char* mode : {"wipe", "blend", "sheet", "model"})
-        {
-            row.push_back({mode, {{"kind", "review"}, {"review", mode}}});
-        }
-    }
     row.push_back({"close", {{"kind", "close"}}});
     float buttonX = right - inset;
     for (auto button = row.rbegin(); button != row.rend(); ++button)
@@ -1397,7 +1301,6 @@ void EditorUIProjectScene::DrawModellingOpenPicture(float left, float top, float
     float fit = std::min(roomWidth / (float)open.pictureWidth, roomHeight / (float)open.pictureHeight);
     float width = std::floor((float)open.pictureWidth * fit);
     float height = std::floor((float)open.pictureHeight * fit);
-    modelling.hasCardClip = false;
     DrawModellingPicture(open, roomX + (roomWidth - width) * 0.5f, roomY + (roomHeight - height) * 0.5f, width, height,
                          OpenPictureSide);
 }
@@ -1420,7 +1323,6 @@ nlohmann::json EditorUIProjectScene::ModellingPicturesState() const
             file = file.substr(root.size() + 1);
         }
         textures.push_back({{"file", file},
-                            {"crop", picture.crop == Whole ? "whole" : (picture.crop == ReviewSheet ? "sheet" : "model")},
                             {"maxSide", picture.maxSide},
                             {"width", picture.width},
                             {"height", picture.height},
@@ -1442,6 +1344,5 @@ nlohmann::json EditorUIProjectScene::ModellingPicturesState() const
             {"megabytes", (double)bytes / (1024.0 * 1024.0)},
             {"laidPictures", laidPictures},
             {"laidButtons", laidButtons},
-            {"open", modelling.hasOpenPicture ? modelling.openPicture.pictureRelative : ""},
-            {"review", {{"mode", modelling.reviewMode}, {"wipeAt", modelling.wipeAt}}}};
+            {"open", modelling.hasOpenPicture ? modelling.openPicture.pictureRelative : ""}};
 }
