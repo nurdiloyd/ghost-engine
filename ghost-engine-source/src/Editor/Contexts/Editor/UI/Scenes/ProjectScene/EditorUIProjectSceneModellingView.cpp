@@ -1,8 +1,8 @@
 // What the modelling panel shows of a step (modelling-pipeline.md M4 b): its
 // pictures, read on threads into the editor's textures; a set's look with its
 // parts' boxes; the sheet with its grid of centimetres; the review's sheet and
-// model wiped or blended; the measure's table; a brief or a parts breakdown as
-// text; and a picture opened over the viewport. What the browser app's step
+// model wiped or blended; a brief or a parts breakdown as text; and a picture
+// opened over the viewport. What the browser app's step
 // view showed (the browser app's renderView), drawn by the editor.
 
 #include "Contexts/Editor/UI/Scenes/ProjectScene/EditorUIProjectScene.h"
@@ -1049,7 +1049,7 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
             }
             row.push_back({"open", {{"kind", "picture"}, {"picture", TextOf(sheet, "path")}}});
             buttons(row);
-            figure(sheet, hasGrid ? "centimetres from the overall sheet, as the measure reads them" : "",
+            figure(sheet, hasGrid ? "centimetres from the overall sheet" : "",
                    hasGrid ? Overlay::Grid : Overlay::None);
         }
     }
@@ -1075,113 +1075,6 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
                    Overlay::Wipe);
         }
         figure(fileOf("review_close"), "each close-up beside the model from its camera");
-    }
-    else if (stepName == "measure")
-    {
-        figure(fileOf("measure_overlay"),
-               "red: a band over the tolerance · yellow: a band accepted · magenta: the model's outline within it");
-        // The measure's table: each view's mean, its worst band and the bands
-        // over the tolerance, an accepted one amber (the browser app's measureTable).
-        const nlohmann::json report = detail.value("measure", nlohmann::json());
-        if (report.is_object() && report.contains("views"))
-        {
-            const nlohmann::json accepted = detail.value("accepted", nlohmann::json::array());
-            double tolerance = report.value("tolerance_mm", 0.0);
-            bool isSwapped = TextOf(report, "ends") == "swapped";
-            float columns[4] = {textX, textX + textWidth * 0.2f, textX + textWidth * 0.38f, textX + textWidth * 0.58f};
-            float lastWidth = textWidth * 0.42f;
-            auto cell = [&](const std::string& text, int column, glm::vec4 color)
-            {
-                float room = column == 3 ? lastWidth : columns[column + 1] - columns[column] - 6.0f;
-                std::vector<std::string> pieces = BendGUI::WrapText(text, std::max(room, 20.0f), smallScale);
-                float top = y;
-                for (const std::string& piece : pieces)
-                {
-                    Line laid;
-                    laid.text = piece;
-                    laid.x = columns[column];
-                    laid.y = top;
-                    laid.height = lineHeight;
-                    laid.scale = smallScale;
-                    laid.color = color;
-                    lines.push_back(laid);
-                    top += lineHeight;
-                }
-                return top;
-            };
-            y += 4.0f;
-            float bottom = y;
-            bottom = std::max(bottom, cell("view", 0, Theme::TextLightGray));
-            bottom = std::max(bottom, cell("mean", 1, Theme::TextLightGray));
-            bottom = std::max(bottom, cell("worst band", 2, Theme::TextLightGray));
-            bottom = std::max(bottom, cell("bands over " + NumberText(report["tolerance_mm"]) + " mm", 3,
-                                           Theme::TextLightGray));
-            y = bottom + 2.0f;
-            Line rule;
-            rule.kind = Line::Kind::Fill;
-            rule.x = textX;
-            rule.y = y - 1.0f;
-            rule.width = textWidth;
-            rule.height = 1.0f;
-            rule.color = Theme::Border;
-            lines.push_back(rule);
-            for (auto view = report["views"].begin(); view != report["views"].end(); ++view)
-            {
-                const nlohmann::json& numbers = view.value();
-                const nlohmann::json bands = numbers.value("bands", nlohmann::json::array());
-                double worst = 0.0;
-                for (const nlohmann::json& band : bands)
-                {
-                    worst = std::max(worst, band.value("mean_mm", 0.0));
-                }
-                bool isEnd = view.key() == "left" || view.key() == "right";
-                bottom = y;
-                bottom = std::max(bottom, cell(view.key() + (isEnd && isSwapped ? " (swapped)" : ""), 0, Theme::TextGray));
-                bottom = std::max(bottom, cell(NumberText(numbers.value("mean_mm", nlohmann::json(0))) + " mm", 1,
-                                               Theme::TextLightGray));
-                bottom = std::max(bottom, cell(NumberText(nlohmann::json(worst)) + " mm", 2, Theme::TextLightGray));
-                float overTop = y;
-                bool anyOver = false;
-                for (const nlohmann::json& band : bands)
-                {
-                    double mean = band.value("mean_mm", 0.0);
-                    if (mean <= tolerance)
-                    {
-                        continue;
-                    }
-                    anyOver = true;
-                    double from = band.value("from", 0.0);
-                    double to = band.value("to", 0.0);
-                    bool isAccepted = false;
-                    for (const nlohmann::json& entry : accepted)
-                    {
-                        isAccepted = isAccepted || (TextOf(entry, "view") == view.key() &&
-                                                    entry.value("from", 0.0) - 1e-6 <= from && to <= entry.value("to", 0.0) + 1e-6);
-                    }
-                    char said[96];
-                    std::snprintf(said, sizeof(said), "%.2f-%.2f m: %s mm%s", from, to,
-                                  NumberText(band["mean_mm"]).c_str(), isAccepted ? " (accepted)" : "");
-                    y = overTop;
-                    overTop = cell(said, 3, isAccepted ? glm::vec4(Theme::StatusWaiting) : glm::vec4(Theme::StatusDown));
-                }
-                if (!anyOver)
-                {
-                    overTop = cell("none", 3, Theme::StatusConnected);
-                }
-                y = std::max(bottom, overTop) + 2.0f;
-            }
-            if (!accepted.empty())
-            {
-                y += 8.0f;
-                wrapped("accepted disagreements", textX, textWidth, Theme::TextLightGray);
-                for (const nlohmann::json& entry : accepted)
-                {
-                    wrapped(TextOf(entry, "view") + " " + NumberText(entry.value("from", nlohmann::json(0))) + "-" +
-                                NumberText(entry.value("to", nlohmann::json(0))) + " m: " + TextOf(entry, "why"),
-                            textX, textWidth, dim);
-                }
-            }
-        }
     }
     else if (stepName == "build" || stepName == "optimize" || stepName == "bake" || stepName == "match" ||
              stepName == "place")
@@ -1287,7 +1180,7 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
     // A set's assembly (the browser app's): where each part sits, metres from the
     // set's foot (along, across, up) and its turn, on the steps built of it.
     const nlohmann::json partRows = detail.value("part_rows", nlohmann::json::array());
-    if (!partRows.empty() && (stepName == "breakdown" || stepName == "build" || stepName == "measure" ||
+    if (!partRows.empty() && (stepName == "breakdown" || stepName == "build" ||
                               stepName == "bake" || stepName == "review" || stepName == "place"))
     {
         y += 10.0f;
@@ -1636,7 +1529,6 @@ nlohmann::json EditorUIProjectScene::ModellingStepPicture(const nlohmann::json& 
         {"look", {"look"}},
         {"sheet", {"sheet", "sheet_full"}},
         {"closeups", {"closeups"}},
-        {"measure", {"measure_overlay"}},
         {"review", {"review", "review_close"}},
         {"match", {"match_review"}},
         {"optimize", {"optimize_review"}}};

@@ -1,23 +1,17 @@
-"""The measuring gate (modelling-pipeline.md; made in Sands, its plan D244, G82 b): a model's outlines against its
-overall sheet's, in millimetres.
+"""The overall sheet's views read, and where a model lies on them (modelling-pipeline.md; made in Sands, its plan
+D244, G82 b).
 
 The overall sheet's orthographic views (front, left, back, right, the top plan and, on a sheet drawn since
 2026-12-20, the bottom plan) are found on its full-size draft, each one's scale read off its own size (an
-elevation's height is the object's height, a plan's width its length).  The bottom plan is judged as the top one
-is, by its outer outline: it is the top's footprint seen from below, a second reading of the same outline. The model is rendered in Blender as a flat silhouette from each view's direction at that view's own
-scale, laid on it (standing on its ground line, centred, then nudged a few pixels to where it fits best), and
-the two outlines are compared point by point: for every point of one outline, the distance to the nearest of
-the other's.  A view's deviation is the 95th percentile of those distances, both ways, in millimetres, the whole
-outline judged down to the ground (no band at the ground is left out since 2026-12-21, D14).
+elevation's height is the object's height, a plan's width its length): Calibrate, which the panel's grid, the
+close-ups' cuts and a build script's profiles read.  `Agreement` holds the views against one another, and `Outline`
+reads half widths of a round part off one view at heights, for a build script's lathe (pipeline.py outline).
 
-    python -I ghost-engine-source/tools/modelling/measure.py --model <glb> --sheet <full sheet> --size L D H \
-        [--out <overlay.jpg>] [--json <report.json>]
-
-The overlay shows each view with the model's outline on it, where it lies within the tolerance in magenta and
-beyond it in red.  Also `Outline`: half widths of a round part read off one view at heights, for a build
-script's lathe (pipeline.py outline).
+`Lay` finds where a model stands on the sheet, for the review to put its picture there: the model is rendered in
+Blender as a flat silhouette from each view's direction at that view's own scale, laid on it (standing on its
+ground line, centred, then nudged a few pixels to where it fits best), and which end the sheet calls its left is
+read from which way round fits.  It judges nothing.
 """
-import argparse
 import importlib.util
 import json
 import math
@@ -28,7 +22,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-# The views measured, in the sheet's order: the elevations and the plans, the bottom plan on a sheet drawn since
+# The orthographic views, in the sheet's order: the elevations and the plans, the bottom plan on a sheet drawn since
 # 2026-12-20 (modelling-pipeline.md D11).
 ELEVATIONS = ["front", "left", "back", "right", "top", "bottom"]
 PLANS = ("top", "bottom")
@@ -46,8 +40,6 @@ DRAWN = 60            # a pixel differs from the background by more than this (s
 FLAT = 3.0            # an elevation this many times wider than high takes its scale from its width ...
 FEW_ROWS = 150        # ... when it is drawn fewer pixels high than this: a pixel of it is more than 0.7 % of it
 CHROMA_PLAN, DARK_PLAN = 20, 250   # the plan's soft shadow on the ground is no part of it
-BANDS = 10            # each view's outline is judged in ten bands: by height on an elevation, along the length on
-                      # the plan, so a fault in one part (a head, a foot) is not lost in the whole outline
 EXTENT = 200          # a view's box is read where it differs this much: its shadows and dust are left out
 CHROMA_EXTENT = 40    # ... and, over its top, where it has this much more colour than the background (a lit lamp)
 PALE_PLAN = 30        # ... or lighter than the background by this much (R + G + B): a white part (the Sand Kart's
@@ -477,28 +469,10 @@ def FilledPale(mask, lighter, coloured, difference=None, hole_differs=None):
     return filled
 
 
-def Edge(mask):
-    return mask & ~Erode(mask, 1)
-
-
-def Nearest(points, others):
-    """Each point's distance to the nearest of the others, in pixels."""
-    import numpy
-    if not len(others):
-        return numpy.full(len(points), numpy.inf)
-    found = numpy.empty(len(points))
-    others = others.astype(numpy.float32)
-    for start in range(0, len(points), 2048):
-        chunk = points[start:start + 2048].astype(numpy.float32)
-        squared = ((chunk[:, None, :] - others[None, :, :]) ** 2).sum(axis=2)
-        found[start:start + 2048] = numpy.sqrt(squared.min(axis=1))
-    return found
-
-
 def Place(view, render_alpha):
     """The model's silhouette on the view's grid: on the ground line and centred, then nudged to where it fits
     best; the plan, drawn at a scale of its own, is fitted in scale too.  Also where it was laid, in the sheet's
-    pixels (laid): the review puts the model's picture there, so it shows what the measure judged (Sands' G85 b)."""
+    pixels (laid): the review puts the model's picture there (Sands' G85 b)."""
     import numpy
     rows, columns = numpy.where(render_alpha)
     whole = render_alpha[rows.min():rows.max() + 1, columns.min():columns.max() + 1]
@@ -570,81 +544,18 @@ def PlaceWhole(view, whole):
     return Put(model, dy, dx), (dx, dy), scale, laid
 
 
-def Compare(view, placed, tolerance_mm, scale=1.0, size=None):
-    import numpy
-    millimetres = 1000.0 / view["pixelsPerMetre"]
-    if view["ground"] is None or view.get("solid"):
-        placed = Filled(placed)
-    sheet_edge, model_edge = Edge(view["mask"]), Edge(placed)
-    sheet_points = numpy.argwhere(sheet_edge)
-    model_points = numpy.argwhere(model_edge)
-    from_sheet = Nearest(sheet_points, model_points) * millimetres
-    from_model = Nearest(model_points, sheet_points) * millimetres
-    both = numpy.concatenate([from_sheet, from_model])
-    bands = Bands(view, scale, size, sheet_points, from_sheet, model_points, from_model)
-    return {
-        "bands": bands,
-        "p95_mm": round(float(numpy.percentile(both, 95)), 1),
-        "p99_mm": round(float(numpy.percentile(both, 99)), 1),
-        "mean_mm": round(float(both.mean()), 1),
-        "beyond_share": round(float((both > tolerance_mm).mean()), 3),
-        "millimetresPerPixel": round(millimetres, 2),
-    }, sheet_points, from_sheet, model_points, from_model
-
-
-def Bands(view, scale, size, sheet_points, from_sheet, model_points, from_model):
-    """The mean deviation in each band, in metres from the ground (an elevation) or from the plan's left end."""
-    import numpy
-    pixels_per_metre = view["pixelsPerMetre"] * scale
-    length, depth, height = size
-    if view.get("turned"):
-        length = depth
-    if view["ground"] is not None:
-        along = lambda points: (view["ground"] - points[:, 0]) / pixels_per_metre
-        extent = height
-    else:
-        left = view["box"][0] - view["origin"][0]
-        along = lambda points: (points[:, 1] - left) / pixels_per_metre
-        extent = length
-    places = numpy.concatenate([along(sheet_points), along(model_points)])
-    distances = numpy.concatenate([from_sheet, from_model])
-    found = []
-    for index in range(BANDS):
-        start, end = extent * index / BANDS, extent * (index + 1) / BANDS
-        inside = (places >= start) & (places < end)
-        if inside.sum() >= 20:
-            found.append({"from": round(start, 3), "to": round(end, 3), "mean_mm": round(float(distances[inside].mean()), 1)})
-    return found
-
-
-def Accepted(view, band, accepted):
-    """Why a band's deviation was accepted (a sheet whose views disagree), or None."""
-    for entry in accepted or []:
-        if entry.get("view") == view and entry.get("from", 0.0) - 1e-6 <= band["from"] and band["to"] <= entry.get("to", 99.0) + 1e-6:
-            return entry.get("why", "accepted")
-    return None
-
-
-def Judge(summary, tolerance_mm, accepted=None):
-    """The bands beyond the tolerance that no accepted disagreement covers."""
-    problems = []
-    for view, numbers in summary["views"].items():
-        for band in numbers["bands"]:
-            if band["mean_mm"] > tolerance_mm and not Accepted(view, band, accepted):
-                problems.append("{0} {1:.2f}-{2:.2f} m: {3} mm".format(view, band["from"], band["to"], band["mean_mm"]))
-    return problems
-
-
-def Measure(model, sheet_path, size, tolerance_mm, *, out=None, report=None, blender=None,
-            accepted=None, drawn_threshold=DRAWN, hole_differs=None, solid=False, hidden=(), layout=None):
+def Lay(model, sheet_path, size, *, report=None, blender=None, drawn_threshold=DRAWN, hole_differs=None, solid=False,
+        hidden=(), layout=None):
+    """Where the model lies on each of the sheet's orthographic views: the direction each view sees it from (a drawn
+    sheet may call either end its left), its place in the sheet's pixels and its scale there."""
     import numpy
     from PIL import Image
     sheet = Image.open(sheet_path).convert("RGB")
     views = Calibrate(sheet, size, drawn_threshold=drawn_threshold, hole_differs=hole_differs, whole=solid,
                       hidden=hidden, layout=layout)
     with tempfile.TemporaryDirectory() as folder:
-        # Each view rendered from its direction and, for the two ends, from the other end's too: a drawn sheet
-        # may call either end its left.  Room round each, so a model larger than its drawing is not cut off.
+        # Each view rendered from its direction and, for the two ends, from the other end's too.  Room round each,
+        # so a model larger than its drawing is not cut off.
         request = {"views": {}}
         for view, found in views.items():
             height, width = found["mask"].shape
@@ -663,136 +574,28 @@ def Measure(model, sheet_path, size, tolerance_mm, *, out=None, report=None, ble
             raise SystemExit("the silhouettes failed:\n" + (done.stdout + done.stderr)[-2000:])
         renders = {name: numpy.asarray(Image.open(os.path.join(folder, name.replace(":", "-") + ".png"))
                                        .convert("RGBA"))[..., 3] > 127 for name in request["views"]}
-    compared = {}
-    for name in renders:
+    placed = {}
+    for name, render in renders.items():
         view, direction = name.split(":")
-        placed, nudge, scale, laid = Place(views[view], renders[name])
-        numbers, sheet_points, from_sheet, model_points, from_model = Compare(views[view], placed, tolerance_mm,
-                                                                              scale, size)
-        numbers["nudge_px"] = list(nudge)
-        numbers["laid"] = laid
-        numbers["pixelsPerMetre"] = round(views[view]["pixelsPerMetre"] * scale, 1)
-        numbers["seen_from"] = direction
-        compared[name] = (numbers, sheet_points, from_sheet, model_points, from_model)
-    # Which end the sheet calls its left, judged on the ends it draws (one, where its set hides the other).
-    as_named = sum(compared[name][0]["mean_mm"] for name in ("left:left", "right:right") if name in compared)
-    swapped = sum(compared[name][0]["mean_mm"] for name in ("left:right", "right:left") if name in compared)
+        stood, _, scale, laid = Place(views[view], render)
+        if views[view]["ground"] is None or views[view].get("solid"):
+            stood = Filled(stood)
+        # The share of the drawing the two do not share, which says which way round an end fits.
+        apart = float((stood ^ views[view]["mask"]).sum()) / max(1, int(views[view]["mask"].sum()))
+        placed[name] = (apart, {"laid": laid, "pixelsPerMetre": round(views[view]["pixelsPerMetre"] * scale, 1),
+                                "seen_from": direction})
+    # Which end the sheet calls its left, read on the ends it draws (one, where its set hides the other).
+    as_named = sum(placed[name][0] for name in ("left:left", "right:right") if name in placed)
+    swapped = sum(placed[name][0] for name in ("left:right", "right:left") if name in placed)
     ends = "swapped" if swapped < as_named else "as named"
-    chosen = {"front": "front:front", "back": "back:back", "top": "top:top", "bottom": "bottom:bottom",
-              "left": "left:right" if ends == "swapped" else "left:left",
-              "right": "right:left" if ends == "swapped" else "right:right"}
-    results, strips = {}, []
-    for view in ELEVATIONS:
-        if view not in views:
-            # Hidden by its set: not judged, not drawn.
-            continue
-        found = views[view]
-        numbers, sheet_points, from_sheet, model_points, from_model = compared[chosen[view]]
-        results[view] = numbers
-        if out:
-            strips.append(Strip(sheet, view, found, numbers, sheet_points, from_sheet, model_points, from_model,
-                                tolerance_mm, accepted))
-    summary = {"views": results, "ends": ends, "tolerance_mm": tolerance_mm,
-               "sheet_size": list(sheet.size), "hidden": list(hidden)}
-    summary["problems"] = Judge(summary, tolerance_mm, accepted)
-    summary["accepted"] = accepted or []
-    if out:
-        LayStrips(strips, out)
+    chosen = {"left": "left:right", "right": "right:left"} if ends == "swapped" else {}
+    summary = {"views": {view: placed[chosen.get(view, view + ":" + view)][1] for view in ELEVATIONS if view in views},
+               "ends": ends, "sheet_size": list(sheet.size), "hidden": list(hidden)}
     if report:
+        os.makedirs(os.path.dirname(os.path.abspath(report)), exist_ok=True)
         with open(report, "w", encoding="utf-8", newline="\n") as file:
             json.dump(summary, file, indent=1)
     return summary
-
-
-def Strip(sheet, view, found, numbers, sheet_points, from_sheet, model_points, from_model, tolerance_mm, accepted):
-    """One view of the sheet, paled, its bands beyond the tolerance tinted (red when they fail, yellow when their
-    disagreement was accepted), the other outline over it (magenta near, red far) and the sheet's own edge where
-    it is far (orange)."""
-    import numpy
-    from PIL import Image
-    x0, y0 = found["origin"]
-    height, width = found["mask"].shape
-    picture = numpy.asarray(sheet)[y0:y0 + height, x0:x0 + width].copy()
-    picture = (picture * 0.75 + 255 * 0.25).astype(numpy.uint8)
-    for band in numbers["bands"]:
-        if band["mean_mm"] <= tolerance_mm:
-            continue
-        tint = (255, 236, 140) if Accepted(view, band, accepted) else (255, 170, 170)
-        pixels_per_metre = numbers["pixelsPerMetre"]
-        if found["ground"] is not None:
-            rows = slice(max(0, int(found["ground"] - band["to"] * pixels_per_metre)),
-                         max(0, int(found["ground"] - band["from"] * pixels_per_metre)))
-            picture[rows] = (picture[rows] * 0.6 + numpy.array(tint) * 0.4).astype(numpy.uint8)
-        else:
-            left = found["box"][0] - x0
-            columns = slice(max(0, int(left + band["from"] * pixels_per_metre)),
-                            max(0, int(left + band["to"] * pixels_per_metre)))
-            picture[:, columns] = (picture[:, columns] * 0.6 + numpy.array(tint) * 0.4).astype(numpy.uint8)
-    for (y, x) in model_points[from_model <= tolerance_mm]:
-        picture[max(0, y - 1):y + 2, max(0, x - 1):x + 2] = (230, 0, 180)
-    for (y, x) in model_points[from_model > tolerance_mm]:
-        picture[max(0, y - 2):y + 3, max(0, x - 2):x + 3] = (230, 20, 20)
-    for (y, x) in sheet_points[from_sheet > tolerance_mm]:
-        picture[max(0, y - 2):y + 3, max(0, x - 2):x + 3] = (240, 140, 0)
-    return Image.fromarray(picture)
-
-
-def LayStrips(strips, out):
-    """The views side by side, 900 pixels high."""
-    from PIL import Image
-    scale = 900.0 / max(strip.height for strip in strips)
-    strips = [strip.resize((round(strip.width * scale), round(strip.height * scale)), Image.LANCZOS) for strip in strips]
-    laid = Image.new("RGB", (sum(strip.width for strip in strips) + 16 * (len(strips) + 1), 900 + 32), (255, 255, 255))
-    x = 16
-    for strip in strips:
-        laid.paste(strip, (x, 16))
-        x += strip.width + 16
-    laid.save(out, quality=90)
-
-
-def LaidOver(view, other):
-    """Another drawing's view of the same thing (other, from Calibrate) laid on this one at this one's scale: its
-    foot on this one's and centred (the plan centred both ways), then nudged to where it fits best, as a model's render is
-    (PlaceWhole).  Both are read at the part's size, so neither is fitted in scale, the plan neither."""
-    import numpy
-    from PIL import Image
-    rows, columns = numpy.where(other["mask"])
-    cut = other["mask"][rows.min():rows.max() + 1, columns.min():columns.max() + 1]
-    factor = view["pixelsPerMetre"] / other["pixelsPerMetre"]
-    size = (max(1, round(cut.shape[1] * factor)), max(1, round(cut.shape[0] * factor)))
-    cut = numpy.asarray(Image.fromarray(cut.astype(numpy.uint8) * 255).resize(size, Image.NEAREST)) > 127
-    mask = view["mask"]
-    rows, columns = numpy.where(mask)
-    plan = view["ground"] is None
-    x0 = int(round((columns.min() + columns.max() + 1) / 2.0 - cut.shape[1] / 2.0))
-    # On an elevation its foot on this one's foot: each mask's own, read by the same rules (a box's foot is read
-    # where the drawing differs more, a pixel or two above a soft chin's).
-    y0 = (int(round((rows.min() + rows.max() + 1) / 2.0 - cut.shape[0] / 2.0)) if plan
-          else int(rows.max() + 1 - cut.shape[0]))
-
-    def Put(dy, dx):
-        laid = numpy.zeros_like(mask)
-        top, left = y0 + dy, x0 + dx
-        ys, xs = max(0, top), max(0, left)
-        ye, xe = min(mask.shape[0], top + cut.shape[0]), min(mask.shape[1], left + cut.shape[1])
-        if ye > ys and xe > xs:
-            laid[ys:ye, xs:xe] = cut[ys - top:ye - top, xs - left:xe - left]
-        return laid
-
-    reach = max(2, int(NUDGE * max(cut.shape)))
-    best = None
-    for dy in (range(-reach, reach + 1, 3) if plan else [0]):
-        for dx in range(-reach, reach + 1, 3):
-            wrong = int((Put(dy, dx) ^ mask).sum())
-            if best is None or wrong < best[0]:
-                best = (wrong, dy, dx)
-    _, coarse_dy, coarse_dx = best
-    for dy in (range(coarse_dy - 2, coarse_dy + 3) if plan else [0]):
-        for dx in range(coarse_dx - 2, coarse_dx + 3):
-            wrong = int((Put(dy, dx) ^ mask).sum())
-            if wrong < best[0]:
-                best = (wrong, dy, dx)
-    return Put(best[1], best[2]), 1.0
 
 
 AGREE = 0.10          # a view's size told when it is off the other views' by more than this share
@@ -922,62 +725,6 @@ def AgreementSaid(told):
     return said
 
 
-def Against(sheet_path, reference_path, size, tolerance_mm, *, out=None, report=None, accepted=None,
-            drawn_threshold=DRAWN, hole_differs=None, whole=False, hidden=(), layout=None, reference_layout=None):
-    """A part's own sheet against its set's drawing of it, before anything is modelled (Sands' Sand Officer,
-    2026-12-10): its body's sheet drew the arms 4 cm short of the set's, found only when the set was measured.
-    reference is the set's sheet with only this part kept (a cut by its parts map), the same six views.  Both are
-    read at the part's size, each view laid on the other by its foot and middle, and compared as a model is: the
-    bands where the two outlines part by more than the tolerance are told, and each view drawn wider or narrower
-    than the set draws it by more than the tolerance (both are read at the part's height, so a width is the part's
-    proportion: an arm drawn shorter along itself moves its outline little but the hands' reach by its length).
-    Either end may be called left, as the measure allows.  Each sheet is read in its own layout (layout, and
-    reference_layout the set's): a view only one of them draws (the bottom plan of a part drawn since 2026-12-20,
-    held against a set's six-view sheet) is compared with nothing."""
-    from PIL import Image
-    sheet = Image.open(sheet_path).convert("RGB")
-    ours = Calibrate(sheet, size, drawn_threshold=drawn_threshold, hole_differs=hole_differs, whole=whole,
-                     hidden=hidden, layout=layout)
-    theirs = Calibrate(Image.open(reference_path).convert("RGB"), size, drawn_threshold=drawn_threshold,
-                       hole_differs=hole_differs, whole=whole, hidden=hidden, layout=reference_layout)
-    compared = {}
-    for view, found in ours.items():
-        for other in {"left": ["left", "right"], "right": ["right", "left"]}.get(view, [view]):
-            if other in theirs:
-                placed, scale = LaidOver(found, theirs[other])
-                compared[view + ":" + other] = Compare(found, placed, tolerance_mm, scale, size)
-    as_named = sum(compared[name][0]["mean_mm"] for name in ("left:left", "right:right") if name in compared)
-    swapped = sum(compared[name][0]["mean_mm"] for name in ("left:right", "right:left") if name in compared)
-    ends = "swapped" if swapped < as_named else "as named"
-    chosen = {"left": "left:right", "right": "right:left"} if ends == "swapped" else {}
-    results, strips = {}, []
-    for view in ELEVATIONS:
-        name = chosen.get(view, view + ":" + view)
-        if name not in compared:
-            continue
-        numbers, sheet_points, from_sheet, model_points, from_model = compared[name]
-        numbers["pixelsPerMetre"] = round(ours[view]["pixelsPerMetre"], 1)
-        other = theirs[name.split(":")[1]]
-        numbers["across_m"] = [round((ours[view]["box"][2] - ours[view]["box"][0]) / ours[view]["pixelsPerMetre"], 3),
-                               round((other["box"][2] - other["box"][0]) / other["pixelsPerMetre"], 3)]
-        results[view] = numbers
-        if out:
-            strips.append(Strip(sheet, view, ours[view], numbers, sheet_points, from_sheet, model_points, from_model,
-                                tolerance_mm, accepted))
-    summary = {"views": results, "ends": ends, "tolerance_mm": tolerance_mm, "reference": reference_path}
-    summary["problems"] = Judge(summary, tolerance_mm, accepted)
-    for view, numbers in results.items():
-        drawn, set_drawn = numbers["across_m"]
-        if abs(drawn - set_drawn) * 1000.0 > tolerance_mm:
-            summary["problems"].append("{0} {1:.3f} m across, its set {2:.3f} m".format(view, drawn, set_drawn))
-    if out and strips:
-        LayStrips(strips, out)
-    if report:
-        with open(report, "w", encoding="utf-8", newline="\n") as file:
-            json.dump(summary, file, indent=1)
-    return summary
-
-
 def FitCircle(profile):
     """The circle whose chords are a profile's widths (a gauge's face seen square on): its centre's height and its
     radius, by least squares on r^2 + z^2 = 2 c z + (R^2 - c^2)."""
@@ -1032,26 +779,6 @@ def Outline(sheet_path, size, view, axis, heights, views=None):
     return profile, skipped
 
 
-def Main(argv):
-    if "--render" in argv:
-        arguments = argv[argv.index("--render") + 1:]
-        RenderSilhouettes(arguments[0], arguments[1], arguments[2])
-        return
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--model", required=True)
-    parser.add_argument("--sheet", required=True, help="the overall sheet at full size")
-    parser.add_argument("--size", type=float, nargs=3, required=True)
-    parser.add_argument("--tolerance", type=float, default=10.0)
-    parser.add_argument("--out")
-    parser.add_argument("--solid", action="store_true", help="compare every view by its outer outline")
-    parser.add_argument("--layout", choices=LAYOUTS, help="how the sheet lays its views: 3x2 (six) or 4x2 (eight, "
-                                                          "with the bottom plan); read by their count when left out")
-    parser.add_argument("--json")
-    options = parser.parse_args(argv)
-    summary = Measure(options.model, options.sheet, options.size, options.tolerance,
-                      out=options.out, report=options.json, solid=options.solid, layout=options.layout)
-    print(json.dumps(summary, indent=1))
-
-
-if __name__ == "__main__":
-    Main(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
+if __name__ == "__main__" and "--render" in sys.argv:
+    # Run by Lay in Blender: the model, the folder its silhouettes go to and what is asked of each.
+    RenderSilhouettes(*sys.argv[sys.argv.index("--render") + 1:][:3])

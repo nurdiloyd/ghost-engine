@@ -31,7 +31,7 @@ process, what it wrote is as it wrote it: kept in combine/state.json.  A change 
 downstream of it; a note changes no print.
 
 The model is the mesh the recipe's "model" names, written as the build step's own outputs, the check model and
-its stats, which the measure reads as any build's; combine/<slug>.blend is the file to open and look at (D2).
+its stats; combine/<slug>.blend is the file to open and look at (D2).
 A set's recipe names its "game" too, the mesh that is its bake's: the bake step runs what leads to it and writes
 the baked model and its stats (Bake).
 """
@@ -649,7 +649,7 @@ def WriteMap(thing, names, kept, moved, steps=False):
 # What flows out of a step, by its file's key, in the graph's kinds: a picture, a mesh, or values (a text, numbers).
 STEP_FILE_KINDS = {"brief": "values", "ideas": "image", "look": "image", "sheet_full": "image", "sheet": "image",
                    "closeups": "image", "breakdown": "values", "check_stats": "values", "check_model": "mesh",
-                   "measure_report": "values", "measure_overlay": "image", "bake_stats": "values",
+                   "bake_stats": "values",
                    "bake_model": "mesh", "review": "image", "review_close": "image", "optimize_stats": "values",
                    "optimize_model": "mesh", "optimize_review": "image", "asset": "mesh"}
 
@@ -787,9 +787,8 @@ def SessionRequest(graph, names, write, model, blend, drawn=(), pictures=()):
 
 def Reported(graph, state, which):
     """A set's model as the `assemble` that made it told it, or None: the numbers a set's build always told
-    (triangles, faces, its box, each part's triangles).  Such a model is written by the run from that report: it
-    is not measured again in a session, which would judge it against the set's size where it stands, and each
-    part was judged against its own in its own build, the set's outlines by its measure."""
+    (triangles, faces, its box, each part's triangles).  Such a model is written by the run from that report:
+    each part was read in its own build, and the whole is not read again in a session."""
     wire = graph.Wire(which)
     told = state["nodes"].get(wire["node"], {}).get("told", {})
     if not graph.thing.IsSet() or graph.by_id[wire["node"]]["type"] != "assemble" or "tris" not in told:
@@ -1008,7 +1007,7 @@ def Run(thing, only=None, force=False, spend=False, dry_run=False, session=None,
 
     done = {"object": thing.name, "nodes": rows}
     if named is not None:
-        # A node asked for by name: its outputs written out, to look at and to measure.
+        # A node asked for by name: its outputs written out, to look at.
         write = [(name, port) for name in named if graph.Runs(name) == "session"
                  for port, spec in graph.Type(graph.by_id[name])["out"].items() if spec["kind"] == "mesh"]
         lacking = [(name, port) for name, port in write if not os.path.isfile(graph.Output(name, port))]
@@ -1158,16 +1157,14 @@ def Bake(thing, dry_run=False, session=None, process=None):
 def Build(thing, dry_run=False, session=None, process=None):
     """The build step of an object with a recipe (D1), and of a set (D37): what leads to its model, spending
     nothing (D9), and the build's numbers as a build script's are (triangles, box, n-gons), with what each node
-    did; a record for each of the recipe's nodes made anew (D6), with the whole's last measure as what it was
-    before."""
+    did; a record for each of the recipe's nodes made anew (D6)."""
     done = Run(thing, dry_run=dry_run, session=session, whole=False, process=process)
     if dry_run:
         return {}
     graph = Graph(thing)
     numbers = dict(done["model"]["stats"])
     numbers["recipe"] = done["nodes"]
-    before = (thing.StateOf("measure").get("numbers") or {}).get("views")
-    numbers["recorded"] = recipe.Built(thing, graph.said, RecordPrints(graph), before)
+    numbers["recorded"] = recipe.Built(thing, graph.said, RecordPrints(graph))
     return numbers
 
 

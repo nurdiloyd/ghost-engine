@@ -10,7 +10,7 @@ import threading
 
 from core import Object, PipelineError, STATE, STEPS
 
-FREE = {"look", "build", "measure", "bake", "review", "match", "optimize", "place"}
+FREE = {"look", "build", "bake", "review", "match", "optimize", "place"}
 
 
 class Spaces:
@@ -67,11 +67,6 @@ def Detail(thing, jobs=None):
         row["notes"] = thing.StateOf(row["step"])["notes"]
         # One model alone has nothing to match: its match is not run (modelling-pipeline.md D12).
         row["free"] = row["step"] in FREE and not (row["step"] == "match" and thing.MatchesNothing())
-    report = thing.PathOf("measure_report")
-    if os.path.isfile(report):
-        with open(report, encoding="utf-8") as file:
-            summary["measure"] = json.load(file)
-    summary["accepted"] = thing.data.get("accepted", [])
     # Whether its build is a recipe's graph, which the build step's node opens in the editor (combined-modelling.md
     # G3): the recipe's path, or None for a build script alone.  A set's build is one always (D37), its recipe
     # written there or reckoned from its parts.
@@ -235,13 +230,13 @@ GRIDS_LOCK = threading.Lock()
 
 
 def ReadAsKey(data):
-    """What of an object.json changes how its sheet is read (measure.ReadAs), as a cache key."""
+    """What of an object.json changes how its sheet is read (sheetviews.ReadAs), as a cache key."""
     return {key: data.get(key) for key in ("drawn", "hole_differs", "solid", "hidden_views", "sheet_layout")}
 
 
 def Grid(thing):
-    """Each of the overall sheet's measured views (its elevations, its top plan and, drawn since 2026-12-20, its
-    bottom plan), read as the measure step reads them (measure.Calibrate): its box in the full-size sheet's
+    """Each of the overall sheet's orthographic views (its elevations, its top plan and, drawn since 2026-12-20, its
+    bottom plan), read by sheetviews.Calibrate: its box in the full-size sheet's
     pixels, its pixels a metre and where its metres start (an elevation's middle on its ground, a plan's middle),
     for the page's grid of centimetres.  A plan's scale is the elevations': its length is the front view's,
     whatever length was asked.  Kept until the sheet changes."""
@@ -253,11 +248,11 @@ def Grid(thing):
     with GRIDS_LOCK:
         if key in GRIDS:
             return GRIDS[key]
-    import measure
+    import sheetviews
     from PIL import Image
     sheet = Image.open(path).convert("RGB")
     try:
-        views = measure.Calibrate(sheet, thing.data["size"], **measure.ReadAs(thing.data))
+        views = sheetviews.Calibrate(sheet, thing.data["size"], **sheetviews.ReadAs(thing.data))
     except SystemExit as failure:
         raise PipelineError("the sheet's views could not be read: {0}".format(failure))
     # The plan's length is the front's, or the back's where its set hides the front, else the length asked.
@@ -266,7 +261,7 @@ def Grid(thing):
     found = {}
     for view, numbers in views.items():
         x0, y0, x1, y1 = (int(value) for value in numbers["box"])
-        plan = view in measure.PLANS
+        plan = view in sheetviews.PLANS
         pixels_per_metre = (x1 - x0) / length if plan else numbers["pixelsPerMetre"]
         found[view] = {"box": [x0, y0, x1, y1], "pixelsPerMetre": round(pixels_per_metre, 1),
                        "origin": [(x0 + x1) / 2, y1 if not plan else (y0 + y1) / 2], "plan": plan}
