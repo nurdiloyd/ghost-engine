@@ -895,8 +895,7 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
                    Overlay::Wipe);
         }
     }
-    else if (stepName == "build" || stepName == "assemble" || stepName == "game" || stepName == "rig" ||
-             stepName == "place")
+    else if (stepName == "build" || stepName == "game" || stepName == "rig" || stepName == "place")
     {
         // Its model stands on the model stage at the card's top while the
         // step is shown (UpdateModellingView, M4 d, D8; project-flow.md M5 c),

@@ -94,8 +94,6 @@ def Steps(thing):
         inputs = list(step.inputs)
         if step.name == "game":
             inputs.append("review")          # it waits for the user's yes there
-        if step.name == "assemble":
-            inputs.append("sheet")           # its parts' places are read off the views
         if step.name == "place" and "rig" in thing.Steps():
             inputs.append("rigged")
         rows.append({"id": step.name,

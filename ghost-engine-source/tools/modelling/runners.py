@@ -258,7 +258,7 @@ def CutViews(thing):
     return cut
 
 
-# ---- build, assemble and game: the object's build script in Blender, or a set's parts put together
+# ---- build and game: the object's build script in Blender, or a set's parts put together
 def RunScript(thing, step, out_key, stats_key, model_key, bake, dry_run, budget=None, joints=None):
     """The build script run into out_key.  With a budget (the game's model, when object.json asks for
     one) it is told --budget N and makes the model the game draws of about so many triangles, its maps baked from the
@@ -322,6 +322,8 @@ def JointsOf(thing, dry_run=False):
 
 
 def Build(thing, dry_run=False, **unused):
+    if thing.IsSet():
+        return Assemble(thing, dry_run)
     numbers = RunScript(thing, "build", "build_folder", "build_stats", "build_model", True, dry_run,
                         joints=JointsOf(thing, dry_run))
     if thing.data.get("kind") == "vehicle" and not dry_run and os.path.exists(thing.PathOf("build_model")):
@@ -329,8 +331,8 @@ def Build(thing, dry_run=False, **unused):
     return numbers
 
 
-def Assemble(thing, dry_run=False, **unused):
-    """A set's parts' models put together (assemble.py), each as it was built, or where its agent put it."""
+def Assemble(thing, dry_run=False):
+    """A set's build: its parts' models put together (assemble.py), each as it was built, or where its agent put it."""
     assembly = os.path.join(thing.PathOf("check"), "assembly.json")
     if not dry_run:
         os.makedirs(os.path.dirname(assembly), exist_ok=True)
@@ -346,7 +348,7 @@ def Assemble(thing, dry_run=False, **unused):
         for key in ("build_model", "build_stats"):
             if os.path.exists(thing.PathOf(key)):
                 os.remove(thing.PathOf(key))
-    Call(thing, "assemble", command, dry_run)
+    Call(thing, "build", command, dry_run)
     if dry_run:
         return {}
     with open(thing.PathOf("build_stats"), encoding="utf-8") as file:
@@ -753,5 +755,5 @@ def PlaceCharacter(thing, dry_run):
     return {"bytes": os.path.getsize(target), "rigged": said["animated"]}
 
 
-RUNNERS = {"brief": Brief, "look": Look, "views": Views, "build": Build, "assemble": Assemble, "review": Review,
+RUNNERS = {"brief": Brief, "look": Look, "views": Views, "build": Build, "review": Review,
            "game": Game, "rig": Rig, "place": Place}
