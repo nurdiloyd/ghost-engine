@@ -340,9 +340,9 @@ def LayCloseups(thing, spec):
 
 # ---- build, assemble and game: the object's build script in Blender, or its graph
 def RunScript(thing, step, out_key, stats_key, model_key, bake, dry_run, budget=None, joints=None):
-    """The build script run into out_key.  With a budget (the game's model) it is told the object's triangle budget,
-    --budget N, and makes the model the game draws within it, its maps baked from the full model; without one (the
-    build) it makes the model with no budget at all.  With joints (a set's part) it is told --match <the set's
+    """The build script run into out_key.  With a budget (the game's model, when object.json asks for
+    one) it is told --budget N and makes the model the game draws of about so many triangles, its maps baked from the
+    full model; without one (the build) it makes the full model.  With joints (a set's part) it is told --match <the set's
     joints as a JSON file> and builds the part to them where its drawing differs."""
     out = thing.PathOf(out_key)
     stats = thing.PathOf(stats_key)
@@ -456,24 +456,27 @@ def Fit(thing):
 
 
 def Game(thing, dry_run=False, **unused):
-    """The model the game draws: once the user has passed the model at full detail, its build script is run again
-    with --budget, its maps baked from the full model, and the two are laid side by side (game_review) for the
-    check.  A set's is its parts': each is cut by its own, and nothing is run.  A recipe's is its build, taken as
-    it is."""
+    """The model the game draws, once the user has passed the model at full detail: that model as it is, or, when
+    object.json's "budget" says how many triangles its agent wants, its build script run again for them, its maps
+    baked from the full model.  The two are laid side by side (game_review) for the check.  A set's is its parts',
+    and nothing is run.  A recipe's is its build, taken as it is."""
     if thing.IsSet():
         if dry_run:
             print("would pass on its parts' game: " + ", ".join(thing.Parts()))
             return {}
         return {"parts": thing.Parts()}
-    if thing.HasRecipe():
+    if thing.HasRecipe() or not thing.data.get("budget"):
         if dry_run:
-            print("would take {0} as {1}".format(thing.FileOf("build_model"), thing.FileOf("game_model")))
+            print("would take {0} as {1}".format(thing.FileOf("assembled_model"), thing.FileOf("game_model")))
             return {}
         os.makedirs(thing.PathOf("game_folder"), exist_ok=True)
-        for source, target in (("build_model", "game_model"), ("build_stats", "game_stats")):
+        for source, target in (("assembled_model", "game_model"), ("build_stats", "game_stats")):
             shutil.copyfile(thing.PathOf(source), thing.PathOf(target))
         with open(thing.PathOf("game_stats"), encoding="utf-8") as file:
             numbers = json.load(file)
+        held = Materials(thing, "game_model")
+        if held is not None and not thing.HasRecipe():
+            numbers["materials"] = held
     else:
         joints = WriteJoints(thing, dry_run) if thing.HasJoints() else None
         numbers = RunScript(thing, "game", "game_folder", "game_stats", "game_model", True, dry_run,

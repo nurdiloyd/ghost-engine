@@ -543,11 +543,11 @@ namespace
     // Its kind (Sands' G88 b) a prop unless said: a vehicle's model is
     // named and placed as the game's rig takes it.
     void MakeModel(CommandReply reply, const std::string& object, const std::string& title,
-                   const std::vector<double>& size, int budget, const std::string& kind = "prop")
+                   const std::vector<double>& size, const std::string& kind = "prop")
     {
         std::vector<std::string> arguments = {"new", object, "--title=" + title, "--kind=" + kind};
         SizeArguments(arguments, size);
-        arguments.insert(arguments.end(), {"--budget", std::to_string(budget), "--panel", "--json"});
+        arguments.insert(arguments.end(), {"--panel", "--json"});
         AnswerFromPipeline(reply, OpenProjectDirectory(), arguments,
                            [object](const nlohmann::json& json, CommandReply& answering)
         {
@@ -558,7 +558,7 @@ namespace
     // A part of a set, its box in the set's look's pixels, made beside it
     // (spaces.MakePart).
     void MakeModelPart(CommandReply reply, const std::string& set, const std::string& object, const std::string& title,
-                       const std::vector<double>& cut, const std::vector<double>& size, int budget)
+                       const std::vector<double>& cut, const std::vector<double>& size)
     {
         std::vector<std::string> arguments = {"part", set, object, "--title=" + title, "--cut"};
         for (double value : cut)
@@ -566,7 +566,7 @@ namespace
             arguments.push_back(NumberArgument(value));
         }
         SizeArguments(arguments, size);
-        arguments.insert(arguments.end(), {"--budget", std::to_string(budget), "--panel", "--json"});
+        arguments.insert(arguments.end(), {"--panel", "--json"});
         AnswerFromPipeline(reply, OpenProjectDirectory(), arguments,
                            [object, set](const nlohmann::json& json, CommandReply& answering)
         {
@@ -1135,7 +1135,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
     getModel.name = "get_model";
     getModel.description =
         "Read one object of the open project's modelling pipeline, as `pipeline.py status <name> --json` does: its "
-        "size, budget and texture, its set or parts and their places, and each step with its condition, why, how it "
+        "size and texture, its set or parts and their places, and each step with its condition, why, how it "
         "passed (the user's words, the date), its numbers, its open notes and its outputs. Changes nothing.";
     getModel.category = "project";
     getModel.readsOnly = true;
@@ -1492,18 +1492,14 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
     newModel.description =
         "Make a new object in the open project's modelling pipeline, as the modelling panel's + New and the app's "
         "form do: its name (its folder, a-z, 0-9 and _, which no object of the project has), what it is, its real size "
-        "and its triangle budget, and its kind (a prop unless said; a vehicle, a building, a hand tool or a "
+        "and its kind (a prop unless said; a vehicle, a building, a hand tool or a "
         "character, whose brief's headings and ideas' style the project's modelling.json may give); its pictures' "
         "folder and its model follow its name and kind. It starts at its brief, written with the user. Answers its "
         "status.";
     newModel.category = "project";
-    nlohmann::json objectBudget = Property("integer", "Its triangle budget, 200 to 20000. Default 3000.");
-    objectBudget["minimum"] = 200;
-    objectBudget["maximum"] = 20000;
     newModel.inputSchema = Schema({{"object", Property("string", "Its name: its folder's, a-z, 0-9 and _.")},
                                    {"title", Property("string", "What it is, \"the survey cone\".")},
                                    {"size", sizeProperty},
-                                   {"budget", objectBudget},
                                    {"kind", {{"type", "string"},
                                              {"enum", {"prop", "vehicle", "building", "tool", "character"}},
                                              {"description", "What it is. Default prop."}}}},
@@ -1517,7 +1513,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
             return;
         }
         MakeModel(reply, args["object"].get<std::string>(), Trimmed(args["title"].get<std::string>()), size,
-                  args.value("budget", 3000), args.value("kind", std::string("prop")));
+                  args.value("kind", std::string("prop")));
     }, nullptr);
 
     CommandSpec newModelPart;
@@ -1527,17 +1523,13 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
         "does: a model of its own whose look is that box of the set's look (whose look step has passed), its brief "
         "the set's. Answers its status.";
     newModelPart.category = "project";
-    nlohmann::json partBudget = Property("integer", "Its triangle budget, 200 to 40000. Default 3000.");
-    partBudget["minimum"] = 200;
-    partBudget["maximum"] = 40000;
     newModelPart.inputSchema =
         Schema({{"set", Property("string", "The set's name, as list_models names it.")},
                 {"object", Property("string", "The part's name: its folder's, a-z, 0-9 and _.")},
                 {"title", Property("string", "What it is, \"the office's roof\".")},
                 {"cut", {{"type", "array"},
                          {"description", "[left, top, right, bottom], its box in the set's look, in its pixels."}}},
-                {"size", sizeProperty},
-                {"budget", partBudget}},
+                {"size", sizeProperty}},
                {"set", "object", "title", "cut", "size"});
     add(newModelPart, [](const nlohmann::json& args, CommandReply reply)
     {
@@ -1549,7 +1541,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
             return;
         }
         MakeModelPart(reply, args["set"].get<std::string>(), args["object"].get<std::string>(),
-                      Trimmed(args["title"].get<std::string>()), cut, size, args.value("budget", 3000));
+                      Trimmed(args["title"].get<std::string>()), cut, size);
     }, nullptr);
 
     CommandSpec placeModel;
@@ -3817,16 +3809,17 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
     }
     const nlohmann::json& detail = modelling.detail;
 
-    // The object's size and budget, and its set or its parts: its title,
+    // The object's size, the triangles its game's model is cut to when its
+    // agent asked for some, and its set or its parts: its title,
     // name, where it is read and its steps are the step map's (M5 a).
     std::string about;
     if (detail.contains("size"))
     {
         about += JsonText(detail["size"]) + " m";
     }
-    if (detail.contains("budget"))
+    if (detail.contains("budget") && detail["budget"].is_number())
     {
-        about += std::string(about.empty() ? "" : " - ") + JsonText(detail["budget"]) + " triangles";
+        about += std::string(about.empty() ? "" : " - ") + JsonText(detail["budget"]) + " triangles in the game";
     }
     std::string parent = StringOf(detail, "parent");
     if (!parent.empty())
@@ -4602,8 +4595,7 @@ nlohmann::json EditorUIProjectScene::ModellingPanelState() const
                                     {"note", modelling.noteField},
                                     {"name", modelling.formName},
                                     {"title", modelling.formTitle},
-                                    {"size", {modelling.formLong, modelling.formDeep, modelling.formHigh}},
-                                    {"budget", modelling.formBudget}}}};
+                                    {"size", {modelling.formLong, modelling.formDeep, modelling.formHigh}}}}};
     // The model the chosen step shows in the Scene view (M4 d): its file,
     // the scene's objects showing it now, and why it is not shown.
     std::string viewedModel = modelling.viewedKey.substr(0, modelling.viewedKey.rfind('|'));
@@ -4660,10 +4652,6 @@ std::string& EditorUIProjectScene::ModellingField(const std::string& field)
     {
         return modelling.formHigh;
     }
-    if (field == "budget")
-    {
-        return modelling.formBudget;
-    }
     return modelling.wordsField;
 }
 
@@ -4719,7 +4707,6 @@ void EditorUIProjectScene::PressModelling(const nlohmann::json& action)
         modelling.formLong.clear();
         modelling.formDeep.clear();
         modelling.formHigh.clear();
-        modelling.formBudget = "3000";
         modelling.pressProblem.clear();
         modelling.hasOpenPicture = false;
         modelling.pressVersion++;
@@ -4749,15 +4736,9 @@ void EditorUIProjectScene::PressModelling(const nlohmann::json& action)
         bool isPart = kind == "make_part";
         std::vector<double> size = {TypedNumber(modelling.formLong), TypedNumber(modelling.formDeep),
                                     TypedNumber(modelling.formHigh)};
-        double budget = TypedNumber(modelling.formBudget);
         if (std::isnan(size[0]) || std::isnan(size[1]) || std::isnan(size[2]))
         {
             refuse("Its real size is three numbers in metres: long, deep, high.");
-            return;
-        }
-        if (std::isnan(budget))
-        {
-            refuse("Its triangle budget is a number.");
             return;
         }
         object = Trimmed(modelling.formName);
@@ -4767,12 +4748,12 @@ void EditorUIProjectScene::PressModelling(const nlohmann::json& action)
             command = "new_model_part";
             step = "look";
             std::vector<double> cut = {modelling.formCut.x, modelling.formCut.y, modelling.formCut.z, modelling.formCut.w};
-            MakeModelPart(reply, modelling.formSet, object, Trimmed(modelling.formTitle), cut, size, (int)budget);
+            MakeModelPart(reply, modelling.formSet, object, Trimmed(modelling.formTitle), cut, size);
         }
         else
         {
             command = "new_model";
-            MakeModel(reply, object, Trimmed(modelling.formTitle), size, (int)budget);
+            MakeModel(reply, object, Trimmed(modelling.formTitle), size);
         }
     }
     else
@@ -4953,9 +4934,6 @@ void EditorUIProjectScene::LayOutModellingForm(float textX, float textWidth)
     field("long", "long", textX, third);
     field("deep", "deep", textX + third + 4.0f, third);
     field("high", "high", textX + (third + 4.0f) * 2.0f, third);
-    y += fieldHeight + 6.0f;
-    wrapped("triangle budget", smallScale, dim);
-    field("budget", "3000", textX, third);
     y += fieldHeight + 10.0f;
     float at = textX;
     at += button(isPart ? "Make the part" : "Make it", {{"kind", isPart ? "make_part" : "make"}, {"primary", true}}, at) +
@@ -5007,7 +4985,7 @@ void EditorUIProjectScene::UpdateModellingView()
         std::vector<std::string> keys = {"build_model"};
         if (step == "game" || step == "rig")
         {
-            // The model cut to its budget, the one the game takes and the rig is made of.
+            // The one the game takes and the rig is made of.
             keys = {"game_model"};
         }
         else if (step == "place")

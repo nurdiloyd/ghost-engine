@@ -92,10 +92,10 @@ its place step (Sands' G88 f).
 | brief | what the object is, written from the game's documents and the user's answers (`brief.md`, from `templates/brief.md`) | its numbers: every heading of its template answered |
 | look | candidate looks drawn from the brief at 1K, four at a time (`ideas/idea-NN.jpg`, laid as `ideas.jpg`); the one picked is copied as the look (`look-crop.jpg`), the only reference from here on | **the user's pick** of one |
 | views | the look from the front, the left, the back, the right, above and below ("The sheet's views", below): one Nano Banana edit of it at 4K, each view cut out of it (`views/<view>.jpg`) | a check |
-| build | the build script at full detail with no triangle budget, the wear baked to colour, normal, ORM, exported (`{drafts}/build/`); a part of a set with joints is told them (`--match`, below); with a `recipe.json`, its graph ("A recipe", below) | its numbers: n-gons, its maps, its materials, a vehicle's wheels, a part's joints |
+| build | the build script at full detail, the wear baked to colour, normal, ORM, exported (`{drafts}/build/`); a part of a set with joints is told them (`--match`, below); with a `recipe.json`, its graph ("A recipe", below) | its numbers: n-gons, its maps, its materials, a vehicle's wheels, a part's joints |
 | assemble | a set's only, in place of the build: its parts' models put together where its assembly says | its numbers: the parts against one another |
 | review | the model beside the look from the look's own angle (`review-look.jpg`), beside the views (`review.jpg`) and beside each close-up drawn (`review-close.jpg`) | **the user's words**; a part's, a check |
-| game | the build script again with `--budget <the object's budget>` and the bake, its maps baked from the full model (`{drafts}/optimize/`): the model the game draws, laid beside the full one (`optimize.jpg`); a recipe's is its build taken as it is, a set's is its parts' | its numbers (triangles within the budget, n-gons, maps), then a check |
+| game | the model the game draws (`{drafts}/optimize/`), laid beside the full one (`optimize.jpg`): the full model as it is, or, when `object.json`'s `"budget"` asks for one of so many triangles, the build script again with `--budget`, its maps baked from the full model; a recipe's is its build, a set's is its parts' | its numbers (n-gons, maps, materials), then a check |
 | rig | a character's only: the game's model rigged and animated by the project's rig, outside the pipeline ("A character placed", below) | its numbers: the rigged model is there and made of the game's model as it is now |
 | place | the game's model copied into the project's models, finished: putting it in the scene is the AI's, in the chat (`place_model`; the engine's D64) | **the user's words**; a part's, its numbers |
 
@@ -141,9 +141,11 @@ the same files.
 - More ideas drawn after a pick (`run <name> look --spend [--count N]
   [--from idea-NN]`) ask for a pick again; the picked idea drawn again
   makes the look stale.
-- A build script reads `--budget`: absent at the build, no cap; given
-  one, it makes the model within it, fewer segments where they do not
-  show and detail moved to the bake.
+- How many triangles a model has is its agent's to decide: none are
+  asked for and none are judged. One that wants fewer in the game writes
+  `"budget"` in `object.json`, and the game step hands it to the build
+  script (`--budget`), which makes the model of about so many, fewer
+  segments where they do not show and detail moved to the bake.
 - Each run's output is a log in the object's drafts (`logs/<step>-NN.log`).
 
 ```
@@ -151,7 +153,7 @@ python -I ghost-engine-source/tools/modelling/pipeline.py list
 python -I ghost-engine-source/tools/modelling/pipeline.py list --json                # as the editor's panel reads it
 python -I ghost-engine-source/tools/modelling/pipeline.py detail toolbox             # all the editor's panel shows
 python -I ghost-engine-source/tools/modelling/pipeline.py new toolbox --title "the toolbox" --slug toolbox \
-    --asset prop-toolbox --size 0.6 0.3 0.35 --budget 3000
+    --asset prop-toolbox --size 0.6 0.3 0.35
 python -I ghost-engine-source/tools/modelling/pipeline.py new tool_chest --title "the tool chest" --size 0.6 0.4 0.4 \
     --budget 2500 --panel --json                                                       # slug and asset from the name, as the panel makes one
 python -I ghost-engine-source/tools/modelling/pipeline.py new dune_brush --title "the Dune Brush" --kind vehicle \
@@ -207,8 +209,8 @@ ghost-engine MCP tools like any other:
 | `approve_model_step` | a step the user passes, on their own words for it, never empty (`approve --via editor`), the look with the idea they picked (`choice`); the panel's press needs none (`--via panel`) |
 | `note_model_step` | what to mend (`reject`) |
 | `run_model_step` | a free step, or a drawing one with `spend` on the user's go-ahead (`run`) |
-| `new_model` | a new object: its name, title, size in metres, triangle budget and kind (prop unless said); its slug and asset from the name and kind (`new --panel`), as the panel's + New makes it |
-| `new_model_part` | a new part of a set: the set, the part's name, title, its cut of the set's look in pixels, size and budget (`part --cut --panel`), as a box dragged over the set's look makes it |
+| `new_model` | a new object: its name, title, size in metres and kind (prop unless said); its slug and asset from the name and kind (`new --panel`), as the panel's + New makes it |
+| `new_model_part` | a new part of a set: the set, the part's name, title, its cut of the set's look in pixels and size (`part --cut --panel`), as a box dragged over the set's look makes it |
 | `place_model` | the place step, then the model made in the open scene as `create_object` makes it (one undo step), at a position or beside an object, turned; a set as its parts where its assembly puts them (a part's `turn` one number about up or three about x, y and z, and a `"mirror": "x"` twin stood mirrored, its scale's x negative), under one object or with `loose` at the top of the scene each named after it (`parts` true puts them without running its place step); a model marked a wall gets a box Collider its size beside it, on `layer` (both default from its kind's `place` in `modelling.json`) |
 | `open_modelling_app` | the modelling panel opened, as `show_modelling_panel` with `show: true`; the name of the browser app's command, kept since M4 e removed the app (its `port`, `host` and `open` are no longer used) |
 | `view_model` | a model shown to be looked at, never saved, on the model stage: a scene of the editor's own (a grey floor, a plain sun and sky) drawn in the Scene view in the game's place, so the game's world, selection and Scene camera stay as they were; the object's build, or a `model` GLB with its `size`; at the stage's middle or a position; the stage's camera put on it, its focus and distance answered; `shown: false` takes it and the stage away |

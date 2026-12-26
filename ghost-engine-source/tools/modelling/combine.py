@@ -305,14 +305,14 @@ def Conditions(thing, graph=None, state=None):
 
 
 def ModelPrint(graph):
-    """What the model is written from, as one SHA-1: the mesh its wire names, the object's size and budget, and the
+    """What the model is written from, as one SHA-1: the mesh its wire names, the object's size and its budget when it has one, and the
     session's tools; None while something behind it is missing."""
     wire = graph.model
     behind = graph.WirePrint(wire)
     if behind is None:
         return None
     thing = graph.thing
-    return Digest([behind, wire["output"], thing.data["size"], thing.data["budget"],
+    return Digest([behind, wire["output"], thing.data["size"], thing.data.get("budget"),
                    [thing.HashOf(os.path.join(TOOLS, tool)) for tool in SESSION_TOOLS]])
 
 
@@ -756,7 +756,7 @@ def SessionRequest(graph, names, write, model, blend, drawn=(), pictures=()):
                       "in": inputs, "out": {port: spec["kind"] for port, spec in found["out"].items()},
                       "picture": PicturePath(graph, node["id"]) if node["id"] in drawn else None})
     folder = Folder(thing)
-    request = {"object": thing.name, "size": thing.data["size"], "budget": thing.data["budget"], "nodes": nodes,
+    request = {"object": thing.name, "size": thing.data["size"], "budget": thing.data.get("budget") or 0, "nodes": nodes,
                "write": [{"node": name, "output": port, "path": graph.Output(name, port)} for name, port in write],
                "pictures": [job for job in pictures if job["node"] not in names],
                "model": None, "blend": blend, "answer": os.path.join(folder, "session-answer.json"),
@@ -857,7 +857,7 @@ def RunSession(graph, state, targets, write, model, last, session=None, pictures
         # A set's parts put together: the file as it lies, with the numbers its assemble told.
         wire, size = graph.model, thing.data["size"]
         shutil.copyfile(graph.Output(wire["node"], wire["output"]), thing.PathOf(TARGETS[0]))
-        answer["stats"] = dict(reported, box=reported["size"], budget=thing.data["budget"], missing=[],
+        answer["stats"] = dict(reported, box=reported["size"], budget=thing.data.get("budget") or 0, missing=[],
                                bbox_err_mm=round(max(abs(reported["size"][axis] - size[axis])
                                                      for axis in range(3)) * 1000, 1))
         with open(thing.PathOf(TARGETS[1]), "w", encoding="utf-8", newline="\n") as file:

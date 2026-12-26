@@ -2,7 +2,7 @@
 
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] list
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] new <name> --title "the toolbox" --slug toolbox \\
-        --asset prop-toolbox --size 0.6 0.3 0.35 --budget 3000
+        --asset prop-toolbox --size 0.6 0.3 0.35
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] status <name> [--json]
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] prompt <name> look|views|closeups [--force]
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] run <name> <step> [--spend] [--dry-run]
@@ -46,15 +46,18 @@ def Metres(value):
     return ("{0:.3f}".format(value)).rstrip("0").rstrip(".")
 
 
+BUDGET = "the triangles its game step cuts it to, when its agent wants fewer; left out, the game draws the full model"
+
+
 def ShowStatus(thing, as_json):
     summary = thing.Summary()
     if as_json:
         print(json.dumps(summary, indent=1, ensure_ascii=False))
         return
     size = " x ".join(Metres(value) for value in summary["size"])
-    print("{0} ({1}{2}): {3} m, {4} triangles, {5} texture".format(
+    print("{0} ({1}{2}): {3} m, {4}{5} texture".format(
         summary["name"], "" if summary["kind"] == "prop" else "a " + summary["kind"] + ", ", summary["asset"], size,
-        summary["budget"], summary["texture"]))
+        "{0} triangles in the game, ".format(summary["budget"]) if summary["budget"] else "", summary["texture"]))
     if summary["parent"]:
         print("  a part of {0}, {1}".format(summary["parent"], "its design its own" if summary["own_design"]
                                             else "its look " + summary["look_source"] if summary["look_source"]
@@ -270,12 +273,12 @@ def Main(argv):
     made.add_argument("--asset", help="its model's name in the project's models, without .glb; its kind's when "
                                       "left out (prop-<slug>, vehicle-<slug>, tool-<slug>, character-<slug>)")
     made.add_argument("--panel", action="store_true",
-                      help="as the editor's panel makes one: its name, title, size and budget checked, its slug and "
+                      help="as the editor's panel makes one: its name, title and size checked, its slug and "
                            "model following its name and kind")
     Retired(made, "panel")
     made.add_argument("--json", action="store_true", help="answer with the object's status as JSON")
     made.add_argument("--size", type=float, nargs=3, required=True, metavar=("LONG", "DEEP", "HIGH"))
-    made.add_argument("--budget", type=int, required=True)
+    made.add_argument("--budget", type=int, help=BUDGET)
     made.add_argument("--texture", type=int, help="its maps' size; its kind's, else 1024, when left out")
     made.add_argument("--tolerance", type=float, default=5.0,
                       help="millimetres a set's joint may be off")
@@ -288,13 +291,13 @@ def Main(argv):
                         help="the part's box in the set's look, in its pixels")
     whence.add_argument("--look", help="a picture of its own the user approved, relative to the project")
     part.add_argument("--size", type=float, nargs=3, required=True, metavar=("LONG", "DEEP", "HIGH"))
-    part.add_argument("--budget", type=int, required=True)
+    part.add_argument("--budget", type=int, help=BUDGET)
     part.add_argument("--texture", type=int, default=1024)
     part.add_argument("--tolerance", type=float, default=5.0,
                       help="millimetres a set's joint may be off")
     part.add_argument("--panel", action="store_true",
-                      help="as the editor's panel makes one: a cut of the set's look, its name, title, size and "
-                           "budget checked")
+                      help="as the editor's panel makes one: a cut of the set's look, its name, title and size "
+                           "checked")
     Retired(part, "panel")
     part.add_argument("--json", action="store_true", help="answer with the part's status as JSON")
     adopt = commands.add_parser("adopt", help="an object made on its own, its design its own, taken in as a set's part")

@@ -709,7 +709,7 @@ private:
                 // approve, pick, note, a form's).
                 Button,
                 // A field the user types into: the words with an approval, a
-                // note, a form's name, title, size and budget. Its action names
+                // note, a form's name, title and size. Its action names
                 // the field, and the press Enter makes.
                 Input
             };
@@ -828,7 +828,6 @@ private:
         std::string formLong;
         std::string formDeep;
         std::string formHigh;
-        std::string formBudget = "3000";
         // A box being dragged over a set's look, in the look's pixels.
         bool isDraggingCut = false;
         bool isCutInOpenPicture = false;

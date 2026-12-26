@@ -252,7 +252,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(condition, "failed")
         self.assertIn("wheel_fl crosses body", why)
 
-    def test_a_build_passes_on_its_numbers_and_has_no_budget(self):
+    def test_a_build_passes_on_its_numbers_however_many_its_triangles(self):
         self.ThroughViews()
         self.tools.numbers = {"tris": 250000, "bbox_err_mm": 1.0, "ngons": 0}
         self.thing.Run("build", self.runners)
@@ -267,7 +267,7 @@ class PipelineTests(unittest.TestCase):
             with self.assertRaises(PipelineError):
                 self.thing.Run("review", self.runners)
 
-    def test_the_games_model_is_cut_to_the_budget_after_the_review_and_checked(self):
+    def test_the_games_model_comes_after_the_review_and_is_checked_however_many_its_triangles(self):
         self.tools.numbers = {"tris": 250000, "bbox_err_mm": 1.0, "ngons": 0}
         self.ThroughViews()
         self.thing.Run("build", self.runners)
@@ -275,15 +275,16 @@ class PipelineTests(unittest.TestCase):
             self.thing.Run("game", self.runners)                      # the review is not through
         self.thing.Run("review", self.runners)
         self.thing.Approve("review", "güzel")
+        self.tools.numbers = {"tris": 990, "ngons": 2}
         self.thing.Run("game", self.runners)
         condition, why = Object.Load("crate", self.root).Condition("game")
-        self.assertEqual(condition, "failed")
-        self.assertIn("250000 triangles over its budget of 1000", why)
+        self.assertEqual((condition, why), ("failed", "2 n-gons"))
         with self.assertRaises(PipelineError):
             self.thing.Check("game", "it looks the same")             # its numbers are off its limits
-        self.tools.numbers = {"tris": 990, "bbox_err_mm": 1.0, "ngons": 0}
+        self.assertEqual(self.thing.data["budget"], 1000)
+        self.tools.numbers = {"tris": 250000, "bbox_err_mm": 1.0, "ngons": 0}
         self.thing.Run("game", self.runners)
-        self.assertEqual(self.Condition("game"), "pending")           # inside its limits, it waits for its check
+        self.assertEqual(self.Condition("game"), "pending")           # its triangles are its agent's: only a check
         with self.assertRaises(PipelineError):
             self.thing.Run("place", self.runners)
         self.thing.Check("game", "the outline is the full model's from every side")
@@ -419,7 +420,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual((thing.Condition("game")[0], thing.StateOf("game")["passed"]["by"]), ("passed", "history"))
         self.assertEqual(thing.FileOf("game_model"), thing.FileOf("build_model"))
         self.assertEqual(thing.Condition("place")[0], "passed")
-        # Built again, it is cut to its budget like any other, after its review.
+        # Built again, its game's model is made after its review, like any other's.
         thing.Run("build", self.runners)
         thing = Object.Load("crate", self.root)
         self.assertEqual(thing.FileOf("game_model"), "modelling/drafts/crate/optimize/prop-crate.glb")
@@ -1023,7 +1024,7 @@ class SetTests(unittest.TestCase):
                 Object.Adopt(set_name, name, root=self.root)
 
     def test_a_sets_game_is_its_parts(self):
-        # A set is placed as its parts, each cut to its budget by its own game: the set's waits for theirs, reads
+        # A set is placed as its parts, each by its own game: the set's waits for theirs, reads
         # the model each gives the game, and passes on them.
         import runners
         self.Part()
@@ -1954,6 +1955,36 @@ class CommandLineTests(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(Object.FolderOf(self.root, "barrel"), "object.json")))
         Git("worktree", "remove", "--force", elsewhere)
 
+    def test_a_game_model_is_the_full_one_unless_its_agent_asks_for_fewer_triangles(self):
+        from unittest import mock
+        import runners
+        ran = []
+
+        def Call(thing, step, command, dry_run=False, check=True):
+            ran.append(command)
+            if "--budget" in command:
+                Write(self.root, thing.FileOf("game_model"), "cut")
+                Write(self.root, thing.FileOf("game_stats"), json.dumps({"tris": 700, "ngons": 0}))
+            return 0
+
+        thing = Object.Load("crate", self.root)
+        Write(self.root, thing.FileOf("build_model"), "full")
+        Write(self.root, thing.FileOf("build_stats"), json.dumps({"tris": 250000, "ngons": 0}))
+        with mock.patch.object(runners, "Call", Call), mock.patch.object(runners, "ReviewViews", lambda *a, **k: []), \
+                mock.patch.object(runners, "Blender", lambda root: "blender"):
+            thing.data.pop("budget", None)
+            numbers = runners.Game(thing)
+            with open(thing.PathOf("game_model"), encoding="utf-8") as file:
+                self.assertEqual(file.read(), "full")
+            self.assertEqual((numbers["tris"], numbers["full_tris"], len(ran)), (250000, 250000, 1))
+            self.assertEqual(thing.Judge("game", numbers), [])
+            thing.data["budget"] = 800
+            numbers = runners.Game(thing)
+            with open(thing.PathOf("game_model"), encoding="utf-8") as file:
+                self.assertEqual(file.read(), "cut")
+            self.assertEqual((numbers["tris"], numbers["full_tris"]), (700, 250000))
+            self.assertIn("800", ran[1])
+
     def test_the_editors_panel_presses(self):
         # The panel's presses (modelling-pipeline M4 c): a press is the user's yes, words theirs to add or not, an
         # approval told in chat still keeps them; a new object as the app's form made one, its name no object's.
@@ -1974,10 +2005,12 @@ class CommandLineTests(unittest.TestCase):
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed):
             pipeline.Main(["--project", self.root, "new", "tool_chest", "--title", "the tool chest", "--size", "0.6",
-                           "0.4", "0.5", "--budget", "2500", "--panel", "--json"])
+                           "0.4", "0.5", "--panel", "--json"])
         made = json.loads(printed.getvalue())
+        # No triangles are asked for: an object has a budget only when its agent wrote one.
         self.assertEqual((made["name"], made["asset"], made["next"], made["budget"]),
-                         ("tool_chest", "prop-tool-chest", "brief", 2500))
+                         ("tool_chest", "prop-tool-chest", "brief", None))
+        self.assertNotIn("budget", Object.Load("tool_chest", self.root).data)
         for wrong in (["crate", "--title", "again"], ["Crate", "--title", "a crate"], ["chest", "--title", ""]):
             with self.assertRaises(PipelineError):
                 pipeline.Main(["--project", self.root, "new"] + wrong + ["--size", "1", "1", "1", "--budget", "900",

@@ -951,8 +951,7 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
         }
         if (stepName == "game")
         {
-            figure(fileOf("game_review"), "the full model on the left, the one cut to its budget for the game on the "
-                                          "right");
+            figure(fileOf("game_review"), "the full model on the left, the one the game draws on the right");
         }
         if (stepName == "place")
         {
@@ -1184,7 +1183,6 @@ void EditorUIProjectScene::DrawModellingPicture(const ModellingPanel::Line& laid
                     modelling.formLong.clear();
                     modelling.formDeep.clear();
                     modelling.formHigh.clear();
-                    modelling.formBudget = "3000";
                     modelling.pressProblem.clear();
                     modelling.pressVersion++;
                     BendGUI::FocusInput(modelling.formName);
