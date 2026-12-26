@@ -18,7 +18,7 @@ view. Each view's box is found on the sheet by where it differs from the
 background. The model is rendered in Blender (Cycles, a soft grey world and
 a soft sun, its own baked maps) from the same directions, the elevations and
 the plans orthographic at one scale: the sheet's front view's height is the
-model's height, so every other measure shows where the two differ. Each
+model's height, so every other size shows where the two differ. Each
 elevation stands on its view's ground line, centred under it; a plan is
 centred on its view; a three-quarter view is fitted to its view's height. The result is the sheet
 on the left and the model laid out the same on the right.
@@ -50,8 +50,8 @@ LAYOUTS = {
 }
 VIEWS = LAYOUTS["4x2"][1]
 PLANS = ("top", "bottom")                       # orthographic, seen from above and from below: no ground line
-QUARTERS = ("threequarter", "rearquarter")      # in perspective, fitted to their views, never measured
-MEASURED = [view for view in VIEWS if view not in QUARTERS]
+QUARTERS = ("threequarter", "rearquarter")      # in perspective, fitted to their views
+ORTHOGRAPHIC = [view for view in VIEWS if view not in QUARTERS]
 
 
 def ViewsOf(boxes):
@@ -127,16 +127,16 @@ def ViewingGlow():
                 node.inputs["Emission Strength"].default_value = 1.0
 
 
-def MeasuredDirections(measured):
-    """The five views from the directions the modelling pipeline's measure judged them from (its report's
-    seen_from), and the three-quarter view from the front on the side the left view sees.  A view the measure
+def LaidDirections(laid):
+    """The orthographic views from the directions the sheet sees the model from (sheetviews.Lay's seen_from), and
+    the three-quarter view from the front on the side the left view sees.  A view it
     left out (one the object's set hides, its "hidden": the Sand Officer's eyes from behind) keeps its own
     direction, rendered and laid nowhere; with the left view left out, the right one says which side is which."""
     directions = dict(DIRECTIONS)
     directions.update({view: DIRECTIONS[numbers.get("seen_from", view)]
-                       for view, numbers in measured["views"].items()})
+                       for view, numbers in laid["views"].items()})
     (x, y, z), up = DIRECTIONS["threequarter"]
-    if "left" in measured["views"] or "right" not in measured["views"]:
+    if "left" in laid["views"] or "right" not in laid["views"]:
         side = 1.0 if directions["left"][0][0] > 0 else -1.0
     else:
         side = 1.0 if directions["right"][0][0] < 0 else -1.0
@@ -145,20 +145,20 @@ def MeasuredDirections(measured):
     return directions
 
 
-def RenderViews(model, folder, vehicle=False, swap_ends=False, measured_path=None, views=None):
+def RenderViews(model, folder, vehicle=False, swap_ends=False, laid_path=None, views=None):
     import bpy
     from mathutils import Matrix, Vector
 
     directions = dict(VEHICLE_DIRECTIONS if vehicle else DIRECTIONS)
     if swap_ends:
-        # A sheet that names its ends the other way round (the modelling pipeline's measure finds which).
+        # A sheet that names its ends the other way round (sheetviews.Lay finds which).
         directions["left"], directions["right"] = directions["right"], directions["left"]
         (x, y, z), up = directions["threequarter"]
         directions["threequarter"] = ((-x, y, z), up)
         directions["rearquarter"] = Behind(directions["threequarter"])
-    if measured_path:
-        with open(measured_path, encoding="utf-8") as file:
-            directions = MeasuredDirections(json.load(file))
+    if laid_path:
+        with open(laid_path, encoding="utf-8") as file:
+            directions = LaidDirections(json.load(file))
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=model)
     ViewingGlow()
@@ -489,7 +489,7 @@ def SheetViews(sheet, hidden=(), layout=None):
     return boxes, tuple(int(value) for value in background)
 
 
-def Compose(sheet_path, folder, out, given_boxes=None, fit_top=False, measured_path=None, hidden=(), against=None,
+def Compose(sheet_path, folder, out, given_boxes=None, fit_top=False, laid_path=None, hidden=(), against=None,
             layout=None):
     """The sheet on the left and the model's renders (in folder) laid the same on the right; with `against`, a
     folder of another model's renders, that model's laid in the sheet's place on the left: the full model beside
@@ -500,12 +500,12 @@ def Compose(sheet_path, folder, out, given_boxes=None, fit_top=False, measured_p
     boxes, background = SheetViews(sheet, hidden, layout) if given_boxes is None else (given_boxes, None)
     if background is None:
         background = tuple(int(value) for value in sheet.getpixel((10, 10)))
-    measured = None
-    if measured_path:
-        with open(measured_path, encoding="utf-8") as file:
-            measured = json.load(file)
-    laid = Lay(sheet, boxes, background, folder, fit_top, measured)
-    left = sheet if against is None else Lay(sheet, boxes, background, against, fit_top, measured)
+    placed = None
+    if laid_path:
+        with open(laid_path, encoding="utf-8") as file:
+            placed = json.load(file)
+    laid = Lay(sheet, boxes, background, folder, fit_top, placed)
+    left = sheet if against is None else Lay(sheet, boxes, background, against, fit_top, placed)
     review = Image.new("RGB", (sheet.width * 2 + 8, sheet.height), (200, 40, 40))
     review.paste(left, (0, 0))
     review.paste(laid, (sheet.width + 8, 0))
@@ -514,16 +514,17 @@ def Compose(sheet_path, folder, out, given_boxes=None, fit_top=False, measured_p
                       "against": bool(against)}))
 
 
-def Lay(sheet, boxes, background, folder, fit_top, measured):
-    """The renders in folder laid on a picture the sheet's size, each where its view is on the sheet."""
+def Lay(sheet, boxes, background, folder, fit_top, places):
+    """The renders in folder laid on a picture the sheet's size, each where its view is on the sheet, or where
+    sheetviews.Lay found the model on it (places)."""
     from PIL import Image
 
     with open(os.path.join(folder, "views.json")) as file:
-        measures = json.load(file)
+        rendered = json.load(file)
     # The front's height is the object's, or, where its set hides the front, the first elevation's that is drawn.
     named = dict(zip(ViewsOf(boxes), boxes))
     front_box = next(named[view] for view in ("front", "back", "left", "right") if named[view] is not None)
-    sheet_pixels_per_metre = (front_box[3] - front_box[1]) / measures["height"]
+    sheet_pixels_per_metre = (front_box[3] - front_box[1]) / rendered["height"]
     laid = Image.new("RGB", sheet.size, background)
     for view, box in named.items():
         if box is None:
@@ -531,12 +532,12 @@ def Lay(sheet, boxes, background, folder, fit_top, measured):
             continue
         render = Image.open(os.path.join(folder, view + ".png")).convert("RGBA")
         render = render.crop(render.getchannel("A").getbbox())
-        placed = (measured or {}).get("views", {}).get(view, {}).get("laid")
+        placed = (places or {}).get("views", {}).get(view, {}).get("laid")
         if placed:
-            # Where the measure laid the model's silhouette on the full-size sheet, at its scale and nudge, turned
-            # as it turned a plan drawn turned: the picture shows what was judged (a plan drawn turned and laid
-            # upright at the front's scale ran off the sheet into the views over it, the Sand Kart's, G85 b).
-            factor = sheet.width / measured["sheet_size"][0]
+            # Where the model's silhouette fits the full-size sheet, at its scale and nudge, turned as a plan drawn
+            # turned is (one laid upright at the front's scale ran off the sheet into the views over it, the Sand
+            # Kart's, G85 b).
+            factor = sheet.width / places["sheet_size"][0]
             for _ in range(placed.get("turns", 0) % 4):
                 render = render.transpose(Image.ROTATE_90)
             render = render.resize((max(1, round(placed["width"] * factor)), max(1, round(placed["height"] * factor))),
@@ -546,7 +547,7 @@ def Lay(sheet, boxes, background, folder, fit_top, measured):
         if view in QUARTERS or (view in PLANS and fit_top):
             scale = min((box[3] - box[1]) / render.height, (box[2] - box[0]) / render.width)
         else:
-            scale = sheet_pixels_per_metre / measures["pixelsPerMetre"][view]
+            scale = sheet_pixels_per_metre / rendered["pixelsPerMetre"][view]
         render = render.resize((max(1, round(render.width * scale)), max(1, round(render.height * scale))),
                                Image.LANCZOS)
         centre_x = (box[0] + box[2]) // 2
@@ -564,10 +565,10 @@ def Main():
         if "--panels" in arguments:
             RenderPanels(arguments[1], arguments[2], arguments[arguments.index("--panels") + 1])
         else:
-            measured_path = arguments[arguments.index("--measured") + 1] if "--measured" in arguments else None
+            laid_path = arguments[arguments.index("--laid") + 1] if "--laid" in arguments else None
             views = arguments[arguments.index("--views") + 1].split(",") if "--views" in arguments else None
             RenderViews(arguments[1], arguments[2], "--vehicle" in arguments, "--swap-ends" in arguments,
-                        measured_path, views)
+                        laid_path, views)
         return
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--model", required=True)
@@ -587,10 +588,10 @@ def Main():
                              "views' count when left out")
     parser.add_argument("--swap-ends", action="store_true",
                         help="the sheet calls the other end its left: its left view is rendered from the right")
-    parser.add_argument("--measured", help="the modelling pipeline's measure report (measure.json): the five views "
-                                           "rendered from the directions it judged them from and laid where it "
-                                           "laid the model, at its scale, a plan drawn turned turned the same")
-    parser.add_argument("--hidden", nargs="*", default=[], choices=MEASURED,
+    parser.add_argument("--laid", help="where the model lies on the sheet (sheetviews.Lay's report, laid.json): the "
+                                       "orthographic views rendered from the directions it names and laid where it "
+                                       "says, at its scale, a plan drawn turned turned the same")
+    parser.add_argument("--hidden", nargs="*", default=[], choices=ORTHOGRAPHIC,
                         help="views the object's set hides (object.json's \"hidden_views\"): no box, nothing laid")
     parser.add_argument("--against", help="another model, the full one --model was cut from: rendered the same and "
                                           "laid in the sheet's place on the left, the two side by side")
@@ -605,8 +606,8 @@ def Main():
             raise SystemExit("--boxes needs six boxes or eight")
     with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as against:
         extra = (["--vehicle"] if options.vehicle else []) + (["--swap-ends"] if options.swap_ends else [])
-        if options.measured:
-            extra += ["--measured", str(pathlib.Path(options.measured).resolve())]
+        if options.laid:
+            extra += ["--laid", str(pathlib.Path(options.laid).resolve())]
         if options.panels:
             extra = ["--panels", str(pathlib.Path(options.panels).resolve())]
         else:
@@ -633,7 +634,7 @@ def Main():
         else:
             # A vehicle's sheet draws its plan smaller than its elevations:
             # fitted.
-            Compose(options.sheet, folder, options.out, boxes, options.vehicle, options.measured, options.hidden,
+            Compose(options.sheet, folder, options.out, boxes, options.vehicle, options.laid, options.hidden,
                     against if options.against else None, options.layout)
 
 

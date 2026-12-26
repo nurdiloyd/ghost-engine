@@ -37,8 +37,7 @@ A path is the project's: under the object's folder unless it starts from one of 
 project.
 
 records.json, beside the recipe, is what each build of it taught (D6), appended to and never rewritten: for
-each node made anew its type, what it was set and wired to and its note, the whole model's measure before and,
-once the measure has run, after (D5), and the user's word at the review.  It is a file of its own because the
+each node made anew its type, what it was set and wired to and its note, and the user's word at the review.  It is a file of its own because the
 build reads the recipe: a file the build read and then wrote would make its own step stale.
 
 Nothing here runs a tool (combine.py does): the rules can be tested alone.
@@ -58,7 +57,7 @@ NODE_KEYS = ("id", "type", "in", "set", "note")
 # D41): no node of a recipe is named so.
 BREAKDOWN = "breakdown"
 # The reckoned recipe's own nodes, and the breakdown's box, which a part's node is not named as.
-RECKONED = ("places", "whole", "sheet", "bands", "game", BREAKDOWN)
+RECKONED = ("places", "whole", "game", BREAKDOWN)
 NOTE_KEYS = ("feature", "needs", "why")
 GIVEN = "in"                 # what a group's nodes call the group's own inputs: "in.<name>"
 
@@ -69,17 +68,15 @@ def A(kind):
 
 
 # ---- the recipe read and checked
-# Inputs a node type no longer has, dropped from a recipe written before, by type: the measure's band at the
-# ground, taken out on 2026-12-21 (modelling-pipeline.md D14).
-RETIRED = {"measure": ("ground_mm",)}
+# Node types the pipeline no longer has: a node of one, in a recipe written before, is dropped as it is read.
+RETIRED = ("measure",)
 
 
 def Retire(said):
-    """A recipe written before an input was taken out of its node's type, read as if it never had it."""
-    for node in said.get("nodes", []) if isinstance(said, dict) else []:
-        if isinstance(node, dict) and isinstance(node.get("set"), dict):
-            for key in RETIRED.get(node.get("type"), ()):
-                node["set"].pop(key, None)
+    """A recipe written before a node type was taken out, read as if it never had a node of it."""
+    if isinstance(said, dict) and isinstance(said.get("nodes"), list):
+        said["nodes"] = [node for node in said["nodes"]
+                         if not (isinstance(node, dict) and node.get("type") in RETIRED)]
 
 
 def Read(thing):
@@ -136,16 +133,13 @@ def PartIds(name, parts):
 
 def Reckoned(thing):
     """A set's plain recipe (D39 a): a part for each of its parts, its assembly as values, the checked models put
-    together as the model and measured against its sheet, and the baked ones put together as the game mesh."""
+    together as the model, and the baked ones put together as the game mesh."""
     ids = PartIds(thing.name, thing.Parts())
     patterns = dict(DEFAULT_FILES, **thing.data.get("files", {}))
     nodes = [{"id": ids[part], "type": "part", "set": {"object": part}} for part in ids]
     nodes += [
         {"id": "places", "type": "file", "set": {"file": patterns["assembly"]}},
         {"id": "whole", "type": "assemble", "in": {"parts": list(ids.values()), "places": "places"}},
-        {"id": "sheet", "type": "file", "set": {"file": patterns["sheet_full"]}},
-        {"id": "bands", "type": "measure", "in": {"mesh": "whole", "sheet": "sheet"},
-         "set": {"tolerance_mm": thing.data["outline_mm"]}},
         {"id": "game", "type": "assemble",
          "in": {"parts": [name + ".baked" for name in ids.values()], "places": "places"}}]
     return {"format": FILE_FORMAT, "nodes": nodes, "model": "whole", "game": "game"}
@@ -614,11 +608,10 @@ def WriteRecords(thing, records):
     os.replace(path + ".new", path)
 
 
-def Built(thing, said, prints, before):
+def Built(thing, said, prints):
     """A build of the recipe: a record for each of its nodes made anew since its last record (prints: each node's
-    SHA-1 of what it was made from; combine.RecordPrints), with the whole's measure before it.  An older record
-    of the same node that still waits for its measure or its review is closed with none: that node was made
-    again before it was judged.  Answers the nodes recorded."""
+    SHA-1 of what it was made from; combine.RecordPrints).  An older record of the same node that still waits for
+    its review is closed with none: that node was made again before it was judged.  Answers the nodes recorded."""
     records = Records(thing)
     last = {}
     for record in records:
@@ -630,15 +623,12 @@ def Built(thing, said, prints, before):
             continue
         for record in records:
             if record["node"] == name:
-                if "after" not in record:
-                    record["after"] = None
-                    record["measure"] = "none"
                 record.setdefault("word", None)
         record = {"date": Today(), "node": name, "type": node["type"]}
         for key in ("in", "set", "note"):
             if node.get(key):
                 record[key] = json.loads(json.dumps(node[key]))
-        record.update({"print": prints[name], "before": before})
+        record["print"] = prints[name]
         records.append(record)
         recorded.append(name)
     if recorded:
@@ -646,23 +636,10 @@ def Built(thing, said, prints, before):
     return recorded
 
 
-def Measured(thing, views, problems):
-    """The measure's answer after a build (D5: the whole's, each view's mean and worst band in millimetres), kept
-    on each record that waits for one."""
-    records = Records(thing)
-    waiting = [record for record in records if "after" not in record]
-    for record in waiting:
-        record["after"] = views
-        record["measure"] = "failed" if problems else "passed"
-    if waiting:
-        WriteRecords(thing, records)
-    return [record["node"] for record in waiting]
-
-
 def Reviewed(thing, words, date=None, via=None):
-    """The user's word at the review, kept on each measured record that waits for one."""
+    """The user's word at the review, kept on each record that waits for one."""
     records = Records(thing)
-    waiting = [record for record in records if "after" in record and "word" not in record]
+    waiting = [record for record in records if "word" not in record]
     for record in waiting:
         record["word"] = {"words": words or "", "date": date or Today()}
         if via:

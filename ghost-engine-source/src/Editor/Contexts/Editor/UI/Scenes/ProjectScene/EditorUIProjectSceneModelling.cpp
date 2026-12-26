@@ -405,8 +405,8 @@ namespace
 
     // The pipeline's steps, in order (core.STEPS), for the commands' schemas.
     const std::vector<std::string> ModelSteps = {"brief", "ideas",   "look",    "split",  "sheet",
-                                                 "closeups", "breakdown", "build", "measure", "bake",
-                                                 "review", "match", "optimize", "place"};
+                                                 "closeups", "breakdown", "build", "bake",  "review",
+                                                 "match", "optimize", "place"};
 
     nlohmann::json StepProperty(const std::string& description)
     {
@@ -1478,7 +1478,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
     runModelStep.name = "run_model_step";
     runModelStep.description =
         "Run a step of an object in the modelling pipeline, as `pipeline.py run` and the app's Run do: look, build, "
-        "measure, bake, review and place cost nothing and pass on their numbers or wait for the user's word; ideas, "
+        "bake, review and place cost nothing and pass on their numbers or wait for the user's word; ideas, "
         "sheet and closeups draw with a paid model and run only with spend true, which only the user's go-ahead for "
         "that drawing gives. Takes as long as the step does (a bake about a minute); answers the step's row: ok "
         "when it passed or waits for the user, not ok with why when its numbers failed or it could not run.";
@@ -2248,7 +2248,7 @@ void EditorUIProjectScene::RegisterModellingCommands(const AddCommand& plainAdd)
     openModellingApp.name = "open_modelling_app";
     openModellingApp.description =
         "Open the modelling panel, as show_modelling_panel with show true, the top bar's cube and Cmd+Shift+O "
-        "(Ctrl+Shift+O on Windows) do: where the user reads each object's steps, its pictures, its measure and its "
+        "(Ctrl+Shift+O on Windows) do: where the user reads each object's steps, its pictures and its "
         "model, and approves, picks or leaves a note. The pipeline's app was a page in the system's browser "
         "(tools/modelling/app.py) until modelling-pipeline.md M4 e moved it into this panel and removed it; the "
         "command keeps its name for those who call it. port, host and open are no longer used, and nothing is "
@@ -4202,8 +4202,8 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
         // Its numbers, the ones the app showed, in its words, each value at
         // the card's right.
         static const std::vector<std::pair<std::string, std::string>> numberNames = {
-            {"tris", "triangles"}, {"bbox_err_mm", "box off (mm)"}, {"size", "size (m)"}, {"ngons", "n-gons"},
-            {"uv_fill", "UV fill"}, {"texture", "texture"},        {"exit", "exit"},     {"bytes", "bytes"}};
+            {"tris", "triangles"},  {"size", "size (m)"}, {"ngons", "n-gons"}, {"uv_fill", "UV fill"},
+            {"texture", "texture"}, {"exit", "exit"},     {"bytes", "bytes"}};
         const nlohmann::json numbers = step.value("numbers", nlohmann::json::object());
         bool numbersHeaded = false;
         for (const auto& [key, label] : numberNames)

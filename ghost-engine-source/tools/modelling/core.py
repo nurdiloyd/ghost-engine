@@ -2,7 +2,7 @@
 steps with gates.
 
 An object is a folder beside its build script, <the project's objects>/<name>/ (project.py), and a state file there,
-object.json: what the object is (its size, triangle budget, texture and tolerance), where each of its files lies,
+object.json: what the object is (its size, triangle budget and texture), where each of its files lies,
 and its steps in the method's order, each with its outputs, its numbers and how it passed.
 
     brief     the design agreed with the user by question and answer      passes on the user's words
@@ -11,11 +11,10 @@ and its steps in the method's order, each with its outputs, its numbers and how 
     split     one model, or parts each a model of its own (a set)         passes on the user's choice
     sheet     the overall six-view sheet drawn from the look              passes on the user's words
     closeups  close-ups, each drawn from its own cut of the sheet         passes on the user's words
-    breakdown the parts breakdown, measured, before any geometry         passes on the user's words
+    breakdown the parts breakdown, read off the sheets, before geometry   passes on the user's words
     build     the build script run without the bake and with no triangle  passes on its numbers
               budget, a quick check (or, with a recipe.json, its graph of nodes run to its model:
               recipe.py, combine.py)
-    measure   the build's model's outlines over the sheet's views, in mm  passes on its numbers
     bake      the build again with the wear baked, exported, no budget    passes on its numbers
     review    the baked model beside the sheet and beside each close-up   passes on the user's words
     match     a set's part brought to the set's joints (its breakdown's   passes on its numbers, then
@@ -33,7 +32,7 @@ düzeltme") makes them agree in a step of its own, the drawings left as they are
 once in its breakdown, and each part's build script, mended by Codex, builds the part to them when told --match.
 
 Optimization is the last thing done to a model (Sands' user, 2026-12-18: "point optimizasyonu her şeyden sonra
-olacak, bunu pipeline'a da kaydedelim"): the model is built, measured, baked and reviewed at full detail with no
+olacak, bunu pipeline'a da kaydedelim"): the model is built, baked and reviewed at full detail with no
 budget, and only then cut to its budget.
 
 A step may be run or approved only when every step before it has passed and is fresh. A step is fresh while
@@ -54,7 +53,6 @@ import project
 STATE = "object.json"
 FORMAT = 1
 TEXT = {".md", ".txt", ".json", ".py"}
-OUTLINE_MM = 12.0     # the measure's tolerance: no band of an outline further off its drawing on average (G82 b)
 
 
 class Step:
@@ -73,7 +71,7 @@ STEPS = [
     # The design (G82 i, at the user's "tüm pipeline baştan sona burda olsun"): the brief written with the user,
     # candidate looks drawn from it at 1K, the one they pick taken as the look the sheet is drawn from.
     Step("brief", "user", [], ["brief"],
-         "the design's brief, agreed with the user by question and answer: what it is, its job in play, its size, "
+         "the design's brief, agreed with the user by question and answer: what it is, its job in play, "
          "the parts it must have and what to avoid"),
     Step("ideas", "user", ["brief", "ideas_prompt"], ["ideas"],
          "candidate looks drawn from the brief at 1K, the object alone; the user picks one or asks for more"),
@@ -92,7 +90,7 @@ STEPS = [
     # Named "parts" until 2026-12-12, when a set's parts became nodes of its build's graph (combined-modelling.md
     # D37) and the two read as one thing (the user: "Evet, adlandır"): RENAMED takes an older object.json over.
     Step("breakdown", "user", ["sheet", "closeups"], ["breakdown"],
-         "the parts breakdown, measured off the sheets, before any geometry"),
+         "the parts breakdown, read off the sheets, before any geometry"),
     # The build has no triangle budget (Sands' user, 2026-12-17: "bütçe başta her zaman sınırsız olmalı"), and
     # neither has anything after it until the optimize, the last thing done to the model before the game takes it
     # (2026-12-18: "point optimizasyonu her şeyden sonra olacak, bunu pipeline'a da kaydedelim"; of where, after
@@ -100,12 +98,10 @@ STEPS = [
     # onaylayayım").  From 2026-12-17 to 2026-12-18 the optimize ran straight after the build: an object that
     # passed it then keeps that order until it is built again (OptimizedFirst).
     Step("build", "numbers", ["breakdown", "measures", "script", "kit", "kit_helpers"], ["check_stats", "check_model"],
-         "the build script run without the bake and with no triangle budget, a quick check of its box and faces"),
-    Step("measure", "numbers", ["check_model", "sheet_full"], ["measure_report", "measure_overlay"],
-         "the build's model's outlines over the sheet's five orthographic views, judged in bands by millimetres"),
-    Step("bake", "numbers", ["measure_report", "script", "kit", "kit_helpers"], ["bake_stats", "bake_model"],
+         "the build script run without the bake and with no triangle budget, a quick check of its faces"),
+    Step("bake", "numbers", ["check_model", "script", "kit", "kit_helpers"], ["bake_stats", "bake_model"],
          "the build again, with no budget, with the wear baked to colour, normal and ORM, and exported"),
-    Step("review", "user", ["bake_model", "sheet", "closeups", "panels", "measure_overlay"], ["review", "review_close"],
+    Step("review", "user", ["bake_model", "sheet", "closeups", "panels"], ["review", "review_close"],
          "the baked model beside the sheet from its six directions and beside each close-up from its camera"),
     # A set's parts brought to the set's joints (modelling-pipeline.md D12): after each part is reviewed as drawn,
     # before it is cut to its budget.  One model alone has nothing to match and passes it as it is (Own).
@@ -116,7 +112,7 @@ STEPS = [
     Step("optimize", "user", ["bake_model", "script", "kit", "kit_helpers"],
          ["optimize_stats", "optimize_model", "optimize_review"],
          "the build script run again with the object's triangle budget (--budget), its maps baked from the full "
-         "model: the model the game draws, judged by its budget, box and faces, then shown beside the full one "
+         "model: the model the game draws, judged by its budget and faces, then shown beside the full one "
          "for the user's word", judged=True),
     Step("place", "user", ["optimize_model", "optimize_review"], ["asset"],
          "the optimized model copied into the project's models; the AI puts it in the scene"),
@@ -126,6 +122,27 @@ STEP_NAMES = [step.name for step in STEPS]
 # A step's, and its file's, older name to the one it has now: an object.json written before is read under the new
 # name (its step, its files and every fingerprint that names the file), and the command line takes the old name.
 RENAMED = {"parts": "breakdown"}
+
+# What an older object.json holds that the pipeline reads no more: dropped as it is read, so nothing that passed
+# beside it turns stale, and gone from the file at its next change.
+RETIRED_STEPS = ("measure",)
+RETIRED_FILES = ("measure_report", "measure_overlay")
+RETIRED_SETTINGS = ("outline_mm", "accepted", "sheet_reference")
+
+
+def Retired(data):
+    """An older object.json without its retired steps, files, settings and what its log says of them."""
+    for name in RETIRED_STEPS:
+        data["steps"].pop(name, None)
+    for name in RETIRED_SETTINGS:
+        data.pop(name, None)
+    for key in RETIRED_FILES:
+        for names in [data.get("files", {})] + [state.get("fingerprint", {}) for state in data["steps"].values()]:
+            names.pop(key, None)
+    for state in data["steps"].values():
+        state.get("numbers", {}).pop("against_set", None)
+    if data.get("log"):
+        data["log"] = [entry for entry in data["log"] if entry.get("step") not in RETIRED_STEPS]
 
 
 def StepName(name):
@@ -186,8 +203,7 @@ DEFAULT_FILES = {
     "optimize_model": "{drafts}/optimize/{asset}.glb",
     "optimize_review": "{images}/optimize.jpg",
     "panels": "{images}/close/panels.json",
-    "measure_report": "{drafts}/check/measure.json",
-    "measure_overlay": "{images}/measure.jpg",
+    "laid": "{drafts}/check/laid.json",
     "review": "{images}/review.jpg",
     "review_close": "{images}/review-close.jpg",
     "assembly": "{object}/assembly.json",
@@ -269,6 +285,7 @@ class Object:
         if data.get("format") != FORMAT:
             raise PipelineError("{0}: format {1}, this pipeline reads {2}".format(path, data.get("format"), FORMAT))
         Renamed(data)
+        Retired(data)
         # An object whose look passed before the pipeline had its design steps (G82 i) was designed outside it:
         # its brief and ideas are history, passed with nothing to watch, so nothing after them turns stale.
         look = data["steps"].get("look", {})
@@ -303,8 +320,6 @@ class Object:
         for step in STEPS:
             data["steps"].setdefault(step.name, {"status": "pending", "runs": 0, "notes": []})
         data["steps"] = {step.name: data["steps"][step.name] for step in STEPS}
-        data.setdefault("outline_mm", OUTLINE_MM)
-        data.setdefault("accepted", [])
         made = cls(root, name, data)
         if undecided:
             choice = "one" if data.get("parent") or not made.Parts() else "parts"
@@ -362,8 +377,6 @@ class Object:
             "budget": int(budget),
             "texture": int(texture),
             "tolerance_mm": float(tolerance),
-            "outline_mm": OUTLINE_MM,
-            "accepted": [],
             "files": {},
             "steps": {step.name: {"status": "pending", "runs": 0, "notes": []} for step in STEPS},
             "log": [],
@@ -621,12 +634,10 @@ class Object:
         if step.name == "look" and self.data.get("parent") and self.data.get("look_source"):
             return ["look_source"]
         if self.OptimizedFirst():
-            # Optimized straight after its build, as the pipeline ran from 2026-12-17 to 2026-12-18: its measure read
-            # the optimized model and its place takes its bake, made at the budget, as they did then.
+            # Optimized straight after its build, as the pipeline ran from 2026-12-17 to 2026-12-18: its place takes
+            # its bake, made at the budget, as it did then.
             if step.name == "optimize":
                 return ["check_model"] if self.HasGraph() else ["check_model", "script", "kit", "kit_helpers"]
-            if step.name == "measure":
-                return ["optimize_model", "sheet_full"]
             if step.name == "place" and not self.IsSet():
                 return ["bake_model", "review"]
         if self.OptimizedBefore():
@@ -669,13 +680,13 @@ class Object:
                     ["part:{0}:{1}".format(name, self.PartModelKey(name, "check_model")) for name in self.Parts()] + \
                     written
             if step.name == "bake":
-                return ["measure_report", "assembly"] + \
+                return ["check_model", "assembly"] + \
                     ["part:{0}:{1}".format(name, self.PartModelKey(name, "bake_model")) for name in self.Parts()] + \
                     written
             if step.name == "closeups":
                 return ["sheet_full"]
             if step.name == "review":
-                return ["bake_model", "sheet", "measure_overlay"]
+                return ["bake_model", "sheet"]
             if step.name == "place":
                 if self.data.get("kind") == "vehicle":
                     # A vehicle set is placed of its parts' game models, gathered into the rig's pieces
@@ -688,13 +699,13 @@ class Object:
             if step.name == "breakdown":
                 return ["sheet"]
             if step.name == "review":
-                return ["bake_model", "sheet", "measure_overlay"]
+                return ["bake_model", "sheet"]
         if step.name in ("build", "bake") and self.HasRecipe():
             # An object with a recipe (combined-modelling.md D1, D13) is built by its graph, not by build.py: its
             # build reads the recipe, each file a node is set and the project's own types ("path:<as the recipe
             # writes it>"), so an edit of any makes it stale.  Its bake is its game mesh node's (M5).
             if step.name == "bake":
-                return ["measure_report", "recipe"]
+                return ["check_model", "recipe"]
             import recipe
             return ["breakdown", "recipe"] + ["path:" + pattern for pattern in recipe.Watched(self)]
         return step.inputs
@@ -707,15 +718,11 @@ class Object:
 
     def OptimizedFirst(self):
         """Whether it was optimized straight after its build, as the pipeline ran from 2026-12-17 until the optimize
-        became the last step (2026-12-18): its optimize passed reading the build's model, its measure read the
-        optimized model and its bake was made at the budget.  It keeps that order, nothing turning stale, until it
+        became the last step (2026-12-18): its optimize passed reading the build's model and its bake
+        was made at the budget.  It keeps that order, nothing turning stale, until it
         is built again (Run)."""
         state = self.data["steps"].get("optimize", {})
         return state.get("status") == "passed" and "check_model" in state.get("fingerprint", {})
-
-    def MeasuredModel(self):
-        """The model its measure reads: the build's, or the optimized one when it was optimized first."""
-        return self.PathOf("optimize_model" if self.OptimizedFirst() else "check_model")
 
     def BakeBudget(self):
         """The budget its bake is made at: none, the model baked at full detail for its review, unless it was
@@ -1186,11 +1193,6 @@ class Object:
             return [] if numbers.get("cut") == self.data.get("cut") else ["not cut as object.json's cut says"]
         if name == "look":
             return [] if numbers.get("chosen") else ["no idea picked"]
-        if name == "measure":
-            # measure.py judged its bands against outline_mm and the accepted disagreements.
-            if "problems" not in numbers:
-                return ["no judgement of the outlines"]
-            return ["off its drawing: " + problem for problem in numbers["problems"]]
         if name in ("optimize", "match") and self.IsSet():
             # A set's parts are each cut, or matched, and judged, by their own.
             return []
@@ -1206,17 +1208,12 @@ class Object:
             problems.append("{0} triangles over its budget of {1}".format(numbers["tris"], self.data["budget"]))
         problems += self.MaterialProblems(name, numbers)
         if self.IsSet():
-            # Each part's box was judged in its own build; the set's outlines are judged by its measure, and its
-            # parts against one another by the pairs its "fit" names (fit.py, runners.Fit).
+            # A set's parts are judged against one another by the pairs its "fit" names (fit.py, runners.Fit).
             for missing in numbers.get("missing", []):
                 problems.append("no " + missing)
             for misfit in numbers.get("fit", {}).get("problems", []):
                 problems.append(misfit)
             return problems
-        if numbers.get("bbox_err_mm") is None:
-            problems.append("no box error")
-        elif numbers["bbox_err_mm"] > self.data["tolerance_mm"]:
-            problems.append("its box {0} mm off, over {1} mm".format(numbers["bbox_err_mm"], self.data["tolerance_mm"]))
         if numbers.get("ngons"):
             problems.append("{0} n-gons".format(numbers["ngons"]))
         for missing in numbers.get("missing", []):
@@ -1228,8 +1225,7 @@ class Object:
 
     def MatchProblems(self, numbers):
         """A matched part's numbers: its build script took the joints (it reports them, as measured on the model it
-        made, under "match") and met each it reports within the object's tolerance; its faces and maps as a bake's.
-        Its box is the joints', not the drawing's, so it is not judged against the object's size."""
+        made, under "match") and met each it reports within the object's tolerance; its faces and maps as a bake's."""
         problems = []
         took = numbers.get("match")
         if not isinstance(took, dict) or not took:

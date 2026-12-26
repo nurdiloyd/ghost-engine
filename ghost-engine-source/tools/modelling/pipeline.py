@@ -12,7 +12,6 @@
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] reject <name> <step> --note "<what to mend>"
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] file <name> <key> <path>
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] views <name>
-    python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] accept <name> <view> <from> <to> --why "<the sheet's own disagreement>"
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] outline <name> --view front --axis 0 --from 0.9 --to 1.11         [--step 0.01] [--save <part>]
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] recipe <name> [adopt|move|write] [--dry-run] [--json [--inside <part node>,...]]
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] combine <name> [--node <id>] [--force] [--spend] [--dry-run] [--json]
@@ -32,11 +31,11 @@ import project  # noqa: E402
 from core import Object, PipelineError, STEP_NAMES, StepName, DEFAULT_FILES, Today  # noqa: E402
 import runners  # noqa: E402
 import spaces  # noqa: E402
-import measure  # noqa: E402
+import sheetviews  # noqa: E402
 
 TEMPLATES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates")
-# The views a sheet's measure reads, the bottom plan on a sheet drawn since 2026-12-20 (modelling-pipeline.md D11).
-MEASURED_VIEWS = measure.ELEVATIONS
+# The orthographic views of a sheet, the bottom plan on a sheet drawn since 2026-12-20 (modelling-pipeline.md D11).
+ORTHOGRAPHIC_VIEWS = sheetviews.ELEVATIONS
 MARKS = {"passed": "ok", "pending": "..", "stale": "!!", "absent": "--", "failed": "XX", "rejected": "no"}
 SEEN = "Seen from exactly the same direction as this picture, square-on and orthographic, with no perspective."
 
@@ -51,9 +50,9 @@ def ShowStatus(thing, as_json):
         print(json.dumps(summary, indent=1, ensure_ascii=False))
         return
     size = " x ".join(Metres(value) for value in summary["size"])
-    print("{0} ({1}{2}): {3} m, {4} triangles, {5} texture, {6} mm".format(
+    print("{0} ({1}{2}): {3} m, {4} triangles, {5} texture".format(
         summary["name"], "" if summary["kind"] == "prop" else "a " + summary["kind"] + ", ", summary["asset"], size,
-        summary["budget"], summary["texture"], summary["tolerance_mm"]))
+        summary["budget"], summary["texture"]))
     if summary["parent"]:
         print("  a part of {0}, {1}".format(summary["parent"], "its design its own" if summary["own_design"]
                                             else "its look " + summary["look_source"] if summary["look_source"]
@@ -98,29 +97,19 @@ def ShowStatus(thing, as_json):
             elif passed.get("via") in ("app", "panel"):
                 line += " approved in the " + passed["via"]
             elif row["numbers"].get("tris") is not None:
-                line += " {0} triangles, box {1} mm off".format(row["numbers"]["tris"], row["numbers"].get("bbox_err_mm"))
+                line += " {0} triangles".format(row["numbers"]["tris"])
                 if row["numbers"].get("fit", {}).get("pairs"):
                     # A set's parts against one another: the deepest any goes into another, and the nearest pair.
                     pairs = row["numbers"]["fit"]["pairs"]
                     deepest = max(pairs, key=lambda pair: max(pair["deepest_mm"]))
                     line += "; parts in one another {0} mm at most ({1})".format(
                         max(deepest["deepest_mm"]), " and ".join(deepest["parts"]))
-            elif row["numbers"].get("views"):
-                worst = max(row["numbers"]["views"].items(), key=lambda item: item[1]["worst_band_mm"])
-                line += " outlines {0}; worst band not accepted {1} mm ({2}); {3} disagreement(s) accepted".format(
-                    ", ".join("{0} {1}".format(view, numbers["mean_mm"]) for view, numbers in row["numbers"]["views"].items()),
-                    worst[1]["worst_band_mm"], worst[0], len(thing.data["accepted"]))
         elif row["why"]:
             line += " " + row["why"]
         agree = row["numbers"].get("views_agree")
         if agree:
-            # The sheet's views against one another, as it was drawn (measure.Agreement, D13).
-            line += "; its views: " + measure.AgreementSaid(agree)
-        against = row["numbers"].get("against_set")
-        if against:
-            # A part's sheet against its set's drawing of it (runners.AgainstSet), told for the user who passes it.
-            line += "; against its set's drawing: {0}".format(
-                "; ".join(against["problems"]) if against["problems"] else "within its outline's tolerance")
+            # The sheet's views against one another, as it was drawn (sheetviews.Agreement, D13).
+            line += "; its views: " + sheetviews.AgreementSaid(agree)
         print(line)
         for note in row["open_notes"]:
             print("        to mend: " + note)
@@ -278,8 +267,8 @@ def Main(argv):
     detail = commands.add_parser("detail", help="everything the editor's modelling panel shows of one object, as "
                                                 "JSON")
     detail.add_argument("name")
-    gridded = commands.add_parser("grid", help="the overall sheet's measured views (its elevations and plans) as "
-                                               "the measure reads them, for the "
+    gridded = commands.add_parser("grid", help="the overall sheet's orthographic views (its elevations and plans), "
+                                               "for the "
                                                "editor's centimetre grid, as JSON")
     gridded.add_argument("name")
     made = commands.add_parser("new")
@@ -301,7 +290,8 @@ def Main(argv):
     made.add_argument("--size", type=float, nargs=3, required=True, metavar=("LONG", "DEEP", "HIGH"))
     made.add_argument("--budget", type=int, required=True)
     made.add_argument("--texture", type=int, help="its maps' size; its kind's, else 1024, when left out")
-    made.add_argument("--tolerance", type=float, default=5.0, help="millimetres")
+    made.add_argument("--tolerance", type=float, default=5.0,
+                      help="millimetres a set's joint may be off (match)")
     part = commands.add_parser("part", help="a part of a set: its own model, its look a cut of the set's look")
     part.add_argument("set", help="the set's name, whose look has passed")
     part.add_argument("name")
@@ -313,7 +303,8 @@ def Main(argv):
     part.add_argument("--size", type=float, nargs=3, required=True, metavar=("LONG", "DEEP", "HIGH"))
     part.add_argument("--budget", type=int, required=True)
     part.add_argument("--texture", type=int, default=1024)
-    part.add_argument("--tolerance", type=float, default=5.0, help="millimetres")
+    part.add_argument("--tolerance", type=float, default=5.0,
+                      help="millimetres a set's joint may be off (match)")
     part.add_argument("--panel", action="store_true",
                       help="as the editor's panel makes one: a cut of the set's look, its name, title, size and "
                            "budget checked")
@@ -387,39 +378,17 @@ def Main(argv):
     views = commands.add_parser("views", help="the overall sheet's views (six, or eight with the bottom plan), their "
                                               "boxes in its full-size pixels")
     views.add_argument("name")
-    views.add_argument("--layout", choices=measure.LAYOUTS,
+    views.add_argument("--layout", choices=sheetviews.LAYOUTS,
                        help="record how the sheet lays its views (object.json's \"sheet_layout\"), for a sheet "
                             "placed by hand: 3x2, six views, or 4x2, eight with the bottom plan; the sheet step "
                             "records it from the prompt it drew with")
-    accept = commands.add_parser("accept", help="a band of a view where the sheet disagrees with itself")
-    accept.add_argument("name")
-    accept.add_argument("view", choices=MEASURED_VIEWS)
-    accept.add_argument("start", type=float, help="metres: from the ground on an elevation, from the left end on a plan")
-    accept.add_argument("end", type=float)
-    accept.add_argument("--why", required=True)
-    hide = commands.add_parser("hide", help="the views of the overall sheet left out of the views, the measure and "
-                                            "the review: those a part's set hides, or one drawn untrue (a plan "
+    hide = commands.add_parser("hide", help="the views of the overall sheet left out of the views and the "
+                                            "review: those a part's set hides, or one drawn untrue (a plan "
                                             "drawn in perspective)")
     hide.add_argument("name")
-    hide.add_argument("views", nargs="*", choices=MEASURED_VIEWS,
+    hide.add_argument("views", nargs="*", choices=ORTHOGRAPHIC_VIEWS,
                       help="none to hide no view")
     hide.add_argument("--why", required=True)
-    against = commands.add_parser("against", help="a part's sheet against its set's drawing of it, before it is "
-                                                  "modelled: the bands where the two outlines part")
-    against.add_argument("name")
-    against.add_argument("--reference", help="the set's sheet with only this part kept (a parts map's cut), from "
-                                             "the project's folder; kept in object.json as its sheet_reference")
-    volumed = commands.add_parser("volume", help="its checked model's cross-sections against its sheet's visual "
-                                                 "hull and a reference model's, band by band of height")
-    volumed.add_argument("name")
-    volumed.add_argument("--reference", help="a model of the same sheet made otherwise (Tripo's), from the "
-                                             "project's folder: scaled to its height and turned to fit the hull")
-    relieved = commands.add_parser("relief", help="its checked model's depth and normals against a depth map's "
-                                                  "and a normal map's of its sheet, view by view")
-    relieved.add_argument("name")
-    relieved.add_argument("--depth", help="a depth map of its sheet, white nearest (a drawing's, or a depth "
-                                          "model's 16-bit PNG), from the project's folder")
-    relieved.add_argument("--normal", help="a normal map of its sheet (red right, green up, blue toward)")
     outline = commands.add_parser("outline", help="half widths of a round part off one elevation, for a lathe")
     outline.add_argument("name")
     outline.add_argument("--view", nargs="+", default=["front"], choices=["front", "left", "back", "right"],
@@ -645,12 +614,12 @@ def Main(argv):
             thing.Log("sheet", "layout", layout=options.layout)
             thing.Save()
         hidden = thing.data.get("hidden_views", [])
-        boxes, _ = measure.SheetViews(sheet, hidden, thing.data.get("sheet_layout"))
-        found = measure.Calibrate(sheet, thing.data["size"], **measure.ReadAs(thing.data))
+        boxes, _ = sheetviews.SheetViews(sheet, hidden, thing.data.get("sheet_layout"))
+        found = sheetviews.Calibrate(sheet, thing.data["size"], **sheetviews.ReadAs(thing.data))
         print("{0}: {1} x {2} pixels, {3} views ({4})".format(
             thing.FileOf("sheet_full"), sheet.width, sheet.height, len(boxes),
             thing.data.get("sheet_layout") or "layout read by their count"))
-        for view, box in zip(measure.ViewsOf(boxes), boxes):
+        for view, box in zip(sheetviews.ViewsOf(boxes), boxes):
             if box is None:
                 print("  {0:<12} hidden by its set".format(view))
             elif view in found:
@@ -658,9 +627,9 @@ def Main(argv):
                 print("  {0:<12} {1}  {2:.0f} px a metre".format(view, list(box), found[view]["pixelsPerMetre"]))
             else:
                 print("  {0:<12} {1}".format(view, list(box)))
-        # The sizes the views must share, held against one another (measure.Agreement, D13): told before the
+        # The sizes the views must share, held against one another (sheetviews.Agreement, D13): told before the
         # user is asked to pass the sheet, after a draw and after a mend laid over it by hand.
-        told = measure.Agreement(found, thing.data["size"])
+        told = sheetviews.Agreement(found, thing.data["size"])
         if told["drawn_size"]:
             print("  drawn {0} x {1} x {2} m by the elevations (its size {3} x {4} x {5} m)".format(
                 *(told["drawn_size"] + [Metres(value) for value in thing.data["size"]])))
@@ -673,82 +642,29 @@ def Main(argv):
                 print("    " + problem)
         else:
             print("  the views' sizes agree within {0:.0f} %".format(told["tolerance"] * 100))
-    elif options.command == "accept":
-        entry = {"view": options.view, "from": options.start, "to": options.end, "why": options.why.strip(),
-                 "date": Today()}
-        thing.data["accepted"].append(entry)
-        # The measure judged without it: it runs again before anything after it.
-        state = thing.StateOf("measure")
-        if state["status"] == "passed" or state["status"] == "failed":
-            state["status"] = "pending"
-            state["why"] = "a disagreement was accepted since it ran: run it again"
-            state.pop("fingerprint", None)
-        thing.Log("measure", "accepted", **entry)
-        thing.Save()
-        ShowStatus(thing, False)
     elif options.command == "hide":
         # A part its set hides from a view (Sands' Sand Officer's eyes, under its head from behind) is drawn there
         # by nothing: its sheet cut from the set's has that view empty, and nothing reads it.  So is a view the
         # sheet draws untrue (the Sand Officer's plan, drawn in perspective from in front).
-        thing.data["hidden_views"] = sorted(set(options.views), key=MEASURED_VIEWS.index)
-        state = thing.StateOf("measure")
+        thing.data["hidden_views"] = sorted(set(options.views), key=ORTHOGRAPHIC_VIEWS.index)
+        state = thing.StateOf("review")
         if state["status"] == "passed" or state["status"] == "failed":
             state["status"] = "pending"
             state["why"] = "the views its set hides changed since it ran: run it again"
             state.pop("fingerprint", None)
-        thing.Log("measure", "hidden", views=thing.data["hidden_views"], why=options.why.strip())
+        thing.Log("review", "hidden", views=thing.data["hidden_views"], why=options.why.strip())
         thing.Save()
         ShowStatus(thing, False)
-    elif options.command == "against":
-        if options.reference:
-            thing.data["sheet_reference"] = options.reference.replace(os.sep, "/")
-            thing.Log("sheet", "held against", reference=thing.data["sheet_reference"])
-            thing.Save()
-        if not thing.data.get("sheet_reference"):
-            raise PipelineError(thing.name + " has no sheet_reference: give --reference")
-        found = runners.AgainstSet(thing)
-        for view, numbers in found["views"].items():
-            print("  {0:6s} mean {1} mm, worst band {2} mm, {3} m across to its set's {4}".format(
-                view, numbers["mean_mm"], numbers["worst_band_mm"], *numbers["across_m"]))
-        for problem in found["problems"]:
-            print("  apart: " + problem)
-        print("  ends {0}; overlay {1}".format(found["ends"], found["overlay"]))
-    elif options.command == "volume":
-        found = runners.Volume(thing, options.reference)
-        print("  m3: hull {0}, model {1}{2}".format(found["hull_m3"], found["model_m3"],
-              ", reference {0} (turned {1})".format(found["reference_m3"], found["reference"]["turn_degrees"])
-              if options.reference else ""))
-        for band in found["bands"]:
-            line = "  {0:.2f}-{1:.2f} m  area m2: model {2} (envelope {3}), hull {4}".format(
-                band["from"], band["to"], band["model"]["area_m2"], band["model_envelope"]["area_m2"],
-                band["hull"]["area_m2"])
-            if options.reference:
-                line += ", reference {0}; shared {1:.0%}".format(band["reference"]["area_m2"],
-                                                               band["model_reference_shared"])
-            print(line + "; outside the hull {0:.1%}".format(band["model_outside_hull"]))
-        print("  picture " + found["overlay"])
-    elif options.command == "relief":
-        found = runners.Relief(thing, options.depth, options.normal)
-        for view, answer in found["views"].items():
-            told = []
-            if answer.get("depth", {}).get("fits"):
-                told.append("depth {0} mm off on the mean".format(answer["depth"]["mean_abs_mm"]))
-            elif "depth" in answer:
-                told.append("depth not fitted")
-            if "normal" in answer:
-                told.append("faces {0} degrees off on the mean".format(answer["normal"]["mean_degrees"]))
-            print("  {0}: {1}".format(view, "; ".join(told)))
-        print("  picture " + found["overlay"])
     elif options.command == "outline":
         from PIL import Image
         count = int((options.end - options.start) / options.step + 1e-9)
         heights = [round(options.start + options.step * index, 4) for index in range(count + 1)]
-        views = measure.Calibrate(Image.open(thing.PathOf("sheet_full")).convert("RGB"), thing.data["size"],
-                                  **measure.ReadAs(thing.data))
+        views = sheetviews.Calibrate(Image.open(thing.PathOf("sheet_full")).convert("RGB"), thing.data["size"],
+                                  **sheetviews.ReadAs(thing.data))
         readings = {}
         for view in options.view:
             for axis in options.axis:
-                profile, _ = measure.Outline(None, thing.data["size"], view, axis, heights, views=views)
+                profile, _ = sheetviews.Outline(None, thing.data["size"], view, axis, heights, views=views)
                 for radius, height in profile:
                     readings.setdefault(height, []).append(radius)
         profile = []
@@ -764,7 +680,7 @@ def Main(argv):
                       "profile": [list(pair) for pair in profile]}
         if options.fit == "circle":
             rows = [pair for pair in profile if pair[0] > options.wider_than]
-            centre, radius, error = measure.FitCircle(rows)
+            centre, radius, error = sheetviews.FitCircle(rows)
             print("  a circle: its centre at z {0:.4f}, radius {1:.4f}, {2} mm off its rows at most".format(centre, radius, error))
             kept_value["circle"] = {"z": centre, "r": radius, "error_mm": error, "rows": len(rows)}
         if options.save:

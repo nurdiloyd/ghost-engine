@@ -1180,7 +1180,7 @@ private:
     // card's left and its content's top.
     void LayOutModellingDetail(float textX, float textWidth);
     // What the step shown has to see (M4 b): its pictures, its brief or parts
-    // as text, the measure's table; laid out from y on.
+    // as text; laid out from y on.
     void LayOutModellingStepView(const nlohmann::json& step, float textX, float textWidth, float& y);
     // A brief or a parts breakdown as text: headings, paragraphs, lists,
     // tables, code (the browser app's markdown).

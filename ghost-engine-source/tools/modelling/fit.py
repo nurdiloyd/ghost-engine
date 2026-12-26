@@ -1,7 +1,7 @@
 """A set's parts against one another where its assembly puts them (Sands' Sand Officer, 2026-12-10).
 
-The measure compares outlines, and a part sunk into another lies inside the outline: the Sand Officer's vest, put
-on a body modelled to the vest's own outline, went 52 mm into its chest, and every step passed.  Here, in Blender,
+No view of the sheet shows a part sunk into another: the Sand Officer's vest, put on a body modelled to the vest's
+own outline, went 52 mm into its chest, and every step passed.  Here, in Blender,
 the set's checked model is read part by part (each part's meshes under the empty of its name, as assemble.py puts
 them), and each pair of parts is measured: how much of each lies inside the other and how deep, and how near the
 two come.  Every pair is told; the pairs object.json's "fit" names are judged:

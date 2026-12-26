@@ -1,6 +1,6 @@
 """A vehicle's wheels against the rest of it, at rest and steered (plan G85 b).
 
-The measure compares outlines, and a wheel sunk into the body lies inside the outline: the Sand Kart's first
+No view of the sheet shows a wheel sunk into the body: the Sand Kart's first
 build had its front tyres 2 cm into the cab's wheel housings and through the lower front at rest, and steered
 they cut the frame and the floor, and every step passed.  Here, in Blender, each wheel part of the exported
 model (a part named wheel_*) is tried against every other part but the glass and the other wheels: at rest, and

@@ -23,7 +23,7 @@ folder up from the working one with a `modelling.json`. Only that
 folder's objects are read: another worktree of the same repository is a
 project of its own, and an object made there is seen here once its
 branch is merged. The pipeline's own
-tools sit beside it: `review-sheet.py` (the review, and the measure's
+tools sit beside it: `review-sheet.py` (the review, and the sheet's
 view finding), `assemble.py` (a set's parts as one model, in
 Blender: the Blender half of the node type `assemble`), and the place
 steps of the kinds that need one,
@@ -94,13 +94,12 @@ its place step (Sands' G88 f).
 | split | nothing: one model, or a set of parts each cut from the look (below, "Sets") | the user's choice, `one` or `parts` |
 | sheet | the eight-view sheet ("The sheet's views", below), one Nano Banana edit of the look at 4K | the user's words |
 | closeups | each close-up an edit of its own cut of the sheet at 1K, laid as one sheet | the user's words |
-| breakdown | the parts breakdown, measured off the sheets (by hand, `{concepts}/<slug>-parts.md`); the step was named `parts` until 2026-12-12, and an older object.json and the command line's `parts` are read as it | the user's words |
-| build | the build script without the bake and with no triangle budget: a quick check; with a `recipe.json`, its nodes' parts applied to its base ("A recipe", below) | its numbers: box, n-gons (its triangles told, not judged) |
-| measure | the build's model's outlines over the sheet's orthographic views, the elevations and the plans (`measure.py`) | its numbers: no band off by more than `outline_mm` |
+| breakdown | the parts breakdown, read off the sheets (by hand, `{concepts}/<slug>-parts.md`); the step was named `parts` until 2026-12-12, and an older object.json and the command line's `parts` are read as it | the user's words |
+| build | the build script without the bake and with no triangle budget: a quick check; with a `recipe.json`, its nodes' parts applied to its base ("A recipe", below) | its numbers: n-gons (its triangles told, not judged) |
 | bake | the build again with no budget, the wear baked to colour, normal, ORM, exported | its numbers and its maps |
 | review | the baked model beside the sheet and each close-up (`review-sheet.py`) | the user's words |
 | match | a set's part brought to its set's joints ("A set's joints", below): the build script again with `--match <the joints as JSON>` and the bake, at full detail, into `{drafts}/match/`, and `match.jpg`, the part as drawn beside it as matched (`review-sheet.py --against`); passed as built (`--choice none`) by a part that meets them as it is; a set's is its parts'; one model alone has nothing to match and passes it as it is | its numbers first (the joints it reports within the object's tolerance, n-gons, maps), then the user's words |
-| optimize | the last thing done to the model: the build script again with `--budget <the object's budget>` (and `--match`, for a part matched to its set's joints) and the bake, its maps baked from the full model, the model the game draws ("The budget", below), and `optimize.jpg`, the full model beside the cut one (`review-sheet.py --against`); a set's is its parts', a recipe's takes its bake as it is | its numbers first (triangles within the budget, box, n-gons, maps), then the user's words |
+| optimize | the last thing done to the model: the build script again with `--budget <the object's budget>` (and `--match`, for a part matched to its set's joints) and the bake, its maps baked from the full model, the model the game draws ("The budget", below), and `optimize.jpg`, the full model beside the cut one (`review-sheet.py --against`); a set's is its parts', a recipe's takes its bake as it is | its numbers first (triangles within the budget, n-gons, maps), then the user's words |
 | place | the optimized model copied into the project's models, finished: putting it in the scene is the AI's, in the chat (`place_model`; the engine's D64) | the user's words |
 
 ### The budget
@@ -111,11 +110,11 @@ kaydedelim"; of where, after the review and before the place; and of
 whether the cut model is shown: "Evet, optimize'ı ayrıca onaylayayım").
 The build has no triangle budget (2026-12-17: "bütçe başta her zaman
 sınırsız olmalı"), and neither has anything after it until the optimize:
-the model is built, measured, baked and reviewed at full detail. The
+the model is built, baked and reviewed at full detail. The
 optimize runs the same build script with `--budget N`, `object.json`'s
 `"budget"`, and the bake, into `{drafts}/optimize/`: the model the game
-draws, its maps baked from the full model, judged by that budget, its box
-and faces. A run inside its limits lays the full model's renders beside
+draws, its maps baked from the full model, judged by that budget and its
+faces. A run inside its limits lays the full model's renders beside
 the cut one's (`optimize.jpg`) and waits for the user's words; one off
 them fails and cannot be approved. The place step puts the optimized
 model into the game; a character is rigged from it. A build script reads
@@ -133,11 +132,11 @@ What an older object keeps, so that nothing turns stale by the move:
   within its budget; its optimize is passed as history and watches
   nothing, its bake is the game's model, until it is built again.
 - **Optimized straight after its build** (2026-12-17 to 2026-12-18): its
-  measure read the optimized model and its bake was made at the budget.
-  It keeps that order (`OptimizedFirst`): its measure, bake, review and
+  bake was made at the budget.
+  It keeps that order (`OptimizedFirst`): its bake, review and
   optimize stay passed, its bake is the game's model, and its optimize
   cannot be run again; its next build sets its optimize pending and takes
-  the new order, its measure, bake and review done again at full detail.
+  the new order, its bake and review done again at full detail.
 
 A step that passed on a file it no longer reads (the order moved under
 it) is stale, told so: "it passed on ..., which it reads no more".
@@ -196,7 +195,7 @@ python -I ghost-engine-source/tools/modelling/pipeline.py types                 
 python -I ghost-engine-source/tools/modelling/pipeline.py combine head               # its graph run outside the build step
 python -I ghost-engine-source/tools/modelling/pipeline.py combine head --node tube   # one node of its recipe, and what it reads
 python -I ghost-engine-source/tools/modelling/pipeline.py recipe head adopt          # the places moved in its .blend, into the recipe
-python -I ghost-engine-source/tools/modelling/pipeline.py recipe head move --steps --places '{"measure": [64, 32]}'  # a box of its step map, in steps-map.json
+python -I ghost-engine-source/tools/modelling/pipeline.py recipe head move --steps --places '{"review": [64, 32]}'  # a box of its step map, in steps-map.json
 python -I ghost-engine-source/tools/modelling/pipeline.py objects-map --id new --at 416 160   # a box of the objects' map, in objects-map.json
 python -I ghost-engine-source/tools/modelling/test_pipeline.py                      # the rules, no Blender
 ```
@@ -247,7 +246,7 @@ why, how it passed and on whose words, its numbers, its notes, the step's
 own view and the object's log. The view is the step's text (the brief and
 parts with their headings, lists, tables and code) and its pictures: the
 ideas, a look with its parts' boxes, the sheet with its centimetre grid
-(`pipeline.py grid`), the close-ups, the measure's overlay and table, the
+(`pipeline.py grid`), the close-ups, the
 review's wipe, blend, sheet and model. A picture is read on a thread,
 made no larger than 2048 on its longest side for the card, and opens over
 the viewport at 4096 when clicked; one not drawn for fifteen seconds is
@@ -356,7 +355,7 @@ open (`group`) lays its inner nodes out in its place, marked down their
 left edge, and its `shut` at the card's top left (`groupOpen: false`) folds them again.
 A node that makes something to look at shows it in its box, under its
 name and over its ports: a mesh as the session rendered it, an image
-(a sheet, a measure's overlay) itself, small; a place, values or a
+(a sheet) itself, small; a place, values or a
 solid alone has none, and a group shows its first output's.
 A click on a box opens its card beside it (`graphCard`): what is wired
 and set, its note, a group's inner nodes, what its last run told and
@@ -496,7 +495,7 @@ the engine's plan D12):
   {drafts}/match/joints.json` (the joints, written there by the step)
   and the bake, at full detail, into `{drafts}/match/`. The script is
   mended by Codex to take `--match`: without it the script builds the
-  part as drawn, for the build, the measure, the bake and the review;
+  part as drawn, for the build, the bake and the review;
   with it, the part to the joints where they differ, and it reports each
   joint as it measured it on the model it made, under `"match"` in its
   numbers. A run with no `"match"` fails (its match mode is a mend for
@@ -632,7 +631,6 @@ The engine's types:
 | `lay` | a `skin`'s points set on another mesh's surface by rays along its own normals, within `reach_mm`, fading over `fade_mm`, kept `within` a closed mesh if one is wired; `passes` with `voxel_mm` lays the skin out anew between layings |
 | `join` | meshes kept together as one mesh, each a piece of its own |
 | `remesh` | a closed mesh's whole skin laid out anew at `voxel_mm` |
-| `measure` | a mesh's outlines against the overall sheet, as the measure step measures: each view's mean and worst band, the problems, and the overlay |
 | `part` | a part of the set as its own steps made it: `out`, its checked model, and `baked`, its baked one; it runs nothing, and is a node of a set's recipe alone |
 | `assemble` | parts' models stood where `places` says (assembly.json's: a name to its place, or its places) as one model, each part's paint and maps as they were; a mesh is placed by the part it is wired from, or by `names`, in the order wired, when it comes through another node |
 
@@ -653,8 +651,6 @@ from its parts each time it is read, so nothing need be written:
   {"id": "head", "type": "part", "set": {"object": "sand_officer_head"}},
   {"id": "places", "type": "file", "set": {"file": "{object}/assembly.json"}},
   {"id": "whole", "type": "assemble", "in": {"parts": ["body", "head"], "places": "places"}},
-  {"id": "sheet", "type": "file", "set": {"file": "{drafts}/turn.jpg"}},
-  {"id": "bands", "type": "measure", "in": {"mesh": "whole", "sheet": "sheet"}},
   {"id": "game", "type": "assemble", "in": {"parts": ["body.baked", "head.baked"], "places": "places"}}],
  "model": "whole",
  "game": "game"}
@@ -664,17 +660,15 @@ A part's node is named for the part less the set's name before it.
 `"model"` is the build's mesh and `"game"` the bake's: the build step
 runs what leads to the first, the bake step what leads to the second.
 A model an `assemble` made is written as it lies, with the numbers a
-set's build always told (triangles, its box, each part's triangles); it
-is not judged against the set's size, since each part was against its
-own. A `part` is kept as a file is: nothing here builds it, a part is
+set's build always told (triangles, its box, each part's triangles).
+A `part` is kept as a file is: nothing here builds it, a part is
 made and passed by its own steps, and one whose model a wire takes and
 is not there is told with the part and its step. A wire takes one of a
 part's two models, so a part baked anew leaves the set's build fresh.
 
 `pipeline.py recipe <set> write` writes the reckoned recipe as the
 set's `recipe.json`, to change from there: a node between a part and
-the `assemble`, another `assemble` with places of its own and its own
-`measure`. Written, it is one of the build's inputs (the build is stale
+the `assemble`, another `assemble` with places of its own. Written, it is one of the build's inputs (the build is stale
 once, until it has run by it), each of the set's parts must be read by
 what leads to the model (the set is placed as every one of them), and a
 part's `object` must be one of the set's. One model's recipe reads no
@@ -756,9 +750,8 @@ left. The next build makes again what reads the change.
 
 `records.json`, beside the recipe, is what each build of it taught,
 appended to and never rewritten: for each node made anew its type, what
-was wired and set, its note, the whole's measure before, the measure after
-once it has run, and the user's word at the review. A record whose node
-is made again before it was measured or reviewed is closed with none.
+was wired and set, its note, and the user's word at the review. A record
+whose node is made again before it was reviewed is closed with none.
 
 ## The sheet's views
 
@@ -778,8 +771,7 @@ A sheet drawn before is six views in three columns (the top plan and the
 front three-quarter view under the right elevation) and is read as it
 always was. The sheet step records which a sheet is from the prompt it
 drew with (object.json's `"sheet_layout"`, `3x2` or `4x2`), and every
-reader (the views, the grid, the measure, the volume, the review, a
-part held against its set, each sheet in its own) reads it so; a sheet
+reader (the views, the grid, the review) reads it so; a sheet
 with none recorded is read by how many views are found apart, and by its
 cells as a six-view sheet. `pipeline.py views <name> --layout 4x2`
 records it for a sheet placed by hand. An object whose prompt was
@@ -805,18 +797,18 @@ over.
 A drawn sheet's views are held against one another for nothing, as soon
 as the sheet step has drawn it (`numbers["views_agree"]`, told on the
 sheet's status line) and by `pipeline.py views <name>`, which reads the
-sheet as it is now (after a mend laid over it by hand): `measure.Agreement`
-over the boxes the measure finds. The elevations share one scale, the
+sheet as it is now (after a mend laid over it by hand): `sheetviews.Agreement`
+over the boxes `sheetviews.py` finds. The elevations share one scale, the
 median of their pixels a metre: each one's height is held against the
 others', the front's length against the back's, the left's depth against
 the right's. The plans share a scale of their own: the top plan's length
 and depth against the bottom plan's. Across the rows the proportion is
 held, each plan's depth at the elevations' length against the sides' and
 the other plan's, since a plan is often drawn at another scale than the
-elevations (0.7 to 0.9 of it on the Observer's sheets), which the measure
-fits; the plans' scale beside the elevations' is told and judges nothing.
+elevations (0.7 to 0.9 of it on the Observer's sheets), which is
+fitted; the plans' scale beside the elevations' is told and judges nothing.
 Each size is held against the median of the others that share it, and one
-more than 10 % off (`measure.AGREE`) is told, with its metres; nothing is
+more than 10 % off (`sheetviews.AGREE`) is told, with its metres; nothing is
 refused, the user still passes the sheet. A sheet whose views cannot be
 read is told so, and the drawing is kept.
 
@@ -829,50 +821,21 @@ that has the same footprint (the set's wings' cells, the lens's glass in
 a top plan in perspective), the bottom plan drawn as the top turned over,
 a lamp in the wrong place. A plan whose thin parts are drawn too faint
 to be read (the set's bottom plan, its wings a thin dark line) is told
-too: the measure reads it the same way.
+too.
 
-## The measure
+## Where the model lies on the sheet
 
-`measure.py` finds the orthographic views on the full-size sheet, the
-elevations and the plans (each one's scale from its own height, a plan's
-fitted), renders the
-model as a flat silhouette from each view's direction at that scale, lays
-it on its ground line and nudges it to fit, then measures each outline
-point's distance to the other outline, both ways. Each view is judged in
-ten bands (by height on an elevation, along the length on a plan): a
-band whose mean is over `outline_mm` (12 mm unless object.json says
-otherwise) fails the step, so a fault in one part, a head or a crown, is
-not averaged away in the whole outline. The whole outline is judged,
-down to the ground, and an elevation's width is read over its whole
-height: until 2026-12-21 a band at the ground (`ground_mm`, 50 mm unless
-object.json said less) was left out for the drawing's contact shadow,
-and on a small part it hid most of its height (the Observer lamp's left
-view stopped short of its glowing face). The view finder leaves a faint
-shadow out by itself, and an older object.json's `ground_mm` is read by
-nothing (the engine's plan, D14); a plan is compared by its outer outline, the bottom one as the top: the
-same footprint read a second time, from below. A drawn sheet may call either end
-its left: both are tried, and the answer says which (`ends`).
-
-A sheet drawn by a model can disagree with itself (the air tanks' end
-views draw the end frames narrower than their front and plan allow).
-Such a band is accepted with why, `pipeline.py accept <name> <view>
-<from> <to> --why ...`, which sends the measure round again; the overlay
-(`<images>/measure.jpg`) tints a failing band red and an accepted one
-yellow, the model's outline magenta within the tolerance and red beyond,
-the drawing's orange where it is far from the model's.
-
-The report (`measure.json`) keeps where each view's model was laid on
-the full-size sheet (`laid`: its corner and size in the sheet's pixels,
-and how many quarter turns a plan drawn turned took) and the sheet's
-size, and the review lays the model's picture there, rendered from the
-direction the measure judged it from: the review shows what was judged
-(laid upright at the front's scale, the Sand Kart's turned plan ran off
-the sheet into the views over it).
-
-Checked on the air tanks (`measure-versions.jpg`): the model the user
-took passes; the two the user corrected fail where the user saw the
-fault, the crowns (2fb8b4a9: front bands 12 to 20 mm) and the head
-(73c6eed8: the end views' top bands 20 mm).
+`sheetviews.py` finds the orthographic views on the full-size sheet, the
+elevations and the plans, each one's scale from its own height, a plan's
+fitted. The review renders the model as a flat silhouette from each
+view's direction at that scale, stands it on its ground line and nudges
+it to where it fits (`sheetviews.Lay`). A drawn sheet may call either end
+its left: both are tried, and the answer says which (`ends`). Its report
+(`check/laid.json`) keeps each view's place on the sheet (`laid`: its
+corner and size in the sheet's pixels, and how many quarter turns a plan
+drawn turned took), and the review lays the model's picture there. It
+judges nothing: whether the model is the drawing's is the review's to
+say, side by side.
 
 `pipeline.py outline <name> --view front --axis 0 --from 0.9 --to 1.11
 --step 0.02 [--save <part>]` reads a round part's half widths off an
@@ -886,7 +849,7 @@ gauge's face) to its rows. `measures.json` is an input of the build, and
 tolerance) are how a build script reads it (the air tanks' `build.py`).
 
 Files: `core.py` the rules and the state, `runners.py` the tools each step
-runs, `measure.py` the measure, `pipeline.py` the command line,
+runs, `sheetviews.py` the sheet's views, `pipeline.py` the command line,
 `spaces.py` the project's objects (its own folder, D9) and what the panel
 shows of one, `project.py` a project's `modelling.json`, `templates/` the
 method's prompts; `recipe.py` a recipe's rules and records,
@@ -924,8 +887,7 @@ maps.
 
 ## A vehicle's wheels
 
-The measure compares outlines, and a wheel sunk into the body lies
-inside the outline. For an object of `"kind": "vehicle"` the build step
+No view of the sheet shows a wheel sunk into the body. For an object of `"kind": "vehicle"` the build step
 also runs `clearance.py` on the model: each part named `wheel_*` against
 every other part but the glass, at rest, and the steered ones turned
 both ways to the lock in six steps each way; a wheel's faces crossing
@@ -936,8 +898,7 @@ steered parts (by default `wheel_f*`) and `lock_degrees` (by default
 
 ## A set's parts against one another
 
-The measure compares outlines, and a part sunk into another lies inside
-the set's outline too: Sands' Sand Officer's vest, put on a body modelled
+No view of the sheet shows a part sunk into another: Sands' Sand Officer's vest, put on a body modelled
 to the vest's own outline, went 52 mm into its chest, and every step
 passed. A set's build also runs `fit.py` on the assembled model: each
 part (the meshes under the empty of its name) against each other, how
@@ -959,66 +920,6 @@ line gives the deepest; the pairs object.json's `"fit"` names are judged:
 `gap_mm` the nearest the two may come, at least and at most, less than
 nothing where one goes into the other (eyes set into a head). A pair
 named nowhere is not judged (a campus's forecourt runs under its wings).
-
-## A part's sheet against its set's
-
-A part whose sheet is drawn on its own can be drawn to proportions its
-set's sheet does not have: the Sand Officer's body drew its arms 6 cm
-short across the hands, found only when the set was measured, after its
-build, bake and review. object.json's `"sheet_reference"` names the set's
-drawing of the part: the set's sheet with only this part kept, as a
-parts map cuts it (Sands' `parts-map-sheets.py`), and for a part another
-covers, a drawing of the set without the covering part, cut so (the
-body under its vest). The sheet step then holds its new sheet against
-it (`measure.Against`): both read at the part's size, each view laid on
-the other's foot and middle and nudged as a render is, compared as a
-model is, band by band, and each view's width against the set's (an
-arm drawn shorter along itself moves its outline little but the hands'
-reach by its length). What parts is told on the sheet's status line,
-for the user who passes it, and drawn in `against.jpg` beside its
-build's drafts; the views the set hides are left out.
-`pipeline.py against <name> [--reference <picture>]` holds the sheet it
-has against it, at any time.
-
-## A model's volume and relief against its drawing
-
-The measure compares outlines, view by view; what lies between them (how
-deep a chest is where its front and its side both pass) and what lies
-inside them (a face's relief, a vest's swell) none sees. Two commands
-tell them, judging nothing (Sands' Sand Officer, 2026-12-10):
-
-- `pipeline.py volume <name> [--reference <glb>]` (`volume.py`): the
-  sheet's views carved into a grid of 5 mm voxels, each kept only where
-  every view draws it (the visual hull, the most the drawing allows, its
-  sides read as the measure read them); the checked model filled into
-  the same grid by rays in Blender, and a reference model when one is
-  given (a mesh another tool made of the same sheet, Tripo's: scaled to
-  the object's height, turned to whichever quarter fits the hull best).
-  Band by band of height: each one's cross-section (area, width, depth),
-  the model's as it is and as its envelope (each section closed over
-  gaps under 5 cm and its holes filled, so a vest over a body is one
-  section, as a mesh made in one piece is), the share of the envelope
-  the reference shares and the share of the model outside the hull.
-  `volume.jpg` draws the sections at six heights from above.
-- `pipeline.py relief <name> [--depth <map>] [--normal <map>]`
-  (`relief.py`): each elevation the measure judged, seen again where it
-  laid the model, a ray a third of a pixel: the model's depth set
-  against a depth map of the sheet (white nearest; a drawing's, or a
-  depth model's 16-bit PNG, such as Sands' `depth-anything.py`), fitted
-  with one scale a view and an offset a piece (the model's picture cut
-  where its depth jumps 3 cm; what stands 20 cm or more from its middle
-  left out, an A-pose's arm toward a side camera), the rest told in
-  millimetres band by band; and its faces' normals against a normal
-  map's (red right, green up, blue toward), told in degrees. A drawn
-  map is laid on the model's figure first, a drawing tool asked to
-  repaint a sheet moving a view a little. `relief.jpg` draws each
-  view's depth left (blue where the drawing stands nearer) and its
-  angle right (red to 45 degrees).
-
-A depth map is not linear in depth (a model's is an inverse depth; a
-drawing's greys are what looks right), so its numbers are a fit's, and
-the side views of an A-pose read little: the hull and a reference model
-are the firmer of the two.
 
 ## A vehicle placed
 

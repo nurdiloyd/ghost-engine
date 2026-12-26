@@ -223,60 +223,28 @@ def Sheet(thing, spend=False, dry_run=False, **unused):
     Draw(thing, "sheet", thing.PathOf("look"), thing.PathOf("sheet_prompt"), draft, SHEET_SIZE, SHEET_ASPECT, dry_run)
     if dry_run:
         return {}
-    # Its views are read in the layout its prompt asked for, every reader after it (measure.ReadAs).
+    # Its views are read in the layout its prompt asked for, every reader after it (sheetviews.ReadAs).
     thing.data["sheet_layout"] = SheetLayout(thing.PathOf("sheet_prompt"))
     shutil.copyfile(draft, thing.PathOf("sheet_full"))
     kept = SaveScaled(draft, thing.PathOf("sheet"), half=True)
     CopyRecord(draft, thing.PathOf("sheet"))
     numbers = {"draft": os.path.basename(draft), "kept": list(kept), "layout": thing.data["sheet_layout"]}
     numbers["views_agree"] = ViewsAgree(thing)
-    if thing.data.get("sheet_reference"):
-        numbers["against_set"] = AgainstSet(thing)
     return numbers
 
 
 def ViewsAgree(thing):
-    """The sizes the sheet's orthographic views must share, held against one another (measure.Agreement,
+    """The sizes the sheet's orthographic views must share, held against one another (sheetviews.Agreement,
     modelling-pipeline.md D13), for nothing, told with the sheet before the user is asked to pass it.  A sheet whose
     views cannot be read is told so: the drawing is paid for and kept whatever the check makes of it."""
-    import measure
+    import sheetviews
     from PIL import Image
     try:
         sheet = Image.open(thing.PathOf("sheet_full")).convert("RGB")
-        found = measure.Calibrate(sheet, thing.data["size"], **measure.ReadAs(thing.data))
+        found = sheetviews.Calibrate(sheet, thing.data["size"], **sheetviews.ReadAs(thing.data))
     except (SystemExit, ValueError, IndexError) as error:
         return {"error": str(error) or type(error).__name__, "problems": []}
-    return measure.Agreement(found, thing.data["size"])
-
-
-def AgainstSet(thing):
-    """A part's sheet against its set's drawing of it (object.json's "sheet_reference", a picture of the set's
-    sheet with only this part kept, as a parts map cuts it), before anything is modelled (measure.Against): Sands'
-    Sand Officer's body drew its arms 4 cm short of the set's, found only when the set was measured.  Told with
-    the sheet, for the user who passes it; its overlay beside its build's drafts, against.jpg."""
-    import measure
-    reference = os.path.join(thing.root, thing.data["sheet_reference"])
-    if not os.path.exists(reference):
-        raise PipelineError("no " + thing.data["sheet_reference"] + " to hold the sheet against")
-    # Beside its build's drafts: a part whose sheet was cut from its set's shares that sheet's folder.
-    out = os.path.join(os.path.dirname(thing.PathOf("check")), "against.jpg")
-    os.makedirs(os.path.dirname(out), exist_ok=True)
-    reading = measure.ReadAs(thing.data)
-    # The views its set leaves out leave its drawing of the part out too (the Sand Officer's plan, in perspective).
-    # The set's sheet is read in its own layout: a part drawn with the bottom plan may be held against a set drawn
-    # with six views.
-    if thing.data.get("parent"):
-        whole = Object.Load(thing.data["parent"], thing.root).data
-        reading["hidden"] = sorted(set(reading["hidden"]) | set(whole.get("hidden_views", [])))
-        reading["reference_layout"] = whole.get("sheet_layout")
-    found = measure.Against(thing.PathOf("sheet_full"), reference, thing.data["size"], thing.data["outline_mm"],
-                            out=out, **reading)
-    return {"reference": thing.data["sheet_reference"], "ends": found["ends"],
-            "views": {view: {"mean_mm": numbers["mean_mm"],
-                             "worst_band_mm": max([band["mean_mm"] for band in numbers["bands"]] or [0.0]),
-                             "across_m": numbers["across_m"]}
-                      for view, numbers in found["views"].items()},
-            "problems": found["problems"], "overlay": os.path.relpath(out, thing.root).replace(os.sep, "/")}
+    return sheetviews.Agreement(found, thing.data["size"])
 
 
 # ---- closeups: each panel an edit of its own cut of the overall sheet, then laid as one sheet
@@ -425,8 +393,8 @@ def Build(thing, dry_run=False, **unused):
 
 
 def Clearance(thing):
-    """A vehicle's wheels against the rest of it, at rest and steered to its lock (clearance.py): the outline
-    measure cannot see a wheel sunk into the body (Sands' Sand Kart, G85 b)."""
+    """A vehicle's wheels against the rest of it, at rest and steered to its lock (clearance.py): no view
+    of the sheet shows a wheel sunk into the body (Sands' Sand Kart, G85 b)."""
     answer = os.path.join(thing.PathOf("check"), "clearance.json")
     if os.path.exists(answer):
         os.remove(answer)
@@ -439,8 +407,8 @@ def Clearance(thing):
 
 
 def Fit(thing):
-    """A set's parts against one another where its assembly puts them (fit.py): the outline measure cannot see a
-    part sunk into another (Sands' Sand Officer's vest, 52 mm into a body modelled to its outline).  Every pair is
+    """A set's parts against one another where its assembly puts them (fit.py): no view of the sheet shows a
+    part sunk into another (Sands' Sand Officer's vest, 52 mm into the body).  Every pair is
     told; the pairs object.json's "fit" names are judged."""
     answer = os.path.join(thing.PathOf("check"), "fit.json")
     if os.path.exists(answer):
@@ -450,51 +418,6 @@ def Fit(thing):
                           json.dumps(thing.data.get("fit", {}))])
     with open(answer, encoding="utf-8") as file:
         return json.load(file)
-
-
-def Volume(thing, reference=None):
-    """The model's cross-sections against its sheet's visual hull and a reference model's (volume.py), told and
-    drawn, judging nothing: what lies between the views, a chest's depth where its front and its side both pass.
-    Its sheet's ends are read as its measure read them.  Into its build's drafts: volume.json and volume.jpg."""
-    import measure
-    import volume
-    model = thing.PathOf("check_model")
-    if not os.path.exists(model):
-        raise PipelineError(thing.name + " has no checked model: run its build")
-    ends = "as named"
-    if os.path.exists(thing.PathOf("measure_report")):
-        with open(thing.PathOf("measure_report"), encoding="utf-8") as file:
-            ends = json.load(file).get("ends", ends)
-    reading = measure.ReadAs(thing.data)
-    if thing.data.get("parent"):
-        hidden = Object.Load(thing.data["parent"], thing.root).data.get("hidden_views", [])
-        reading["hidden"] = sorted(set(reading["hidden"]) | set(hidden))
-    folder = os.path.dirname(thing.PathOf("check"))
-    found = volume.Run(model, thing.PathOf("sheet_full"), thing.data["size"], ends,
-                       reference=os.path.join(thing.root, reference) if reference else None,
-                       out=os.path.join(folder, "volume.jpg"), report=os.path.join(folder, "volume.json"),
-                       blender=Blender(thing.root), **reading)
-    found["overlay"] = os.path.relpath(os.path.join(folder, "volume.jpg"), thing.root).replace(os.sep, "/")
-    return found
-
-
-def Relief(thing, depth=None, normal=None):
-    """The model's relief against a depth map's and a normal map's of its sheet (relief.py), each view where its
-    measure laid it: told and drawn, judging nothing.  Into its build's drafts: relief.json and relief.jpg."""
-    import relief
-    model = thing.PathOf("check_model")
-    if not os.path.exists(model) or not os.path.exists(thing.PathOf("measure_report")):
-        raise PipelineError(thing.name + " has no measure: run its build and its measure")
-    if not depth and not normal:
-        raise PipelineError("give a depth map, a normal map or both")
-    folder = os.path.dirname(thing.PathOf("check"))
-    found = relief.Run(model, thing.PathOf("sheet_full"), thing.data["size"], thing.PathOf("measure_report"),
-                       depth_map=os.path.join(thing.root, depth) if depth else None,
-                       normal_map=os.path.join(thing.root, normal) if normal else None,
-                       out=os.path.join(folder, "relief.jpg"), report=os.path.join(folder, "relief.json"),
-                       blender=Blender(thing.root))
-    found["overlay"] = os.path.relpath(os.path.join(folder, "relief.jpg"), thing.root).replace(os.sep, "/")
-    return found
 
 
 def Optimize(thing, dry_run=False, **unused):
@@ -529,7 +452,7 @@ def Optimize(thing, dry_run=False, **unused):
     Call(thing, "optimize", [sys.executable, "-I", project.Tool("review-sheet.py"), "--model",
                              thing.PathOf("optimize_model"), "--against", thing.PathOf("matched_model"),
                              "--sheet", thing.PathOf("sheet"), "--out", thing.PathOf("optimize_review")] +
-         ReviewViews(thing), dry_run)
+         ReviewViews(thing, thing.PathOf("bake_model"), dry_run=dry_run), dry_run)
     if not dry_run and os.path.exists(thing.PathOf("bake_stats")):
         with open(thing.PathOf("bake_stats"), encoding="utf-8") as file:
             numbers["full_tris"] = json.load(file).get("tris")
@@ -565,7 +488,7 @@ def Match(thing, dry_run=False, **unused):
     Call(thing, "match", [sys.executable, "-I", project.Tool("review-sheet.py"), "--model",
                           thing.PathOf("match_model"), "--against", thing.PathOf("bake_model"),
                           "--sheet", thing.PathOf("sheet"), "--out", thing.PathOf("match_review")] +
-         ReviewViews(thing), dry_run)
+         ReviewViews(thing, thing.PathOf("bake_model"), dry_run=dry_run), dry_run)
     if not dry_run:
         numbers["joints"] = thing.SetJoints()
     return numbers
@@ -581,44 +504,33 @@ def Bake(thing, dry_run=False, **unused):
     return RunScript(thing, "bake", "bake", "bake_stats", "bake_model", True, dry_run, budget=thing.BakeBudget())
 
 
-# ---- measure: the model's outlines over the sheet's views (measure.py)
-def Measure(thing, dry_run=False, **unused):
-    import measure
-    if dry_run:
-        print("would measure {0} against {1}".format(thing.MeasuredModel(), thing.FileOf("sheet_full")))
-        return {}
-    summary = measure.Measure(thing.MeasuredModel(), thing.PathOf("sheet_full"), thing.data["size"],
-                              thing.data["outline_mm"], out=thing.PathOf("measure_overlay"),
-                              report=thing.PathOf("measure_report"), accepted=thing.data["accepted"],
-                              drawn_threshold=thing.data.get("drawn", measure.DRAWN),
-                              hole_differs=thing.data.get("hole_differs"),
-                              solid=thing.data.get("solid", False), hidden=thing.data.get("hidden_views", []),
-                              layout=thing.data.get("sheet_layout"))
-    views = {view: {"mean_mm": numbers["mean_mm"],
-                    "worst_band_mm": max([band["mean_mm"] for band in numbers["bands"]
-                                          if not measure.Accepted(view, band, thing.data["accepted"])] or [0.0])}
-             for view, numbers in summary["views"].items()}
-    if thing.HasGraph():
-        # The whole's measure is what each node made anew is judged by (combined-modelling.md D5, D6).
-        import recipe
-        recipe.Measured(thing, views, summary["problems"])
-    return {"problems": summary["problems"], "ends": summary["ends"], "views": views}
-
-
 # ---- review: review-sheet.py (beside the pipeline), the sheet's views and each close-up beside the model
-def ReviewViews(thing):
-    """How review-sheet.py renders and lays the object's views, as its arguments.  The measure found which end the
-    sheet calls its left and where the model lies on each view: the five views are rendered from where it judged
-    them and laid where it laid them (a report from before it said where falls back to the ends alone)."""
+def Lay(thing, model):
+    """Where a model lies on the overall sheet's views (sheetviews.Lay), kept as the drafts' check/laid.json for the
+    review to put its pictures there; a sheet whose views cannot be read leaves none, and the review finds them
+    itself."""
+    import sheetviews
+    report = thing.PathOf("laid")
+    if os.path.exists(report):
+        os.remove(report)
+    try:
+        return sheetviews.Lay(model, thing.PathOf("sheet_full"), thing.data["size"], report=report,
+                              blender=Blender(thing.root), drawn_threshold=thing.data.get("drawn", sheetviews.DRAWN),
+                              hole_differs=thing.data.get("hole_differs"), solid=thing.data.get("solid", False),
+                              hidden=thing.data.get("hidden_views", []), layout=thing.data.get("sheet_layout"))
+    except (SystemExit, ValueError, IndexError) as error:
+        print("the model was not laid on the sheet: {0}".format(str(error) or type(error).__name__))
+        return None
+
+
+def ReviewViews(thing, model, again=False, dry_run=False):
+    """How review-sheet.py renders and lays the object's views, as its arguments: from where each view sees the
+    model, and where it lies there (Lay), found once for the review and read again by what is laid after it."""
     views = []
-    if os.path.exists(thing.PathOf("measure_report")):
-        with open(thing.PathOf("measure_report"), encoding="utf-8") as file:
-            report = json.load(file)
-        if report.get("views") and report.get("sheet_size") and \
-                all("laid" in numbers for numbers in report["views"].values()):
-            views = ["--measured", thing.PathOf("measure_report")]
-        elif report.get("ends") == "swapped":
-            views = ["--swap-ends"]
+    if not dry_run and (again or not os.path.exists(thing.PathOf("laid"))):
+        Lay(thing, model)
+    if os.path.exists(thing.PathOf("laid")):
+        views = ["--laid", thing.PathOf("laid")]
     if thing.data.get("kind") == "vehicle":
         views.append("--vehicle")
     if thing.data.get("hidden_views"):
@@ -634,7 +546,8 @@ def Review(thing, dry_run=False, **unused):
     tool = project.Tool("review-sheet.py")
     model = thing.PathOf("bake_model")
     Call(thing, "review", [sys.executable, "-I", tool, "--model", model, "--sheet", thing.PathOf("sheet"),
-                           "--out", thing.PathOf("review")] + ReviewViews(thing), dry_run)
+                           "--out", thing.PathOf("review")] +
+         ReviewViews(thing, model, again=True, dry_run=dry_run), dry_run)
     if thing.IsSet():
         # A set has no close-ups of its own: each part's review holds its own.
         return {"model": thing.FileOf("bake_model"), "parts": thing.Parts()}
@@ -898,5 +811,5 @@ def PlaceCharacter(thing, dry_run):
 
 RUNNERS = {"ideas": Ideas, "look": Look, "sheet": Sheet, "closeups": Closeups, "build": Build, "match": Match,
            "optimize": Optimize,
-           "measure": Measure, "review": Review, "bake": Bake,
+           "review": Review, "bake": Bake,
            "place": Place}

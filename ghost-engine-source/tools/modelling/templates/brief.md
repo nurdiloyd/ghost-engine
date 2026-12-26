@@ -11,11 +11,6 @@ app or in chat.
 
 Where it stands, who uses it, what the player does with it.
 
-## Its size
-
-Its real size in metres, long by deep by high, and what it is sized
-against (a person, a vehicle).
-
 ## What it must have
 
 The parts it cannot be without, and how they work.
