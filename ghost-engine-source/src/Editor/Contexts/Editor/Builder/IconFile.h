@@ -45,6 +45,16 @@ public:
     static bool ReadOrMake(const std::string& path, std::vector<uint8_t>& outIcon, bool& outIsMade,
                            std::string& outReason);
 
+    // A PNG or JPEG picture's pixels. `path` is UTF-8.
+    static bool ReadPicture(const std::string& path, Picture& outPicture, std::string& outReason);
+
+    // Every picture the icon holds that this reads, in the file's order; false
+    // when that is none of them. Make is the way back: an icon of these
+    // pictures as they stand, each square and 256 pixels at the most.
+    static bool ReadPictures(const std::vector<uint8_t>& icon, std::vector<Picture>& outPictures,
+                             std::string& outReason);
+    static std::vector<uint8_t> Make(const std::vector<Picture>& pictures);
+
     // How the icon looks at `size` pixels: its picture of that size, or the
     // next larger one made smaller. False for one kept in a form this does not
     // read (a palette's colours), which Windows shows all the same.

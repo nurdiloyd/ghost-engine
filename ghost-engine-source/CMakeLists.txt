@@ -710,6 +710,11 @@ add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:${PROJECT_NAME}>/${GHOST_RESOURCES_SUBDIR}/ghost-engine-source/assets
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/assets/icons $<TARGET_FILE_DIR:${PROJECT_NAME}>/${GHOST_RESOURCES_SUBDIR}/ghost-engine-source/assets/icons
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts $<TARGET_FILE_DIR:${PROJECT_NAME}>/${GHOST_RESOURCES_SUBDIR}/ghost-engine-source/assets/fonts
+    # What a dev export's icon is marked with (DevRibbon).
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:${PROJECT_NAME}>/${GHOST_RESOURCES_SUBDIR}/ghost-engine-source/assets/export
+    COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/assets/export/dev-ribbon.png
+            ${CMAKE_CURRENT_SOURCE_DIR}/assets/GhostEngine.ico
+            $<TARGET_FILE_DIR:${PROJECT_NAME}>/${GHOST_RESOURCES_SUBDIR}/ghost-engine-source/assets/export/
     COMMAND ${CMAKE_COMMAND} -E rm -rf $<TARGET_FILE_DIR:${PROJECT_NAME}>/${GHOST_RESOURCES_SUBDIR}/${GHOST_PLAYER_DIR_NAME}
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${GHOST_PLAYER_APP_DIR} $<TARGET_FILE_DIR:${PROJECT_NAME}>/${GHOST_RESOURCES_SUBDIR}/${GHOST_PLAYER_DIR_NAME}
     # What New Project writes into a project (Constants::ProjectTemplateDir).

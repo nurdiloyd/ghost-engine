@@ -7,6 +7,7 @@
 
 #include "BendGUI.h"
 #include "Contexts/Contexts.h"
+#include "Contexts/Editor/Builder/DevRibbon.h"
 #include "Contexts/Editor/Builder/ExportRunner.h"
 #include "Contexts/Editor/Tabs/TabService.h"
 #include "Contexts/Editor/Builder/ProjectBuilder.h"
@@ -1212,7 +1213,8 @@ void EditorUIProjectScene::RegisterCommands()
                                 "\"exports\" says what one has of its own: {\"dev\": {\"developerCode\": true "
                                 "(GHOST_DEVELOPMENT_GAME defined), \"agentServer\": true (dev alone: what run_export "
                                 "and an agent need), \"steamAppId\", \"icon\"}, \"prod\": {\"leavesOut\": "
-                                "[paths]}} (BUILD.md, \"Dev and prod\"). "
+                                "[paths]}} (BUILD.md, \"Dev and prod\"). On Windows a dev export's icon has the "
+                                "engine's DEV ribbon, unless \"exports\" gives it an icon of its own. "
                                 "a project the editor builds becomes <project>/export/<title>.app (a folder on "
                                 "Windows; \"<title> <version>\" when the manifest has a \"version\", \" - Dev\" "
                                 "after it for a dev export) — the player, the game's module and the "
@@ -1294,6 +1296,35 @@ void EditorUIProjectScene::RegisterCommands()
             }
             return ProjectUnavailability();
         });
+
+    CommandSpec addDevRibbon;
+    addDevRibbon.name = "add_dev_ribbon";
+    addDevRibbon.description = "Lay the engine's red DEV ribbon across the lower right corner of a picture, as a dev "
+                               "export has it on its icon by itself: for a store's icon or a cover of the game's dev "
+                               "version. Reads a PNG, a JPEG or an .ico and writes `out`, a PNG, or an .ico for an "
+                               ".ico, at the same size.";
+    addDevRibbon.category = "project";
+    addDevRibbon.inputSchema = Schema({{"picture", Property("string", "The picture's absolute path.")},
+                                       {"out", Property("string", "Where to write it, an absolute path. An older file "
+                                                                  "there is replaced.")}},
+                                      {"picture", "out"});
+    add(addDevRibbon, [](const nlohmann::json& args, CommandReply reply)
+    {
+        const std::string picture = args["picture"].get<std::string>();
+        const std::string out = args["out"].get<std::string>();
+        std::string reason;
+        if (!std::filesystem::u8path(picture).is_absolute() || !std::filesystem::u8path(out).is_absolute())
+        {
+            reply.Fail("`picture` and `out` are absolute paths.");
+            return;
+        }
+        if (!DevRibbon::MarkFile(picture, out, reason))
+        {
+            reply.Fail("No ribbon was laid over " + picture + ": " + reason + ".");
+            return;
+        }
+        reply.Succeed("Wrote " + out + " with the DEV ribbon.", {{"path", out}});
+    });
 
     // The Export popup's two exports as the commands that show it say them:
     // whether each can be made and why not, the name it gets and what the

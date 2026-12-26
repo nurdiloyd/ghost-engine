@@ -10,8 +10,6 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <string>
 #include <thread>
 #include <vector>
@@ -70,15 +68,8 @@ namespace
         return what + " (Windows error " + std::to_string(GetLastError()) + ")";
     }
 
-    bool ReadIcon(const std::filesystem::path& iconFile, Icon& icon, std::string& problem)
+    bool ReadIcon(const std::vector<uint8_t>& bytes, Icon& icon, std::string& problem)
     {
-        std::ifstream input(iconFile, std::ios::binary);
-        if (!input.is_open())
-        {
-            problem = "the file is not there";
-            return false;
-        }
-        const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
         std::vector<IconFile::Entry> entries;
         if (!IconFile::ReadEntries(bytes, entries, problem))
         {
@@ -276,11 +267,11 @@ namespace
     }
 }
 
-bool ExecutableResources::SetIcon(const std::filesystem::path& executable, const std::filesystem::path& iconFile,
+bool ExecutableResources::SetIcon(const std::filesystem::path& executable, const std::vector<uint8_t>& iconBytes,
                                   std::string& problem)
 {
     Icon icon;
-    if (!ReadIcon(iconFile, icon, problem))
+    if (!ReadIcon(iconBytes, icon, problem))
     {
         return false;
     }

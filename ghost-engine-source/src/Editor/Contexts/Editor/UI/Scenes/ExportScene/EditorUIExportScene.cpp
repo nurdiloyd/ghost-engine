@@ -10,6 +10,7 @@
 
 #include "BendGUI.h"
 #include "Contexts/Contexts.h"
+#include "Contexts/Editor/Builder/DevRibbon.h"
 #include "Contexts/Editor/Builder/DeveloperTools.h"
 #include "Contexts/Editor/Builder/ExecutableResources.h"
 #include "Contexts/Editor/Builder/ExportSettings.h"
@@ -1615,21 +1616,51 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
                  detailsProblem + ".");
             return;
         }
+        std::vector<uint8_t> icon;
         if (!iconName.empty())
         {
             const std::filesystem::path iconPath = std::filesystem::u8path(iconName).lexically_normal();
             std::string problem = "it is not in the project";
             const bool isInProject = !iconPath.is_absolute() && !iconPath.has_root_name() &&
                                      !iconPath.has_root_directory() && *iconPath.begin() != "..";
-            if (!isInProject ||
-                !ExecutableResources::SetIcon(playerExecutable, std::filesystem::path(project.directory) / iconPath,
-                                              problem))
+            std::string bytes;
+            bool isRead = false;
+            if (isInProject)
+            {
+                problem = "the file is not there";
+                isRead = SaveFiles::Read((std::filesystem::path(project.directory) / iconPath).u8string(), bytes);
+                icon.assign(bytes.begin(), bytes.end());
+            }
+            if (!isRead || !ExecutableResources::SetIcon(playerExecutable, icon, problem))
             {
                 fail("The game's icon, " + iconName + ", could not be used: " + problem + ".");
                 return;
             }
             LogService::Log("[Build] " + playerExecutable.filename().string() + " wears the game's icon, " +
                             iconName + ".");
+        }
+        // The engine marks a dev export's icon, so the two are told apart on
+        // the desktop and in the taskbar; one the project drew for its dev
+        // export goes in as it is. A mark that cannot be made is no reason to
+        // hand over nothing: the game has its icon by now.
+        if (development && !settings.isOwnIcon)
+        {
+            std::string problem;
+            std::string bytes;
+            if (icon.empty() && SaveFiles::Read(DevRibbon::EngineIconFile, bytes))
+            {
+                icon.assign(bytes.begin(), bytes.end());
+            }
+            std::vector<uint8_t> marked;
+            if (DevRibbon::MarkIcon(icon, marked, problem) &&
+                ExecutableResources::SetIcon(playerExecutable, marked, problem))
+            {
+                LogService::Log("[Build] The dev export's icon has the DEV ribbon.");
+            }
+            else
+            {
+                LogService::Log("[Build] The dev export's icon is without the DEV ribbon: " + problem + ".");
+            }
         }
 #else
         // Windows alone writes a program's resources (UpdateResource).
