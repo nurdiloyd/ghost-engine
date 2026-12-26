@@ -14,7 +14,7 @@ import sys
 import time
 
 import project
-from core import Object, PipelineError
+from core import MAKES, Object, PipelineError
 
 IDEA_SIZE, IDEA_ASPECT = "1K", "1:1"          # each candidate look: cheap, many (G82 i); the picked one is the look
 IDEAS_AT_ONCE = 4
@@ -38,7 +38,9 @@ def DrawTool(thing):
 def LogPath(thing, step):
     folder = thing.PathOf("logs")
     os.makedirs(folder, exist_ok=True)
-    return os.path.join(folder, "{0}-{1:02d}.log".format(step, thing.StateOf(step)["runs"]))
+    # The model step's makes are logged by their own names.
+    runs = thing.StateOf("model" if step in MAKES else step)["runs"]
+    return os.path.join(folder, "{0}-{1:02d}.log".format(step, runs))
 
 
 def Call(thing, step, command, dry_run=False, check=True):
@@ -463,20 +465,17 @@ def Review(thing, dry_run=False, angle=None, **unused):
     """The model beside the look (beside.py), and beside the views."""
     tool = project.Tool("review-sheet.py")
     model = thing.PathOf("build_model")
-    numbers = {"model": thing.FileOf("build_model")}
-    numbers["angles"] = BesideLook(thing, model, angle, dry_run)
+    numbers = {"angles": BesideLook(thing, model, angle, dry_run)}
     Call(thing, "review", [sys.executable, "-I", tool, "--model", model, "--sheet", thing.PathOf("sheet"),
                            "--out", thing.PathOf("review")] +
          ReviewViews(thing, model, again=True, dry_run=dry_run), dry_run)
-    if thing.IsSet():
-        numbers["parts"] = thing.Parts()
     return numbers
 
 
 def BesideLook(thing, model, angles, dry_run=False):
-    """The look and the model side by side (review_look), the model turned as its agent says (run review --angle),
+    """The look and the model side by side (review_look), the model turned as its agent says (run model --angle),
     else as it was the last time, else to its front quarter.  Answers the angles."""
-    angles = angles or thing.StateOf("review").get("numbers", {}).get("angles") or [[-35.0, 15.0]]
+    angles = angles or thing.StateOf("model").get("numbers", {}).get("angles") or [[-35.0, 15.0]]
     command = [sys.executable, "-I", project.Tool("beside.py"), "--model", model, "--look", thing.PathOf("look"),
                "--out", thing.PathOf("review_look"), "--blender", Blender(thing.root)]
     for angle in angles:
@@ -721,5 +720,6 @@ def PlaceCharacter(thing, dry_run):
     return {"bytes": os.path.getsize(target), "rigged": said["animated"]}
 
 
+# Each step's tool; the model step's three, by what each makes (core.MAKES).
 RUNNERS = {"brief": Brief, "look": Look, "views": Views, "build": Build, "review": Review,
            "game": Game, "place": Place}

@@ -24,7 +24,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import project  # noqa: E402
-from core import Object, PipelineError, STEP_NAMES, DEFAULT_FILES, Today  # noqa: E402
+from core import Object, PipelineError, MAKES, STEP_NAMES, DEFAULT_FILES, Today  # noqa: E402
 import runners  # noqa: E402
 import spaces  # noqa: E402
 import sheetviews  # noqa: E402
@@ -338,13 +338,15 @@ def Main(argv):
     run = commands.add_parser("run")
     run.add_argument("name")
     run.add_argument("step", choices=STEP_NAMES)
-    run.add_argument("--spend", action="store_true", help="allow the drawing steps (look, views) to draw, which costs")
+    run.add_argument("--spend", action="store_true", help="allow a drawing (the look's, the model's views) to be made, which costs")
     run.add_argument("--dry-run", action="store_true")
     run.add_argument("--count", type=int, help="look: how many ideas to draw (four unless said)")
     run.add_argument("--from", dest="source", help="look: draw each idea as an edit of this idea (idea-NN), the prompt "
                                                    "saying what to change")
+    run.add_argument("--only", choices=list(MAKES), help="model: one of its makes alone: its views (drawn, with --spend), "
+                                                         "its build or its review; the build and the review when left out")
     run.add_argument("--angle", type=float, nargs="+", action="append", metavar="DEGREES",
-                     help="review: where the model is seen from beside the look, turned until it stands as the look "
+                     help="model: where it is seen from beside the look, turned until it stands as the look "
                           "does: yaw from its front toward its own right, pitch up and, when it matters, the distance "
                           "in its half diagonals; one for each figure of the look, from the left; as the last time "
                           "when left out")
@@ -360,8 +362,8 @@ def Main(argv):
     approve.add_argument("--via", choices=["editor", "panel"], help="where the words were given, kept beside them")
     approve.add_argument("--json", action="store_true", help="answer with the step's row and the object's next step")
     Retired(approve)
-    checked = commands.add_parser("check", help="a step the session passes itself once it has looked (views, game): "
-                                                "never one the user passes")
+    checked = commands.add_parser("check", help="a step the session passes itself once it has looked (game): never one "
+                                                "the user passes")
     checked.add_argument("name")
     checked.add_argument("step", choices=STEP_NAMES)
     checked.add_argument("--why", required=True, help="what was looked at and what was seen")
@@ -524,7 +526,7 @@ def Main(argv):
         Prompt(thing, options.which, options.force)
     elif options.command == "run":
         numbers = thing.Run(options.step, runners.RUNNERS, spend=options.spend, dry_run=options.dry_run,
-                            count=options.count, source=options.source, angle=options.angle)
+                            count=options.count, source=options.source, angle=options.angle, only=options.only)
         if options.json:
             ShowStep(Object.Load(options.name, root), options.step, numbers)
         elif not options.dry_run:
@@ -554,7 +556,7 @@ def Main(argv):
         sheet = Image.open(thing.PathOf("sheet_full")).convert("RGB")
         if options.layout:
             thing.data["sheet_layout"] = options.layout
-            thing.Log("views", "layout", layout=options.layout)
+            thing.Log("model", "layout", layout=options.layout)
             thing.Save()
         hidden = thing.data.get("hidden_views", [])
         boxes, _ = sheetviews.SheetViews(sheet, hidden, thing.data.get("sheet_layout"))
