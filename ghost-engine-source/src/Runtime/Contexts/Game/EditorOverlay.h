@@ -35,11 +35,11 @@ public:
     // and the next coarser one taking its place, the X axis red and the Z
     // axis blue, fading out with distance and at grazing angles, and gone
     // before `farPlane`, the one `viewProjection` clips at. Depth-tested
-    // against what the game drew, so the world hides it, and pulled a hair
-    // towards the camera, so a game's own ground at the same height does not
-    // fight it. Writes no depth. Expects the viewport, the scissor and the
-    // depth buffer GameHost::RenderActiveGame has already set, and leaves them
-    // as it found them.
+    // against what the game drew, so the world hides it, and pulled a small
+    // share of its distance towards the camera, so a game's own ground at the
+    // same height does not fight it. Writes no depth. Expects the viewport, the
+    // scissor and the depth buffer GameHost::RenderActiveGame has already set,
+    // and leaves them as it found them.
     void DrawGrid(const glm::mat4& viewProjection, const glm::vec3& cameraEye, const glm::vec3& focusPoint,
                   float farPlane, const SceneViewColors& colors);
 
@@ -98,6 +98,7 @@ private:
     GLint locationGridViewProjection = -1;
     GLint locationGridModel = -1;
     GLint locationGridCameraPosition = -1;
+    GLint locationGridPull = -1;
     GLint locationGridFadeDistance = -1;
     GLint locationGridMinorColor = -1;
     GLint locationGridMajorColor = -1;

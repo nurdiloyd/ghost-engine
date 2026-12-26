@@ -87,11 +87,6 @@ namespace DepthRange
         return IsReversed() ? GL_LEQUAL : GL_GEQUAL;
     }
 
-    float OffsetSign()
-    {
-        return IsReversed() ? -1.0f : 1.0f;
-    }
-
     float EmptyDepth()
     {
         return IsReversed() ? 0.0f : 1.0f;
