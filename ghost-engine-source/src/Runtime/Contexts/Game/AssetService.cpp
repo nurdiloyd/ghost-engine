@@ -31,6 +31,8 @@ namespace
     // another program feels like it landed, rare enough that nothing is stat'ed
     // at frame rate.
     constexpr float kWatchIntervalSeconds = 0.5f;
+    // How a made picture's name begins (SetMadePicture).
+    constexpr const char* kMadePictureStart = "made:";
 
     // How long a frame may spend uploading decoded textures, past the first
     // it always uploads. A 2048 x 2048 image is 16 MB to copy and a mip chain
@@ -836,6 +838,7 @@ void AssetService::CloseProject()
     }
     ReleaseMeshes();
     ReleaseTextures();
+    ReleaseMadePictures();
     // After the game that drew with them has gone (GameHost::Clear unloads it
     // first), so no glyph atlas still holds one.
     loadedFonts.clear();
@@ -884,7 +887,7 @@ bool AssetService::ReadMeshFile(const std::filesystem::path& filePath, const std
 
 bool AssetService::IsLivePictureName(const std::string& assetName)
 {
-    return assetName.rfind("camera:", 0) == 0;
+    return assetName.rfind("camera:", 0) == 0 || assetName.rfind(kMadePictureStart, 0) == 0;
 }
 
 void AssetService::SetLivePicture(const std::string& assetName, GLuint texture)
@@ -895,6 +898,33 @@ void AssetService::SetLivePicture(const std::string& assetName, GLuint texture)
         return;
     }
     livePictures[assetName] = texture;
+}
+
+bool AssetService::SetMadePicture(const std::string& assetName, const TextureLoader::Pixels& pixels)
+{
+    if (assetName.rfind(kMadePictureStart, 0) != 0)
+    {
+        LogService::Error("[AssetService] A made picture's name begins with \"" + std::string(kMadePictureStart) +
+                          "\": " + assetName);
+        return false;
+    }
+    TextureLoader::Texture& texture = madePictures[assetName];
+    if (!TextureLoader::UploadPixels(pixels, assetName, texture))
+    {
+        return false;
+    }
+    livePictures[assetName] = texture.id;
+    return true;
+}
+
+void AssetService::ReleaseMadePictures()
+{
+    for (std::pair<const std::string, TextureLoader::Texture>& entry : madePictures)
+    {
+        livePictures.erase(entry.first);
+        TextureLoader::Release(entry.second);
+    }
+    madePictures.clear();
 }
 
 GLuint AssetService::TextureForName(const std::string& assetName)

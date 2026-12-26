@@ -146,6 +146,13 @@ public:
     // for a live name nobody has set, without looking for a file.
     static bool IsLivePictureName(const std::string& assetName);
     void SetLivePicture(const std::string& assetName, GLuint texture);
+    // A picture a game works out itself as it runs, under a name no file has
+    // either, "made:<anything>": its pixels as Pixels lays them, the bottom
+    // row first, kept here and drawn wherever that name stands until it is
+    // given others or the project closes. Uploaded whole at each call, so it
+    // is called when the picture changes. False, and the picture as it was,
+    // for a name that does not begin so and for pixels that are no image.
+    bool SetMadePicture(const std::string& assetName, const TextureLoader::Pixels& pixels);
 
     // Meshes and textures asked for and not yet in, and those that are.
     size_t MeshesLoading() const;
@@ -238,7 +245,8 @@ private:
     std::vector<std::string> textureNames;
     std::unordered_map<std::string, LoadedMesh> loadedMeshes;
     std::unordered_map<std::string, LoadedTexture> loadedTextures;
-    // The pictures made while the game runs (SetLivePicture), by name.
+    // The pictures made while the game runs (SetLivePicture, SetMadePicture),
+    // by name.
     std::unordered_map<std::string, GLuint> livePictures;
     // Names already complained about, so a missing mesh drawn every frame says
     // so once.
@@ -298,4 +306,9 @@ private:
     // The mesh with no vertices a mesh being read is drawn as, made on the
     // first ask.
     const Mesh* LoadingMesh();
+    // The pictures a game made (SetMadePicture), by name, last for the same
+    // reason; they outlive a change of the textures' largest side, since no
+    // file has them to be loaded again from.
+    std::unordered_map<std::string, TextureLoader::Texture> madePictures;
+    void ReleaseMadePictures();
 };

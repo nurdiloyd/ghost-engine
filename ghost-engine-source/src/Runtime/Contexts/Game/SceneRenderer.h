@@ -623,6 +623,7 @@ private:
         GLint wetShade = -1;
         GLint dropMetres = -1;
         GLint deepShade = -1;
+        GLint strata = -1;
         GLint deep = -1;
         GLint floorRelief = -1;
         GLint floorLight = -1;
@@ -1183,9 +1184,11 @@ private:
     GLuint worldCubeDepth = 0;
     GLuint worldCubeProgram = 0;
     bool hasWorldCubeProgramFailed = false;
-    // A heightfield's ground as the cube draws it: a grid of 129 points a
-    // side over all of it, its heights read on the CPU (Heightfield::
-    // HeightAt), made again every sixty faces, as the sand moves. Not the
+    // A heightfield's ground as the cube draws it: a grid of 113 points a
+    // side over all of it, a quarter of a metre apart round the camera and
+    // wider the further off, its heights read on the CPU (Heightfield::
+    // HeightAt), made again every sixty faces, as the sand moves, and a round
+    // of six after the camera has left its middle. Not the
     // picture's nodes: those drawn through this program stopped NVIDIA's
     // driver, and a face's pixel is a degree and a half.
     struct WorldCubeGround
@@ -1196,10 +1199,13 @@ private:
         GLuint indexBuffer = 0;
         GLsizei indexCount = 0;
         int facesSinceMade = 0;
+        // Where the camera was when it was made.
+        float middleX = 0.0f;
+        float middleZ = 0.0f;
         bool isSeen = false;
     };
     std::vector<WorldCubeGround> worldCubeGrounds;
-    void MakeWorldCubeGround(const Heightfield& heightfield, WorldCubeGround& ground);
+    void MakeWorldCubeGround(const Heightfield& heightfield, const glm::vec3& cameraEye, WorldCubeGround& ground);
 
     // A camera's feed (CameraSpec::feedWidth): the picture a Camera with a
     // feed draws of its own, which a texture or a sprite shows by the name

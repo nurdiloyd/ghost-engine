@@ -441,7 +441,10 @@ centres before it is cut, may say how far the ground changed there (E119:
 `markFullMetres` at 255), and the layer is then drawn under a dry crust
 `deepCrustMetres` thick in a colour of its own beneath, `deepColor` taken up
 to `deepAmount` over `deepFadeMetres`, on its steep faces too, none where it
-is wet; the bare floor under it may stand in relief (E123: `floorReliefMetres`
+is wet, and with its strata: the layers the wind laid it in, `strataMetres`
+thick and up to `strataAmount` lighter or darker, told by the height in the
+world and bent `strataBendMetres`, ruled across a cut's steep faces and
+`strataLevelShare` as strong where it is level; the bare floor under it may stand in relief (E123: `floorReliefMetres`
 deep at most, its height the blue of the floor's metal-roughness map, 1 a
 stone's top at the floor's level): the eye's ray marched through it near the
 camera, out to `floorReliefReachMetres`, the sun's from where it met it
@@ -661,6 +664,15 @@ worked out against where the object is then (writes, then reaches); a
 behaviour's through `entity.animator->reaches` and `->writes`; `reach_joint`,
 `write_joint` and `clear_joints` are their commands, `read_animator` lists them,
 and `game.render.animation` counts them.
+
+## Pictures a game makes
+
+A game that works a picture out itself while it runs (a map, a graph, a film
+of its own) hands its pixels to `AssetService::SetMadePicture` under a name
+that begins `"made:"`, and a SpriteRenderer's `"sprite"` or a MeshRenderer's
+`"texture"` shows it by that name, as a camera's feed is shown by its own. It
+is uploaded whole at each call and kept until it is given others or the
+project closes; until the first call the name is no picture.
 
 ## Camera feeds
 

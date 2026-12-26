@@ -1121,6 +1121,10 @@ uniform float u_groundLayerDropMetres;
 // changed where a mark is whole (w).
 uniform vec3 u_groundLayerDeepShade;
 uniform vec4 u_groundLayerDeep;
+// Its strata: how much lighter or darker one is at the most (x, 0 none), how
+// thick (y) and how far they bend up and down (z), in metres, and how much of
+// them is drawn where a cut is level (w).
+uniform vec4 u_groundLayerStrata;
 // The floor's relief (sands-engine.md E123): how deep its joints are drawn at
 // most, in metres (x, 0 none), out to how far from the camera (y), and how
 // much of its own shadow (z) and of the fill its depth takes (w).
@@ -1338,6 +1342,35 @@ float GroundLayerNoise(vec2 point)
     vec2 blend = within * within * (3.0 - 2.0 * within);
     return mix(mix(GroundLayerHash(cell), GroundLayerHash(cell + ivec2(1, 0)), blend.x),
                mix(GroundLayerHash(cell + ivec2(0, 1)), GroundLayerHash(cell + ivec2(1, 1)), blend.x), blend.y);
+}
+
+// The tone of the layer's strata at a point of the world, -1 to 1: thick ones
+// and ones a third as thick within them, each of one tone up to the next
+// one's edge, which is as soft as a pixel is tall there, and none where one is
+// thinner than a pixel.
+float GroundLayerStrataAt(vec3 place, float heightPerPixel)
+{
+    float bend = u_groundLayerStrata.z * (0.7 * GroundLayerNoise(place.xz * 0.19 + vec2(11.0, 47.0)) +
+                                          0.3 * GroundLayerNoise(place.xz * 0.83 + vec2(5.0, 23.0)));
+    float thickness = max(u_groundLayerStrata.y, 0.0001);
+    float weight = 0.6;
+    float tone = 0.0;
+    for (int size = 0; size < 2; size++)
+    {
+        float perPixel = heightPerPixel / thickness;
+        float shown = weight * (1.0 - smoothstep(0.4, 1.0, perPixel));
+        if (shown > 0.0)
+        {
+            float along = (place.y + bend) / thickness;
+            float own = floor(along);
+            float first = GroundLayerHash(ivec2(int(own), 71 + size));
+            float next = GroundLayerHash(ivec2(int(own) + 1, 71 + size));
+            tone += shown * (2.0 * mix(first, next, smoothstep(1.0 - clamp(perPixel, 0.15, 1.0), 1.0, along - own)) - 1.0);
+        }
+        thickness *= 0.34;
+        weight = 0.4;
+    }
+    return tone;
 }
 
 // What the layer's colour is multiplied by at a point: a fine grain and one
@@ -3778,6 +3811,10 @@ void main()
     // How steep the fine ground is drawn where it is read exactly, banked:
     // its slope's length there, metres a metre (E58's E7b).
     float fineSlope = 0.0;
+    // The point of the drawn ground the pixel is, and how much its height
+    // changes across the pixel: the fine ground's where it is read exactly.
+    vec3 groundPlace = vec3(vWorldPosition.x, vWorldPosition.y - vHeightfieldRise, vWorldPosition.z);
+    float groundRisePerPixel = fwidth(groundPlace.y);
     if (u_heightfield == 1 && u_heightfieldFine == 1)
     {
         vec4 spread = HeightfieldFineWithin(vWorldPosition.xz) *
@@ -3932,6 +3969,9 @@ void main()
             fineBankSlope = (fineExact * (steepness - own) * lying) * fineGround.yz;
             vec2 drawnSlope = steepness * fineGround.yz;
             fineSlope = length(drawnSlope);
+            groundPlace = mix(groundPlace, vec3(there.x, drawn, there.y), fineExact);
+            groundRisePerPixel = mix(groundRisePerPixel,
+                                     dot(abs(drawnSlope), abs(positionPerPixelX.xz) + abs(positionPerPixelY.xz)), fineExact);
             float cut = 1.0;
             if (foot > level)
             {
@@ -4673,12 +4713,31 @@ void main()
         // steep faces too, where the change read between the marks is the
         // wall's own height under the ground as it stood, so a cut's wall is
         // dry at its top. None where it is wet, which is its wet colour then.
+        // A wall is taller than a whole mark says, and is a mark's width or
+        // less across: down a fine ground's steep face the change read counts
+        // for more, so that only the wall's rim is its crust.
         if (u_groundLayerDeep.x > 0.0 && groundChanged > 0.0)
         {
-            float changedMetres = groundChanged * u_groundLayerDeep.w;
+            float changedMetres = groundChanged * u_groundLayerDeep.w * (1.0 + 2.5 * fineSmooth);
             float deep = u_groundLayerDeep.x * smoothstep(u_groundLayerDeep.y, u_groundLayerDeep.y + u_groundLayerDeep.z,
                                                           changedMetres);
             groundSurface *= mix(pow(u_groundLayerDeepShade, vec3(deep)), vec3(1.0), clamp(groundWet, 0.0, 1.0));
+        }
+        // And its strata there, from under its crust: whole on a steep face,
+        // fainter as the cut lies level, and none where it is pressed.
+        if (u_groundLayerStrata.x > 0.0 && groundChanged > 0.0)
+        {
+            float cutShare = smoothstep(0.2, 0.7, groundChanged * (1.0 + 1.5 * fineSmooth)) *
+                             (1.0 - smoothstep(0.0, 0.2, abs(groundPressed)));
+            if (cutShare > 0.0)
+            {
+                float steepness = max(fineSlope, length(surfaceNormal.xz) / max(surfaceNormal.y, 0.05));
+                float strength = u_groundLayerStrata.x * cutShare *
+                                 mix(u_groundLayerStrata.w, 1.0, smoothstep(0.35, 0.9, steepness));
+                // A pale one is greyer and a dark one redder, as sand is.
+                groundSurface *= max(vec3(0.0), 1.0 + strength * GroundLayerStrataAt(groundPlace, groundRisePerPixel) *
+                                                          vec3(0.85, 1.0, 1.2));
+            }
         }
         roughness = mix(roughness, u_groundLayerRoughness, groundWhole);
         metallic = metallic * (1.0 - groundWhole);
@@ -6017,10 +6076,16 @@ void main()
     constexpr int kSkyCubeSide = 64;
     constexpr int kSkyCubeFramesKept = 12;
     constexpr int kSkyCubeLevels = 7;
-    // A ground's grid in the world cube: its points a side, and how many
-    // faces it is drawn before it is made again.
-    constexpr int kWorldCubeGroundPoints = 129;
+    // A ground's grid in the world cube: its points a side, how far apart
+    // they lie round the camera and how much of the way out they widen by,
+    // and how many faces it is drawn before it is made again: sixty, or a
+    // round of them once the camera has moved this far from its middle.
+    constexpr int kWorldCubeGroundPoints = 113;
+    constexpr float kWorldCubeGroundNearMetres = 0.25f;
+    constexpr float kWorldCubeGroundWidening = 3.2f;
     constexpr int kWorldCubeGroundFaces = 60;
+    constexpr int kWorldCubeGroundRound = 6;
+    constexpr float kWorldCubeGroundMovedMetres = 0.75f;
 
     // What a surface reflects of the sky (graphics-quality.md M3): the sky
     // toward where it looks, from the cube, a coarser level the rougher it
@@ -7869,6 +7934,7 @@ void SceneRenderer::EnsureResources()
     groundLayerLocations.wetShade = glGetUniformLocation(shaderProgram, "u_groundLayerWetShade");
     groundLayerLocations.dropMetres = glGetUniformLocation(shaderProgram, "u_groundLayerDropMetres");
     groundLayerLocations.deepShade = glGetUniformLocation(shaderProgram, "u_groundLayerDeepShade");
+    groundLayerLocations.strata = glGetUniformLocation(shaderProgram, "u_groundLayerStrata");
     groundLayerLocations.deep = glGetUniformLocation(shaderProgram, "u_groundLayerDeep");
     groundLayerLocations.floorRelief = glGetUniformLocation(shaderProgram, "u_groundLayerFloorRelief");
     groundLayerLocations.floorLight = glGetUniformLocation(shaderProgram, "u_groundLayerFloorLight");
@@ -12574,6 +12640,8 @@ bool SceneRenderer::UseGroundLayer(const GroundLayer& layer)
     glUniform3fv(groundLayerLocations.deepShade, 1, glm::value_ptr(deepShade));
     glUniform4f(groundLayerLocations.deep, isDeepShown ? spec.deepAmount : 0.0f, spec.deepCrustMetres,
                 spec.deepFadeMetres, spec.markFullMetres);
+    glUniform4f(groundLayerLocations.strata, layer.HasMarks() ? spec.strataAmount : 0.0f, spec.strataMetres,
+                spec.strataBendMetres, spec.strataLevelShare);
     // E123: the floor's relief, how deep, how far, its shadow and its fill.
     glUniform4f(groundLayerLocations.floorRelief, spec.floorReliefMetres, spec.floorReliefReachMetres,
                 spec.floorReliefShadow, spec.floorReliefOcclusion);
@@ -15498,9 +15566,13 @@ void SceneRenderer::UpdateWorldCube(const glm::vec3& cameraEye, const glm::vec3&
             ground->facesSinceMade = kWorldCubeGroundFaces;
         }
         ground->isSeen = true;
-        if (++ground->facesSinceMade >= kWorldCubeGroundFaces)
+        const float movedMetres =
+            std::max(std::abs(cameraEye.x - ground->middleX), std::abs(cameraEye.z - ground->middleZ));
+        ++ground->facesSinceMade;
+        if (ground->facesSinceMade >= kWorldCubeGroundFaces ||
+            (ground->facesSinceMade >= kWorldCubeGroundRound && movedMetres > kWorldCubeGroundMovedMetres))
         {
-            MakeWorldCubeGround(*carried.heightfield, *ground);
+            MakeWorldCubeGround(*carried.heightfield, cameraEye, *ground);
             ground->facesSinceMade = 0;
         }
         if (ground->indexCount == 0)
@@ -15616,22 +15688,44 @@ void SceneRenderer::UpdateWorldCube(const glm::vec3& cameraEye, const glm::vec3&
     }
 }
 
-void SceneRenderer::MakeWorldCubeGround(const Heightfield& heightfield, WorldCubeGround& ground)
+void SceneRenderer::MakeWorldCubeGround(const Heightfield& heightfield, const glm::vec3& cameraEye,
+                                        WorldCubeGround& ground)
 {
     const HeightfieldSpec& spec = heightfield.Spec();
     const int points = kWorldCubeGroundPoints;
-    const float width = static_cast<float>(std::max(spec.samplesX - 1, 1)) * spec.sampleMetres;
-    const float depth = static_cast<float>(std::max(spec.samplesZ - 1, 1)) * spec.sampleMetres;
-    const float stepX = width / static_cast<float>(points - 1);
-    const float stepZ = depth / static_cast<float>(points - 1);
+    // Where the grid's lines lie along one way: close together round the
+    // camera and further apart the further from it, out to the ground's
+    // sides. A wall dug at an arm's length is half of what the camera has
+    // round it; a grid of one step over a whole desert laid a slope of ten
+    // metres there, with the camera under it and every shade near it black.
+    auto linesAlong = [points](float origin, float length, float eye)
+    {
+        const int middle = (points - 1) / 2;
+        const float centre = std::clamp(eye, origin, origin + length);
+        std::vector<float> lines(static_cast<size_t>(points));
+        for (int index = 0; index < points; ++index)
+        {
+            const float share = static_cast<float>(std::abs(index - middle)) / static_cast<float>(middle);
+            const float reach = (index < middle) ? centre - origin : origin + length - centre;
+            const float nearReach = std::min(kWorldCubeGroundNearMetres * static_cast<float>(middle), reach);
+            const float away = nearReach * share + (reach - nearReach) * std::pow(share, kWorldCubeGroundWidening);
+            lines[static_cast<size_t>(index)] = (index < middle) ? centre - away : centre + away;
+        }
+        return lines;
+    };
+    const std::vector<float> linesX = linesAlong(
+        spec.originX, static_cast<float>(std::max(spec.samplesX - 1, 1)) * spec.sampleMetres, cameraEye.x);
+    const std::vector<float> linesZ = linesAlong(
+        spec.originZ, static_cast<float>(std::max(spec.samplesZ - 1, 1)) * spec.sampleMetres, cameraEye.z);
+    ground.middleX = cameraEye.x;
+    ground.middleZ = cameraEye.z;
     std::vector<float> heights(static_cast<size_t>(points) * points);
     for (int row = 0; row < points; ++row)
     {
         for (int column = 0; column < points; ++column)
         {
             heights[static_cast<size_t>(row) * points + column] =
-                heightfield.HeightAt(spec.originX + stepX * static_cast<float>(column),
-                                     spec.originZ + stepZ * static_cast<float>(row));
+                heightfield.HeightAt(linesX[static_cast<size_t>(column)], linesZ[static_cast<size_t>(row)]);
         }
     }
     auto heightOf = [&](int column, int row)
@@ -15640,6 +15734,13 @@ void SceneRenderer::MakeWorldCubeGround(const Heightfield& heightfield, WorldCub
         row = std::clamp(row, 0, points - 1);
         return heights[static_cast<size_t>(row) * points + column];
     };
+    // How far apart the two lines either side of one are.
+    auto across = [points](const std::vector<float>& lines, int index)
+    {
+        return std::max(lines[static_cast<size_t>(std::min(index + 1, points - 1))] -
+                            lines[static_cast<size_t>(std::max(index - 1, 0))],
+                        1e-3f);
+    };
     // A point and its normal across its neighbours, six floats a point.
     std::vector<float> vertices;
     vertices.reserve(static_cast<size_t>(points) * points * 6);
@@ -15647,12 +15748,11 @@ void SceneRenderer::MakeWorldCubeGround(const Heightfield& heightfield, WorldCub
     {
         for (int column = 0; column < points; ++column)
         {
-            float slopeX = (heightOf(column + 1, row) - heightOf(column - 1, row)) / (2.0f * stepX);
-            float slopeZ = (heightOf(column, row + 1) - heightOf(column, row - 1)) / (2.0f * stepZ);
+            float slopeX = (heightOf(column + 1, row) - heightOf(column - 1, row)) / across(linesX, column);
+            float slopeZ = (heightOf(column, row + 1) - heightOf(column, row - 1)) / across(linesZ, row);
             glm::vec3 normal = glm::normalize(glm::vec3(-slopeX, 1.0f, -slopeZ));
-            vertices.insert(vertices.end(), {spec.originX + stepX * static_cast<float>(column), heightOf(column, row),
-                                             spec.originZ + stepZ * static_cast<float>(row), normal.x, normal.y,
-                                             normal.z});
+            vertices.insert(vertices.end(), {linesX[static_cast<size_t>(column)], heightOf(column, row),
+                                             linesZ[static_cast<size_t>(row)], normal.x, normal.y, normal.z});
         }
     }
     std::vector<unsigned int> indices;
