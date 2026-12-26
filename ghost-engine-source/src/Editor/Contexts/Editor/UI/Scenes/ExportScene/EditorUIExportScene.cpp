@@ -1608,7 +1608,8 @@ void EditorUIExportScene::StartModuleExport(const ProjectBuilder::Project& proje
 #ifdef _WIN32
         std::string detailsProblem;
         if (!ExecutableResources::SetDetails(playerExecutable,
-                                             {title.empty() ? bundleName : title, details.version,
+                                             {(title.empty() ? bundleName : title) + (development ? " Dev" : ""),
+                                              details.version,
                                               playerExecutable.filename().u8string(), details.company},
                                              detailsProblem))
         {

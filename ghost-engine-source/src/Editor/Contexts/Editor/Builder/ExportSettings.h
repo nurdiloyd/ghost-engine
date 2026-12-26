@@ -10,9 +10,10 @@
 // What a project puts into each of its two exports, dev and prod, as its
 // manifest says it. The engine makes no difference between the two of its
 // own: a project whose manifest says nothing gets two exports of the same
-// files and the same module, told apart by the dev one's name (" - Dev"), its
-// data folder ("-dev"), the DEV ribbon on its icon (DevRibbon) and the one line
-// in its manifest that names it (WriteManifest).
+// files and the same module, told apart by the dev one's name (" - Dev", and
+// " Dev" after the title of its window), its data folder ("-dev"), the DEV ribbon
+// on its icon (DevRibbon) and the one line in its manifest that names it
+// (WriteManifest).
 //
 // The manifest's "icon", "steamAppId" and "exportLeavesOut" are both exports'.
 // What one of them has of its own is in "exports", each key optional:

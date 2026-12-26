@@ -874,8 +874,12 @@ int main()
     // system picks, never the editor's (drive-exports.md M1).
     AgentServer::UseIdentity("player", title.empty() ? std::string("Ghost Engine Game") : title,
                              manifest.value("id", std::string()));
-    // What a box of the system's is headed, should the start fail.
-    SystemDialog::UseTitle(title);
+    // What the window and the taskbar call it, and what a box of the system's is
+    // headed, should the start fail: a dev export's says so, since it is run
+    // beside the prod one.
+    const std::string shownTitle =
+        (title.empty() ? std::string("Ghost Engine Game") : title) + (isDevelopmentExport ? " Dev" : "");
+    SystemDialog::UseTitle(shownTitle);
 
     // A fault from here on leaves a report in the game's data folder
     // (sands-engine.md E11): before the window and the services are made,
@@ -957,8 +961,7 @@ int main()
         SteamPlatform::Shutdown();
         return 1;
     }
-    windowService->UseWindowForGame(title.empty() ? std::string("Ghost Engine Game") : title,
-                                    Constants::UserDataDir() + "/display.json");
+    windowService->UseWindowForGame(shownTitle, Constants::UserDataDir() + "/display.json");
     // GHOST_MUTED=1: a run nobody listens to, from its first sound on (the
     // splash's), as set_audio_muted mutes one that listens to an agent.
     const char* muted = std::getenv("GHOST_MUTED");
