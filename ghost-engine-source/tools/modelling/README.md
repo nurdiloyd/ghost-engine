@@ -87,7 +87,7 @@ its place step (Sands' G88 f).
 | Step | What it makes | Passes on |
 |---|---|---|
 | design | two makes: **brief**, what the object is, written from the game's documents and the user's answers (`brief.md`, from `templates/brief.md`), every heading of its template answered; **look**, candidate looks drawn from it at 1K, four at a time (`ideas/idea-NN.jpg`, laid as `ideas.jpg`), which costs. The one picked is copied as the look (`look-crop.jpg`), the only reference from here on. A run judges the brief; with `--spend` it draws | **the user's pick** of an idea; a part's, a cut of its set's look, once it is made |
-| model | its **shape**, the same for the whole and for each part: **views**, the look from up to three other sides, those that matter for the object ("The sheet's views", below), one Nano Banana edit of it at 4K, each view cut out of it (`views/<view>.jpg`) and the look itself kept beside them (`views/original.jpg`), which the build and a part's cut read in the look's place; its modelling, of one part or several: of one, **build**, the build script at full detail, the wear baked to colour, normal, ORM, exported (`{drafts}/build/`), a part of several with joints told them (`--match`, below); of several, each part's own shape, and **assemble**, those put together. Then **prepare**, the model the game draws (`{drafts}/optimize/`): the full model as it is, or, when `object.json`'s `"budget"` asks for one of so many triangles, the build script again with `--budget`, its maps baked from the full model; and that model rigged and animated, where the object needs it ("A model rigged", below). A set's prepare is its parts', each made for the game once the whole has been put together, and a rig of it whole. A run makes what costs nothing; with `--spend` it draws the views | **the user's words**, once its files are made; a part's, once they are |
+| model | its **shape**, the same for the whole and for each part: its modelling, of one part or several. Of one, **views**, the look from up to three other sides, those that matter for the object ("The sheet's views", below), one Nano Banana edit of it at 4K, each view cut out of it (`views/<view>.jpg`) and the look itself kept beside them (`views/original.jpg`), which the build reads in the look's place; then **build**, the build script at full detail, the wear baked to colour, normal, ORM, exported (`{drafts}/build/`), a part of several with joints told them (`--match`, below). Of several, each part's own shape, no views drawn of the whole, and **assemble**, those put together. Then **prepare**, the model the game draws (`{drafts}/optimize/`): the full model as it is, or, when `object.json`'s `"budget"` asks for one of so many triangles, the build script again with `--budget`, its maps baked from the full model; and that model rigged and animated, where the object needs it ("A model rigged", below). A set's prepare is its parts', each made for the game once the whole has been put together, and a rig of it whole. A run makes what costs nothing; with `--spend` it draws the views | **the user's words**, once its files are made; a part's, once they are |
 | place | the game's model copied into the project's models, finished, or its rigged one | **the user's words**; a part's, once it is made |
 
 The user is asked three times: for the design, for the model, and for the
@@ -305,16 +305,19 @@ object while one runs is refused.
 
 ## Parts
 
-Every model is made of parts, and only how many is decided. Of one, the
-object is that part, and is built. Of several (G82 k) it is a **set**:
+Every model is made of parts, and only how many is decided, from the
+look, before anything is drawn of it. Of one, the
+object is that part: its views are drawn and it is built. Of several (G82 k) it is a **set**:
 each part is an object whose look is a box cut from the set's look, its
 brief the set's (`pipeline.py part <set> <name> --cut ...`, or a box
 dragged over the look in the design step's card), and it stands under it
 in the list.
 
-A model's shape is its views, its modelling and its parts put together
-(`core.SHAPE`). The modelling of an object of several parts is the shape
-of each of them, so a part may be of several parts itself, as deep as
+A model's shape is its modelling and its parts put together
+(`core.SHAPE`). The modelling of an object of one part is its views and
+its build; that of an object of several is the shape
+of each of them, and no views are drawn of the whole (one passed on views
+drawn of it before it had parts keeps them until it is made again). So a part may be of several parts itself, as deep as
 needed: `run <set> model` goes down through every part that does not
 stand, builds it, and puts each set together on the way up
 (`ShapeParts`). What costs is not drawn on the way: it tells which

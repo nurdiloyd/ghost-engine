@@ -1121,7 +1121,7 @@ nlohmann::json EditorUIProjectScene::ModellingStepPicture(const nlohmann::json& 
     };
     static const std::map<std::string, std::vector<std::string>> keys = {
         {"design", {"look"}},
-        {"model", {"sheet"}}};
+        {"model", {"sheet", "original"}}};
     // Each step's own picture, the first of its keys whose file is there.
     auto found = keys.find(stepName);
     if (found == keys.end())
