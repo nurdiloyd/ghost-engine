@@ -525,11 +525,12 @@ difference between them of its own. A project that says nothing gets the same
 files and the same module twice, the developers' code in neither, told apart by
 four things alone:
 
-- the dev one's name ends in ` - Dev`, so both stand side by side in `export/`;
+- the dev one's name ends in ` - Dev`, so both stand side by side in `export/`,
+  and its window, the taskbar and the Task Manager call it `<title> Dev`;
 - the dev one keeps its data in a folder ending in `-dev`
   (`%LOCALAPPDATA%\desert-sweepers-dev`), so it never touches a player's saves;
 - the dev one's `Resources/project/project.json` has a line more,
-  `"exportKind": "dev"`, which its player names that folder by;
+  `"exportKind": "dev"`, which its player names that folder and its window by;
 - the dev one's icon has a red DEV ribbon across its lower right corner, which
   the engine lays over the game's icon, or over its own for a game that names
   none (`Builder/DevRibbon`, its drawing `assets/export/dev-ribbon.png`). It is
