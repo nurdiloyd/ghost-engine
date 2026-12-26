@@ -665,6 +665,15 @@ behaviour's through `entity.animator->reaches` and `->writes`; `reach_joint`,
 `write_joint` and `clear_joints` are their commands, `read_animator` lists them,
 and `game.render.animation` counts them.
 
+## Pictures a game makes
+
+A game that works a picture out itself while it runs (a map, a graph, a film
+of its own) hands its pixels to `AssetService::SetMadePicture` under a name
+that begins `"made:"`, and a SpriteRenderer's `"sprite"` or a MeshRenderer's
+`"texture"` shows it by that name, as a camera's feed is shown by its own. It
+is uploaded whole at each call and kept until it is given others or the
+project closes; until the first call the name is no picture.
+
 ## Camera feeds
 
 A Camera with a `"feedWidth"` and a `"feedHeight"` above zero (pixels, each at
