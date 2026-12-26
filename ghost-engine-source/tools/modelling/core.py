@@ -7,14 +7,14 @@ in order, each with its outputs, its numbers and how it passed.
     design    what the object is, written from the game's documents and     passes on the user's pick
               the user's answers (brief); and candidate looks drawn from
               it, the one the user picks what the model is made to (look)
-    model     its shape: the look from up to three other sides, those        passes on the user's words
-              that matter for the object, drawn from it (views); its
-              modelling, of however many parts it is made: one, the
-              build script run at full detail, its maps baked (build),
-              or several, each through this same shape; and those put
-              together (assemble).  Then the model the game draws, the
-              full one or one cut to the triangles its agent asked
-              for, rigged and animated where it needs it (prepare)
+    model     its shape: its modelling, of however many parts it is made:    passes on the user's words
+              one, the look from up to three other sides, those that
+              matter for it, drawn from it (views), and the build script
+              run at full detail, its maps baked (build); or several,
+              each through this same shape; and those put together
+              (assemble).  Then the model the game draws, the full one
+              or one cut to the triangles its agent asked for, rigged
+              and animated where it needs it (prepare)
     place     the model in the game                                         passes on the user's words
 
 The user's word is asked three times, once a step.  Every model is made of parts: one is the object itself, and
@@ -86,8 +86,9 @@ MAKES = {
                     "the model the game draws: the full one itself, or one cut to the triangles object.json's "
                     "\"budget\" asks for, rigged and animated by the project's rig where it needs it"),
 }
-# What a model's shape is made of, the whole's and each part's alike: its views, its modelling, its parts put together.
-# The modelling of an object of several parts is the shape of each of them.
+# What a model's shape is made of, the whole's and each part's alike: its modelling, its parts put together.  Of one
+# part it is modelled from views drawn of it; the modelling of an object of several is the shape of each of them, and
+# no views are drawn of the whole.
 SHAPE = ("views", "build", "assemble")
 # The makes a paid model draws: run only when the user has allowed it.
 DRAWN = ("look", "views")
@@ -630,11 +631,15 @@ class Object:
 
     # ---- what a step is made of
     def Makes(self, step):
-        """What one of the object's steps makes, in order.  A part has its set's brief; an object of one part is built,
-        one of several is its parts put together, each through its own shape first, and then prepared for the game:
-        its game model is theirs."""
+        """What one of the object's steps makes, in order.  A part has its set's brief; an object of one part is built
+        from its views, one of several is its parts put together, each through its own shape first, and then prepared
+        for the game: its game model is theirs.  What passed on views drawn of the whole before it had parts keeps
+        them until it is made again."""
         none = {"brief"} if self.SetsDesign() else set()
         none |= {"build"} if self.IsSet() else {"assemble"}
+        state = self.data["steps"]["model"]
+        if self.IsSet() and not (state["status"] == "passed" and "views" in state.get("made", {})):
+            none.add("views")
         return [name for name, make in MAKES.items() if make.step == step and name not in none]
 
     def IsDrawn(self, make):
@@ -1192,7 +1197,9 @@ class Object:
         state, dry_run = self.StateOf(name), options.get("dry_run")
         wanted = [make for make in makes if self.IsDrawn(make) == bool(spend)]
         if not wanted:
-            raise PipelineError("{0}'s {1} draws nothing: run it without --spend".format(self.name, name))
+            raise PipelineError("{0}'s {1} draws nothing: {2}".format(
+                self.name, name, "the views are its parts', drawn by each one's own run ({0})".format(
+                    ", ".join(self.Parts())) if self.IsSet() and name == "model" else "run it without --spend"))
         again, ran = bool(spend) or not self.Unmade(wanted), []
         for make in wanted:
             if not again and not self.Unmade([make]):

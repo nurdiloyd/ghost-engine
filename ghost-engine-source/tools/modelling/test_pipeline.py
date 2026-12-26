@@ -641,7 +641,7 @@ class SetTests(unittest.TestCase):
                          (["views", "build", "prepare"], (MAKES["build"].inputs, MAKES["build"].outputs)))
         self.Part()
         whole = Object.Load("yard", self.root)
-        self.assertEqual((whole.Steps(), whole.Makes("model")), (["design", "model", "place"], ["views", "assemble", "prepare"]))
+        self.assertEqual((whole.Steps(), whole.Makes("model")), (["design", "model", "place"], ["assemble", "prepare"]))
         self.assertEqual(whole.MadeOf("assemble")[0], ["assembly", "part:yard_shed:assembled_model"])
         self.assertEqual(Object.Load("yard_shed", self.root).Makes("model"), ["views", "build", "prepare"])
         with self.assertRaises(PipelineError):
@@ -655,6 +655,43 @@ class SetTests(unittest.TestCase):
         whole = Object.Load("yard", self.root)
         self.assertEqual(whole.InputsOf(STEPS[STEP_NAMES.index("place")])[-1], "rigged")
         self.assertFalse(Object.Load("yard_shed", self.root).IsRigged())
+
+    def test_views_are_drawn_of_what_is_built_once_its_parts_are_known(self):
+        tools = FakeTools()
+        # One part, itself: its own views are drawn, and it is built from them.
+        whole = Object.Load("yard", self.root)
+        self.assertEqual((whole.IsDrawn("views"), whole.Makes("model")[:2]), (True, ["views", "build"]))
+        # Of several, none are drawn of the whole: each part's own are.
+        self.Part()
+        whole = Object.Load("yard", self.root)
+        self.assertNotIn("views", whole.Makes("model"))
+        with self.assertRaises(PipelineError) as refused:
+            whole.Run("model", tools.Runners(), spend=True)
+        self.assertIn("the views are its parts', drawn by each one's own run (yard_shed)", str(refused.exception))
+        self.Drawn("yard_shed", tools)
+        Object.Load("yard", self.root).Run("model", tools.Runners())
+        self.assertEqual(tools.calls, ["views", "build", "assemble", "prepare"])
+        # The look it is made to is shown beside the model the user passes.
+        import spaces
+        whole = Object.Load("yard", self.root)
+        files = {file["key"]: file for file in spaces.Detail(whole)["steps"][1]["files"]}
+        self.assertEqual((files["original"]["path"], files["original"]["exists"], files["original"]["role"]),
+                         (whole.FileOf("look"), True, "input"))
+        whole.Approve("model", "olur")
+        # One passed on views drawn of it before it had parts stands on them, until it is made again.
+        whole = Object.Load("yard", self.root)
+        tools.Views(whole)
+        state = whole.StateOf("model")
+        state["made"]["views"] = {}
+        whole.Pass("model", by="user", words="olur")
+        whole = Object.Load("yard", self.root)
+        self.assertEqual((whole.Condition("model")[0], whole.Makes("model")[0]), ("passed", "views"))
+        Write(self.root, Object.Load("yard_shed", self.root).FileOf("script"), "mended")
+        Object.Load("yard", self.root).Run("model", tools.Runners())
+        whole = Object.Load("yard", self.root)
+        self.assertEqual((whole.Condition("model")[0], whole.Makes("model")), ("pending", ["assemble", "prepare"]))
+        whole.Approve("model", "yine olur")
+        self.assertEqual(Object.Load("yard", self.root).Condition("model")[0], "passed")
 
     def test_a_parts_design_is_its_sets(self):
         self.Part()
@@ -716,7 +753,6 @@ class SetTests(unittest.TestCase):
         Object.CreatePart("yard", "yard_gate", "the yard's gate", (0, 0, 100, 100), (2.0, 0.2, 2.0), 1000, root=self.root)
         for part in ("yard_shed", "yard_gate"):
             Object.Load(part, self.root).Run("design", self.runners)
-        self.Through("yard", "views", tools)
         whole = Object.Load("yard", self.root)
         with self.assertRaises(PipelineError) as refused:
             whole.Run("model", tools.Runners())
@@ -757,7 +793,6 @@ class SetTests(unittest.TestCase):
         tools = FakeTools()
         self.Part()
         Object.Load("yard_shed", self.root).Run("design", self.runners)
-        self.Through("yard", "views", tools)
         self.Through("yard_shed", "views", tools)
         # A part is built, and its game's model waits until the whole has been put together.
         self.Through("yard_shed", "build", tools, first="build")
@@ -808,7 +843,6 @@ class SetTests(unittest.TestCase):
     def test_a_models_modelling_is_the_same_shape_again_for_each_of_its_parts(self):
         tools = FakeTools()
         self.Part()
-        self.Through("yard", "views", tools)
         self.Drawn("yard_shed", tools)
         # The shed is of two parts itself, cut from its own look: a door, and its walls, which stand twice.
         for name, cut in (("yard_shed_door", (0, 0, 40, 100)), ("yard_shed_wall", (40, 0, 100, 100))):
@@ -816,7 +850,7 @@ class SetTests(unittest.TestCase):
             self.Drawn(name, tools)
         shed = Object.Load("yard_shed", self.root)
         self.assertEqual((shed.IsSet(), shed.Makes("model"), shed.Gate("model"), shed.Top().name),
-                         (True, ["views", "assemble", "prepare"], "numbers", "yard"))
+                         (True, ["assemble", "prepare"], "numbers", "yard"))
         shed.PlacePart("yard_shed_wall", (0.0, 1.0, 0.0))
         shed.PlacePart("yard_shed_wall", (0.0, -1.0, 0.0), 180, again=True)
         whole = Object.Load("yard", self.root)
@@ -880,10 +914,9 @@ class SetTests(unittest.TestCase):
         whole.data["character"] = {"animated": "art/yard/animated.glb"}
         whole.Save()
         Object.Load("yard_shed", self.root).Run("design", self.runners)
-        self.Through("yard", "views", tools)
         self.Through("yard_shed", "build", tools)
         self.assertEqual((Object.Load("yard", self.root).Makes("model"), whole.MadeOf("prepare")),
-                         (["views", "assemble", "prepare"], (["build_model"], ["rigged"])))
+                         (["assemble", "prepare"], (["build_model"], ["rigged"])))
         self.assertNotIn("rigged", Object.Load("yard_shed", self.root).MadeOf("prepare")[1])
         Write(self.root, whole.FileOf("rigged"), "rigged")
         self.Through("yard", "prepare", tools, first="assemble")
@@ -936,7 +969,6 @@ class SetTests(unittest.TestCase):
                           root=self.root)
         for part in ("yard_shed", "yard_gate"):
             Object.Load(part, self.root).Run("design", self.runners)
-        self.Through("yard", "views", tools)
         self.Through("yard_shed", "build", tools)
         self.Through("yard_gate", "build", tools)
         whole = Object.Load("yard", self.root)
@@ -1065,7 +1097,6 @@ class SetTests(unittest.TestCase):
         whole = Object.Load("yard", self.root)
         whole.PlacePart("yard_shed", (4.0, 1.0, 0.0), 90)
         self.Joined(joints)
-        self.Through("yard", "views", tools)
         self.Through("yard_shed", "views", tools)
         return Object.Load("yard_shed", self.root)
 

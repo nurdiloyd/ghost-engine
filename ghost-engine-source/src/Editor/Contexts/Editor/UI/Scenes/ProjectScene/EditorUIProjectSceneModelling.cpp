@@ -3553,8 +3553,9 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
         bool isDrawing = stepName == "design" && gate == "user" && !step.value("free", false);
         if (stepName == "model")
         {
-            // Its views are drawn first, which costs; its Run builds it.
-            isDrawing = true;
+            // Its views are drawn first, which costs; its Run builds it. One
+            // of several parts has none drawn of it: its Run is its parts'.
+            isDrawing = detail.value("part_rows", nlohmann::json::array()).empty();
             for (const nlohmann::json& file : step.value("files", nlohmann::json::array()))
             {
                 if (StringOf(file, "key") == "sheet" && file.value("exists", false))
@@ -3574,9 +3575,11 @@ void EditorUIProjectScene::LayOutModellingDetail(float textX, float textWidth)
         }
         else if (isDrawing && condition != "passed")
         {
-            wrapped(stepName == "model" ? "Its views are drawn first, with a paid model: Claude draws them, once you say "
-                                          "so in chat."
-                                        : "It draws with a paid model: Claude runs it, once you say so in chat.",
+            wrapped(stepName != "model" ? "It draws with a paid model: Claude runs it, once you say so in chat."
+                    : gate == "user" ? "How many parts it is made of comes first: say it in chat. Then its views are "
+                                       "drawn, with a paid model, once you say so."
+                                     : "Its views are drawn first, with a paid model: Claude draws them, once you say "
+                                       "so in chat.",
                     textX, textWidth, smallScale, Theme::TextGray);
         }
         if (gate == "user")

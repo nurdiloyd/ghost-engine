@@ -49,13 +49,16 @@ def Detail(thing, jobs=None):
         keys = list(thing.OutputsOf(step))
         keys += [key for key in thing.InputsOf(step)
                  if key in ("look", "sheet", "build_model", "game_model") and key not in keys]
+        if step.name == "model" and "original" not in keys:
+            # No views are drawn of an object of several parts: the look it is made to is shown with it all the same.
+            keys.append("original")
         made = len(thing.OutputsOf(step))
         for index, key in enumerate(keys):
             path = thing.PathOf(key)
             exists = os.path.isfile(path)
             files.append({"key": key, "path": thing.FileOf(key), "kind": Kind(path), "exists": exists,
                           "version": int(os.path.getmtime(path)) if exists else 0,
-                          "role": "input" if index >= made and key in ("look", "sheet", "build_model",
+                          "role": "input" if index >= made and key in ("look", "original", "sheet", "build_model",
                                                                                    "game_model") else "output"})
         row["files"] = files
         if row["step"] == "design" and row["gate"] == "user":
