@@ -1762,6 +1762,8 @@ private:
         glm::mat4 view = glm::mat4(1.0f);
         glm::mat4 projection = glm::mat4(1.0f);
         glm::vec3 sunDirection = glm::vec3(0.0f, 1.0f, 0.0f);
+        // What the picture takes of the light, the sky cube's too.
+        float exposure = 1.0f;
         float level = 0.0f;
         glm::vec3 deepColor = glm::vec3(0.0f);
         glm::vec3 shallowColor = glm::vec3(0.0f);
@@ -1874,6 +1876,10 @@ private:
     bool hasMirageProgramFailed = false;
     GLuint seaProgram = 0;
     bool hasSeaProgramFailed = false;
+    // The sky's light the sea takes, a pixel for each place it is read at.
+    GLuint seaSkyProgram = 0;
+    GLuint seaSkyTexture = 0;
+    GLuint seaSkyFramebuffer = 0;
     GLuint postVertexArray = 0;
     GLuint postColorTexture = 0;
     GLuint postColorFramebuffer = 0;
