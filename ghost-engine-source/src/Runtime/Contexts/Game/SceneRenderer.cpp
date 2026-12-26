@@ -6086,6 +6086,11 @@ void main()
     constexpr int kWorldCubeGroundFaces = 60;
     constexpr int kWorldCubeGroundRound = 6;
     constexpr float kWorldCubeGroundMovedMetres = 0.75f;
+    // A plane in the world cube, the sea or a level ground: how far out from
+    // the camera it goes, inside the cube's far plane, and how far under a
+    // camera that is at it or below it it is laid, past the cube's near one.
+    constexpr float kWorldCubePlaneMetres = 29000.0f;
+    constexpr float kWorldCubePlaneUnderMetres = 0.5f;
 
     // What a surface reflects of the sky (graphics-quality.md M3): the sky
     // toward where it looks, from the cube, a coarser level the rougher it
@@ -6189,7 +6194,8 @@ void main()
 
     // Lit as the object program lights a surface, its sun and its fill, and
     // hazed and tinted over distance as it is, in light before the camera's
-    // exposure over the fill's strength, as the sky cube holds its light.
+    // exposure over the fill's strength, as the sky cube holds its light; the
+    // sea as its own pass lights it (kSeaShader), and hazed as it is.
     const char* kWorldCubeFragmentShader = R"GLSL(
 in vec3 vWorldPosition;
 in vec3 vNormal;
@@ -6212,11 +6218,33 @@ uniform vec3 u_distanceTint;
 uniform float u_distanceTintAmount;
 uniform float u_distanceTintStart;
 uniform float u_distanceTintDistance;
+// The sea, drawn after everything else: the sky it mirrors, off the sky's own
+// cube, and how much of what lies under it it covers.
+uniform int u_isSea;
+uniform samplerCube u_sky;
+uniform vec3 u_seaDeep;
+uniform float u_seaReflection;
+uniform float u_seaShare;
 vec3 DecodeSrgb(vec3 encoded)
 {
     vec3 toe = encoded / 12.92;
     vec3 curve = pow((encoded + 0.055) / 1.055, vec3(2.4));
     return mix(curve, toe, vec3(lessThanEqual(encoded, vec3(0.04045))));
+}
+// The water along a ray from the eye, as the picture's is on the mean over its
+// waves, since a face's pixel is a degree and a half: the deep's colour, a
+// share of the light the sky gives over the horizon, and over it the sky the
+// water mirrors. A wave turns some of its faces to the eye however low it is
+// seen, so the mirrored share rises toward the horizon by a cube where still
+// water's is Schlick's fifth power, and stops short of all of it.
+vec3 SeaLight(vec3 ray)
+{
+    vec3 horizon = textureLod(u_sky, vec3(1.0, 0.1, 0.0), 2.0).rgb + textureLod(u_sky, vec3(-1.0, 0.1, 0.0), 2.0).rgb +
+                   textureLod(u_sky, vec3(0.0, 0.1, 1.0), 2.0).rgb + textureLod(u_sky, vec3(0.0, 0.1, -1.0), 2.0).rgb;
+    float skyLight = dot(0.25 * horizon, vec3(0.2126, 0.7152, 0.0722));
+    vec3 mirrored = textureLod(u_sky, vec3(ray.x, max(-ray.y, 0.1), ray.z), 1.0).rgb;
+    float facing = max(-ray.y, 0.18);
+    return mix(u_seaDeep * skyLight, mirrored, u_seaReflection * (0.02 + 0.98 * pow(1.0 - facing, 3.0)));
 }
 void main()
 {
@@ -6231,7 +6259,13 @@ void main()
     float sun = max(dot(normal, u_sunDirection), 0.0) * TerrainSunVisibility(vWorldPosition);
     vec3 lit = surface * (u_sunLight * sun + u_ambient);
     float distance = length(vWorldPosition - u_eye);
-    if (u_hasDistanceTint == 1)
+    if (u_isSea == 1)
+    {
+        // The sky's light given back, so held against the sky's as it is seen,
+        // whatever the fill's strength makes of the two.
+        lit = u_fillStrength * SeaLight(normalize(vWorldPosition - u_eye));
+    }
+    else if (u_hasDistanceTint == 1)
     {
         float past = max(distance - u_distanceTintStart, 0.0);
         lit = lit * mix(vec3(1.0), u_distanceTint, u_distanceTintAmount * (1.0 - exp(-past / u_distanceTintDistance)));
@@ -6245,7 +6279,7 @@ void main()
     {
         lit = ThroughAir(lit, normalize(vWorldPosition - u_eye), AirTaken(u_eye, vWorldPosition));
     }
-    FragColor = vec4(lit / max(u_fillStrength, 1e-3), 1.0);
+    FragColor = vec4(lit / max(u_fillStrength, 1e-3), (u_isSea == 1) ? u_seaShare : 1.0);
 }
 )GLSL";
     constexpr int kMetallicRoughnessMapUnit = 9;
@@ -8856,8 +8890,8 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
     terrainShadow.Use(shaderProgram, kTerrainShadowUnit, hasTerrainShadow && !isTraced);
     dustShadow.Use(shaderProgram, kDustShadowUnit, hasDustShadow && !isTraced);
     glUniform1i(glGetUniformLocation(shaderProgram, "u_hasSkyCube"), (hasSkyCube && !isTraced) ? 1 : 0);
-    glUniform1i(glGetUniformLocation(shaderProgram, "u_skyCubeHasGround"),
-                (isWorldInCube && worldCubeHasGround) ? 1 : 0);
+    // With the world in it the cube always holds ground (UpdateWorldCube).
+    glUniform1i(glGetUniformLocation(shaderProgram, "u_skyCubeHasGround"), isWorldInCube ? 1 : 0);
     glUniform1i(glGetUniformLocation(shaderProgram, "u_cubeFill"), debug.cubeFill ? 1 : 0);
     glUniform1f(glGetUniformLocation(shaderProgram, "u_weathering"), style.weatheringAmount);
     glUniform1f(glGetUniformLocation(shaderProgram, "u_coat"), style.coatAmount);
@@ -9448,24 +9482,13 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
     }
     // The sea (sands-engine.md E90 b): after the mirage, over what it
     // mirrored where the sea lies, and before what is seen through.
-    if (!isTraced && view == GameView::Game && environment.hasSea && std::isfinite(environment.seaLevel) &&
-        std::isfinite(environment.seaPhase))
+    SeaFrame sea;
+    if (!isTraced && view == GameView::Game && ReadSea(environment, sea))
     {
         RenderTiming::Pass seaPass("sea");
-        SeaFrame sea;
         sea.view = viewMatrix;
         sea.projection = projection;
         sea.sunDirection = light.sunDirection;
-        sea.level = environment.seaLevel;
-        sea.deepColor = glm::max(environment.seaDeepColor, glm::vec3(0.0f));
-        sea.shallowColor = glm::max(environment.seaShallowColor, glm::vec3(0.0f));
-        sea.clearMetres = std::max(environment.seaClearMetres, 0.01f);
-        sea.foamMetres = std::max(environment.seaFoamMetres, 0.0f);
-        sea.waveMetres = std::max(environment.seaWaveMetres, 0.1f);
-        sea.phase = static_cast<float>(std::fmod(static_cast<double>(environment.seaPhase), 3600.0));
-        sea.glitter = std::isfinite(environment.seaGlitter) ? std::max(environment.seaGlitter, 0.0f) : 0.0f;
-        sea.reflection =
-            std::isfinite(environment.seaReflection) ? std::clamp(environment.seaReflection, 0.0f, 1.0f) : 0.8f;
         // The haze as the frame has it: none while the air is on (E89).
         if (frameHazeAndClouds.hasHaze)
         {
@@ -15336,6 +15359,21 @@ void SceneRenderer::UpdateSkyCube(const glm::vec3& sunDirection, int toneMapping
     }
 }
 
+float SceneRenderer::SeaShareUnder(const SeaFrame& sea, const glm::vec3& cameraEye) const
+{
+    // The water over each heightfield's ground, past its sides the ground it
+    // draws there or its side's own, and what the picture's sea leaves to be
+    // seen through so much of it (kSeaShader).
+    const float surface = std::min(sea.level, cameraEye.y);
+    float share = 1.0f;
+    for (const PlacedHeightfield& placed : placedHeightfields)
+    {
+        const float water = std::max(surface - placed.heightfield->HeightAt(cameraEye.x, cameraEye.z), 0.0f);
+        share = std::min(share, 1.0f - std::exp(-water * 1.1f / sea.clearMetres));
+    }
+    return share;
+}
+
 void SceneRenderer::UpdateWorldCube(const glm::vec3& cameraEye, const glm::vec3& sunDirection,
                                     const glm::vec3& sunLight, const glm::vec3& ambient, float fillStrength,
                                     bool hasTerrainShadow)
@@ -15359,6 +15397,7 @@ void SceneRenderer::UpdateWorldCube(const glm::vec3& cameraEye, const glm::vec3&
         }
         glUseProgram(worldCubeProgram);
         glUniform1i(glGetUniformLocation(worldCubeProgram, "u_texture"), 0);
+        glUniform1i(glGetUniformLocation(worldCubeProgram, "u_sky"), kSkyCubeUnit);
     }
     if (worldCubeTexture == 0)
     {
@@ -15465,6 +15504,9 @@ void SceneRenderer::UpdateWorldCube(const glm::vec3& cameraEye, const glm::vec3&
     glUniform1f(locationOf("u_distanceTintDistance"), std::max(air.distanceTintDistance, 1e-3f));
     UseAirIn(worldCubeProgram);
     terrainShadow.Use(worldCubeProgram, kTerrainShadowUnit, hasTerrainShadow);
+    glUniform1i(locationOf("u_isSea"), 0);
+    glActiveTexture(GL_TEXTURE0 + kSkyCubeUnit);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, skyCubeTexture);
     glActiveTexture(GL_TEXTURE0);
 
     AssetService* assets = Contexts::Get<AssetService>();
@@ -15532,10 +15574,32 @@ void SceneRenderer::UpdateWorldCube(const glm::vec3& cameraEye, const glm::vec3&
         }
     };
 
-    // Whether anything of the world is drawn into this face: the face under
-    // the camera with anything in it is the cube's ground, read under the
-    // horizon then (SkyLight's ReflectedLight).
-    bool hasDrawnAny = false;
+    // A plane without end at a height, or under a camera that is not over it.
+    auto planeAt = [&cameraEye](float height)
+    {
+        const float laid = std::min(height, cameraEye.y - kWorldCubePlaneUnderMetres);
+        glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(cameraEye.x, laid, cameraEye.z));
+        return glm::scale(model, glm::vec3(kWorldCubePlaneMetres, 1.0f, kWorldCubePlaneMetres));
+    };
+    const EnvironmentSpec& environment = scene.AuthoredScene().environment;
+    SeaFrame sea;
+    const bool hasSea = ReadSea(environment, sea);
+    // The cube always holds ground, and is read under the horizon and gives
+    // the fill whatever the camera is over: told by whether anything was
+    // drawn under it, a bird passing there changed the light of all that
+    // stands in one frame. A world with neither a heightfield nor a sea
+    // stands on level ground at 0 of the colour its light names for the
+    // ground (bounceColor), behind everything else drawn here; one that
+    // names none on the sky's own, which the picture shows under its horizon
+    // and the face holds already.
+    glm::vec3 groundColor(1.0f);
+    if (placedHeightfields.empty() && !hasSea && !environment.bounceColorHex.empty() &&
+        ParseHexColor(environment.bounceColorHex, groundColor))
+    {
+        glDepthMask(GL_FALSE);
+        drawObject(&meshLibrary.Ground(), nullptr, nullptr, planeAt(0.0f), glm::vec4(groundColor, 1.0f), 0);
+        glDepthMask(GL_TRUE);
+    }
     // The ground, each heightfield by its grid, made again now and then as
     // its sand moves.
     for (WorldCubeGround& ground : worldCubeGrounds)
@@ -15587,7 +15651,6 @@ void SceneRenderer::UpdateWorldCube(const glm::vec3& cameraEye, const glm::vec3&
         glUniformMatrix3fv(locNormalMatrixHere, 1, GL_FALSE, glm::value_ptr(unturned));
         glBindVertexArray(ground->vertexArray);
         glDrawElements(GL_TRIANGLES, ground->indexCount, GL_UNSIGNED_INT, nullptr);
-        hasDrawnAny = true;
     }
     // A ground no longer in the scene goes.
     for (size_t index = worldCubeGrounds.size(); index > 0; --index)
@@ -15626,7 +15689,6 @@ void SceneRenderer::UpdateWorldCube(const glm::vec3& cameraEye, const glm::vec3&
         const GeneratedMesh* made = (placed->generated != nullptr) ? placed->generated->mesh.get() : nullptr;
         drawObject(placed->mesh, uploaded, made, model, HexToColor(render.colorHex),
                    assets->TextureForName(render.textureName));
-        hasDrawnAny = true;
     }
     for (const ObjectCopy& copy : objectCopies)
     {
@@ -15645,9 +15707,34 @@ void SceneRenderer::UpdateWorldCube(const glm::vec3& cameraEye, const glm::vec3&
             continue;
         }
         glm::vec4 color(copy.copy.tint, 1.0f);
-        hasDrawnAny = true;
         drawObject(coarsest.mesh, coarsest.generatedMesh, coarsest.made, copy.copy.model, color,
                    assets->TextureForName(group.meshRenderer->textureName));
+    }
+    // The sea, once what stands in it is drawn: level water out to the
+    // horizon, over as much of what lies under it as it hides there. In
+    // either view, since the light is one, though only the Game view draws
+    // the water.
+    const float seaShare = hasSea ? SeaShareUnder(sea, cameraEye) : 0.0f;
+    if (seaShare > 0.0f)
+    {
+        glUniform1i(locationOf("u_isSea"), 1);
+        glUniform3fv(locationOf("u_seaDeep"), 1, glm::value_ptr(sea.deepColor));
+        glUniform1f(locationOf("u_seaReflection"), sea.reflection);
+        glUniform1f(locationOf("u_seaShare"), seaShare);
+        GLint blendSource = GL_ONE;
+        GLint blendDestination = GL_ZERO;
+        GLint blendSourceAlpha = GL_ONE;
+        GLint blendDestinationAlpha = GL_ZERO;
+        glGetIntegerv(GL_BLEND_SRC_RGB, &blendSource);
+        glGetIntegerv(GL_BLEND_DST_RGB, &blendDestination);
+        glGetIntegerv(GL_BLEND_SRC_ALPHA, &blendSourceAlpha);
+        glGetIntegerv(GL_BLEND_DST_ALPHA, &blendDestinationAlpha);
+        glEnable(GL_BLEND);
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        drawObject(&meshLibrary.Ground(), nullptr, nullptr, planeAt(sea.level), glm::vec4(1.0f), 0);
+        glDisable(GL_BLEND);
+        glBlendFuncSeparate(static_cast<GLenum>(blendSource), static_cast<GLenum>(blendDestination),
+                            static_cast<GLenum>(blendSourceAlpha), static_cast<GLenum>(blendDestinationAlpha));
     }
     glBindVertexArray(0);
     glBindTexture(GL_TEXTURE_2D, 0);
@@ -15656,10 +15743,6 @@ void SceneRenderer::UpdateWorldCube(const glm::vec3& cameraEye, const glm::vec3&
     glGenerateMipmap(GL_TEXTURE_CUBE_MAP);
     glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
     worldCubeFacesDrawn = std::min(worldCubeFacesDrawn + 1, 6);
-    if (face == 3)
-    {
-        worldCubeHasGround = hasDrawnAny;
-    }
 
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(drawFramebuffer));
     glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(readFramebuffer));
@@ -15817,7 +15900,6 @@ void SceneRenderer::ReleaseWorldCube()
     worldCubeReadFramebuffer = 0;
     worldCubeProgram = 0;
     worldCubeFacesDrawn = 0;
-    worldCubeHasGround = false;
 }
 
 namespace

@@ -1,5 +1,6 @@
 #include "Contexts/Game/SceneRenderer.h"
 #include "Contexts/Game/DepthRange.h"
+#include "Contexts/Game/SceneSpec.h"
 #include "Contexts/Game/ToneCurveGlsl.h"
 #include "Contexts/Services/LogService.h"
 #include "Infrastructure/GLProgram.h"
@@ -2316,6 +2317,25 @@ void SceneRenderer::ReleasePost()
         glDeleteVertexArrays(1, &postVertexArray);
         postVertexArray = 0;
     }
+}
+
+bool SceneRenderer::ReadSea(const EnvironmentSpec& environment, SeaFrame& outSea)
+{
+    if (!environment.hasSea || !std::isfinite(environment.seaLevel) || !std::isfinite(environment.seaPhase))
+    {
+        return false;
+    }
+    outSea.level = environment.seaLevel;
+    outSea.deepColor = glm::max(environment.seaDeepColor, glm::vec3(0.0f));
+    outSea.shallowColor = glm::max(environment.seaShallowColor, glm::vec3(0.0f));
+    outSea.clearMetres = std::max(environment.seaClearMetres, 0.01f);
+    outSea.foamMetres = std::max(environment.seaFoamMetres, 0.0f);
+    outSea.waveMetres = std::max(environment.seaWaveMetres, 0.1f);
+    outSea.phase = static_cast<float>(std::fmod(static_cast<double>(environment.seaPhase), 3600.0));
+    outSea.glitter = std::isfinite(environment.seaGlitter) ? std::max(environment.seaGlitter, 0.0f) : 0.0f;
+    outSea.reflection =
+        std::isfinite(environment.seaReflection) ? std::clamp(environment.seaReflection, 0.0f, 1.0f) : 0.8f;
+    return true;
 }
 
 void SceneRenderer::DrawSea(int targetWidth, int targetHeight, const SeaFrame& frame)
