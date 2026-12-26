@@ -202,8 +202,6 @@ DEFAULT_FILES = {
     "sheet_prompt": "{object}/prompts/sheet.txt",
     "sheet_full": "{drafts}/turn.jpg",
     "sheet": "{images}/turn.jpg",
-    "closeups_spec": "{images}/close/closeups.json",
-    "closeups": "{images}/closeups.jpg",
     "views": "{images}/views",
     "breakdown": "{concepts}/{slug}-parts.md",
     "script": "{object}/build.py",
@@ -226,11 +224,9 @@ DEFAULT_FILES = {
     "game_stats": "{drafts}/optimize/stats.json",
     "game_model": "{drafts}/optimize/{asset}.glb",
     "game_review": "{images}/optimize.jpg",
-    "panels": "{images}/close/panels.json",
     "laid": "{drafts}/check/laid.json",
     "review": "{images}/review.jpg",
     "review_look": "{images}/review-look.jpg",
-    "review_close": "{images}/review-close.jpg",
     "assembly": "{object}/assembly.json",
     "asset": "{models}/{asset}.glb",
 }
@@ -673,8 +669,6 @@ class Object:
                 import recipe
                 read += ["recipe"] + ["path:" + pattern for pattern in recipe.Watched(self)]
             return read
-        if name == "review" and self.Panels():
-            return step.inputs + ["closeups"]
         if name == "game":
             if self.data.get("game_is_build"):
                 return [] if self.IsSet() else ["build_model"]
@@ -692,11 +686,6 @@ class Object:
             if self.data.get("kind") == "character":
                 return ["game_model", "rigged"]
         return step.inputs
-
-    def Panels(self):
-        """Whether the object has close-ups drawn: each a picture of one of its parts, asked for when the views do
-        not say it (pipeline.py closeup), and each with its camera."""
-        return os.path.isfile(self.PathOf("closeups")) and os.path.isfile(self.PathOf("panels"))
 
     def HasRecipe(self):
         """Whether the object is one model built by a recipe (recipe.json in its folder) in place of build.py
@@ -963,7 +952,8 @@ class Object:
         step = STEPS[STEP_NAMES.index(name)]
         if state["status"] != "passed":
             return state["status"], state.get("why", "")
-        stored = state.get("fingerprint", {})
+        # An older object's review passed on close-ups too, which nothing reads now.
+        stored = {key: value for key, value in state.get("fingerprint", {}).items() if key != "closeups"}
         now = self.Fingerprint(step, stored.keys())
         # A file it passed on that it reads no more: it passed by another way of making it, and is done again.
         gone = [key for key in stored if key not in now and not key.startswith("part:")]

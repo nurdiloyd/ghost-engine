@@ -4,13 +4,12 @@
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] new <name> --title "the toolbox" --slug toolbox \\
         --asset prop-toolbox --size 0.6 0.3 0.35
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] status <name> [--json]
-    python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] prompt <name> look|views|closeups [--force]
+    python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] prompt <name> look|views [--force]
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] run <name> <step> [--spend] [--dry-run]
         [--count 4] [--from idea-NN]
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] approve <name> <step> --words "<the user's own words>"
         [--choice idea-NN]
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] check <name> <step> --why "<what was looked at and seen>"
-    python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] closeup <name> --spend [--only <panel> ...]
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] reject <name> <step> --note "<what to mend>"
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] file <name> <key> <path>
     python -I ghost-engine-source/tools/modelling/pipeline.py [--project <folder>] views <name>
@@ -36,10 +35,7 @@ import spaces  # noqa: E402
 import sheetviews  # noqa: E402
 
 TEMPLATES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates")
-# The orthographic views of a sheet, the bottom plan on a sheet drawn since 2026-12-20 (modelling-pipeline.md D11).
-ORTHOGRAPHIC_VIEWS = sheetviews.ELEVATIONS
 MARKS = {"passed": "ok", "pending": "..", "stale": "!!", "absent": "--", "failed": "XX", "rejected": "no"}
-SEEN = "Seen from exactly the same direction as this picture, square-on and orthographic, with no perspective."
 
 
 def Metres(value):
@@ -99,10 +95,6 @@ def ShowStatus(thing, as_json):
                         max(deepest["deepest_mm"]), " and ".join(deepest["parts"]))
         elif row["why"]:
             line += " " + row["why"]
-        agree = row["numbers"].get("views_agree")
-        if agree:
-            # The views against one another, as they were drawn (sheetviews.Agreement, D13).
-            line += "; its views: " + sheetviews.AgreementSaid(agree)
         print(line)
         for note in row["open_notes"]:
             print("        to mend: " + note)
@@ -196,28 +188,16 @@ def Prompt(thing, which, force):
             *(Metres(value) for value in thing.data["size"])))
         WritePrompt(thing.PathOf("ideas_prompt"), Fill("ideas.txt", look, "the ideas' prompt"), force)
         return
-    if which == "views":
-        look.setdefault("size", "{0} metres long, {1} metres deep and {2} metres high".format(
-            *(Metres(value) for value in thing.data["size"])))
-        # What it is made as and what else may be in frame are its kind's, a part's its set's (a character's
-        # head is a piece of a figure, never a working piece of equipment), unless its "look" says its own.
-        whole = thing.Whole()
-        kind = (whole.data if whole else thing.data).get("kind", "prop")
-        for key, value in SHEET_SAYS.get(kind, SHEET_SAYS["prop"]).items():
-            look.setdefault(key, value)
-        look.update(SheetViewWords(look))
-        WritePrompt(thing.PathOf("sheet_prompt"), Fill("sheet.txt", look, "the views' prompt"), force)
-        return
-    spec = runners.ReadSpec(thing)
-    folder = os.path.dirname(thing.PathOf("script"))
-    for panel in spec["panels"]:
-        fields = dict(look)
-        fields.update({"seen": SEEN, "rules": ""})
-        fields.update({key: value for key, value in panel.items() if isinstance(value, str)})
-        if fields["rules"] and not fields["rules"].endswith(" "):
-            fields["rules"] += " "
-        text = Fill("closeup.txt", fields, "panel " + panel["id"])
-        WritePrompt(os.path.join(folder, *panel["prompt"].split("/")), text, force)
+    look.setdefault("size", "{0} metres long, {1} metres deep and {2} metres high".format(
+        *(Metres(value) for value in thing.data["size"])))
+    # What it is made as and what else may be in frame are its kind's, a part's its set's (a character's
+    # head is a piece of a figure, never a working piece of equipment), unless its "look" says its own.
+    whole = thing.Whole()
+    kind = (whole.data if whole else thing.data).get("kind", "prop")
+    for key, value in SHEET_SAYS.get(kind, SHEET_SAYS["prop"]).items():
+        look.setdefault(key, value)
+    look.update(SheetViewWords(look))
+    WritePrompt(thing.PathOf("sheet_prompt"), Fill("sheet.txt", look, "the views' prompt"), force)
 
 
 def Retired(parser, dest="everywhere"):
@@ -327,7 +307,7 @@ def Main(argv):
     status.add_argument("--json", action="store_true")
     prompt = commands.add_parser("prompt")
     prompt.add_argument("name")
-    prompt.add_argument("which", choices=["look", "views", "closeups"])
+    prompt.add_argument("which", choices=["look", "views"])
     prompt.add_argument("--force", action="store_true")
     run = commands.add_parser("run")
     run.add_argument("name")
@@ -355,12 +335,6 @@ def Main(argv):
     checked.add_argument("step", choices=STEP_NAMES)
     checked.add_argument("--why", required=True, help="what was looked at and what was seen")
     checked.add_argument("--json", action="store_true", help="answer with the step's row and the object's next step")
-    closeup = commands.add_parser("closeup", help="a part the views do not say, drawn closer from its own cut of them "
-                                                  "(closeups.json's panels): no step, asked for when one is needed")
-    closeup.add_argument("name")
-    closeup.add_argument("--only", nargs="+", help="draw these panels again, keep the rest")
-    closeup.add_argument("--spend", action="store_true", help="allow the drawing, which costs")
-    closeup.add_argument("--dry-run", action="store_true")
     reject = commands.add_parser("reject")
     reject.add_argument("name")
     reject.add_argument("step", choices=STEP_NAMES)
@@ -380,13 +354,6 @@ def Main(argv):
                        help="record how the sheet lays its views (object.json's \"sheet_layout\"), for a sheet "
                             "placed by hand: 3x2, six views, or 4x2, eight with the bottom plan; the sheet step "
                             "records it from the prompt it drew with")
-    hide = commands.add_parser("hide", help="the views of the overall sheet left out of the views and the "
-                                            "review: those a part's set hides, or one drawn untrue (a plan "
-                                            "drawn in perspective)")
-    hide.add_argument("name")
-    hide.add_argument("views", nargs="*", choices=ORTHOGRAPHIC_VIEWS,
-                      help="none to hide no view")
-    hide.add_argument("--why", required=True)
     outline = commands.add_parser("outline", help="half widths of a round part off one elevation, for a lathe")
     outline.add_argument("name")
     outline.add_argument("--view", nargs="+", default=["front"], choices=["front", "left", "back", "right"],
@@ -599,11 +566,6 @@ def Main(argv):
             ShowStep(Object.Load(options.name, root), options.step)
         else:
             ShowStatus(thing, False)
-    elif options.command == "closeup":
-        if thing.Condition("views")[0] != "passed":
-            raise PipelineError("a close-up is cut from the views, which have not passed")
-        print(json.dumps(runners.Closeups(thing, spend=options.spend, dry_run=options.dry_run, only=options.only),
-                         ensure_ascii=False))
     elif options.command == "reject":
         thing.Reject(options.step, options.note, options.date)
         if options.json:
@@ -611,7 +573,7 @@ def Main(argv):
         else:
             ShowStatus(thing, False)
     elif options.command == "views":
-        # The boxes a close-up's cut is taken from (closeups.json's "cut", in the full-size sheet's pixels).
+        # Where each view lies on the full-size sheet, and its scale: a set's places are read off them.
         from PIL import Image
         sheet = Image.open(thing.PathOf("sheet_full")).convert("RGB")
         if options.layout:
@@ -632,34 +594,6 @@ def Main(argv):
                 print("  {0:<12} {1}  {2:.0f} px a metre".format(view, list(box), found[view]["pixelsPerMetre"]))
             else:
                 print("  {0:<12} {1}".format(view, list(box)))
-        # The sizes the views must share, held against one another (sheetviews.Agreement, D13): told before the
-        # views are checked, after a draw and after a mend laid over it by hand.
-        told = sheetviews.Agreement(found, thing.data["size"])
-        if told["drawn_size"]:
-            print("  drawn {0} x {1} x {2} m by the elevations (its size {3} x {4} x {5} m)".format(
-                *(told["drawn_size"] + [Metres(value) for value in thing.data["size"]])))
-        if told["scale"].get("plans_to_elevations"):
-            print("  plans drawn at {0:.2f} of the elevations' scale".format(told["scale"]["plans_to_elevations"]))
-        if told["problems"]:
-            print("  {0} size(s) off the other views' by more than {1:.0f} %:".format(
-                len(told["problems"]), told["tolerance"] * 100))
-            for problem in told["problems"]:
-                print("    " + problem)
-        else:
-            print("  the views' sizes agree within {0:.0f} %".format(told["tolerance"] * 100))
-    elif options.command == "hide":
-        # A part its set hides from a view (Sands' Sand Officer's eyes, under its head from behind) is drawn there
-        # by nothing: its sheet cut from the set's has that view empty, and nothing reads it.  So is a view the
-        # sheet draws untrue (the Sand Officer's plan, drawn in perspective from in front).
-        thing.data["hidden_views"] = sorted(set(options.views), key=ORTHOGRAPHIC_VIEWS.index)
-        state = thing.StateOf("review")
-        if state["status"] == "passed" or state["status"] == "failed":
-            state["status"] = "pending"
-            state["why"] = "the views its set hides changed since it ran: run it again"
-            state.pop("fingerprint", None)
-        thing.Log("review", "hidden", views=thing.data["hidden_views"], why=options.why.strip())
-        thing.Save()
-        ShowStatus(thing, False)
     elif options.command == "outline":
         from PIL import Image
         count = int((options.end - options.start) / options.step + 1e-9)

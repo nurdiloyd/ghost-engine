@@ -94,7 +94,7 @@ its place step (Sands' G88 f).
 | views | the look from the front, the left, the back, the right, above and below ("The sheet's views", below): one Nano Banana edit of it at 4K, each view cut out of it (`views/<view>.jpg`) | a check |
 | build | the build script at full detail, the wear baked to colour, normal, ORM, exported (`{drafts}/build/`); a part of a set with joints is told them (`--match`, below); with a `recipe.json`, its graph ("A recipe", below) | its numbers: n-gons, its maps, its materials, a vehicle's wheels, a part's joints |
 | assemble | a set's only, in place of the build: its parts' models put together where its assembly says | its numbers: the parts against one another |
-| review | the model beside the look from the look's own angle (`review-look.jpg`), beside the views (`review.jpg`) and beside each close-up drawn (`review-close.jpg`) | **the user's words**; a part's, a check |
+| review | the model beside the look from the look's own angle (`review-look.jpg`) and beside the views (`review.jpg`) | **the user's words**; a part's, a check |
 | game | the model the game draws (`{drafts}/optimize/`), laid beside the full one (`optimize.jpg`): the full model as it is, or, when `object.json`'s `"budget"` asks for one of so many triangles, the build script again with `--budget`, its maps baked from the full model; a recipe's is its build, a set's is its parts' | its numbers (n-gons, maps, materials), then a check |
 | rig | a character's only: the game's model rigged and animated by the project's rig, outside the pipeline ("A character placed", below) | its numbers: the rigged model is there and made of the game's model as it is now |
 | place | the game's model copied into the project's models, finished: putting it in the scene is the AI's, in the chat (`place_model`; the engine's D64) | **the user's words**; a part's, its numbers |
@@ -109,11 +109,6 @@ An object has only the steps it needs: one model is built, a set is
 assembled of its parts, only a character is rigged. A part has its set's
 brief, its look is a cut of its set's, and the user passes its set, not
 the part ("Sets", below).
-
-A **close-up** is no step. When the views do not say how a part of the
-object is made (how it joins, what is behind it), `closeup <name>
---spend` draws it closer from its own cut of the views; the review lays
-each beside the model.
 
 An **older object**, its `object.json` of format 1, is read as these
 steps and written so at its next change (`core.Carried`): its ideas and
@@ -136,7 +131,7 @@ the same files.
   the records of the browser app before M4 e); told in chat, Claude records it
   with their own words (`approve --words`). A rejection keeps what to
   mend, open until the step passes again. Never approve for the user.
-- What draws (the look's ideas, the views, a close-up) costs money and
+- What draws (the look's ideas, the views) costs money and
   refuses without `--spend`.
 - More ideas drawn after a pick (`run <name> look --spend [--count N]
   [--from idea-NN]`) ask for a pick again; the picked idea drawn again
@@ -170,7 +165,6 @@ python -I ghost-engine-source/tools/modelling/pipeline.py prompt toolbox views  
 python -I ghost-engine-source/tools/modelling/pipeline.py run toolbox views --spend
 python -I ghost-engine-source/tools/modelling/pipeline.py views toolbox              # the views' boxes, for cuts, and their sizes held together
 python -I ghost-engine-source/tools/modelling/pipeline.py check toolbox views --why "every view shows the one latch on the front"
-python -I ghost-engine-source/tools/modelling/pipeline.py closeup toolbox --spend --only latch   # a part the views do not say
 python -I ghost-engine-source/tools/modelling/pipeline.py reject toolbox review --note "başlık aynı değil"
 python -I ghost-engine-source/tools/modelling/pipeline.py file toolbox sheet_full "{drafts}/turn-02.jpg"
 python -I ghost-engine-source/tools/modelling/pipeline.py recipe head                # its recipe's graph, each node fresh or not
@@ -189,11 +183,7 @@ and `part` it is `--panel`'s old name); `detail` lost `--here`.
 
 `object.json`'s `"look"` fills the prompt templates (`templates/`): the
 subject, its description, its joints, its size, which way its front
-faces, its colours, its wear (only when one was asked for) and its scale. The close-ups' spec,
-`<images>/close/closeups.json`, lists each panel: its id, its cut in the
-4K views' pixels, its aspect and its prompt (under the object's
-`prompts/`); `prompt <name> closeups` writes each prompt from the template
-and the panel's own `shows`, `draw`, `seen` and `rules`.
+faces, its colours, and its wear (only when one was asked for).
 
 ## In the editor
 
@@ -228,7 +218,7 @@ object: its steps as buttons, and the step shown with its condition and
 why, how it passed and on whose words, its numbers, its notes, the step's
 own view and the object's log. The view is the step's text (the brief with
 its headings, lists, tables and code) and its pictures: the ideas and the
-look with its parts' boxes, the views and the close-ups, the look beside
+look with its parts' boxes, the views, the look beside
 the model, and the review's wipe, blend, sheet and model. A picture is read on a thread,
 made no larger than 2048 on its longest side for the card, and opens over
 the viewport at 4096 when clicked; one not drawn for fifteen seconds is
@@ -710,7 +700,7 @@ cells as a six-view sheet. `pipeline.py views <name> --layout 4x2`
 records it for a sheet placed by hand. An object whose prompt was
 written before keeps it until `prompt <name> views --force`.
 
-### What each view shows, and the views held together
+### What each view shows
 
 Since 2026-12-21 (the engine's plan, D13) each view has its own words.
 `object.json`'s `"look"` says the front elevation's in `"front"`, as it
@@ -726,35 +716,6 @@ view shows only what is seen from its own direction, that the two side
 elevations have the same outline mirrored, that the plans stand side by
 side, and that the bottom plan is the underside, never the top plan turned
 over.
-
-A drawn sheet's views are held against one another for nothing, as soon
-as the views step has drawn it (`numbers["views_agree"]`, told on the
-step's status line) and by `pipeline.py views <name>`, which reads the
-sheet as it is now (after a mend laid over it by hand): `sheetviews.Agreement`
-over the boxes `sheetviews.py` finds. The elevations share one scale, the
-median of their pixels a metre: each one's height is held against the
-others', the front's length against the back's, the left's depth against
-the right's. The plans share a scale of their own: the top plan's length
-and depth against the bottom plan's. Across the rows the proportion is
-held, each plan's depth at the elevations' length against the sides' and
-the other plan's, since a plan is often drawn at another scale than the
-elevations (0.7 to 0.9 of it on the Observer's sheets), which is
-fitted; the plans' scale beside the elevations' is told and judges nothing.
-Each size is held against the median of the others that share it, and one
-more than 10 % off (`sheetviews.AGREE`) is told, with its metres; nothing is
-refused: the check looks at the views with it told. A sheet whose views cannot be
-read is told so, and the drawing is kept.
-
-What it catches, on the Observer's sheets of 2026-12-21: the foot's
-plans stubbier than its elevations (34 to 42 %, passing once mended),
-the dish's plans drawn as full circles (30 %, passing once mended) and
-the wing's left elevation drawn with the arm and hub it hides (39 %).
-What a size cannot show is the words' to prevent: a face drawn on a plan
-that has the same footprint (the set's wings' cells, the lens's glass in
-a top plan in perspective), the bottom plan drawn as the top turned over,
-a lamp in the wrong place. A plan whose thin parts are drawn too faint
-to be read (the set's bottom plan, its wings a thin dark line) is told
-too.
 
 ## The model beside the look
 
@@ -950,16 +911,3 @@ model), and a
 run that wrote nothing. Checked on Sands' Desert Sweeper: its Tripo
 `animated.glb` placed so gave the game's `character-desert-sweeper.glb`
 byte for byte.
-
-## The close-ups' cameras
-
-A close-up is drawn from its cut and framed a little otherwise, now and
-then (the Sand Kart's back lower panel 16 % wider than its cut). A
-`close/panels.json` whose cameras were read off the cuts says
-`"cameras": "cut"`; the review then fits each drawing over its cut,
-`close/cut-<id>.jpg`, by a scale and a shift (`register.py`, the
-cross-correlation of their edges), keeps the cut's camera under `cut`
-and writes the panel's target and width to frame what the drawing
-frames, with the fit and its score (under 0.25 the cut's camera is
-kept). `python -I register.py <panels.json>` runs it alone.
-

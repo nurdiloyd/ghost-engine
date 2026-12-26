@@ -326,16 +326,12 @@ class PipelineTests(unittest.TestCase):
         thing.Approve("review", "olur")
         self.assertEqual(thing.OpenNotes("review"), [])
 
-    def test_a_close_up_is_no_step_but_the_review_reads_it(self):
+    def test_an_older_review_that_passed_on_its_close_ups_stays_passed(self):
         self.ThroughReview()
-        for key in ("closeups", "panels"):
-            Write(self.root, self.thing.FileOf(key), key)
-        review = STEPS[STEP_NAMES.index("review")]
-        self.assertIn("closeups", self.thing.InputsOf(review))
-        self.assertEqual(self.Condition("review"), "passed")          # one drawn since turns nothing stale
-        self.thing.Run("review", self.runners)
-        self.thing.Approve("review", "olur")
-        Write(self.root, self.thing.FileOf("closeups"), "drawn again")
+        self.thing.StateOf("review")["fingerprint"]["closeups"] = "drawn then, read by nothing now"
+        self.thing.Save()
+        self.assertEqual(self.Condition("review"), "passed")
+        Write(self.root, self.thing.FileOf("sheet"), "drawn again")
         self.assertEqual(self.Condition("review"), "stale")
 
     def test_a_step_added_later_starts_pending_in_an_older_object(self):
@@ -1523,9 +1519,8 @@ class EightViewSheetTests(unittest.TestCase):
 
 
 class SheetViewsTests(unittest.TestCase):
-    """What each of the sheet's views shows, said beside its own view, and the sizes the views must share, held
-    against one another as soon as the sheet is drawn (modelling-pipeline.md D13; Sands' Observer, whose parts'
-    plans and side elevations were drawn again with Nano Banana 3 on 2026-12-21)."""
+    """What each of the sheet's views shows, said beside its own view (modelling-pipeline.md D13), and the sheet
+    drawn cut into its views."""
 
     BACKGROUND = (205, 201, 198)
     LOOK = {"subject": "a small sweeper", "description": "It sweeps.", "front": "looking at its nozzle",
@@ -1540,36 +1535,26 @@ class SheetViewsTests(unittest.TestCase):
         project._ACTIVE[:] = []
         self.folder.cleanup()
 
-    def Sheet(self, name, left=60, plan=(120, 60), bottom=None):
+    def Sheet(self, path):
         """Eight cells, four by two, 400 by 450 pixels, of a box 1.2 m long, 0.6 deep and 0.9 high at 100 pixels a
-        metre: the front and back elevations 120 by 90 pixels standing on row 400 (850), the sides 60 (the left
-        `left`) by 90, the plans `plan` (the bottom plan `bottom`, or the same) wide and deep, centred, and the two
+        metre: the front and back elevations 120 by 90 pixels, the sides 60 by 90, the plans 120 by 60, and the two
         three-quarter views a square 100 across."""
         import numpy
         from PIL import Image
         pixels = numpy.zeros((900, 1600, 3), dtype=numpy.uint8)
         pixels[:, :] = self.BACKGROUND
-        widths = {0: 120, 1: left, 2: 120, 3: 60}
+        widths = {0: 120, 1: 60, 2: 120, 3: 60}
         for column in range(4):
             x = 400 * column + 200
             half = widths[column] // 2
             pixels[310:400, x - half:x + half] = (40, 90, 160)
-        for column, (wide, deep) in ((0, plan), (1, bottom or plan)):
-            x, y = 400 * column + 200, 675
-            pixels[y - deep // 2:y + deep // 2, x - wide // 2:x + wide // 2] = (40, 90, 160)
+        for column in (0, 1):
+            pixels[645:705, 400 * column + 140:400 * column + 260] = (40, 90, 160)
         for column in (2, 3):
             x = 400 * column + 200
             pixels[750:850, x - 50:x + 50] = (40, 90, 160)
-        path = os.path.join(self.root, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
         Image.fromarray(pixels).save(path)
-        return path
-
-    def Told(self, **drawn):
-        import sheetviews
-        from PIL import Image
-        sheet = Image.open(self.Sheet("sheet.png", **drawn)).convert("RGB")
-        found = sheetviews.Calibrate(sheet, (1.2, 0.6, 0.9), layout="4x2")
-        return sheetviews.Agreement(found, (1.2, 0.6, 0.9))
 
     def test_each_view_has_its_own_words_beside_it(self):
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "sheet.txt"),
@@ -1611,67 +1596,21 @@ class SheetViewsTests(unittest.TestCase):
         with self.assertRaises(PipelineError):
             Said(top=["the thin edge"])
 
-    def test_views_drawn_alike_agree(self):
-        told = self.Told()
-        self.assertEqual(told["problems"], [])
-        self.assertEqual(told["drawn_size"], [1.2, 0.6, 0.9])
-        self.assertAlmostEqual(told["scale"]["elevations"], 100.0, delta=1.5)
-        self.assertAlmostEqual(told["scale"]["plans_to_elevations"], 1.0, delta=0.02)
-        self.assertEqual(sorted({check["what"] for check in told["checks"]}),
-                         ["depth", "depth at the elevations' length", "height", "length"])
-
-    def test_plans_drawn_smaller_but_alike_agree(self):
-        # The Observer's plans were drawn at 0.7 to 0.9 of the elevations' scale, which is fitted: the
-        # scale is told, and judges nothing.
-        told = self.Told(plan=(90, 45))
-        self.assertEqual(told["problems"], [])
-        self.assertAlmostEqual(told["scale"]["plans_to_elevations"], 0.75, delta=0.02)
-        self.assertIn("sizes agree within 10 % (plans drawn at 0.7", __import__("sheetviews").AgreementSaid(told))
-
-    def test_a_side_drawn_with_what_it_hides_is_told(self):
-        # The wing's left elevation drew its arm and hub, hidden behind the panel from that side: the left and the
-        # right drawn apart, each told against the other.
-        told = self.Told(left=96)
-        self.assertEqual(len(told["problems"]), 2)
-        self.assertIn("left elevation depth 0.960 m, 60 % more than right elevation's 0.600 m", told["problems"])
-        self.assertTrue(told["problems"][1].startswith("right elevation depth 0.600 m, 38 % less"))
-
-    def test_plans_stubbier_than_the_elevations_are_told(self):
-        # The foot's plans: 2.05 to 1 where the elevations are 2.74 to 1; the dish's a full circle.
-        told = self.Told(plan=(120, 84))
-        self.assertEqual(told["problems"], [
-            "top plan 0.840 m deep at the elevations' 1.200 m length, 40 % more than the left elevation, right "
-            "elevation and bottom plan's 0.600 m",
-            "bottom plan 0.840 m deep at the elevations' 1.200 m length, 40 % more than the left elevation, right "
-            "elevation and top plan's 0.600 m"])
-        told = self.Told(bottom=(80, 60))
-        self.assertTrue(any(problem.startswith("top plan length") for problem in told["problems"]))
-        self.assertTrue(any(problem.startswith("bottom plan length") for problem in told["problems"]))
-
-    def test_a_plan_drawn_turned_is_read_by_its_length(self):
-        import sheetviews
-        found = {"front": {"box": (0, 0, 120, 90), "pixelsPerMetre": 100.0},
-                 "left": {"box": (0, 0, 60, 90), "pixelsPerMetre": 100.0},
-                 "top": {"box": (0, 0, 60, 120), "pixelsPerMetre": 100.0, "turned": True}}
-        told = sheetviews.Agreement(found, (1.2, 0.6, 0.9))
-        self.assertEqual(told["problems"], [])
-        self.assertEqual(told["drawn"]["top"], {"length": 1.2, "depth": 0.6})
-
-    def test_the_views_are_told_as_they_agree(self):
-        import runners
-        thing = Object.Create("crate", "the crate", "crate", None, (1.2, 0.6, 0.9), 1000, root=self.root)
-        thing.data["sheet_layout"] = "4x2"
-        os.makedirs(os.path.dirname(thing.PathOf("sheet_full")), exist_ok=True)
-        os.replace(self.Sheet("drawn.png", left=96), thing.PathOf("sheet_full"))
-        told = runners.ViewsAgree(thing)
-        self.assertEqual(len(told["problems"]), 2)
-        # A sheet with nothing drawn is told so, never a failed draw.
+    def test_the_sheet_drawn_is_cut_into_its_views(self):
+        from unittest import mock
         from PIL import Image
-        Image.new("RGB", (1600, 900), self.BACKGROUND).save(thing.PathOf("sheet_full"), format="PNG")
-        told = runners.ViewsAgree(thing)
-        self.assertTrue(told["error"])
-        self.assertEqual(told["problems"], [])
-        self.assertTrue(__import__("sheetviews").AgreementSaid(told).startswith("views not read: "))
+        import runners
+        thing = Object.Create("crate", "the crate", "crate", None, (1.2, 0.6, 0.9), root=self.root)
+        Write(self.root, thing.FileOf("sheet_prompt"), "top plan view, bottom plan view")
+        with mock.patch.object(runners, "Draw", lambda thing, step, look, prompt, out, *rest: self.Sheet(out)):
+            numbers = runners.Views(thing, spend=True)
+        names = ["front", "left", "back", "right", "top", "bottom", "threequarter", "rearquarter"]
+        self.assertEqual((numbers["layout"], numbers["views"]), ("4x2", names))
+        for name in names:
+            with Image.open(os.path.join(thing.PathOf("views"), name + ".jpg")) as picture:
+                self.assertGreater(picture.width, 50)
+        with self.assertRaises(PipelineError):
+            runners.Views(thing)                                      # drawing costs: never without the go-ahead
 
 
 class NoGroundBandTests(unittest.TestCase):
@@ -1731,66 +1670,6 @@ class NoGroundBandTests(unittest.TestCase):
         self.assertEqual([node["id"] for node in said["nodes"]], ["other"])
 
 
-class RegisterTests(unittest.TestCase):
-    """register.py: a close-up's drawing found on its cut, and the panel's camera moved to frame it."""
-
-    def Pictures(self, scale, shift):
-        """A cut of shapes and a drawing of it framed otherwise: scale times as large, shifted by shift pixels."""
-        import numpy
-        from PIL import Image, ImageDraw
-        cut = Image.new("RGB", (400, 300), (210, 210, 210))
-        pen = ImageDraw.Draw(cut)
-        pen.rectangle((60, 50, 220, 200), fill=(40, 150, 60))
-        pen.ellipse((250, 120, 360, 230), fill=(40, 40, 40))
-        pen.rectangle((90, 80, 180, 120), fill=(240, 240, 235))
-        pen.polygon([(280, 40), (380, 60), (300, 100)], fill=(200, 120, 30))
-        drawn = Image.new("RGB", (400, 300), (215, 214, 212))
-        big = cut.resize((round(400 * scale), round(300 * scale)), Image.LANCZOS)
-        drawn.paste(big, (round(shift[0]), round(shift[1])))
-        return cut, drawn
-
-    def test_a_drawing_framed_as_its_cut_is_found_at_scale_one(self):
-        import register
-        cut, drawn = self.Pictures(1.0, (0, 0))
-        fit = register.Fit(cut, drawn)
-        self.assertAlmostEqual(fit["scale"], 1.0, delta=0.03)
-        self.assertLessEqual(abs(fit["shift"][0]) + abs(fit["shift"][1]), 6)
-
-    def test_a_drawing_framed_wider_is_found_and_the_camera_follows(self):
-        import register
-        cut, drawn = self.Pictures(0.8, (40, 30))
-        fit = register.Fit(cut, drawn)
-        self.assertAlmostEqual(fit["scale"], 0.8, delta=0.03)
-        self.assertAlmostEqual(fit["shift"][0], 40, delta=6)
-        self.assertAlmostEqual(fit["shift"][1], 30, delta=6)
-        with tempfile.TemporaryDirectory() as folder:
-            cut.save(os.path.join(folder, "cut-01-side.jpg"), quality=95)
-            drawn.save(os.path.join(folder, "01-side.jpg"), quality=95)
-            panels = os.path.join(folder, "panels.json")
-            with open(panels, "w", encoding="utf-8") as file:
-                json.dump({"cameras": "cut", "panels": [{"image": "01-side.jpg", "target": [0.0, 0.0, 1.0],
-                                                         "toward": [-1, 0, 0], "width": 1.0}]}, file)
-            register.Register(None, panels)
-            with open(panels, encoding="utf-8") as file:
-                panel = json.load(file)["panels"][0]
-            # Seen from -X with Z up, the picture's right is -Y.  The drawing shows the cut's 1 m at 0.8 of its
-            # width, so it frames 1.25 m; its middle lies on the cut at ((200 - 40) / 0.8, (150 - 30) / 0.8) =
-            # (200, 150) pixels: the cut's own middle.
-            self.assertEqual(panel["cut"], {"target": [0.0, 0.0, 1.0], "width": 1.0})
-            self.assertAlmostEqual(panel["width"], 1.25, delta=0.05)
-            for got, wanted in zip(panel["target"], [0.0, 0.0, 1.0]):
-                self.assertAlmostEqual(got, wanted, delta=0.03)
-
-    def test_cameras_set_by_hand_are_left_alone(self):
-        import register
-        with tempfile.TemporaryDirectory() as folder:
-            panels = os.path.join(folder, "panels.json")
-            with open(panels, "w", encoding="utf-8") as file:
-                json.dump({"panels": [{"image": "01-side.jpg", "target": [0, 0, 1], "toward": [-1, 0, 0],
-                                       "width": 1.0}]}, file)
-            self.assertEqual(register.Register(None, panels), {})
-
-
 class CommandLineTests(unittest.TestCase):
     """pipeline.py's JSON answers, which the editor's commands read (modelling-pipeline M2)."""
 
@@ -1843,11 +1722,6 @@ class CommandLineTests(unittest.TestCase):
         thing = Object.Load("crate", self.root)
         for path in (thing.FileOf("ideas_prompt"), thing.FileOf("ideas"), thing.FileOf("ideas_folder") + "/idea-01.jpg"):
             Write(self.root, path)
-
-    def test_a_close_up_is_drawn_only_from_views_that_have_passed(self):
-        with self.assertRaises(PipelineError) as refused:
-            self.Answer("closeup", "crate", "--spend")
-        self.assertIn("the views, which have not passed", str(refused.exception))
 
     def test_the_editors_panel_reads_the_project_and_one_object(self):
         # The modelling panel's two readings (modelling-pipeline M4 a): the list with the folder each object is read

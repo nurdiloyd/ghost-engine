@@ -635,7 +635,7 @@ def WriteMap(thing, names, kept, moved, steps=False):
 # ---- the step map as a graph (combined-modelling.md D43)
 # What flows out of a step, by its file's key, in the graph's kinds: a picture, a mesh, or values (a text, numbers).
 STEP_FILE_KINDS = {"brief": "values", "ideas": "image", "look": "image", "sheet_full": "image", "sheet": "image",
-                   "closeups": "image", "build_stats": "values", "build_model": "mesh", "review": "image",
+                   "build_stats": "values", "build_model": "mesh", "review": "image",
                    "game_stats": "values", "game_model": "mesh", "game_review": "image", "rigged": "mesh",
                    "assembly": "values", "asset": "mesh"}
 

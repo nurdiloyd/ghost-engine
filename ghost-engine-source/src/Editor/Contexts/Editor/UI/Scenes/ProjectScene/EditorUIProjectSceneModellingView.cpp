@@ -877,7 +877,6 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
             buttons({{"open", {{"kind", "picture"}, {"picture", TextOf(sheet, "path")}}}});
             figure(sheet, "");
         }
-        figure(fileOf("closeups"), "a closer look at what the views do not say");
     }
     else if (stepName == "review")
     {
@@ -895,7 +894,6 @@ void EditorUIProjectScene::LayOutModellingStepView(const nlohmann::json& step, f
                            "sheet",
                    Overlay::Wipe);
         }
-        figure(fileOf("review_close"), "each close-up beside the model from its camera");
     }
     else if (stepName == "build" || stepName == "assemble" || stepName == "game" || stepName == "rig" ||
              stepName == "place")
