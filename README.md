@@ -2,7 +2,7 @@
 
 ![A row of black and white dominoes going over at sunset on a black mirror of a floor, drawn by Ghost Engine](.github/ghost-engine-cover.jpg)
 
-An AI powered game engine: an editor for macOS and Windows that an AI agent
+An AI powered game engine: an editor for Windows that an AI agent
 builds games in. You describe a game to an agent — a Claude Code session opened
 here, or any MCP client — and it writes the project's scene and C++ behaviours
 and drives the editor through its commands: entities that render in 3D, fall,
