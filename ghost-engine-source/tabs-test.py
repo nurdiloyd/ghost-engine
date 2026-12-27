@@ -642,9 +642,15 @@ def main():
     ended = [tab for tab in now["tabs"] if tab["pid"] == tabA]
     check("the killed tab stays in the strip, marked ended", len(ended) == 1 and ended[0]["ended"])
     answer = command(shellPort, "select_tab", {"pid": tabA})
-    time.sleep(3.0)
-    now = tabs()
-    reopened = [tab for tab in now["tabs"] if tab["title"] == "Tabs Test" and not tab["ended"]]
+    # As long as it needs, within reason: killed outright, it left the driver
+    # nothing of what it had compiled, and opens as slowly as a first one.
+    reopenBy = time.perf_counter() + 20.0
+    while True:
+        now = tabs()
+        reopened = [tab for tab in now["tabs"] if tab["title"] == "Tabs Test" and not tab["ended"]]
+        if len(reopened) == 1 or time.perf_counter() > reopenBy:
+            break
+        time.sleep(0.2)
     check("the ended tab, selected, opens its project again", len(reopened) == 1 and
           tabA not in [tab["pid"] for tab in now["tabs"]], [tab["title"] for tab in now["tabs"]])
 
