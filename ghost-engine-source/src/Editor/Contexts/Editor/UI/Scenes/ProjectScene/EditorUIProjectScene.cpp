@@ -5,6 +5,7 @@
 #include "Contexts/Editor/UI/Theme.h"
 #include "Contexts/Services/FrameTiming.h"
 #include "Contexts/Services/LogService.h"
+#include "Infrastructure/GLProgram.h"
 #include "Infrastructure/Rotation.h"
 #include <algorithm>
 #include <functional>
@@ -228,15 +229,23 @@ void EditorUIProjectScene::DrawScene(int win_w, int win_h)
     // Not in the Modelling workspace either, whose cards cover the stage
     // (project-flow.md M5 a).
     bool isModellingWorkspace = modelling.isOpen && sidePanelWidth > 0;
-    if (dynamic_cast<UnbuiltGame*>(Contexts::Get<GameHost>()->ActiveGame()) != nullptr && !isModellingPictureOpen &&
-        !IsFlowShown() && !isModellingWorkspace)
+    const bool isUnbuilt = dynamic_cast<UnbuiltGame*>(Contexts::Get<GameHost>()->ActiveGame()) != nullptr;
+    // Nor is a world drawn while its programs are warmed (SceneRenderer::Render).
+    if ((isUnbuilt || GLProgram::IsWarmingUp()) && !isModellingPictureOpen && !IsFlowShown() && !isModellingWorkspace)
     {
         float noticeRight = gameViewport.panelX + gameViewport.panelWidth;
         if (sidePanelWidth > 0)
         {
             noticeRight = std::min(noticeRight, static_cast<float>(win_w - sidePanelWidth));
         }
-        DrawUnbuiltNotice(gameViewport.panelX, noticeRight, gameViewport.panelY, gameViewport.panelHeight);
+        if (isUnbuilt)
+        {
+            DrawUnbuiltNotice(gameViewport.panelX, noticeRight, gameViewport.panelY, gameViewport.panelHeight);
+        }
+        else
+        {
+            DrawWarmingNotice(gameViewport.panelX, noticeRight, gameViewport.panelY, gameViewport.panelHeight);
+        }
     }
 
     // What the cards cover of the viewport is theirs: GameHost reads the
@@ -3435,6 +3444,25 @@ void EditorUIProjectScene::DrawCodeStatus(float startX, float endX, float button
         }
         BendGUI::DrawText(failure, startX, baseline, textScale, Theme::AppSign);
     }
+}
+
+void EditorUIProjectScene::DrawWarmingNotice(float left, float right, float top, float height)
+{
+    const GLProgram::WarmUpState warmUp = GLProgram::ReadWarmUp();
+    // Warmed from the driver's cache it is over in a few frames: said only of
+    // one there is time to read about.
+    constexpr double kWorthSayingSeconds = 0.7;
+    if (right - left <= 0.0f || height <= 0.0f || warmUp.programs == 0 || warmUp.seconds < kWorthSayingSeconds)
+    {
+        return;
+    }
+    const std::string message = "Preparing the shaders, " + std::to_string(warmUp.programs - warmUp.pending) + " of " +
+                                std::to_string(warmUp.programs);
+    const float messageScale = 0.5f;
+    const float messageWidth = BendGUI::GetTextWidth(message, messageScale);
+    BendGUI::DrawText(message, (left + right - messageWidth) * 0.5f,
+                      BendGUI::GetCenteredTextBaseline(top + height * 0.5f, messageScale), messageScale,
+                      Theme::TextLightGray);
 }
 
 void EditorUIProjectScene::DrawUnbuiltNotice(float left, float right, float top, float height)

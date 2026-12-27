@@ -532,6 +532,8 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   until the game exists the middle of the viewport says it in either view, with a button of its own ("Build it", "Ask again",
   "Build again"; `EditorUIProjectScene::DrawUnbuiltNotice`), centred on what the side
   panel leaves of it.
+  "Preparing the shaders, 5 of 21" in its place is the world waiting for its programs
+  (`game.render.programWarmUp.pending`): a picture that holds it is not the scene's.
 - While an agent drives the app (it holds the lock, or sent input or a
   command that changes something in the last 1.5 s; reads do not count), the window's edges glow for the user, and while
   the lock is held your pointer is drawn as a white centre with a teal dot trailing it (it shrinks and its shadow moves under it while a button is down).

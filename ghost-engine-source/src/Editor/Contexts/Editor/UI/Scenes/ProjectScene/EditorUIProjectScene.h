@@ -225,6 +225,9 @@ public:
     // that answers it — build, ask again, build again — whose area is the
     // card's and not the viewport's. Centred between `left` and `right`.
     void DrawUnbuiltNotice(float left, float right, float top, float height);
+    // In its place while the world waits for its programs (GLProgram::IsWarmingUp): what is waited for and how far it
+    // is, since the viewport is as empty then.
+    void DrawWarmingNotice(float left, float right, float top, float height);
     void DrawSeperators(int win_w, int win_h, int topPanelHeight, float gamePanelWidth);
     void PlayClicked();
     // The Export popup's choices and export_project: the Export screen, and
