@@ -1,12 +1,13 @@
 #include "Infrastructure/GLProgram.h"
 #include "Contexts/Services/LogService.h"
-#include "Infrastructure/Bridges/IGLBridge.h"
+#include "Infrastructure/Bridges/GLBridge.h"
 #include "Infrastructure/GLKeep.h"
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <set>
@@ -124,6 +125,8 @@ namespace
         std::atomic<int> programs{0};
         std::atomic<int> warmed{0};
         std::atomic<int> failed{0};
+        // Of the warmed, those made from a kept binary (BinaryStore).
+        std::atomic<int> fromBinaries{0};
         std::atomic<int> forgotten{0};
         std::atomic<bool> isFinished{false};
         std::atomic<bool> shouldStop{false};
@@ -252,6 +255,29 @@ namespace
         return !outProgram.stages.empty();
     }
 
+    // Beside it first and renamed over, so another process of the same folder
+    // (a window's other tab) reads it whole or not at all.
+    void WriteWhole(const fs::path& path, const std::string& bytes)
+    {
+        std::error_code error;
+        fs::create_directories(path.parent_path(), error);
+        fs::path temporary = path;
+        temporary += ".writing";
+        {
+            std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+            out << bytes;
+            if (!out)
+            {
+                return;
+            }
+        }
+        fs::rename(temporary, path, error);
+        if (error)
+        {
+            fs::remove(temporary, error);
+        }
+    }
+
     // A program linked here, written once to the warm-up's directory for the
     // next process, or touched when it is there already, so that one still
     // linked is not forgotten after kForgetAfterDays. Nothing before
@@ -280,23 +306,176 @@ namespace
             fs::last_write_time(path, fs::file_time_type::clock::now(), error);
             return;
         }
-        fs::create_directories(directory, error);
-        // Beside it first and renamed over, so another process of the same
-        // folder (a window's other tab) reads it whole or not at all.
-        fs::path temporary = directory / (name + ".writing");
+        WriteWhole(path, Serialize(program));
+    }
+
+    // --- Binaries (GLProgram::BeginWarmUp) ---
+
+    // Each program as the driver made it (glGetProgramBinary), beside its
+    // sources in the warm-up's directory, since the driver's own cache does
+    // not reach from one process to another beside it. NVIDIA's gives each
+    // process of a program that runs beside others a file of its own, written
+    // whole only as the process ends: a window's second tab compiled all its
+    // first had, 15 to 20 s of it, the first time there was a second, and a
+    // third its own. And with all its files together at their limit (1 GB on
+    // the machine this was found on) a new one is left empty, so that every
+    // one of them did, every time, and the main thread most of it again.
+    //
+    // A binary spares the link (the object program's 8 to 16 s are 0.04) and
+    // not what the driver does at its first draws (4 s, DrawFromEachLayout),
+    // which its cache does keep.
+    //
+    // Set before the first thread starts and only read from then on.
+    struct BinaryStore
+    {
+        // Empty where none are kept.
+        std::string directory;
+        // Whose they are: another driver, or another version of it, refuses
+        // them or, worse, does not.
+        std::string driver;
+    };
+
+    BinaryStore& TheBinaryStore()
+    {
+        static BinaryStore store;
+        return store;
+    }
+
+    const char* const kBinaryExtension = ".glbinary";
+    const char* const kBinaryHeader = "ghost gl binary 1";
+
+    std::uint64_t HashOf(const char* bytes, size_t length)
+    {
+        std::uint64_t hash = 14695981039346656037ull;
+        for (size_t index = 0; index < length; index++)
         {
-            std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
-            out << Serialize(program);
-            if (!out)
-            {
-                return;
-            }
+            hash ^= static_cast<unsigned char>(bytes[index]);
+            hash *= 1099511628211ull;
         }
-        fs::rename(temporary, path, error);
-        if (error)
+        return hash;
+    }
+
+    fs::path BinaryPathFor(const fs::path& rememberedPath)
+    {
+        fs::path path = rememberedPath;
+        return path.replace_extension(kBinaryExtension);
+    }
+
+    fs::path BinaryPathFor(const RememberedProgram& program)
+    {
+        return BinaryPathFor(fs::u8path(TheBinaryStore().directory) / NameFor(program));
+    }
+
+    // On the main thread, its context current. GHOST_GL_BINARIES=off keeps
+    // none and reads none, to compare.
+    void OpenBinaryStore(const std::string& directory)
+    {
+        const char* setting = std::getenv("GHOST_GL_BINARIES");
+        if ((setting != nullptr && std::string(setting) == "off") || glad_glGetProgramBinary == nullptr ||
+            glad_glProgramBinary == nullptr || glad_glProgramParameteri == nullptr)
         {
-            fs::remove(temporary, error);
+            return;
         }
+        GLint formatCount = 0;
+        glGetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS, &formatCount);
+        if (formatCount <= 0)
+        {
+            return;
+        }
+        BinaryStore& store = TheBinaryStore();
+        for (GLenum name : {GL_VENDOR, GL_RENDERER, GL_VERSION})
+        {
+            const GLubyte* text = glGetString(name);
+            store.driver += (store.driver.empty() ? "" : " | ");
+            store.driver += (text != nullptr) ? reinterpret_cast<const char*>(text) : "";
+        }
+        store.directory = directory;
+    }
+
+    // Asked for before a link, of a program whose binary is to be kept.
+    void AskForBinary(GLuint program)
+    {
+        if (!TheBinaryStore().directory.empty())
+        {
+            glProgramParameteri(program, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
+        }
+    }
+
+    // A program just linked whole, on whichever thread linked it.
+    void KeepBinary(const RememberedProgram& remembered, GLuint program)
+    {
+        const BinaryStore& store = TheBinaryStore();
+        if (store.directory.empty())
+        {
+            return;
+        }
+        GLint length = 0;
+        glGetProgramiv(program, GL_PROGRAM_BINARY_LENGTH, &length);
+        if (length <= 0)
+        {
+            return;
+        }
+        std::string binary(static_cast<size_t>(length), '\0');
+        GLsizei written = 0;
+        GLenum format = 0;
+        glGetProgramBinary(program, length, &written, &format, &binary[0]);
+        if (written <= 0)
+        {
+            return;
+        }
+        binary.resize(static_cast<size_t>(written));
+        std::ostringstream head;
+        head << kBinaryHeader << "\n" << store.driver << "\n"
+             << format << " " << binary.size() << " " << HashOf(binary.data(), binary.size()) << "\n";
+        WriteWhole(BinaryPathFor(remembered), head.str() + binary);
+    }
+
+    // The program its kept binary makes, or 0: none is kept, it is another
+    // driver's, its file is not whole, or the driver refuses it. The caller
+    // compiles it from its sources then, and keeps the new one over it.
+    GLuint MakeFromBinary(const RememberedProgram& remembered)
+    {
+        const BinaryStore& store = TheBinaryStore();
+        if (store.directory.empty() || !remembered.isLinked)
+        {
+            return 0;
+        }
+        std::ifstream in(BinaryPathFor(remembered), std::ios::binary);
+        if (!in)
+        {
+            return 0;
+        }
+        std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        size_t offset = 0;
+        std::string line;
+        if (!ReadLine(bytes, offset, line) || line != kBinaryHeader || !ReadLine(bytes, offset, line) ||
+            line != store.driver || !ReadLine(bytes, offset, line))
+        {
+            return 0;
+        }
+        std::istringstream fields(line);
+        GLenum format = 0;
+        size_t length = 0;
+        std::uint64_t hash = 0;
+        if (!(fields >> format >> length >> hash) || length == 0 || bytes.size() - offset != length ||
+            HashOf(bytes.data() + offset, length) != hash)
+        {
+            return 0;
+        }
+        GLuint program = glCreateProgram();
+        glProgramBinary(program, format, bytes.data() + offset, static_cast<GLsizei>(length));
+        GLint isLinked = 0;
+        glGetProgramiv(program, GL_LINK_STATUS, &isLinked);
+        if (isLinked != 0)
+        {
+            return program;
+        }
+        glDeleteProgram(program);
+        // A format this driver no longer takes is an error of the call's too.
+        while (glGetError() != GL_NO_ERROR)
+        {
+        }
+        return 0;
     }
 
     // The vertex arrays a scene is drawn from, a bit an attribute as
@@ -309,6 +488,17 @@ namespace
 
     bool IsSamplerType(GLenum uniformType);
 
+    // A draw the driver had something to compile for, and what the main
+    // thread gets after one.
+    constexpr long long kLongDrawMilliseconds = 30;
+    constexpr int kBreathMilliseconds = 60;
+
+    long long MillisecondsSince(std::chrono::steady_clock::time_point startedAt)
+    {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - startedAt)
+            .count();
+    }
+
     // NVIDIA's driver links a vertex stage as if every attribute it reads
     // came from an array, and compiles it again, on the thread that draws,
     // the first time one of them does not: 0.6 s for the shadow map's
@@ -317,7 +507,16 @@ namespace
     // based on GL state"). So a program is drawn with once, on the worker,
     // from each layout that leaves out some of what it reads: three vertices
     // of nothing, which cover no pixel of the worker's hidden window.
-    void DrawFromEachLayout(GLuint program)
+    //
+    // A program made from its binary is finished by its first draw, whatever
+    // it is drawn from (the object program's took 2.5 to 3.8 s, 2026-12-27,
+    // where its link from source takes 9 to 14): so it is drawn with from the
+    // layout that gives all it reads as well, which a link has done already.
+    // The driver does this under the lock the main thread's calls wait on,
+    // where the most of a link is outside it: one such draw begun behind
+    // another held the window for all of 6.6 s, so the main thread is given a
+    // few frames after each that took long.
+    void DrawFromEachLayout(GLuint program, bool isFromBinary)
     {
         GLint attributeCount = 0;
         glGetProgramiv(program, GL_ACTIVE_ATTRIBUTES, &attributeCount);
@@ -345,6 +544,10 @@ namespace
                     layouts.push_back(given);
                 }
             }
+        }
+        if (isFromBinary)
+        {
+            layouts.push_back(read);
         }
         if (layouts.empty())
         {
@@ -392,11 +595,18 @@ namespace
                     glEnableVertexAttribArray(location);
                 }
             }
+            const std::chrono::steady_clock::time_point begun = std::chrono::steady_clock::now();
             glDrawArrays(GL_TRIANGLES, 0, 3);
+            glFinish();
+            const bool wasLong = MillisecondsSince(begun) >= kLongDrawMilliseconds;
             glBindVertexArray(0);
             glDeleteVertexArrays(1, &vertexArray);
+            if (isFromBinary && wasLong)
+            {
+                glFinish();
+                std::this_thread::sleep_for(std::chrono::milliseconds(kBreathMilliseconds));
+            }
         }
-        glFinish();
         glBindBuffer(GL_ARRAY_BUFFER, 0);
         glDeleteBuffers(1, &buffer);
         glUseProgram(0);
@@ -409,9 +619,25 @@ namespace
     // Compiled and linked on the worker's context, and asked whether it came
     // out whole: the question is what makes the driver finish it (NVIDIA's
     // leaves the most of a link to its first query), and so what puts it in
-    // the driver's cache. Thrown away at once.
-    bool CompileOnWorker(const RememberedProgram& remembered)
+    // the driver's cache. Thrown away at once. One whose binary is kept is
+    // made from that; one compiled has its binary kept, for the main thread
+    // and for every process after this one.
+    bool CompileOnWorker(const RememberedProgram& remembered, bool* outIsFromBinary = nullptr)
     {
+        const bool isCompute = !remembered.stages.empty() && remembered.stages.front().first == GL_COMPUTE_SHADER;
+        if (GLuint made = MakeFromBinary(remembered); made != 0)
+        {
+            if (!isCompute)
+            {
+                DrawFromEachLayout(made, true);
+            }
+            glDeleteProgram(made);
+            if (outIsFromBinary != nullptr)
+            {
+                *outIsFromBinary = true;
+            }
+            return true;
+        }
         std::vector<GLuint> shaders;
         bool isWhole = true;
         for (const std::pair<GLenum, std::string>& stage : remembered.stages)
@@ -432,13 +658,18 @@ namespace
             {
                 glAttachShader(program, shader);
             }
+            AskForBinary(program);
             glLinkProgram(program);
             GLint isLinked = 0;
             glGetProgramiv(program, GL_LINK_STATUS, &isLinked);
             isWhole = isLinked != 0;
             if (isWhole)
             {
-                DrawFromEachLayout(program);
+                KeepBinary(remembered, program);
+                if (!isCompute)
+                {
+                    DrawFromEachLayout(program, false);
+                }
             }
             glDeleteProgram(program);
         }
@@ -447,12 +678,6 @@ namespace
             glDeleteShader(shader);
         }
         return isWhole;
-    }
-
-    long long MillisecondsSince(std::chrono::steady_clock::time_point startedAt)
-    {
-        return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - startedAt)
-            .count();
     }
 
     // A compiler: takes the next program until none is left, on its own
@@ -468,16 +693,21 @@ namespace
                 break;
             }
             const std::chrono::steady_clock::time_point begun = std::chrono::steady_clock::now();
-            const bool isWhole = CompileOnWorker(warmUp->toCompile[static_cast<size_t>(index)]);
+            bool isFromBinary = false;
+            const bool isWhole = CompileOnWorker(warmUp->toCompile[static_cast<size_t>(index)], &isFromBinary);
             warmUp->milliseconds[static_cast<size_t>(index)] = MillisecondsSince(begun);
             if (isWhole)
             {
+                warmUp->fromBinaries += isFromBinary ? 1 : 0;
                 warmUp->warmed++;
             }
             else
             {
                 warmUp->failed++;
             }
+            // An editor nobody touches sleeps between frames: woken, it shows
+            // how far this is, and the world as soon as it may be drawn.
+            GLBridge::Wake();
         }
         glFinish();
         warmUp->bridge->MakeBackgroundContextCurrent(nullptr);
@@ -485,6 +715,7 @@ namespace
         {
             warmUp->finishedMilliseconds = MillisecondsSince(warmUp->startedAt);
             warmUp->isFinished = true;
+            GLBridge::Wake();
         }
     }
 
@@ -569,6 +800,7 @@ namespace
             if (fs::last_write_time(entry.path(), entryError) < forgetBefore && !entryError)
             {
                 fs::remove(entry.path(), entryError);
+                fs::remove(BinaryPathFor(entry.path()), entryError);
                 warmUp->forgotten++;
                 continue;
             }
@@ -579,11 +811,16 @@ namespace
             }
         }
         // The longest first, so the large ones are begun together and none
-        // is left to a compiler alone at the end.
+        // is left to a compiler alone at the end. From binaries, one
+        // compiler's, the shortest: the window's first frames are drawn
+        // beside those, and say what is waited for before a large one holds
+        // them.
+        const bool isShortestFirst = !TheBinaryStore().directory.empty();
         std::stable_sort(warmUp->toCompile.begin(), warmUp->toCompile.end(),
-                         [](const RememberedProgram& first, const RememberedProgram& second)
+                         [isShortestFirst](const RememberedProgram& first, const RememberedProgram& second)
                          {
-                             return first.Length() > second.Length();
+                             return isShortestFirst ? first.Length() < second.Length()
+                                                    : first.Length() > second.Length();
                          });
         warmUp->milliseconds.assign(warmUp->toCompile.size(), 0);
         warmUp->programs = static_cast<int>(warmUp->toCompile.size());
@@ -939,14 +1176,27 @@ namespace GLProgram
             return kept;
         }
         LinkNote note;
-        GLuint vertexShader = CompileStage(GL_VERTEX_SHADER, vertexShaderSource, debugLabel);
-        GLuint fragmentShader = CompileStage(GL_FRAGMENT_SHADER, fragmentShaderSource, debugLabel);
-        const bool haveStagesCompiled = HasCompiled(vertexShader) && HasCompiled(fragmentShader);
+        RememberedProgram remembered;
+        remembered.debugLabel = debugLabel;
+        remembered.stages.emplace_back(GL_VERTEX_SHADER, vertexShaderSource);
+        remembered.stages.emplace_back(GL_FRAGMENT_SHADER, fragmentShaderSource);
+        GLuint program = MakeFromBinary(remembered);
+        const bool isFromBinary = program != 0;
+        bool haveStagesCompiled = isFromBinary;
+        if (!isFromBinary)
+        {
+            GLuint vertexShader = CompileStage(GL_VERTEX_SHADER, vertexShaderSource, debugLabel);
+            GLuint fragmentShader = CompileStage(GL_FRAGMENT_SHADER, fragmentShaderSource, debugLabel);
+            haveStagesCompiled = HasCompiled(vertexShader) && HasCompiled(fragmentShader);
 
-        GLuint program = glCreateProgram();
-        glAttachShader(program, vertexShader);
-        glAttachShader(program, fragmentShader);
-        glLinkProgram(program);
+            program = glCreateProgram();
+            glAttachShader(program, vertexShader);
+            glAttachShader(program, fragmentShader);
+            AskForBinary(program);
+            glLinkProgram(program);
+            glDeleteShader(vertexShader);
+            glDeleteShader(fragmentShader);
+        }
 
         GLint linkSucceeded = 0;
         glGetProgramiv(program, GL_LINK_STATUS, &linkSucceeded);
@@ -965,11 +1215,11 @@ namespace GLProgram
                 // links a program one of whose stages it refused would have
                 // that stage's failure taken out of the list here.
                 ForgetFailure(debugLabel);
-                RememberedProgram remembered;
-                remembered.debugLabel = debugLabel;
-                remembered.stages.emplace_back(GL_VERTEX_SHADER, vertexShaderSource);
-                remembered.stages.emplace_back(GL_FRAGMENT_SHADER, fragmentShaderSource);
                 Remember(remembered);
+                if (!isFromBinary)
+                {
+                    KeepBinary(remembered, program);
+                }
             }
             // A link that succeeds does not say a stage is within the
             // driver's texture units, so the samplers are counted and held
@@ -988,9 +1238,6 @@ namespace GLProgram
                                   " this driver gives a stage: it links here and may not on a driver that has no more.");
             }
         }
-
-        glDeleteShader(vertexShader);
-        glDeleteShader(fragmentShader);
         return program;
     }
 
@@ -1016,30 +1263,36 @@ namespace GLProgram
             return kept;
         }
         LinkNote note;
-        GLuint computeShader = CompileStage(GL_COMPUTE_SHADER, computeShaderSource, debugLabel);
-        if (!HasCompiled(computeShader))
-        {
-            glDeleteShader(computeShader);
-            return 0;
-        }
-        GLuint program = glCreateProgram();
-        glAttachShader(program, computeShader);
-        glLinkProgram(program);
-        glDeleteShader(computeShader);
-        GLint linkSucceeded = 0;
-        glGetProgramiv(program, GL_LINK_STATUS, &linkSucceeded);
-        if (!linkSucceeded)
-        {
-            LogService::Error(std::string("[GLProgram] Program link failed (") + debugLabel + "): " +
-                              ProgramInfoLog(program));
-            NoteFailure(debugLabel);
-            glDeleteProgram(program);
-            return 0;
-        }
-        ForgetFailure(debugLabel);
         RememberedProgram remembered;
         remembered.debugLabel = debugLabel;
         remembered.stages.emplace_back(GL_COMPUTE_SHADER, computeShaderSource);
+        GLuint program = MakeFromBinary(remembered);
+        if (program == 0)
+        {
+            GLuint computeShader = CompileStage(GL_COMPUTE_SHADER, computeShaderSource, debugLabel);
+            if (!HasCompiled(computeShader))
+            {
+                glDeleteShader(computeShader);
+                return 0;
+            }
+            program = glCreateProgram();
+            glAttachShader(program, computeShader);
+            AskForBinary(program);
+            glLinkProgram(program);
+            glDeleteShader(computeShader);
+            GLint linkSucceeded = 0;
+            glGetProgramiv(program, GL_LINK_STATUS, &linkSucceeded);
+            if (!linkSucceeded)
+            {
+                LogService::Error(std::string("[GLProgram] Program link failed (") + debugLabel + "): " +
+                                  ProgramInfoLog(program));
+                NoteFailure(debugLabel);
+                glDeleteProgram(program);
+                return 0;
+            }
+            KeepBinary(remembered, program);
+        }
+        ForgetFailure(debugLabel);
         Remember(remembered);
         NoteLinkedWhole(program, std::move(key));
         return program;
@@ -1065,7 +1318,8 @@ namespace GLProgram
         kept.released.emplace(found->second, program);
     }
 
-    void BeginWarmUp(const std::string& directory, IGLBridge* bridge, const std::string& shippedDirectory)
+    void BeginWarmUp(const std::string& directory, IGLBridge* bridge, const std::string& shippedDirectory,
+                     bool keepsBinaries)
     {
         WarmUp& warmUp = TheWarmUp();
         if (!warmUp.directory.empty() || directory.empty() || bridge == nullptr)
@@ -1077,6 +1331,10 @@ namespace GLProgram
         if (!shippedDirectory.empty() && fs::is_directory(fs::u8path(shippedDirectory), error))
         {
             warmUp.shippedDirectory = shippedDirectory;
+        }
+        if (keepsBinaries)
+        {
+            OpenBinaryStore(directory);
         }
         warmUp.startedAt = std::chrono::steady_clock::now();
         warmUp.bridge = bridge;
@@ -1198,11 +1456,14 @@ namespace GLProgram
         // anew, and this one is forgotten in time.
         int forgotten = warmUp.forgotten;
         int failed = warmUp.failed;
+        int fromBinaries = warmUp.fromBinaries;
         LogService::Log("[GLProgram] " + std::to_string(warmUp.warmed.load()) + " of " +
                         std::to_string(warmUp.programs.load()) + " program(s)" +
                         (isGivingUp ? " warmed before giving up after " : " warmed in ") +
                         std::to_string(static_cast<int>(warmUp.seconds * 1000.0)) + " ms on " +
                         std::to_string(warmUp.threadCount) + " thread(s)" + longest +
+                        (fromBinaries > 0 ? ", " + std::to_string(fromBinaries) + " from kept binaries"
+                                          : std::string()) +
                         (failed > 0 ? ", " + std::to_string(failed) + " refused" : std::string()) +
                         (forgotten > 0 ? ", " + std::to_string(forgotten) + " not linked for " +
                                              std::to_string(kForgetAfterDays) + " days forgotten"
@@ -1274,7 +1535,11 @@ namespace GLProgram
         state.programs = warmUp.programs;
         state.pending = warmUp.isFinished ? 0 : std::max(0, warmUp.programs - warmUp.warmed - warmUp.failed);
         state.failed = warmUp.failed;
-        state.seconds = warmUp.seconds;
+        state.fromBinaries = warmUp.fromBinaries;
+        const bool isUnderWay = warmUp.isWaiting && !warmUp.isFinished;
+        const long long milliseconds =
+            isUnderWay ? MillisecondsSince(warmUp.startedAt) : warmUp.finishedMilliseconds.load();
+        state.seconds = warmUp.isWaiting ? static_cast<double>(milliseconds) / 1000.0 : warmUp.seconds;
         return state;
     }
 

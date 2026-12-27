@@ -1230,10 +1230,35 @@ compiles the largest, which the swap waits on; four threads held frames
 longer and saved 3 s), where without them one frame was held 15 s.
 `game.render.programWarmUp` says it: `available` (a context was made),
 `programs` read, `pending`, `refused` (a remembered program this engine no
-longer compiles, linked anew where it is used) and `seconds` it took; the
-log says `[GLProgram] N of N program(s) warmed in ... ms`. A program new
+longer compiles, linked anew where it is used), `fromBinaries` (below) and
+`seconds` it took, or has so far; the log says `[GLProgram] N of N program(s)
+warmed in ... ms`. A viewport that waits for it says "Preparing the shaders, 5
+of 21" once that has taken 0.7 s. A program new
 since the last run is still compiled where it is linked, and a file not
 linked for 30 days is removed. A shell (a window's tab strip) warms nothing.
+The driver's cache does not reach from one process to another beside it:
+NVIDIA's gives each process of a program that runs beside others a file of its
+own (`%LOCALAPPDATA%\NVIDIA\GLCache`), written whole only as the process ends,
+and leaves a new one empty once all of them together stand at the cache's limit
+(Shader Cache Size in the NVIDIA Control Panel; 1 GB where this was found, and
+full). So a window's second tab compiled all its first had, and the main thread
+most of it again: 15 to 34 s with an empty scene. The editor therefore keeps
+each program as the driver made it as well (`glGetProgramBinary`, a
+`.glbinary` beside its `.glprogram`), for every process of the data folder, and
+makes it from that; one that is another driver's, not whole or refused is
+compiled from its sources and written anew. What a binary does not hold is what
+the driver does at a program's first draws, 4 s of the object program's, which
+the driver's cache keeps where it can. That is done under the driver's lock,
+so the worker takes the small programs first and lets the main thread draw a
+few frames after each long draw: the longest it is held is the object
+program's first, 2.6 s, as before. Measured 2026-12-27 (RTX 5080, the cache
+at its limit, a program name the driver had not seen): the second tab's scene
+drawn after 11.0 s where it took 22.4, the third's after 7.9 where it took
+30.5, and after a restart 1.3 to 2.9 s, 7.6 in a tab whose file had been left
+empty. The first tab of all still compiles from the sources, 16 to 18 s. The
+picture is the same to the pixel. `GHOST_GL_BINARIES=off` in the environment keeps and
+reads none, to compare; a player keeps none. To time it, count the scene as
+drawn only with nothing `pending`: the notice is a picture too.
 To NVIDIA's driver a program's vertex stage is another one for each set of
 attributes its draws leave out, compiled where the first such draw is made
 (`GHOST_GL_DEBUG=1` says "recompiled based on GL state"), so the warm-up

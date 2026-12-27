@@ -127,6 +127,15 @@ namespace GLProgram
     // one before linked is forgotten then, rather than compiled anew for
     // nothing.
     //
+    // With keepsBinaries (the editor), each program is kept as the driver made
+    // it too, a file beside its sources, and made from that wherever it is
+    // linked or warmed again, by any process of the folder and whatever the
+    // build is called: the driver's cache alone left a window's second tab
+    // to compile all its first had, 15 to 34 s with an empty scene, 8 to 11
+    // since (2026-12-27; GLProgram.cpp's BinaryStore says why). What is left
+    // of it is each program's first draws, on the worker. Another driver's
+    // binary is not read, and is written over.
+    //
     // GL_KHR_parallel_shader_compile was tried first and is not enough on
     // NVIDIA: it answers a program done and does the most of its link when
     // it is first asked, on the thread that asks.
@@ -135,7 +144,7 @@ namespace GLProgram
     // Nothing is remembered before it is called, so a process that never
     // draws a scene (a window's shell) neither warms nor writes.
     void BeginWarmUp(const std::string& directory, IGLBridge* bridge,
-                     const std::string& shippedDirectory = std::string());
+                     const std::string& shippedDirectory = std::string(), bool keepsBinaries = false);
 
     // The programs linked here that their owners hold now, and those given
     // back (ReleaseProgram) whose label no owner holds another of, as files
@@ -190,6 +199,9 @@ namespace GLProgram
         int programs = 0;
         int pending = 0;
         int failed = 0;
+        // Of the programs warmed so far, those made from a kept binary.
+        int fromBinaries = 0;
+        // How long it took; so far, while it is under way.
         double seconds = 0.0;
     };
     WarmUpState ReadWarmUp();

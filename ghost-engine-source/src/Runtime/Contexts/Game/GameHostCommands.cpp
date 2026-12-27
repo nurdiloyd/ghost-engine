@@ -1551,12 +1551,14 @@ void RegisterGameHostCommands(GameHost& gameHost)
         // The programs the last process linked, compiled on a thread of
         // their own as this one started (GLProgram::BeginWarmUp):
         // how many, how many are still compiling (the world is not drawn
-        // until none is), how many the driver refused, and how long it took.
+        // until none is), how many the driver refused, how many were made from
+        // a kept binary, and how long it took.
         GLProgram::WarmUpState warmUp = GLProgram::ReadWarmUp();
         game["render"]["programWarmUp"] = {{"available", warmUp.isAvailable},
                                            {"programs", warmUp.programs},
                                            {"pending", warmUp.pending},
                                            {"refused", warmUp.failed},
+                                           {"fromBinaries", warmUp.fromBinaries},
                                            {"seconds", warmUp.seconds}};
         // The objects drawn in their Animator's pose (skeletal-animation.md
         // M4): how many, by how many joints, how many skinned again this
