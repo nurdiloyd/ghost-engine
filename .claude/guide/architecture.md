@@ -55,7 +55,10 @@ what this file says, change it here, in the same commit.
   (`Theme::SceneBackground`), which is resolved and copied into the panel,
   made larger by an edge-keeping upscale where it is smaller, and GL
   state restored; a mesh is drawn by its shared vertices' indices
-  (`MeshShare.h`), a closed one's back faces left out; a `SceneRenderer` keeps the frame's LIGHT apart on the way
+  (`MeshShare.h`), a closed one's back faces left out; what is opaque and
+  drawn alone goes nearest first, the depth of the nearest laid down before
+  any is lit (`set_raster_debug`'s `nearestFirst` and `depthFirst`); a
+  `SceneRenderer` keeps the frame's LIGHT apart on the way
   (`LightTarget`): the sky, what is opaque, what is seen
   through and the puffs write linear, pre-exposed light into a multisampled
   half-float colour over that target's own depth, its alpha what covers a sample,

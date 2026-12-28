@@ -77,6 +77,9 @@ uniform mat3 u_normalMatrix;
 // matrix; the camera's view-projection then takes it to the screen.
 uniform int u_instanced;
 uniform mat4 u_viewProjection;
+// The same place, to the last bit, as kDepthOnlyVertexShader's: what laid its
+// depth down there is lit here where the two are equal.
+invariant gl_Position;
 out vec3 vWorldPosition;
 // The point in its object's own frame (the ground's, the world's), which a
 // grain laid on the surface reads (E66d), so it goes with what moves.
@@ -5525,6 +5528,7 @@ void main()
 #version 330 core
 layout(location = 0) in vec3 aPos;
 uniform mat4 u_mvp;
+invariant gl_Position;
 void main()
 {
     gl_Position = u_mvp * vec4(aPos, 1.0);
@@ -6724,6 +6728,45 @@ void main()
         }
         return mesh != nullptr && mesh->hasBounds &&
                IsBoxOutsideView(modelViewProjection, mesh->boundsMin, mesh->boundsMax);
+    }
+
+    // How far `eye` stands from the nearest point of a box in a model's own
+    // space, in metres: 0 from inside it, and for a mesh with no box.
+    float DistanceToMesh(const Mesh* mesh, const GeneratedMeshComponent* generated, const glm::mat4& model,
+                         const glm::vec3& eye)
+    {
+        glm::vec3 boundsMin(0.0f);
+        glm::vec3 boundsMax(0.0f);
+        if (generated != nullptr)
+        {
+            boundsMin = generated->boundsMinimum;
+            boundsMax = generated->boundsMaximum;
+        }
+        else if (mesh != nullptr && mesh->hasBounds)
+        {
+            boundsMin = mesh->boundsMin;
+            boundsMax = mesh->boundsMax;
+        }
+        else
+        {
+            return 0.0f;
+        }
+        glm::vec3 toEye = eye - glm::vec3(model * glm::vec4((boundsMin + boundsMax) * 0.5f, 1.0f));
+        glm::vec3 halfSize = (boundsMax - boundsMin) * 0.5f;
+        float squared = 0.0f;
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            // A box flat on an axis still has the way it faces.
+            glm::vec3 column = glm::vec3(model[axis]);
+            float scale = glm::length(column);
+            if (scale <= 0.0f)
+            {
+                continue;
+            }
+            float past = std::max(std::fabs(glm::dot(toEye, column)) / scale - halfSize[axis] * scale, 0.0f);
+            squared += past * past;
+        }
+        return std::sqrt(squared);
     }
 
     // What normals are transformed by: the inverse-transpose of the model's 3x3,
@@ -8500,6 +8543,57 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         }
     };
 
+    // The depth alone of what drawMesh draws opaque, by the depth program: a
+    // cutout's parts left out, since what their image leaves open hides
+    // nothing.
+    auto drawDepth = [&](const Mesh* mesh, const GeneratedMeshComponent* generated, const glm::mat4& model) {
+        glm::mat4 mvp = viewProjection * model;
+        glUniformMatrix4fv(locDepthOnlyMvp, 1, GL_FALSE, glm::value_ptr(mvp));
+        SetBackFacesCulled(generated == nullptr && MayCullBackFaces(*mesh, model));
+        const std::vector<MeshMaterial>& materials =
+            (generated != nullptr) ? generated->mesh->materials : mesh->materials;
+        auto isCutout = [&](int materialIndex) {
+            return materialIndex >= 0 && materialIndex < static_cast<int>(materials.size()) &&
+                   materials[materialIndex].alphaMode == MeshMaterial::AlphaMode::Mask;
+        };
+        bool hasCutout = false;
+        for (const MeshMaterial& own : materials)
+        {
+            hasCutout = hasCutout || own.alphaMode == MeshMaterial::AlphaMode::Mask;
+        }
+        if (generated != nullptr)
+        {
+            const DynamicMesh& uploaded = GeneratedMeshFor(*generated);
+            if (!hasCutout || generated->mesh->sections.empty())
+            {
+                uploaded.Draw();
+                return;
+            }
+            for (const GeneratedMeshSection& section : generated->mesh->sections)
+            {
+                if (!isCutout(section.materialIndex))
+                {
+                    uploaded.DrawRange(static_cast<GLsizei>(section.firstIndex),
+                                       static_cast<GLsizei>(section.indexCount));
+                }
+            }
+            return;
+        }
+        glBindVertexArray(mesh->vao);
+        if (!hasCutout || mesh->sections.empty())
+        {
+            DrawMeshIndices(0, mesh->indexCount);
+            return;
+        }
+        for (const MeshSection& section : mesh->sections)
+        {
+            if (!isCutout(section.materialIndex))
+            {
+                DrawMeshIndices(static_cast<GLsizei>(section.firstVertex), static_cast<GLsizei>(section.vertexCount));
+            }
+        }
+    };
+
     // A scene that asks to be path traced is, in either view (path-tracing.md
     // D3, D6), wherever the machine can trace it: the tracer draws what every
     // MeshRenderer would,
@@ -8976,6 +9070,27 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         const GroundLayer* layer;
     };
     std::vector<GroundDraw> groundDraws;
+    // What is opaque and drawn alone, kept until all of it is known, so it can
+    // be drawn nearest first: a pixel is lit for what is seen there, and not
+    // before it for what stands behind.
+    struct OpaqueDraw
+    {
+        // The metres from the eye to its box, 0 from inside it.
+        float distance;
+        // Laid on with the entity's own image, which may be open in places and
+        // is then blended with what is behind it: after all the others, in the
+        // scene's order, and its depth never first.
+        bool isLast;
+        bool hasDepth;
+        const Mesh* mesh;
+        const GeneratedMeshComponent* generated;
+        glm::mat4 model;
+        glm::vec4 color;
+        GLuint texture;
+        EntityMaterial material;
+        const GroundLayer* layer;
+    };
+    std::vector<OpaqueDraw> opaqueDraws;
     // A traced frame has every MeshRenderer in its picture already, the
     // see-through ones as its front layer (path-tracing.md "See-through"); what
     // is left of this pass for it is sprites and text.
@@ -9065,13 +9180,91 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                                        (groundLayer != nullptr) ? groundLayer->layer.get() : nullptr});
                 continue;
             }
-            bool isOnGroundLayer = groundLayer != nullptr && groundLayer->layer != nullptr &&
-                                   UseGroundLayer(*groundLayer->layer);
-            drawMesh(mesh, generated, model, color, texture, material);
+            OpaqueDraw draw;
+            draw.distance = DistanceToMesh(mesh, generated, model, cameraEye);
+            draw.isLast = texture != 0;
+            draw.hasDepth = false;
+            draw.mesh = mesh;
+            draw.generated = generated;
+            draw.model = model;
+            draw.color = color;
+            draw.texture = texture;
+            draw.material = material;
+            draw.layer = (groundLayer != nullptr) ? groundLayer->layer.get() : nullptr;
+            opaqueDraws.push_back(draw);
+        }
+
+        // Sorted by their places, not moved: a draw is a few hundred bytes.
+        std::vector<size_t> opaqueOrder(opaqueDraws.size());
+        for (size_t index = 0; index < opaqueOrder.size(); ++index)
+        {
+            opaqueOrder[index] = index;
+        }
+        if (debug.nearestFirst)
+        {
+            std::stable_sort(opaqueOrder.begin(), opaqueOrder.end(), [&](size_t first, size_t second)
+            {
+                const OpaqueDraw& firstDraw = opaqueDraws[first];
+                const OpaqueDraw& secondDraw = opaqueDraws[second];
+                if (firstDraw.isLast != secondDraw.isLast)
+                {
+                    return secondDraw.isLast;
+                }
+                return !firstDraw.isLast && firstDraw.distance < secondDraw.distance;
+            });
+        }
+
+        // The depth of the nearest first: sorting puts one mesh before
+        // another, but a room or a vehicle is one mesh, and lights its own far
+        // wall, then the seat in front of it. Seen from the seat of a bus, on
+        // a GTX 1050 at 960x530, what is opaque took 18.8 ms in the scene's
+        // order, 17.0 sorted, and 9.5 with its depth laid down first
+        // (2026-12-28).
+        if (debug.depthFirst > 0 && !debug.wireframe)
+        {
+            RenderTiming::Pass depthPass("opaque depth");
+            glUseProgram(depthOnlyProgram);
+            glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+            int laid = 0;
+            for (size_t index : opaqueOrder)
+            {
+                OpaqueDraw& draw = opaqueDraws[index];
+                if (draw.isLast)
+                {
+                    continue;
+                }
+                if (laid >= debug.depthFirst)
+                {
+                    break;
+                }
+                drawDepth(draw.mesh, draw.generated, draw.model);
+                draw.hasDepth = true;
+                laid++;
+            }
+            LastRasterObjects().depthFirst = laid;
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            glUseProgram(shaderProgram);
+        }
+
+        bool passesEqual = false;
+        for (size_t index : opaqueOrder)
+        {
+            const OpaqueDraw& draw = opaqueDraws[index];
+            if (draw.hasDepth != passesEqual)
+            {
+                glDepthFunc(draw.hasDepth ? DepthRange::NearerOrEqual() : DepthRange::Nearer());
+                passesEqual = draw.hasDepth;
+            }
+            bool isOnGroundLayer = draw.layer != nullptr && UseGroundLayer(*draw.layer);
+            drawMesh(draw.mesh, draw.generated, draw.model, draw.color, draw.texture, draw.material);
             if (isOnGroundLayer)
             {
                 glUniform1i(groundLayerLocations.hasLayer, 0);
             }
+        }
+        if (passesEqual)
+        {
+            glDepthFunc(DepthRange::Nearer());
         }
         RenderTiming::EndPass();
 
