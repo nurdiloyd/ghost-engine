@@ -2,6 +2,7 @@
 #include "Contexts/Game/AmbientOcclusion.h"
 #include "Contexts/Game/Atmosphere.h"
 #include "Contexts/Game/AtmosphereBuilder.h"
+#include "Contexts/Game/BehindGlass.h"
 #include "Contexts/Game/CameraLook.h"
 #include "Contexts/Game/CloudVolume.h"
 #include "Contexts/Game/GroundLayer.h"
@@ -1087,6 +1088,8 @@ private:
     GLint locOpaqueTexture = -1;
     GLint locTransmission = -1;
     GLint locIor = -1;
+    GLint locBehindBlur = -1;
+    GLint locBehindTexel = -1;
     GLint locFrontFacesOnly = -1;
     // A path-traced frame's depth pass: a transform, and no colour.
     GLuint depthOnlyProgram = 0;
@@ -1151,6 +1154,8 @@ private:
     // The frame's light, kept apart from the target's colour until the last
     // pass (graphics-quality.md M1).
     LightTarget lightTarget;
+    // What is behind a frosted part, for it to show blurred.
+    BehindGlass behindGlass;
     // A heightfield's shadow past the cascades (graphics-quality.md M3), the
     // first heightfield the frame placed, and whether this frame has one.
     TerrainShadow terrainShadow;

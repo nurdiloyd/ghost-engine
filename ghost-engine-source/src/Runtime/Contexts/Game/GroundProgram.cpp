@@ -54,6 +54,7 @@ namespace
         {"u_detailKind", kAlways},
         {"u_metallic", 0},
         {"u_transmission", 0},
+        {"u_behindBlur", 0},
         {"u_alphaCutoff", 0},
         {"u_softLight", 0},
         // The scene's light.
