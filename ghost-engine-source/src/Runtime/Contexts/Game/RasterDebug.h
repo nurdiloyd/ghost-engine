@@ -44,6 +44,16 @@ struct RasterDebugSettings
     // A closed mesh's back faces left out (graphics-quality.md M2); off, every
     // face drawn, as it was.
     bool cullBackFaces = true;
+    // What is opaque and drawn alone drawn nearest first, so what stands in
+    // front hides the rest before it is lit; off, in the scene's own order, as
+    // it was.
+    bool nearestFirst = true;
+    // How many of those, the nearest, have their depth laid down before any
+    // is lit, so a mesh's own hidden parts are not lit either: in a room or a
+    // vehicle that is one mesh, most of what is hidden is its own. 0, none, as
+    // it was. Not all of them, since each is drawn twice for it: a city's
+    // thousands would cost the CPU more than their far ones hide.
+    int depthFirst = 256;
     // The picture's depth reversed, near at 1 and far at 0 (DepthRange.h,
     // graphics-quality.md M2); off, the GL's own, as it was.
     bool reversedDepth = true;
@@ -276,6 +286,8 @@ struct RasterObjectCounts
     int instanced = 0;
     int hidden = 0;
     int instancedGroups = 0;
+    // Those whose depth was laid down before they were lit (depthFirst).
+    int depthFirst = 0;
     int atLevel[5] = {};
     int particleSystems = 0;
     int meshParticles = 0;

@@ -1451,6 +1451,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
                                      {"instanced", objects.instanced},
                                      {"hidden", objects.hidden},
                                      {"instancedGroups", objects.instancedGroups},
+                                     {"depthFirst", objects.depthFirst},
                                      {"atLevel", objects.atLevel}};
         game["render"]["particles"] = {{"systems", objects.particleSystems},
                                        {"meshParticles", objects.meshParticles},
@@ -1611,7 +1612,10 @@ void RegisterGameHostCommands(GameHost& gameHost)
         "`terrainShadows` (a heightfield's shadow past the cascades, a dune's on the next and a far ridge's on "
         "the ground near by; off, the cascades alone), `dustShadows` (the shade dust casts on the ground, on what "
         "stands in it and on itself; off, none), `contactShadows` (the shadow of what stands on or just "
-        "over a surface, read a short way toward the sun through the frame's depth; off, none), `cullBackFaces` (a closed mesh's back faces left out; off, all drawn), `reversedDepth` (the picture's depth "
+        "over a surface, read a short way toward the sun through the frame's depth; off, none), `cullBackFaces` (a closed mesh's back faces left out; off, all drawn), "
+        "`nearestFirst` (what is opaque drawn nearest first, so what is hidden is not lit; off, in the scene's order), "
+        "`depthFirst` (how many of those, the nearest, have their depth laid down before any is lit, so a mesh's own "
+        "hidden parts are not lit either, 0 to 4096; 0, none), `reversedDepth` (the picture's depth "
         "near at 1 and far at 0, finer far away; off, the GL's own), `uiAtWindowPixels` (a game's UI drawn at "
         "the window's own pixels when the picture is shown larger than it is drawn; off, made larger with it), `cubeFill` (the fill taken from the world cube, the light from every way a face "
         "looks; off, the scene's own fill), `lampGlow` and `sunShafts` (the haze's light: each lamp's glow along the view, and the sun's thrown forward "
@@ -1699,6 +1703,8 @@ void RegisterGameHostCommands(GameHost& gameHost)
           {"lampGlow", {{"type", "boolean"}}},
           {"sunShafts", {{"type", "boolean"}}},
           {"cullBackFaces", {{"type", "boolean"}}},
+          {"nearestFirst", {{"type", "boolean"}}},
+          {"depthFirst", {{"type", "integer"}, {"minimum", 0}, {"maximum", 4096}}},
           {"reversedDepth", {{"type", "boolean"}}},
           {"uiAtWindowPixels", {{"type", "boolean"}}},
           {"ambientOcclusionSun", {{"type", "number"}, {"minimum", 0}, {"maximum", 1}}},
@@ -1777,6 +1783,8 @@ void RegisterGameHostCommands(GameHost& gameHost)
         debug.lampGlow = args.value("lampGlow", debug.lampGlow);
         debug.sunShafts = args.value("sunShafts", debug.sunShafts);
         debug.cullBackFaces = args.value("cullBackFaces", debug.cullBackFaces);
+        debug.nearestFirst = args.value("nearestFirst", debug.nearestFirst);
+        debug.depthFirst = std::clamp(args.value("depthFirst", debug.depthFirst), 0, 4096);
         debug.reversedDepth = args.value("reversedDepth", debug.reversedDepth);
         debug.uiAtWindowPixels = args.value("uiAtWindowPixels", debug.uiAtWindowPixels);
         debug.ambientOcclusionSun = std::clamp(args.value("ambientOcclusionSun", debug.ambientOcclusionSun), 0.0f, 1.0f);
@@ -1870,6 +1878,8 @@ void RegisterGameHostCommands(GameHost& gameHost)
                                                         {"lampGlow", debug.lampGlow},
                                                         {"sunShafts", debug.sunShafts},
                                                         {"cullBackFaces", debug.cullBackFaces},
+                                                        {"nearestFirst", debug.nearestFirst},
+                                                        {"depthFirst", debug.depthFirst},
                                                         {"reversedDepth", debug.reversedDepth},
                                                         {"uiAtWindowPixels", debug.uiAtWindowPixels},
                                                         {"ambientOcclusionSun", debug.ambientOcclusionSun},
