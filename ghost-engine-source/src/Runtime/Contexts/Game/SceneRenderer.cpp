@@ -839,6 +839,15 @@ vec3 ReflectedFill(vec3 normal, vec3 viewDirection, float roughness)
     return ReflectedLight(toward, roughness, u_ambient, GroundBounce(), smoothstep(-horizon, horizon, up));
 }
 
+// How much of what is in a frosted part is seen, by how near its face is to
+// looking at the eye: all of it there, and none toward its edge, where the way
+// through its wall is long and it has its own colour alone, a rim round what
+// is in it.
+float SeenInFrost(float facing)
+{
+    return smoothstep(0.5, 0.92, facing);
+}
+
 // The sun on a frosted part's coat, per unit of its light, by how near the
 // face's normal is to half way between the sun and the eye: not the sun's
 // point spread out, faint where it is wide, but a patch of one brightness
@@ -5069,9 +5078,8 @@ void main()
     }
     else if (u_jointTinted == 1)
     {
-        // What tints a frosted part is in it: seen through it where the
-        // surface faces the eye, and lost in its white toward its edge.
-        float seenIn = (u_behindBlur > 0.0) ? smoothstep(0.05, 0.75, dot(surfaceNormal, viewDirection)) : 1.0;
+        // What tints a frosted part is in it.
+        float seenIn = (u_behindBlur > 0.0) ? SeenInFrost(dot(surfaceNormal, viewDirection)) : 1.0;
         surface = surface * mix(vec3(1.0), vInstanceTint, seenIn);
     }
 )GLSL"
@@ -5505,7 +5513,12 @@ void main()
         reflectance = reflectance * reflectance;
         float mirror =
             clamp(mirrorShare * HeldFresnel(reflectance, dot(faceNormal, viewDirection), faceRoughness), 0.0, 1.0);
-        float body = (1.0 - mirror) * (1.0 - u_transmission);
+        float letThrough = u_transmission;
+        if (u_behindBlur > 0.0)
+        {
+            letThrough *= SeenInFrost(dot(surfaceNormal, viewDirection));
+        }
+        float body = (1.0 - mirror) * (1.0 - letThrough);
         float cover = max(mirror + body, 1e-3);
         vec3 glassHighlight = vec3(0.0);
         if (hasFaceCoat && roughness >= 0.3)
