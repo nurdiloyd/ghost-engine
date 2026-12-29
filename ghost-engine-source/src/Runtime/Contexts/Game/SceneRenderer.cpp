@@ -10033,6 +10033,19 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         }
     }
 
+    // The lines round what the game points out (OutlineComponent), over the
+    // finished picture. Their programs are linked with the frame's first, so
+    // the first thing pointed out holds up no frame.
+    if (!isTraced && view == GameView::Game && EnsureOutlinePrograms())
+    {
+        const std::vector<OutlineDraw> outlines = OutlinesOfFrame();
+        if (!outlines.empty())
+        {
+            RenderTiming::Pass outlinePass("object outlines");
+            DrawOutlines(targetWidth, targetHeight, viewProjection, projection, outlines);
+        }
+    }
+
     // The UI layer (game-ui.md D3), last of the Game view, raster or traced:
     // after the puffs, the bloom and the shimmer, so none of them touches it,
     // with no depth test, so nothing in the world hides it, each part in its
@@ -10765,6 +10778,55 @@ void SceneRenderer::DrawScreenAlbedo(const glm::mat4& viewProjection)
         }
     }
     glBindVertexArray(0);
+}
+
+std::vector<SceneRenderer::OutlineDraw> SceneRenderer::OutlinesOfFrame()
+{
+    std::vector<OutlineDraw> outlines;
+    entt::registry& registry = scene.GetRegistry();
+    auto outlined = registry.view<OutlineComponent, TransformComponent, MeshRendererComponent>();
+    for (entt::entity entity : outlined)
+    {
+        const OutlineComponent& outline = outlined.get<OutlineComponent>(entity);
+        const MeshRendererComponent& render = outlined.get<MeshRendererComponent>(entity);
+        const PlacedObject* placed = PlacedObjectAt(static_cast<unsigned int>(entt::to_entity(entity)));
+        if (outline.opacity <= 0.0f || placed == nullptr || placed->way == PlacedObject::Way::Unplaced ||
+            placed->way == PlacedObject::Way::Hidden)
+        {
+            continue;
+        }
+        OutlineDraw draw;
+        draw.generated = placed->generated;
+        // One drawn with its group is in its own mesh, which the group's
+        // distance may have a coarser one of: the same shape to a pixel.
+        draw.mesh = (placed->mesh != nullptr || placed->generated != nullptr) ? placed->mesh
+                                                                             : &meshLibrary.ForName(render.meshName);
+        if (draw.generated != nullptr)
+        {
+            draw.boundsMinimum = draw.generated->boundsMinimum;
+            draw.boundsMaximum = draw.generated->boundsMaximum;
+        }
+        else if (draw.mesh->hasBounds)
+        {
+            draw.boundsMinimum = draw.mesh->boundsMin;
+            draw.boundsMaximum = draw.mesh->boundsMax;
+        }
+        else
+        {
+            continue;
+        }
+        draw.model = EntityModel(outlined.get<TransformComponent>(entity));
+        draw.color = glm::vec3(HexToColor(outline.colorHex));
+        draw.edgeColor = glm::vec3(HexToColor(outline.edgeColorHex));
+        draw.opacity = std::clamp(outline.opacity, 0.0f, 1.0f);
+        draw.linePoints = std::max(outline.linePoints, 0.0f);
+        draw.edgePoints = std::max(outline.edgePoints, 0.0f);
+        draw.edgeOpacity = std::clamp(outline.edgeOpacity, 0.0f, 1.0f);
+        draw.fillOpacity = std::clamp(outline.fillOpacity, 0.0f, 1.0f);
+        draw.inFrontMetres = outline.inFrontMetres;
+        outlines.push_back(draw);
+    }
+    return outlines;
 }
 
 void SceneRenderer::DrawDepthOnly(const glm::mat4& viewProjection)
@@ -14757,6 +14819,7 @@ SceneRenderer::~SceneRenderer()
     cloudVolume.Release();
     ReleasePuffs();
     ReleasePost();
+    ReleaseOutlines();
     ReleaseCameraFeeds();
     EnsureScreenAlbedo(0, 0);
     shadowMap.Shutdown();

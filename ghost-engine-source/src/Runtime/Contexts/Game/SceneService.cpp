@@ -1624,6 +1624,32 @@ bool SceneService::WriteMeshUvOffset(SceneObjectHandle handle, float uvOffsetX, 
     return true;
 }
 
+bool SceneService::WriteOutline(SceneObjectHandle handle, const OutlineComponent& outline)
+{
+    entt::entity entity = EntityOf(handle);
+    if (entity == entt::null || !registry.all_of<MeshRendererComponent>(entity) || !IsReadableColor(outline.colorHex) ||
+        !IsReadableColor(outline.edgeColorHex))
+    {
+        return false;
+    }
+    for (float value : {outline.opacity, outline.linePoints, outline.edgePoints, outline.edgeOpacity,
+                        outline.fillOpacity, outline.inFrontMetres})
+    {
+        if (!std::isfinite(value))
+        {
+            return false;
+        }
+    }
+    registry.emplace_or_replace<OutlineComponent>(entity, outline);
+    return true;
+}
+
+bool SceneService::ClearOutline(SceneObjectHandle handle)
+{
+    entt::entity entity = EntityOf(handle);
+    return entity != entt::null && registry.remove<OutlineComponent>(entity) > 0;
+}
+
 void SceneService::RefreshAnimator(entt::entity entity, AnimatorComponent& animator)
 {
     if (animator.state == nullptr)
