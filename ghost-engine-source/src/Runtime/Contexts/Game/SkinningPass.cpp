@@ -69,6 +69,25 @@ void main()
 }
 )GLSL";
 
+    // The colour its joints give each vertex, mixed by the same weights: a
+    // texel a joint.
+    const char* kTintVertexShader = R"GLSL(#version 330 core
+layout(location = 3) in uvec4 a_joints;
+layout(location = 4) in vec4 a_weights;
+
+uniform samplerBuffer u_joints;
+
+out vec3 o_tint;
+
+void main()
+{
+    o_tint = a_weights.x * texelFetch(u_joints, int(a_joints.x)).rgb +
+             a_weights.y * texelFetch(u_joints, int(a_joints.y)).rgb +
+             a_weights.z * texelFetch(u_joints, int(a_joints.z)).rgb +
+             a_weights.w * texelFetch(u_joints, int(a_joints.w)).rgb;
+}
+)GLSL";
+
     // Nothing is drawn (the rasterizer is off); a program is linked whole.
     const char* kFragmentShader = R"GLSL(#version 330 core
 out vec4 o_color;
@@ -77,6 +96,32 @@ void main()
     o_color = vec4(0.0);
 }
 )GLSL";
+
+    // A program of `vertexSource` alone, `outputs` caught in their order with
+    // nothing between, and where its joints' texture is asked for.
+    GLuint LinkCatching(const char* vertexSource, const std::vector<const char*>& outputs, GLint& outJointsLocation)
+    {
+        GLuint vertexShader = GLProgram::CompileShader(GL_VERTEX_SHADER, vertexSource, "SkinningPass");
+        GLuint fragmentShader = GLProgram::CompileShader(GL_FRAGMENT_SHADER, kFragmentShader, "SkinningPass");
+        GLuint program = glCreateProgram();
+        glAttachShader(program, vertexShader);
+        glAttachShader(program, fragmentShader);
+        glTransformFeedbackVaryings(program, static_cast<GLsizei>(outputs.size()), outputs.data(),
+                                    GL_INTERLEAVED_ATTRIBS);
+        glLinkProgram(program);
+        GLint linked = 0;
+        glGetProgramiv(program, GL_LINK_STATUS, &linked);
+        if (!linked)
+        {
+            char infoLog[512];
+            glGetProgramInfoLog(program, 512, nullptr, infoLog);
+            LogService::Error(std::string("[SkinningPass] Program link failed: ") + infoLog);
+        }
+        glDeleteShader(vertexShader);
+        glDeleteShader(fragmentShader);
+        outJointsLocation = glGetUniformLocation(program, "u_joints");
+        return program;
+    }
 }
 
 void SkinningPass::UploadSource(const MeshRig& rig, const std::vector<unsigned int>& sharedFrom, GLuint& outVao,
@@ -147,26 +192,9 @@ void SkinningPass::Initialize()
     {
         return;
     }
-    GLuint vertexShader = GLProgram::CompileShader(GL_VERTEX_SHADER, kVertexShader, "SkinningPass");
-    GLuint fragmentShader = GLProgram::CompileShader(GL_FRAGMENT_SHADER, kFragmentShader, "SkinningPass");
-    program = glCreateProgram();
-    glAttachShader(program, vertexShader);
-    glAttachShader(program, fragmentShader);
     // Caught in MeshVertex's order and nothing between: position, normal, UV.
-    const char* outputs[] = {"o_position", "o_normal", "o_uv"};
-    glTransformFeedbackVaryings(program, 3, outputs, GL_INTERLEAVED_ATTRIBS);
-    glLinkProgram(program);
-    GLint linked = 0;
-    glGetProgramiv(program, GL_LINK_STATUS, &linked);
-    if (!linked)
-    {
-        char infoLog[512];
-        glGetProgramInfoLog(program, 512, nullptr, infoLog);
-        LogService::Error(std::string("[SkinningPass] Program link failed: ") + infoLog);
-    }
-    glDeleteShader(vertexShader);
-    glDeleteShader(fragmentShader);
-    jointsLocation = glGetUniformLocation(program, "u_joints");
+    program = LinkCatching(kVertexShader, {"o_position", "o_normal", "o_uv"}, jointsLocation);
+    tintProgram = LinkCatching(kTintVertexShader, {"o_tint"}, tintsLocation);
 
     glGenBuffers(1, &jointBuffer);
     glBindBuffer(GL_TEXTURE_BUFFER, jointBuffer);
@@ -195,9 +223,43 @@ void SkinningPass::Shutdown()
         glDeleteProgram(program);
         program = 0;
     }
+    if (tintProgram != 0)
+    {
+        glDeleteProgram(tintProgram);
+        tintProgram = 0;
+    }
 }
 
-bool SkinningPass::Skin(const Mesh& source, const std::vector<glm::mat4>& palette, Mesh& target)
+void SkinningPass::Run(GLuint skinProgram, GLint location, const Mesh& source, const void* joints, GLsizeiptr bytes,
+                       GLuint caught)
+{
+    // The joints', the buffer's old store let go so a frame still drawing
+    // from it is not waited on.
+    glBindBuffer(GL_TEXTURE_BUFFER, jointBuffer);
+    glBufferData(GL_TEXTURE_BUFFER, bytes, joints, GL_STREAM_DRAW);
+    glBindBuffer(GL_TEXTURE_BUFFER, 0);
+
+    glUseProgram(skinProgram);
+    glActiveTexture(GL_TEXTURE0 + kJointsUnit);
+    glBindTexture(GL_TEXTURE_BUFFER, jointTexture);
+    glUniform1i(location, kJointsUnit);
+
+    glEnable(GL_RASTERIZER_DISCARD);
+    glBindVertexArray(source.skinVao);
+    glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, caught);
+    glBeginTransformFeedback(GL_POINTS);
+    glDrawArrays(GL_POINTS, 0, source.vertexCount);
+    glEndTransformFeedback();
+    glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, 0);
+    glBindVertexArray(0);
+    glDisable(GL_RASTERIZER_DISCARD);
+
+    glBindTexture(GL_TEXTURE_BUFFER, 0);
+    glActiveTexture(GL_TEXTURE0);
+}
+
+bool SkinningPass::Skin(const Mesh& source, const std::vector<glm::mat4>& palette, const std::vector<glm::vec4>& tints,
+                        Mesh& target)
 {
     if (program == 0 || source.skinVao == 0 || source.rig == nullptr || palette.size() < source.rig->joints.size() ||
         palette.empty() || source.vertexCount <= 0)
@@ -226,30 +288,28 @@ bool SkinningPass::Skin(const Mesh& source, const std::vector<glm::mat4>& palett
         target.isClosed = source.isClosed;
     }
 
-    // The palette, the buffer's old store let go so a frame still drawing
-    // from it is not waited on.
-    glBindBuffer(GL_TEXTURE_BUFFER, jointBuffer);
-    glBufferData(GL_TEXTURE_BUFFER, static_cast<GLsizeiptr>(palette.size() * sizeof(glm::mat4)), palette.data(),
-                 GL_STREAM_DRAW);
-    glBindBuffer(GL_TEXTURE_BUFFER, 0);
+    Run(program, jointsLocation, source, palette.data(),
+        static_cast<GLsizeiptr>(palette.size() * sizeof(glm::mat4)), target.vbo);
 
-    glUseProgram(program);
-    glActiveTexture(GL_TEXTURE0 + kJointsUnit);
-    glBindTexture(GL_TEXTURE_BUFFER, jointTexture);
-    glUniform1i(jointsLocation, kJointsUnit);
-
-    glEnable(GL_RASTERIZER_DISCARD);
-    glBindVertexArray(source.skinVao);
-    glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, target.vbo);
-    glBeginTransformFeedback(GL_POINTS);
-    glDrawArrays(GL_POINTS, 0, source.vertexCount);
-    glEndTransformFeedback();
-    glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, 0);
-    glBindVertexArray(0);
-    glDisable(GL_RASTERIZER_DISCARD);
-
-    glBindTexture(GL_TEXTURE_BUFFER, 0);
-    glActiveTexture(GL_TEXTURE0);
+    target.hasJointTints = tints.size() >= source.rig->joints.size();
+    if (!target.hasJointTints)
+    {
+        return true;
+    }
+    if (target.tintVbo == 0)
+    {
+        glGenBuffers(1, &target.tintVbo);
+        glBindVertexArray(target.vao);
+        glBindBuffer(GL_ARRAY_BUFFER, target.tintVbo);
+        glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(source.vertexCount * sizeof(glm::vec3)), nullptr,
+                     GL_DYNAMIC_COPY);
+        glVertexAttribPointer(MeshAttribute::InstanceTint, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), nullptr);
+        glEnableVertexAttribArray(MeshAttribute::InstanceTint);
+        glBindVertexArray(0);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+    }
+    Run(tintProgram, tintsLocation, source, tints.data(), static_cast<GLsizeiptr>(tints.size() * sizeof(glm::vec4)),
+        target.tintVbo);
     return true;
 }
 
@@ -294,6 +354,12 @@ void SkinningPass::ReleaseTarget(Mesh& target)
         glDeleteBuffers(1, &target.vbo);
         target.vbo = 0;
     }
+    if (target.tintVbo != 0)
+    {
+        glDeleteBuffers(1, &target.tintVbo);
+        target.tintVbo = 0;
+    }
+    target.hasJointTints = false;
     if (target.vao != 0)
     {
         glDeleteVertexArrays(1, &target.vao);

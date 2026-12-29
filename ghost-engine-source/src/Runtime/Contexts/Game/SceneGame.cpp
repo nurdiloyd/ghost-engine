@@ -882,6 +882,8 @@ bool SceneGame::ReadAnimator(const std::string& name, ObjectAnimator& outAnimato
         write.isAdded = held.write.isAdded;
         write.hasScale = held.write.hasScale;
         write.scale = held.write.scale;
+        write.hasTint = held.write.hasTint;
+        write.tint = held.write.tint;
         write.weight = held.write.weight;
         outAnimator.writes.push_back(write);
     }
@@ -941,6 +943,8 @@ bool SceneGame::WriteJoint(const std::string& name, const ObjectJointWrite& writ
     held.isAdded = write.isAdded;
     held.hasScale = write.hasScale;
     held.scale = write.scale;
+    held.hasTint = write.hasTint;
+    held.tint = write.tint;
     held.weight = write.weight;
     std::string problem;
     if (!scene->WriteJoint(handle, write.joint, held, &problem))

@@ -274,6 +274,11 @@ namespace
             outProblem = "its scale is not a number";
             return false;
         }
+        if (write.hasTint && !IsFinite(write.tint))
+        {
+            outProblem = "its tint is not a number";
+            return false;
+        }
         if (rig != nullptr)
         {
             outNode = Animation::FindNode(*rig, joint);
@@ -325,7 +330,7 @@ namespace
     {
         return first.hasRotation == second.hasRotation && first.rotation == second.rotation &&
                first.isAdded == second.isAdded && first.hasScale == second.hasScale && first.scale == second.scale &&
-               first.weight == second.weight;
+               first.hasTint == second.hasTint && first.tint == second.tint && first.weight == second.weight;
     }
 
     bool IsSameReach(const JointReach& first, const JointReach& second)
@@ -1144,6 +1149,30 @@ void AnimatorState::LocalPose(std::vector<RigNodePose>& outLocal)
     Animation::Blend(fromLocal, outLocal, weight, outLocal);
 }
 
+void AnimatorState::TintJoints()
+{
+    paletteTints.clear();
+    for (size_t index = 0; index < writes.size(); ++index)
+    {
+        const JointWrite& write = writes[index].write;
+        if (!write.hasTint || writeNodes[index] < 0)
+        {
+            continue;
+        }
+        if (paletteTints.empty())
+        {
+            paletteTints.assign(rig->joints.size(), glm::vec4(1.0f));
+        }
+        for (size_t joint = 0; joint < rig->joints.size(); ++joint)
+        {
+            if (rig->joints[joint].node == writeNodes[index])
+            {
+                paletteTints[joint] = glm::vec4(glm::mix(glm::vec3(1.0f), write.tint, write.weight), 1.0f);
+            }
+        }
+    }
+}
+
 bool AnimatorState::Pose()
 {
     if (rig == nullptr)
@@ -1168,6 +1197,7 @@ bool AnimatorState::Pose()
     Animation::WorldMatrices(*rig, local, world);
     ReachHeldJoints();
     Animation::Palette(*rig, world, palette);
+    TintJoints();
     hasBox = Animation::PaletteBox(*rig, palette, boxMinimum, boxMaximum);
     poseVersion++;
     needsPose = false;

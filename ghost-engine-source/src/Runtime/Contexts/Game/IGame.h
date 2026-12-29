@@ -203,6 +203,9 @@ struct ObjectJointWrite
     bool isAdded = false;
     bool hasScale = false;
     glm::vec3 scale = glm::vec3(1.0f);
+    // Linear, times the material's own colour, on what the joint carries.
+    bool hasTint = false;
+    glm::vec3 tint = glm::vec3(1.0f);
     float weight = 1.0f;
 };
 

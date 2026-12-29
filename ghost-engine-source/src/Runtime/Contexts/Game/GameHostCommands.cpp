@@ -208,6 +208,10 @@ namespace
         {
             json["scale"] = VectorJson(write.scale);
         }
+        if (write.hasTint)
+        {
+            json["tint"] = VectorJson(write.tint);
+        }
         return json;
     }
 
@@ -788,8 +792,8 @@ void RegisterGameHostCommands(GameHost& gameHost)
         "quaternion in its parent's space) in place of the clip's turn, or with `added` after it (turned by that "
         "from where the clip has it, about its own axes: a finger curled), and its `scale` (three numbers, or one "
         "for all three) in place of the clip's: 0 gathers what hangs from it to its point, a first-person head "
-        "hidden. `weight` mixes the clip's (0) with the write's (1). Kept until set again or cleared "
-        "(clear_joints); the run's world only, gone at Stop. Writes come before reaches. The object needs an "
+        "hidden; and its `tint` (linear red, green and blue) colours what the joint itself carries. `weight` mixes "
+        "the clip's (0) with the write's (1). Kept until set again or cleared (clear_joints); the run's world only, gone at Stop. Writes come before reaches. The object needs an "
         "Animator. Answers where the joint is in the world after it.";
     writeJoint.category = "run";
     writeJoint.inputSchema = {
@@ -803,6 +807,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
             {"description", "A unit quaternion {x, y, z, w} in the joint's parent's space."}}},
           {"added", {{"type", "boolean"}, {"description", "Turn after the clip's turn; false when left out."}}},
           {"scale", {{"description", "[x, y, z], or one number for all three."}}},
+          {"tint", {{"description", "[r, g, b], linear, times the material's own colour."}}},
           {"weight", {{"type", "number"}, {"minimum", 0}, {"maximum", 1}, {"description", "1 when left out."}}}}},
         {"required", {"object", "joint"}}};
     registry->Register(writeJoint, [host](const nlohmann::json& args, CommandReply reply)
@@ -841,9 +846,18 @@ void RegisterGameHostCommands(GameHost& gameHost)
                 return;
             }
         }
-        if (!write.hasRotation && !write.hasScale)
+        if (args.contains("tint"))
         {
-            reply.Fail("Give a `rotation`, a `scale` or both.");
+            write.hasTint = true;
+            if (!ReadVectorArgument(args, "tint", write.tint, problem))
+            {
+                reply.Fail("`tint` is three numbers, [r, g, b].");
+                return;
+            }
+        }
+        if (!write.hasRotation && !write.hasScale && !write.hasTint)
+        {
+            reply.Fail("Give a `rotation`, a `scale`, a `tint` or some of them.");
             return;
         }
         if (!activeGame->WriteJoint(name, write, problem))

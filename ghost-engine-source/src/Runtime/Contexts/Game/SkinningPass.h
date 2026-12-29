@@ -38,9 +38,12 @@ public:
     // `source`'s rig posed by `palette` (Animation::Palette) into `target`:
     // its buffer made the first time, or again for a mesh of another size, and
     // its vertex array reading it as a MeshVertex, with `source`'s indices,
-    // which the target does not own. False, and nothing drawn,
+    // which the target does not own. `tints` (AnimatorState::PaletteTints), a
+    // colour a joint, mixed a vertex by the same weights into a buffer of its
+    // own; empty for a pose that tints nothing. False, and nothing drawn,
     // for a mesh with no skin buffer or a palette shorter than its joints.
-    bool Skin(const Mesh& source, const std::vector<glm::mat4>& palette, Mesh& target);
+    bool Skin(const Mesh& source, const std::vector<glm::mat4>& palette, const std::vector<glm::vec4>& tints,
+              Mesh& target);
     // A target's buffers given back.
     static void ReleaseTarget(Mesh& target);
 
@@ -53,8 +56,14 @@ public:
                                float& outPositionDifference, float& outNormalDifference);
 
 private:
+    // `source`'s vertices run through `skinProgram` with what the joints' texture
+    // reads from `joints`, caught into `caught`.
+    void Run(GLuint skinProgram, GLint location, const Mesh& source, const void* joints, GLsizeiptr bytes, GLuint caught);
+
     GLuint program = 0;
     GLint jointsLocation = -1;
+    GLuint tintProgram = 0;
+    GLint tintsLocation = -1;
     GLuint jointBuffer = 0;
     GLuint jointTexture = 0;
 };

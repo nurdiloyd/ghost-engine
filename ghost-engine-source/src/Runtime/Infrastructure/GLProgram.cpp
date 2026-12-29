@@ -479,10 +479,12 @@ namespace
     }
 
     // The vertex arrays a scene is drawn from, a bit an attribute as
-    // MeshAttribute numbers them: a mesh's own, one drawn instanced, and a
-    // heightfield's patch with its node's two columns. A layout drawn from
+    // MeshAttribute numbers them: a mesh's own, a posed one whose joints tint
+    // it, one drawn instanced, and a heightfield's patch with its node's two
+    // columns. A layout drawn from
     // that is new is added here.
     constexpr GLuint kMeshLayout = 0x007;
+    constexpr GLuint kTintedLayout = 0x107;
     constexpr GLuint kInstancedLayout = 0x1F7;
     constexpr GLuint kHeightfieldLayout = 0x031;
 
@@ -536,7 +538,7 @@ namespace
         // alone (GroundProgram).
         if (read != kHeightfieldLayout)
         {
-            for (GLuint layout : {kMeshLayout, kInstancedLayout, kHeightfieldLayout})
+            for (GLuint layout : {kMeshLayout, kTintedLayout, kInstancedLayout, kHeightfieldLayout})
             {
                 const GLuint given = layout & read;
                 if (given != read && std::find(layouts.begin(), layouts.end(), given) == layouts.end())
