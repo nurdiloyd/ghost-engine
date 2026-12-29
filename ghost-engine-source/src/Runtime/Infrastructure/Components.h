@@ -290,6 +290,30 @@ struct SpriteRendererComponent {
     int order = 0;
 };
 
+// A line round what is seen of the object's mesh in the Game view, over the
+// finished picture and under its UI layer: what a game points out to whoever
+// plays (the thing their key would take up). A run's own, written by the game
+// (SceneService::WriteOutline) and never the scene's file. The object's own
+// mesh alone, not its children's. Raster only.
+struct OutlineComponent {
+    // "#RRGGBB", as the screen shows it, whatever lights the object.
+    std::string colorHex = "#FFFFFF";
+    // How much of all of it is drawn, 0 (nothing) to 1.
+    float opacity = 1.0f;
+    // Widths on the picture, in points of a view 1,080 points high, so it
+    // looks the same at every size of the picture: the line's, and how far
+    // beyond it a soft dark edge reaches, which parts it from what is light.
+    float linePoints = 2.5f;
+    float edgePoints = 2.5f;
+    std::string edgeColorHex = "#000000";
+    float edgeOpacity = 0.5f;
+    // How much of the line's colour is laid over the object itself.
+    float fillOpacity = 0.0f;
+    // What stands in front of the object by about this much hides the line
+    // as it hides the object; the ground at its foot, nearer, does not.
+    float inFrontMetres = 0.4f;
+};
+
 // One line of text in the object's own XY plane, facing its own +Z
 // (ui-objects.md D3), drawn by the runtime's text package (Text/) after the
 // object's sprite. Placed by the Transform's position and rotation and NOT

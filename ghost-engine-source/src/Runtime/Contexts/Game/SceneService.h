@@ -418,6 +418,14 @@ public:
     // for a dead handle, an object without a MeshRenderer or a number that
     // is not finite.
     bool WriteMeshUvOffset(SceneObjectHandle handle, float uvOffsetX, float uvOffsetY);
+    // A line round what is seen of the object's mesh, over the finished
+    // picture of the Game view (OutlineComponent): set once and kept until it
+    // is written again, cleared, or the object goes; written each frame where
+    // it fades. False, nothing written, for a dead handle, an object without
+    // a MeshRenderer, a colour that is not "#RRGGBB" or a number that is not
+    // finite. ClearOutline takes it off, false where there was none.
+    bool WriteOutline(SceneObjectHandle handle, const OutlineComponent& outline);
+    bool ClearOutline(SceneObjectHandle handle);
     // A SpriteRenderer or a TextRenderer written whole (game-ui.md D6): a
     // game's UI, its shapes, fonts, opacities and orders, written each frame
     // it changes. False, and nothing written, for a dead handle, an object

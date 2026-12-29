@@ -1830,6 +1830,47 @@ private:
     };
     void DrawAirLight(int targetWidth, int targetHeight, const glm::mat4& projection, const glm::mat4& view,
                       const glm::vec3& cameraEye, const AirLight& air);
+    // The lines round the objects a game points out (OutlineComponent), in
+    // SceneRendererOutlines.cpp, over the finished picture: each object as
+    // the frame drew it, its box in its own space, and its line's numbers.
+    struct OutlineDraw
+    {
+        const Mesh* mesh = nullptr;
+        const GeneratedMeshComponent* generated = nullptr;
+        glm::mat4 model = glm::mat4(1.0f);
+        glm::vec3 boundsMinimum = glm::vec3(0.0f);
+        glm::vec3 boundsMaximum = glm::vec3(0.0f);
+        glm::vec3 color = glm::vec3(1.0f);
+        glm::vec3 edgeColor = glm::vec3(0.0f);
+        float opacity = 1.0f;
+        float linePoints = 2.5f;
+        float edgePoints = 2.5f;
+        float edgeOpacity = 0.5f;
+        float fillOpacity = 0.0f;
+        float inFrontMetres = 0.4f;
+    };
+    std::vector<OutlineDraw> OutlinesOfFrame();
+    void DrawOutlines(int targetWidth, int targetHeight, const glm::mat4& viewProjection, const glm::mat4& projection,
+                      const std::vector<OutlineDraw>& outlines);
+    bool EnsureOutlinePrograms();
+    // The mask's targets, at least this many pixels: made larger as an
+    // object takes more of the picture, and kept.
+    bool EnsureOutlineTargets(int width, int height);
+    void ReleaseOutlineTargets();
+    void ReleaseOutlines();
+    GLuint outlineMaskProgram = 0;
+    GLuint outlineNearestProgram = 0;
+    GLuint outlineLineProgram = 0;
+    bool hasOutlineProgramsFailed = false;
+    GLuint outlineVertexArray = 0;
+    GLuint outlineSampledBuffer = 0;
+    GLuint outlineSampledFramebuffer = 0;
+    GLuint outlineMaskTexture = 0;
+    GLuint outlineMaskFramebuffer = 0;
+    GLuint outlineNearestTexture = 0;
+    GLuint outlineNearestFramebuffer = 0;
+    int outlineWidth = 0;
+    int outlineHeight = 0;
     GLuint airProgram = 0;
     bool hasAirProgramFailed = false;
     void ReleasePost();
