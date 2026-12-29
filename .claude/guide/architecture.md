@@ -328,7 +328,8 @@ what this file says, change it here, in the same commit.
   mirrors its Fresnel share once, or as much of it as
   its coat weighs, the sun on that coat a patch of one brightness with a sharp
   edge, thirty degrees times its roughness either way (`CoatSunPatch`), over
-  none of its normal map's relief;
+  none of its normal map's relief, and what its joints tint is seen as in it,
+  not toward its edge;
   and a micro detail (`detail`, a glTF
   part's extras' "detail"), a grain or a brushed relief in the object's
   frame laid on by the screen's derivatives where it spans a few pixels;

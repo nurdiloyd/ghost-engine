@@ -77,6 +77,9 @@ uniform mat3 u_normalMatrix;
 // One while copies are drawn instanced, each bringing its own model
 // matrix; the camera's view-projection then takes it to the screen.
 uniform int u_instanced;
+// One for a posed mesh whose joints tint it: the colour they give a vertex is
+// where a copy's tint is, linear.
+uniform int u_jointTinted;
 uniform mat4 u_viewProjection;
 // The same place, to the last bit, as kDepthOnlyVertexShader's: what laid its
 // depth down there is lit here where the two are equal.
@@ -140,7 +143,7 @@ void main()
     gl_Position = u_mvp * vec4(aPos, 1.0);
     vWorldPosition = vec3(u_model * vec4(aPos, 1.0));
     vNormal = normalize(u_normalMatrix * aNormal);
-    vInstanceTint = vec3(1.0);
+    vInstanceTint = (u_jointTinted == 1) ? aInstanceTint.rgb : vec3(1.0);
 }
 )GLSL";
 
@@ -159,6 +162,7 @@ in vec2 vUv;
 // An instanced copy's tint, encoded, and whether one is drawn (kVertexShader).
 in vec3 vInstanceTint;
 uniform int u_instanced;
+uniform int u_jointTinted;
 uniform vec4 u_color;
 // Zero for a flat colour, one when the entity named a texture the project has.
 uniform int u_hasTexture;
@@ -5063,6 +5067,13 @@ void main()
     {
         surface = surface * DecodeSrgb(vInstanceTint);
     }
+    else if (u_jointTinted == 1)
+    {
+        // What tints a frosted part is in it: seen through it where the
+        // surface faces the eye, and lost in its white toward its edge.
+        float seenIn = (u_behindBlur > 0.0) ? smoothstep(0.05, 0.75, dot(surfaceNormal, viewDirection)) : 1.0;
+        surface = surface * mix(vec3(1.0), vInstanceTint, seenIn);
+    }
 )GLSL"
     // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
     R"GLSL(    // The floor's variety (sands-engine.md E125), on the bare floor under a
@@ -7847,6 +7858,7 @@ void SceneRenderer::EnsureResources()
     locModel = glGetUniformLocation(shaderProgram, "u_model");
     locNormalMatrix = glGetUniformLocation(shaderProgram, "u_normalMatrix");
     locInstanced = glGetUniformLocation(shaderProgram, "u_instanced");
+    locJointTinted = glGetUniformLocation(shaderProgram, "u_jointTinted");
     locViewProjection = glGetUniformLocation(shaderProgram, "u_viewProjection");
     locColor = glGetUniformLocation(shaderProgram, "u_color");
     locHasTexture = glGetUniformLocation(shaderProgram, "u_hasTexture");
@@ -8666,6 +8678,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         glUniformMatrix4fv(locMvp, 1, GL_FALSE, glm::value_ptr(mvp));
         glUniformMatrix4fv(locModel, 1, GL_FALSE, glm::value_ptr(model));
         glUniformMatrix3fv(locNormalMatrix, 1, GL_FALSE, glm::value_ptr(normalMatrix));
+        glUniform1i(locJointTinted, (generated == nullptr && mesh->hasJointTints) ? 1 : 0);
 
         // Back faces left out where none can be seen: an opaque, closed mesh
         // the model does not mirror (graphics-quality.md M2).
@@ -11916,7 +11929,7 @@ bool SceneRenderer::PlacePosedObject(unsigned int slot, const TransformComponent
         skinned.mesh.vao == 0)
     {
         std::chrono::steady_clock::time_point skinStart = std::chrono::steady_clock::now();
-        if (!skinningPass.Skin(source, state.PaletteMatrices(), skinned.mesh))
+        if (!skinningPass.Skin(source, state.PaletteMatrices(), state.PaletteTints(), skinned.mesh))
         {
             skinned.isHeld = false;
             return false;

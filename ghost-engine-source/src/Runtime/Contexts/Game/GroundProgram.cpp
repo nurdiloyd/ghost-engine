@@ -40,6 +40,7 @@ namespace
         // Which draw it is: a heightfield, alone and opaque, and its material.
         {"u_heightfield", kAlways},
         {"u_instanced", kAlways},
+        {"u_jointTinted", kAlways},
         {"u_frontFacesOnly", kAlways},
         {"u_doubleSided", kAlways},
         {"u_groundRoadMesh", kAlways},

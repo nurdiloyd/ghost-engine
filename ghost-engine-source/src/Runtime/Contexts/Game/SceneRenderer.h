@@ -911,6 +911,7 @@ private:
     GLint locModel = -1;
     GLint locNormalMatrix = -1;
     GLint locInstanced = -1;
+    GLint locJointTinted = -1;
     GLint locViewProjection = -1;
     GLint locColor = -1;
     GLint locHasTexture = -1;
