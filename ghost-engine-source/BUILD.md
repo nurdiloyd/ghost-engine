@@ -450,9 +450,12 @@ Windows traps:
   ghost-engine-source/crash-address.py <image> <export>-symbols <offset>`
   turns the `.txt`'s module and offset into a function and a line.
   What a player must say with no window or no game, it says in Windows' own
-  dialog (`SystemDialog`: no OpenGL 4.1 core, a module that is missing or of
+  dialog (`SystemDialog`: no OpenGL 4.6 core, a module that is missing or of
   another build, a save that could not be written), under the game's name,
-  and nothing once the session is ending.
+  and nothing once the session is ending. The box about OpenGL names the
+  computer's graphics cards and their drivers (`GraphicsCards`), and the log
+  their hardware ids too, since such a start leaves no crash report;
+  `GHOST_PRETEND_OLD_GL=1` shows it on any machine.
 - **A shipped player on its machine** (`src/Player/PlayerSystem`) asks
   a laptop with two GPUs for the fast one (`NvOptimusEnablement`,
   `AmdPowerXpressRequestHighPerformance`, exported by its `.exe`, as the

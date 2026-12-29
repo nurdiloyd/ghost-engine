@@ -7,6 +7,7 @@
 #include "Infrastructure/Bridges/NativeWindow.h"
 #include "Infrastructure/BootTrace.h"
 #include "Infrastructure/GLStateShadow.h"
+#include "Infrastructure/GraphicsCards.h"
 #include "Infrastructure/Input.h"
 #include "Infrastructure/SystemDialog.h"
 #include <algorithm>
@@ -57,6 +58,15 @@ namespace
         return asked != nullptr && asked[0] == '1';
     }
 
+    // GHOST_PRETEND_OLD_GL=1 in the environment: an OpenGL no driver has is
+    // asked for, so the start is refused as on a computer without the real
+    // one, on a machine that has it.
+    bool PretendsOldGl()
+    {
+        const char* asked = std::getenv("GHOST_PRETEND_OLD_GL");
+        return asked != nullptr && asked[0] == '1';
+    }
+
     // The driver's own messages (KHR_debug), each id once: an error or a
     // warning of undefined behaviour as an error, the rest as they are. The
     // groups RenderTiming pushes round each pass are not messages to read.
@@ -91,10 +101,23 @@ namespace
     }
 
     // Said where someone will see it as well as in the log: with no OpenGL of
-    // the version asked for there is no window to draw an explanation in.
+    // the version asked for there is no window to draw an explanation in. The
+    // graphics cards and their drivers are named with it: what a player sends
+    // is a picture of the box, and the cause is nearly always one of them.
     void RefuseToStart(const std::string& reason)
     {
-        SystemDialog::Tell(reason);
+        const std::vector<GraphicsCards::Card> cards = GraphicsCards::Read();
+        std::string text = reason;
+        if (!cards.empty())
+        {
+            text += cards.size() == 1 ? "\n\nThis computer's graphics card:" : "\n\nThis computer's graphics cards:";
+        }
+        for (const GraphicsCards::Card& card : cards)
+        {
+            LogService::Error("[GLBridge] Graphics card: " + card.description + " [" + card.hardwareId + "]");
+            text += "\n" + card.description;
+        }
+        SystemDialog::Tell(text);
     }
 
     struct WindowRect
@@ -209,7 +232,7 @@ bool GLBridge::Initialize(int width, int height, const char* title, bool isVisib
     // before, which a Mac answers with its 4.1. No deprecated call is made,
     // so forward-compatible costs nothing.
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, kContextMajor);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, kContextMinor);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, PretendsOldGl() ? 9 : kContextMinor);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
     // GHOST_GL_DEBUG=1 asks for a debug context and has the driver's own
@@ -250,6 +273,11 @@ bool GLBridge::Initialize(int width, int height, const char* title, bool isVisib
     // keeps was set or asked through it (editor-performance.md M6).
     GLStateShadow::Install();
 
+    // Before the version is judged, so a refusal's log says whose it was.
+    LogService::Log(std::string("[GLBridge] GL_VERSION ") + reinterpret_cast<const char*>(glGetString(GL_VERSION)));
+    LogService::Log(std::string("[GLBridge] GL_RENDERER ") + reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
+    LogService::Log(std::string("[GLBridge] GL_VENDOR ") + reinterpret_cast<const char*>(glGetString(GL_VENDOR)));
+
     // A machine without a GL driver hands out GDI's OpenGL 1.1, which glad
     // loads without complaint and whose first 3.3 call is a null pointer.
     // glad was generated for 3.3, so the version a newer context has is asked
@@ -271,9 +299,6 @@ bool GLBridge::Initialize(int width, int height, const char* title, bool isVisib
                       "card's maker (NVIDIA, AMD or Intel) usually mends it.");
         return false;
     }
-    LogService::Log(std::string("[GLBridge] GL_VERSION ") + reinterpret_cast<const char*>(glGetString(GL_VERSION)));
-    LogService::Log(std::string("[GLBridge] GL_RENDERER ") + reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
-    LogService::Log(std::string("[GLBridge] GL_VENDOR ") + reinterpret_cast<const char*>(glGetString(GL_VENDOR)));
     // What this driver says it can hold (sands-engine.md E58). The GL
     // specification has a driver refuse a program whose stage reads more
     // textures than it allows one where it finds that out, and some link it

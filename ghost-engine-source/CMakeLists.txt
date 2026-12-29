@@ -250,6 +250,8 @@ function(ghost_configure_runtime target)
         target_link_libraries(${target} PUBLIC ws2_32 user32 gdi32 shell32 ole32 dwmapi)
         # dbghelp writes a crash's minidump (CrashReports, sands-engine.md E11).
         target_link_libraries(${target} PRIVATE dbghelp)
+        # setupapi lists the graphics cards and their drivers (GraphicsCards).
+        target_link_libraries(${target} PRIVATE setupapi)
         # Media Foundation, Windows' own, which writes a recording's video
         # (screen-recording.md D2); nothing outside the runtime names it.
         target_link_libraries(${target} PRIVATE mfplat mfreadwrite mfuuid)
