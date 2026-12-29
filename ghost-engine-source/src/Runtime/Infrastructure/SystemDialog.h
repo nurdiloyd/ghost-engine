@@ -18,12 +18,17 @@ namespace SystemDialog
     // is ending and nobody is there to answer.
     void SayNothing();
 
-    // Said, with OK.
+    // Said, with OK: something is wrong.
     void Tell(const std::string& text);
+    // Said, with OK: something is as it should be.
+    void Inform(const std::string& text);
 
     // Asked, with Retry and Cancel: true for Retry. False where no box can be
     // shown.
     bool AskToRetry(const std::string& text);
+    // Asked, with Yes and No, under what is wrong: true for Yes. False where no
+    // box can be shown.
+    bool Ask(const std::string& text);
 
     // The system's file manager opened on a folder, over the game. False where
     // it cannot be.

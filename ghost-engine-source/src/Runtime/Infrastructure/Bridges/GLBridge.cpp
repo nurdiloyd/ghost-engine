@@ -9,6 +9,7 @@
 #include "Infrastructure/GLStateShadow.h"
 #include "Infrastructure/GraphicsCards.h"
 #include "Infrastructure/Input.h"
+#include "Infrastructure/ReportSender.h"
 #include "Infrastructure/SystemDialog.h"
 #include <algorithm>
 #include <atomic>
@@ -103,8 +104,10 @@ namespace
     // Said where someone will see it as well as in the log: with no OpenGL of
     // the version asked for there is no window to draw an explanation in. The
     // graphics cards and their drivers are named with it: what a player sends
-    // is a picture of the box, and the cause is nearly always one of them.
-    void RefuseToStart(const std::string& reason)
+    // is a picture of the box, and the cause is nearly always one of them. It
+    // is sent to the game's makers too, where it has any (ReportSender), under
+    // the kind it is gathered by.
+    void RefuseToStart(const std::string& kind, const std::string& reason)
     {
         const std::vector<GraphicsCards::Card> cards = GraphicsCards::Read();
         std::string text = reason;
@@ -117,7 +120,7 @@ namespace
             LogService::Error("[GLBridge] Graphics card: " + card.description + " [" + card.hardwareId + "]");
             text += "\n" + card.description;
         }
-        SystemDialog::Tell(text);
+        ReportSender::TellOfRefusal(kind, text);
     }
 
     struct WindowRect
@@ -222,7 +225,7 @@ bool GLBridge::Initialize(int width, int height, const char* title, bool isVisib
     glfwSetErrorCallback(LogGlfwError);
     if (!glfwInit())
     {
-        LogService::Error("Failed to initialize GLFW");
+        RefuseToStart("window-system", SystemDialog::Title() + " could not reach this computer's window system.");
         return false;
     }
     // OpenGL 4.6 core on Windows (graphics-quality.md D2): the frame is no
@@ -254,7 +257,8 @@ bool GLBridge::Initialize(int width, int height, const char* title, bool isVisib
     m_window = glfwCreateWindow(width, height, title, nullptr, nullptr);
     if (!m_window)
     {
-        RefuseToStart(SystemDialog::Title() + " needs a graphics card and a driver with OpenGL " + kContextName +
+        RefuseToStart("opengl-missing",
+                      SystemDialog::Title() + " needs a graphics card and a driver with OpenGL " + kContextName +
                       ", and this computer offered none. Installing the newest driver from the card's maker (NVIDIA, "
                       "AMD or Intel) usually mends it; over Remote Desktop or in a virtual machine there may be none.");
         glfwTerminate();
@@ -266,7 +270,9 @@ bool GLBridge::Initialize(int width, int height, const char* title, bool isVisib
     LogService::Log("[GLBridge] Initializing GLAD...");
     if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress))
     {
-        LogService::Error("Failed to initialize GLAD");
+        RefuseToStart("opengl-functions",
+                      SystemDialog::Title() + " could not load OpenGL from this computer's graphics driver. Installing "
+                      "the newest driver from the card's maker (NVIDIA, AMD or Intel) usually mends it.");
         return false;
     }
     // Before anything else asks or sets the GL's state, so every answer it
@@ -293,7 +299,8 @@ bool GLBridge::Initialize(int width, int height, const char* title, bool isVisib
         contextMajor > kContextMajor || (contextMajor == kContextMajor && contextMinor >= kContextMinor);
     if (GLAD_GL_VERSION_3_3 == 0 || !isNewEnough)
     {
-        RefuseToStart(std::string("This computer's graphics driver offers OpenGL ") +
+        RefuseToStart("opengl-old",
+                      std::string("This computer's graphics driver offers OpenGL ") +
                       reinterpret_cast<const char*>(glGetString(GL_VERSION)) + "; " + SystemDialog::Title() +
                       " needs OpenGL " + kContextName + " or newer. Installing the newest driver from the graphics "
                       "card's maker (NVIDIA, AMD or Intel) usually mends it.");
@@ -360,7 +367,8 @@ bool GLBridge::Initialize(int width, int height, const char* title, bool isVisib
     glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &samplersAStage);
     if (samplersAStage < kLeastSamplersAStage)
     {
-        RefuseToStart("This computer's graphics driver lets one stage of a program read " +
+        RefuseToStart("opengl-textures",
+                      "This computer's graphics driver lets one stage of a program read " +
                       std::to_string(samplersAStage) + " textures; " + SystemDialog::Title() + " needs " +
                       std::to_string(kLeastSamplersAStage) + ". Installing the newest driver from the graphics card's "
                       "maker may mend it.");

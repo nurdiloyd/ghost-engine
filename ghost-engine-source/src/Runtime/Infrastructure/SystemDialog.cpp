@@ -72,6 +72,27 @@ void SystemDialog::Tell(const std::string& text)
 #endif
 }
 
+void SystemDialog::Inform(const std::string& text)
+{
+    LogService::Log("[SystemDialog] " + text);
+#ifdef _WIN32
+    if (!g_isSilent)
+    {
+        Show(text, MB_OK | MB_ICONINFORMATION);
+    }
+#endif
+}
+
+bool SystemDialog::Ask(const std::string& text)
+{
+    LogService::Error("[SystemDialog] " + text);
+#ifdef _WIN32
+    return !g_isSilent && Show(text, MB_YESNO | MB_ICONERROR) == IDYES;
+#else
+    return false;
+#endif
+}
+
 bool SystemDialog::AskToRetry(const std::string& text)
 {
     LogService::Error("[SystemDialog] " + text);

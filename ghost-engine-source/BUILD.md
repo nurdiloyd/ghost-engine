@@ -456,6 +456,26 @@ Windows traps:
   computer's graphics cards and their drivers (`GraphicsCards`), and the log
   their hardware ids too, since such a start leaves no crash report;
   `GHOST_PRETEND_OLD_GL=1` shows it on any machine.
+- **A shipped game's failures sent to its makers** (`ReportSender`), where the
+  manifest names an address: `"crashReportsTo": "https://<key>@<host>/<project>"`,
+  a Sentry project's DSN, which is no secret. Without one nothing is ever
+  sent. A crash or a hang goes as its minidump with the `.txt` and the log
+  beside it; a start the game itself refuses (no OpenGL of the version it
+  needs, its files not opened) as an event with the log, while its box is up,
+  since such a game has no next start to send from. A dev export sends
+  unasked, at its next start, before the window is made, every report that has
+  not arrived. A prod one asks: in the box of a refused start, in one before
+  anything else where the last run died before its first picture (the report's
+  `Stage: starting`), and for any other crash on the game's own title
+  (`CrashReports::ReportOfLastRun`, `ReportSender::Send`). The home folder's
+  path, which has the user's name in it, is taken out of the words and the
+  log, and the name written over with stars in the dump that goes. A report that arrived has an empty `.sent` beside it. A run with
+  `GHOST_DATA_DIR` set sends nothing, being somebody's test;
+  `GHOST_CRASH_REPORTS_TO=http://key@127.0.0.1:<port>/1` sends any run's to an
+  address of one's own, and `GHOST_CRASH_REPORTS_ASK=1` has a dev export ask as
+  a prod one does. What is sent is read with the build's symbols, so
+  the `.pdb` files of a version handed out, and its `.exe` and `.dll` files,
+  are given to the same service.
 - **A shipped player on its machine** (`src/Player/PlayerSystem`) asks
   a laptop with two GPUs for the fast one (`NvOptimusEnablement`,
   `AmdPowerXpressRequestHighPerformance`, exported by its `.exe`, as the

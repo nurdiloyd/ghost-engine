@@ -8,6 +8,7 @@
 #include <cstring>
 #include <exception>
 #include <filesystem>
+#include <fstream>
 #include <system_error>
 #include <thread>
 
@@ -397,6 +398,10 @@ void CrashReports::Install(const std::string& folder, const std::string& applica
         dump.replace_extension(".dmp");
         std::filesystem::path log = text;
         log.replace_extension(kKeptLogEnding);
+        // ReportSender's mark of one that arrived.
+        std::filesystem::path sent = text;
+        sent.replace_extension(".sent");
+        std::filesystem::remove(sent, error);
         std::filesystem::remove(text, error);
         std::filesystem::remove(dump, error);
         std::filesystem::remove(log, error);
@@ -539,6 +544,19 @@ bool CrashReports::KeepLogOfLast(const std::string& folder, const std::string& p
     }
     LastRunsReport() = reports.front();
     return std::filesystem::copy_file(log, kept, std::filesystem::copy_options::overwrite_existing, error) && !error;
+}
+
+bool CrashReports::DiedStarting(const std::string& reportPath)
+{
+    std::ifstream report(std::filesystem::u8path(reportPath));
+    for (std::string line; std::getline(report, line);)
+    {
+        if (line.compare(0, 15, "Stage: starting") == 0)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 const std::string& CrashReports::ReportOfLastRun()

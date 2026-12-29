@@ -31,6 +31,8 @@
 #include "Infrastructure/Constants.h"
 #include "Infrastructure/CpuCheck.h"
 #include "Infrastructure/CrashReports.h"
+#include "Infrastructure/GraphicsCards.h"
+#include "Infrastructure/ReportSender.h"
 #include "Infrastructure/ExecutablePath.h"
 #include "Infrastructure/GLProgram.h"
 #include "Infrastructure/GamepadMotors.h"
@@ -76,6 +78,81 @@ namespace
     {
         g_isQuitAsked = 1;
     }
+
+    // Where this game's reports of its failures go: the address its manifest
+    // names, "crashReportsTo", for a dev build unasked. A run with a data
+    // folder of its own is somebody's test and sends none.
+    // GHOST_CRASH_REPORTS_TO names another address, for a test of the sending
+    // itself, and GHOST_CRASH_REPORTS_ASK=1 has a dev build ask as a prod one
+    // does, which an agent can then drive.
+    void UseReportDestination(const nlohmann::json& manifest, const std::string& title, bool isDevelopmentExport)
+    {
+        ReportSender::Destination destination;
+        const char* given = std::getenv("GHOST_CRASH_REPORTS_TO");
+        if (given != nullptr)
+        {
+            destination.address = given;
+        }
+        else if (!Constants::IsDataDirectoryGiven() && manifest.contains("crashReportsTo") &&
+                 manifest["crashReportsTo"].is_string())
+        {
+            destination.address = manifest["crashReportsTo"].get<std::string>();
+        }
+        destination.application = Constants::GameFolderName(title, false);
+        const nlohmann::json version = manifest.value("version", nlohmann::json());
+        destination.version = version.is_null()     ? std::string("unknown")
+                              : version.is_string() ? version.get<std::string>()
+                                                    : version.dump();
+        destination.environment = isDevelopmentExport ? "dev" : "prod";
+        const char* asks = std::getenv("GHOST_CRASH_REPORTS_ASK");
+        destination.isUnasked = isDevelopmentExport && (asks == nullptr || asks[0] != '1');
+        ReportSender::UseDestination(destination);
+    }
+
+    // What earlier runs left, before this one does anything that may end it
+    // too: a dev build's reports go by themselves, every one that has not
+    // arrived. A player is asked here only about a run that died starting,
+    // since this one may as well; about any other the game asks on its title.
+    // The sending is waited for in that case alone.
+    void SendWhatWasLeft(const std::string& crashFolder)
+    {
+        const std::string last = CrashReports::ReportOfLastRun();
+        const bool hasDiedStarting = !last.empty() && CrashReports::DiedStarting(last);
+        if (!ReportSender::IsThere())
+        {
+            return;
+        }
+        if (ReportSender::IsUnasked())
+        {
+            for (const std::string& report : CrashReports::List(crashFolder))
+            {
+                ReportSender::Send(report);
+            }
+        }
+        else if (hasDiedStarting && !ReportSender::WasSent(last) &&
+                 SystemDialog::Ask(SystemDialog::Title() + " stopped while it was starting the last time.\n\nSend the "
+                                   "report of it to the game's makers, so that they can mend it? It holds what the "
+                                   "game was doing, its log, and which Windows, processor and graphics card this "
+                                   "computer has."))
+        {
+            ReportSender::Send(last);
+        }
+        constexpr int kStartWaitMilliseconds = 15000;
+        if (hasDiedStarting)
+        {
+            ReportSender::WaitUntilSent(kStartWaitMilliseconds);
+        }
+    }
+
+    // Lets go of the sending wherever main ends.
+    struct ReportSenderEnd
+    {
+        ~ReportSenderEnd()
+        {
+            constexpr int kEndWaitMilliseconds = 5000;
+            ReportSender::Shutdown(kEndWaitMilliseconds);
+        }
+    };
 
     // The player's own commands beyond the runtime's: `quit`, the Quit an
     // agent attached to it presses. The editor never registers one.
@@ -909,6 +986,11 @@ int main()
         CrashReports::NoteFact("System", PlayerSystem::SystemVersion());
         CrashReports::NoteFact("Processor", PlayerSystem::Processor());
         CrashReports::NoteFact("Memory", PlayerSystem::Memory());
+        // Until the driver itself answers: one that ends the game before it
+        // does is named too.
+        CrashReports::NoteFact("Graphics", GraphicsCards::InWords(GraphicsCards::Read()));
+        // CrashReports::DiedStarting reads it.
+        CrashReports::NoteFact("Stage", "starting");
     }
 
     // Steam, where the manifest names the game's app (sands-engine.md E12): a
@@ -921,6 +1003,13 @@ int main()
         return 0;
     }
 
+    // The last run's log is still where that run wrote it: LogService takes it
+    // aside once it is bound.
+    CrashReports::KeepLogOfLast(crashFolder, Constants::LogFile());
+    UseReportDestination(manifest, title, isDevelopmentExport);
+    ReportSenderEnd reportSenderEnd;
+    SendWhatWasLeft(crashFolder);
+
     // The window is the game's (sands-engine.md E10): hidden until it is
     // shown the way the game's display settings say.
     WindowService::OpenHidden();
@@ -931,7 +1020,7 @@ int main()
     {
         CrashReports::Install(crashFolder, title.empty() ? std::string("Ghost Engine Game") : title, crashVersion,
                               LogService::FilePath());
-        if (CrashReports::KeepLogOfLast(crashFolder, LogService::PreviousFilePath()))
+        if (!CrashReports::ReportOfLastRun().empty())
         {
             LogService::Log("[Player] The last run ended in a crash: its log is kept beside its report.");
         }
@@ -1087,11 +1176,13 @@ int main()
         // Said, and over: a window that stayed open and blank told a player
         // nothing.
         EndLoading();
-        SystemDialog::Tell(SystemDialog::Title() +
-                           " could not open its own files. Have the store verify them (on Steam: right click the game, "
-                           "Properties, Installed Files, Verify integrity), or install it again. A virus guard that "
-                           "holds the game's folder can do this too.\n\nThe log: " +
-                           LogService::FilePath());
+        ReportSender::TellOfRefusal(
+            "game-files",
+            SystemDialog::Title() +
+                " could not open its own files. Have the store verify them (on Steam: right click the game, "
+                "Properties, Installed Files, Verify integrity), or install it again. A virus guard that "
+                "holds the game's folder can do this too.\n\nThe log: " +
+                LogService::FilePath());
         g_agentOverlay.Release();
         g_windowPainter.Release();
         GLProgram::EndWarmUp();
@@ -1223,6 +1314,8 @@ int main()
         gameHost->SaveActiveGame();
     });
 
+    CrashReports::NoteFact("Stage", "running");
+
     // A game that stands still leaves a report of where, as one that crashes.
     constexpr int kHangSeconds = 15;
     CrashReports::WatchFrames(windowService->GetSystemWindowHandle(), kHangSeconds);
@@ -1275,6 +1368,7 @@ int main()
         KeepFrameLimit(windowService->Display().frameLimit);
         bridge->PollEvents();
         CrashReports::NoteFrame();
+        ReportSender::LogWhatCame();
     }
     CrashReports::StopWatching();
     GamepadMotors::Turn(0.0f, 0.0f);

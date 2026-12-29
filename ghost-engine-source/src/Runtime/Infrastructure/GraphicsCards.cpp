@@ -151,3 +151,13 @@ std::vector<GraphicsCards::Card> GraphicsCards::Read()
 #endif
     return cards;
 }
+
+std::string GraphicsCards::InWords(const std::vector<Card>& cards)
+{
+    std::string words;
+    for (const Card& card : cards)
+    {
+        words += (words.empty() ? "" : "; ") + card.description;
+    }
+    return words;
+}
