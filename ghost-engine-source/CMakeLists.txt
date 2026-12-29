@@ -252,6 +252,8 @@ function(ghost_configure_runtime target)
         target_link_libraries(${target} PRIVATE dbghelp)
         # setupapi lists the graphics cards and their drivers (GraphicsCards).
         target_link_libraries(${target} PRIVATE setupapi)
+        # winhttp sends a game's crash reports to its makers (ReportSender).
+        target_link_libraries(${target} PRIVATE winhttp)
         # Media Foundation, Windows' own, which writes a recording's video
         # (screen-recording.md D2); nothing outside the runtime names it.
         target_link_libraries(${target} PRIVATE mfplat mfreadwrite mfuuid)

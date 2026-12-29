@@ -24,4 +24,6 @@ namespace GraphicsCards
 
     // Asks the system each time.
     std::vector<Card> Read();
+    // Their descriptions on one line, for a report; empty for none.
+    std::string InWords(const std::vector<Card>& cards);
 }

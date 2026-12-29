@@ -23,9 +23,9 @@
 //
 // and the process then ends as it would have. One that stands still is not
 // dead: while no frame is drawn for a while a watcher writes the same two files
-// as hang-<...>, and the process goes on if it can. Nothing is sent anywhere:
-// the files stay on the player's disk. Elsewhere this does nothing: macOS writes
-// its own report of a crashed application.
+// as hang-<...>, and the process goes on if it can. Nothing here sends them: the
+// files stay on the player's disk until ReportSender is asked to. Elsewhere this
+// does nothing: macOS writes its own report of a crashed application.
 namespace CrashReports
 {
     // Takes the process's last-chance handlers. `folder` is made if it is
@@ -46,7 +46,8 @@ namespace CrashReports
 
     // At a start: the log of the run that left the newest report, kept beside
     // it as "<report>.log.txt", so the report and what led to it go together.
-    // `previousLogPath` is that run's log (LogService::PreviousFilePath); one
+    // `previousLogPath` is that run's log (Constants::LogFile until LogService
+    // is bound, LogService::PreviousFilePath after); one
     // whose last line is far from the report's time is another run's and is
     // left. True when it was kept.
     bool KeepLogOfLast(const std::string& folder, const std::string& previousLogPath);
@@ -62,6 +63,11 @@ namespace CrashReports
     // At the end of a run that ended as it should: the watcher joined, and the
     // reports it wrote marked as of a game that went on.
     void StopWatching();
+
+    // Whether the run that left the report died before it had a picture of the
+    // game's to show, by the "Stage" fact the player notes: such a game may
+    // never reach the title it would be asked on.
+    bool DiedStarting(const std::string& reportPath);
 
     // The report the run before this one left, its .txt's path, once
     // KeepLogOfLast has found it to be that run's: what a game can say on its
