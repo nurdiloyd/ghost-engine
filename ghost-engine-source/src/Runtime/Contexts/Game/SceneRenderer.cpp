@@ -5466,12 +5466,16 @@ void main()
     {
         // A coat over it is its face: a frosted tube glossy outside reflects
         // by its coat's roughness, and spreads what is in it by its own.
-        float faceRoughness = (u_ownCoat == 1 && u_materialCoat > 0.0)
-                                  ? mix(roughness, u_materialCoatRoughness, u_materialCoat)
-                                  : roughness;
+        bool hasFaceCoat = u_ownCoat == 1 && u_materialCoat > 0.0;
+        float faceRoughness = hasFaceCoat ? u_materialCoatRoughness : roughness;
+        // A pane is a mirror toward its edge, two and a half times its share;
+        // what is frosted is no pane, and reflects its share, or as much of it
+        // as its coat weighs. 0.3 is kFrostedRoughness.
+        float mirrorShare = (roughness < 0.3) ? 2.5 : (hasFaceCoat ? u_materialCoat : 1.0);
         float reflectance = (u_ior - 1.0) / (u_ior + 1.0);
         reflectance = reflectance * reflectance;
-        float mirror = clamp(2.5 * HeldFresnel(reflectance, dot(normal, viewDirection), faceRoughness), 0.0, 1.0);
+        float mirror =
+            clamp(mirrorShare * HeldFresnel(reflectance, dot(normal, viewDirection), faceRoughness), 0.0, 1.0);
         float body = (1.0 - mirror) * (1.0 - u_transmission);
         float cover = max(mirror + body, 1e-3);
         vec3 glassHighlight = vec3(0.0);

@@ -323,8 +323,9 @@ what this file says, change it here, in the same commit.
   through, its highlight whole, and with a coat of its own reflects by the
   coat's roughness; glass 0.3 rough or more is frosted, in raster: what is
   behind it is read from `BehindGlass` (the light so far where it stands, at
-  half the size, its mips the blur), spread by its roughness squared, and it
-  writes its depth;
+  half the size, its mips the blur), spread by its roughness squared, it
+  writes its depth, and it mirrors its Fresnel share once, or as much of it as
+  its coat weighs;
   and a micro detail (`detail`, a glTF
   part's extras' "detail"), a grain or a brushed relief in the object's
   frame laid on by the screen's derivatives where it spans a few pixels;
