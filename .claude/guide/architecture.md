@@ -324,7 +324,8 @@ what this file says, change it here, in the same commit.
   coat's roughness; glass 0.3 rough or more is frosted, in raster: what is
   behind it is read from `BehindGlass` (the light so far where it stands, at
   half the size, its mips the blur), spread by its roughness squared, it
-  writes its depth, and it mirrors its Fresnel share once, or as much of it as
+  writes its depth, with no face left out as other glass's far sides are, and it
+  mirrors its Fresnel share once, or as much of it as
   its coat weighs, the sun on that coat a patch of one brightness with a sharp
   edge, thirty degrees times its roughness either way (`CoatSunPatch`), over
   none of its normal map's relief;

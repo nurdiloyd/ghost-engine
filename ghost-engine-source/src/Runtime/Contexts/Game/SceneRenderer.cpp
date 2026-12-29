@@ -3816,8 +3816,12 @@ void main()
     // blending none of it in, not by discard: a program that may discard
     // keeps the GPU from skipping what opaque surfaces hide (Apple's
     // hidden-surface removal), for every draw it makes, the ground's too. That
-    // pass writes no depth, so the two leave the same picture.
-    float faceAlpha = (u_frontFacesOnly == 1 && dot(normal, viewDirection) < 0.0) ? 0.0 : 1.0;
+    // pass writes no depth, so the two leave the same picture. A frosted part
+    // (u_behindBlur) does write it, so its near side hides its far one, and
+    // none of it is left out: a face stretched by its joints is seen where
+    // its normal, which they do not turn as far, looks away, and was a slit.
+    float faceAlpha =
+        (u_frontFacesOnly == 1 && u_behindBlur <= 0.0 && dot(normal, viewDirection) < 0.0) ? 0.0 : 1.0;
     vec2 st = (u_uvTransform * vec3(vUv * u_tiling, 1.0)).xy;
     // The derivatives the images are read with, taken here, where every pixel
     // of a quad runs, so a pixel may then skip them (sands-engine.md E18).
