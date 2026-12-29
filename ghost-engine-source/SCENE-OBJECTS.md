@@ -580,6 +580,17 @@ for 2.5 cm samples), as much of the sun as the bank's `shadow` takes, and
 taken with the cascades' by the lesser and dimmed by a cloud's shadow as the
 rest is; a face turned from the sun is left as its layer holds it.
 
+## A line round an object
+
+A game points out an object (the thing a key would take up) by writing an
+`OutlineComponent` on it (`SceneService::WriteOutline`, taken off by
+`ClearOutline`): a run's own, never the scene's file. The renderer draws a line
+round what is seen of its mesh over the finished Game view and under the UI
+layer (`SceneRendererOutlines.cpp`), in the colour as the screen shows it, with
+a soft dark edge beyond it, widths in points of a view 1,080 high. The ground
+at its foot does not hide the line; what stands in front of it by more than
+`inFrontMetres` does. Its own mesh alone, not its children's; raster only.
+
 ## Particles
 
 Nothing is drawn that is not an object's component (decided
