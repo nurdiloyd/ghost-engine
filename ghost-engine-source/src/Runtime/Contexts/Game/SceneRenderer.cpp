@@ -835,6 +835,18 @@ vec3 ReflectedFill(vec3 normal, vec3 viewDirection, float roughness)
     return ReflectedLight(toward, roughness, u_ambient, GroundBounce(), smoothstep(-horizon, horizon, up));
 }
 
+// The sun on a frosted part's coat, per unit of its light, by how near the
+// face's normal is to half way between the sun and the eye: not the sun's
+// point spread out, faint where it is wide, but a patch of one brightness
+// with an edge, as a lamp's is on a matte thing: thirty degrees either way
+// times the coat's roughness, its edge a degree, or a pixel, wide.
+float CoatSunPatch(float halfwayCosine, float roughness)
+{
+    float away = degrees(acos(clamp(halfwayCosine, -1.0, 1.0)));
+    float edge = 0.5 * max(1.0, fwidth(away));
+    return 2.4 * (1.0 - smoothstep(30.0 * roughness - edge, 30.0 * roughness + edge, away));
+}
+
 // The light behind a frosted part, spread over `pixels` either way: its
 // middle, and six places round it at half as far and six at as far, each a mip
 // whose texels meet, their weights a bell's.
@@ -5465,9 +5477,11 @@ void main()
     if (u_transmission > 0.0)
     {
         // A coat over it is its face: a frosted tube glossy outside reflects
-        // by its coat's roughness, and spreads what is in it by its own.
+        // by its coat's roughness, and spreads what is in it by its own. The
+        // coat lies over the relief of its map (glTF gives it none of it).
         bool hasFaceCoat = u_ownCoat == 1 && u_materialCoat > 0.0;
         float faceRoughness = hasFaceCoat ? u_materialCoatRoughness : roughness;
+        vec3 faceNormal = hasFaceCoat ? surfaceNormal : normal;
         // A pane is a mirror toward its edge, two and a half times its share;
         // what is frosted is no pane, and reflects its share, or as much of it
         // as its coat weighs. 0.3 is kFrostedRoughness.
@@ -5475,16 +5489,22 @@ void main()
         float reflectance = (u_ior - 1.0) / (u_ior + 1.0);
         reflectance = reflectance * reflectance;
         float mirror =
-            clamp(mirrorShare * HeldFresnel(reflectance, dot(normal, viewDirection), faceRoughness), 0.0, 1.0);
+            clamp(mirrorShare * HeldFresnel(reflectance, dot(faceNormal, viewDirection), faceRoughness), 0.0, 1.0);
         float body = (1.0 - mirror) * (1.0 - u_transmission);
         float cover = max(mirror + body, 1e-3);
         vec3 glassHighlight = vec3(0.0);
-        if (faceRoughness < 1.0 && diffuse > 0.0)
+        if (hasFaceCoat && roughness >= 0.3)
         {
-            glassHighlight = celShine * u_lightRampHighlight * SunHighlight(normal, viewDirection, faceRoughness) *
+            glassHighlight = celShine * u_lightRampHighlight *
+                             CoatSunPatch(dot(faceNormal, normalize(u_sunDirection + viewDirection)), faceRoughness) *
+                             (kSunStrength * smoothstep(0.0, 0.15, diffuse) * visibility * u_sunIntensity) * sunColor;
+        }
+        else if (faceRoughness < 1.0 && diffuse > 0.0)
+        {
+            glassHighlight = celShine * u_lightRampHighlight * SunHighlight(faceNormal, viewDirection, faceRoughness) *
                              (kSunStrength * diffuse * visibility * u_sunIntensity) * sunColor;
         }
-        lit = (ReflectedFill(normal, viewDirection, faceRoughness) * mirror + surface * light * body) / cover +
+        lit = (ReflectedFill(faceNormal, viewDirection, faceRoughness) * mirror + surface * light * body) / cover +
               glassHighlight / max(cover, 0.05);
         alpha = alpha * cover;
     }
