@@ -34,6 +34,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
+#include <limits>
 #include <string>
 #include <algorithm>
 #include <array>
@@ -76,6 +77,9 @@ uniform mat3 u_normalMatrix;
 // One while copies are drawn instanced, each bringing its own model
 // matrix; the camera's view-projection then takes it to the screen.
 uniform int u_instanced;
+// One for a posed mesh whose joints tint it: the colour they give a vertex is
+// where a copy's tint is, linear.
+uniform int u_jointTinted;
 uniform mat4 u_viewProjection;
 // The same place, to the last bit, as kDepthOnlyVertexShader's: what laid its
 // depth down there is lit here where the two are equal.
@@ -139,7 +143,7 @@ void main()
     gl_Position = u_mvp * vec4(aPos, 1.0);
     vWorldPosition = vec3(u_model * vec4(aPos, 1.0));
     vNormal = normalize(u_normalMatrix * aNormal);
-    vInstanceTint = vec3(1.0);
+    vInstanceTint = (u_jointTinted == 1) ? aInstanceTint.rgb : vec3(1.0);
 }
 )GLSL";
 
@@ -158,6 +162,7 @@ in vec2 vUv;
 // An instanced copy's tint, encoded, and whether one is drawn (kVertexShader).
 in vec3 vInstanceTint;
 uniform int u_instanced;
+uniform int u_jointTinted;
 uniform vec4 u_color;
 // Zero for a flat colour, one when the entity named a texture the project has.
 uniform int u_hasTexture;
@@ -420,6 +425,12 @@ uniform mat3 u_uvTransform;
 // the rest lets it through.
 uniform float u_transmission;
 uniform float u_ior;
+// Frosted glass: how far apart, in pixels a metre from the eye, a rough part
+// spreads what is behind it, 0 for one that shows it sharp; the light behind
+// it (BehindGlass), and a pixel's share of that picture.
+uniform float u_behindBlur;
+uniform sampler2D u_behind;
+uniform vec2 u_behindTexel;
 // One in the pass that draws what can be seen through: only the side of a
 // surface that faces the camera is drawn, one layer per entity, so an opacity
 // of 0.5 lets half of what is behind through. Decided by the normal, not the
@@ -826,6 +837,48 @@ vec3 ReflectedFill(vec3 normal, vec3 viewDirection, float roughness)
     float horizon = 0.02 + spread;
     vec3 toward = normalize(mix(reflect(-viewDirection, normal), normal, spread));
     return ReflectedLight(toward, roughness, u_ambient, GroundBounce(), smoothstep(-horizon, horizon, up));
+}
+
+// How much of what is in a frosted part is seen, by how near its face is to
+// looking at the eye: all of it there, and none toward its edge, where the way
+// through its wall is long and it has its own colour alone, a rim round what
+// is in it.
+float SeenInFrost(float facing)
+{
+    return smoothstep(0.5, 0.92, facing);
+}
+
+// The sun on a frosted part's coat, per unit of its light, by how near the
+// face's normal is to half way between the sun and the eye: not the sun's
+// point spread out, faint where it is wide, but a patch of one brightness
+// with an edge, as a lamp's is on a matte thing: thirty degrees either way
+// times the coat's roughness, its edge a degree, or a pixel, wide.
+float CoatSunPatch(float halfwayCosine, float roughness)
+{
+    float away = degrees(acos(clamp(halfwayCosine, -1.0, 1.0)));
+    float edge = 0.5 * max(1.0, fwidth(away));
+    return 2.4 * (1.0 - smoothstep(30.0 * roughness - edge, 30.0 * roughness + edge, away));
+}
+
+// The light behind a frosted part, spread over `pixels` either way: its
+// middle, and six places round it at half as far and six at as far, each a mip
+// whose texels meet, their weights a bell's.
+vec4 BehindSpread(float pixels)
+{
+    vec2 middle = gl_FragCoord.xy * u_behindTexel;
+    float level = log2(max(0.3 * pixels, 1.0));
+    vec4 sum = textureLod(u_behind, middle, level);
+    float weights = 1.0;
+    for (int number = 0; number < 12; number++)
+    {
+        bool isFar = number >= 6;
+        float angle = (float(number) + (isFar ? 0.5 : 0.0)) * 1.0471975512;
+        float weight = isFar ? 0.22 : 0.68;
+        vec2 away = vec2(cos(angle), sin(angle)) * (isFar ? pixels : 0.5 * pixels);
+        sum += weight * textureLod(u_behind, middle + away * u_behindTexel, level);
+        weights += weight;
+    }
+    return sum / weights;
 }
 
 // The same lobe per unit of reflectance, for a metal, whose reflectance is its
@@ -3776,8 +3829,12 @@ void main()
     // blending none of it in, not by discard: a program that may discard
     // keeps the GPU from skipping what opaque surfaces hide (Apple's
     // hidden-surface removal), for every draw it makes, the ground's too. That
-    // pass writes no depth, so the two leave the same picture.
-    float faceAlpha = (u_frontFacesOnly == 1 && dot(normal, viewDirection) < 0.0) ? 0.0 : 1.0;
+    // pass writes no depth, so the two leave the same picture. A frosted part
+    // (u_behindBlur) does write it, so its near side hides its far one, and
+    // none of it is left out: a face stretched by its joints is seen where
+    // its normal, which they do not turn as far, looks away, and was a slit.
+    float faceAlpha =
+        (u_frontFacesOnly == 1 && u_behindBlur <= 0.0 && dot(normal, viewDirection) < 0.0) ? 0.0 : 1.0;
     vec2 st = (u_uvTransform * vec3(vUv * u_tiling, 1.0)).xy;
     // The derivatives the images are read with, taken here, where every pixel
     // of a quad runs, so a pixel may then skip them (sands-engine.md E18).
@@ -5019,6 +5076,12 @@ void main()
     {
         surface = surface * DecodeSrgb(vInstanceTint);
     }
+    else if (u_jointTinted == 1)
+    {
+        // What tints a frosted part is in it.
+        float seenIn = (u_behindBlur > 0.0) ? SeenInFrost(dot(surfaceNormal, viewDirection)) : 1.0;
+        surface = surface * mix(vec3(1.0), vInstanceTint, seenIn);
+    }
 )GLSL"
     // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
     R"GLSL(    // The floor's variety (sands-engine.md E125), on the bare floor under a
@@ -5436,23 +5499,47 @@ void main()
     // over what it covers, so the sun on a pane is not dimmed with it.
     if (u_transmission > 0.0)
     {
+        // A coat over it is its face: a frosted tube glossy outside reflects
+        // by its coat's roughness, and spreads what is in it by its own. The
+        // coat lies over the relief of its map (glTF gives it none of it).
+        bool hasFaceCoat = u_ownCoat == 1 && u_materialCoat > 0.0;
+        float faceRoughness = hasFaceCoat ? u_materialCoatRoughness : roughness;
+        vec3 faceNormal = hasFaceCoat ? surfaceNormal : normal;
+        // A pane is a mirror toward its edge, two and a half times its share;
+        // what is frosted is no pane, and reflects its share, or as much of it
+        // as its coat weighs. 0.3 is kFrostedRoughness.
+        float mirrorShare = (roughness < 0.3) ? 2.5 : (hasFaceCoat ? u_materialCoat : 1.0);
         float reflectance = (u_ior - 1.0) / (u_ior + 1.0);
         reflectance = reflectance * reflectance;
-        float mirror = clamp(2.5 * HeldFresnel(reflectance, dot(normal, viewDirection), roughness), 0.0, 1.0);
-        float body = (1.0 - mirror) * (1.0 - u_transmission);
+        float mirror =
+            clamp(mirrorShare * HeldFresnel(reflectance, dot(faceNormal, viewDirection), faceRoughness), 0.0, 1.0);
+        float letThrough = u_transmission;
+        if (u_behindBlur > 0.0)
+        {
+            letThrough *= SeenInFrost(dot(surfaceNormal, viewDirection));
+        }
+        float body = (1.0 - mirror) * (1.0 - letThrough);
         float cover = max(mirror + body, 1e-3);
         vec3 glassHighlight = vec3(0.0);
-        if (roughness < 1.0 && diffuse > 0.0)
+        if (hasFaceCoat && roughness >= 0.3)
         {
-            glassHighlight = celShine * u_lightRampHighlight * SunHighlight(normal, viewDirection, roughness) *
+            glassHighlight = celShine * u_lightRampHighlight *
+                             CoatSunPatch(dot(faceNormal, normalize(u_sunDirection + viewDirection)), faceRoughness) *
+                             (kSunStrength * smoothstep(0.0, 0.15, diffuse) * visibility * u_sunIntensity) * sunColor;
+        }
+        else if (faceRoughness < 1.0 && diffuse > 0.0)
+        {
+            glassHighlight = celShine * u_lightRampHighlight * SunHighlight(faceNormal, viewDirection, faceRoughness) *
                              (kSunStrength * diffuse * visibility * u_sunIntensity) * sunColor;
         }
-        lit = (ReflectedFill(normal, viewDirection, roughness) * mirror + surface * light * body) / cover +
+        lit = (ReflectedFill(faceNormal, viewDirection, faceRoughness) * mirror + surface * light * body) / cover +
               glassHighlight / max(cover, 0.05);
         alpha = alpha * cover;
     }
 
-    // The tint over distance (E44): the light, its shade and its sun alike,
+)GLSL"
+    // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
+    R"GLSL(    // The tint over distance (E44): the light, its shade and its sun alike,
     // times the tint's colour by how far past its start the point is, so the
     // far world turns toward a hue and keeps its shape.
     if (u_hasDistanceTint == 1)
@@ -5530,6 +5617,15 @@ void main()
     if (u_alphaCutoff >= 0.0)
     {
         written = cutoutCoverage;
+    }
+    // Frosted: what it lets through is what is behind it, spread, and laid
+    // here in place of being blended over it, so it covers all it is.
+    if (u_behindBlur > 0.0)
+    {
+        vec4 behind = BehindSpread(u_behindBlur * gl_FragCoord.w);
+        float covered = written + (1.0 - written) * behind.a;
+        radiance = (radiance * written + behind.rgb * (1.0 - written)) / max(covered, 1e-4);
+        written = covered;
     }
 )GLSL"
     // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
@@ -6076,6 +6172,18 @@ void main()
     constexpr int kOcclusionMapUnit = 20;
     // The shade dust casts (DustShadow).
     constexpr int kDustShadowUnit = 21;
+    // What is behind a frosted part (BehindGlass): past the last pass's.
+    constexpr int kBehindUnit = 24;
+    // A see-through part this rough or rougher is frosted: it spreads what is
+    // behind it by its roughness squared, so far to either side for one as
+    // rough as can be.
+    constexpr float kFrostedRoughness = 0.3f;
+    constexpr float kFrostedMetres = 0.1f;
+    // Spread less than this many pixels it is drawn as clear glass is, and the
+    // picture behind it is not taken for it; and over this many its shader
+    // reads that picture's mips (BehindSpread's level).
+    constexpr float kLeastFrostPixels = 0.8f;
+    constexpr float kFrostMipPixels = 3.3f;
     // A face's side, the frames a cube is kept, and its levels.
     constexpr int kSkyCubeSide = 64;
     constexpr int kSkyCubeFramesKept = 12;
@@ -7423,6 +7531,14 @@ void main()
         return style;
     }
 
+    // Whether what is seen through a surface is spread (BehindGlass): one
+    // that says it lets light through, not one its colour's alpha thins.
+    bool IsFrosted(float transmission, float roughness)
+    {
+        return std::isfinite(transmission) && std::isfinite(roughness) && transmission > 0.0f &&
+               roughness >= kFrostedRoughness;
+    }
+
     // An entity's material as the shader takes it: roughness and opacity held to
     // what they mean (0 to 1), the glow decoded to linear light, and anything
     // unreadable left at the default — matte, dark, opaque.
@@ -7448,6 +7564,8 @@ void main()
         // texture's alpha is how much of it covers.
         bool opaqueTexture = false;
         float transmission = 0.0f;
+        // Whether what is behind it is seen spread (IsFrosted).
+        bool isFrosted = false;
         float ior = 1.5f;
         // A file's part's (graphics-quality.md M5): its glow's and its
         // occlusion's maps, 0 for none; the alpha it is cut out under, -1
@@ -7535,6 +7653,7 @@ void main()
         material.normalScale = std::isfinite(render.normalScale) ? render.normalScale : 1.0f;
         material.transmission = std::isfinite(render.transmission) ? std::clamp(render.transmission, 0.0f, 1.0f)
                                                                    : 0.0f;
+        material.isFrosted = IsFrosted(render.transmission, material.roughness);
         material.ior = std::isfinite(render.ior) ? std::clamp(render.ior, 1.0f, 3.0f) : 1.5f;
         // Its own coat when it names one (0 or more), the scene's at -1.
         if (std::isfinite(render.coat) && render.coat >= 0.0f)
@@ -7609,6 +7728,7 @@ void main()
         material.metallicRoughnessMap = assets.TextureForName(own.metallicRoughnessTexture);
         material.opaqueTexture = true;
         material.transmission = TransmissionOf(own);
+        material.isFrosted = IsFrosted(own.transmission, own.roughness);
         material.ior = std::isfinite(own.ior) ? std::clamp(own.ior, 1.0f, 3.0f) : 1.5f;
         material.emissiveMap = assets.TextureForName(own.emissiveTexture);
         material.occlusionMap = assets.TextureForName(own.occlusionTexture);
@@ -7751,6 +7871,7 @@ void SceneRenderer::EnsureResources()
     locModel = glGetUniformLocation(shaderProgram, "u_model");
     locNormalMatrix = glGetUniformLocation(shaderProgram, "u_normalMatrix");
     locInstanced = glGetUniformLocation(shaderProgram, "u_instanced");
+    locJointTinted = glGetUniformLocation(shaderProgram, "u_jointTinted");
     locViewProjection = glGetUniformLocation(shaderProgram, "u_viewProjection");
     locColor = glGetUniformLocation(shaderProgram, "u_color");
     locHasTexture = glGetUniformLocation(shaderProgram, "u_hasTexture");
@@ -7882,6 +8003,8 @@ void SceneRenderer::EnsureResources()
     locOpaqueTexture = glGetUniformLocation(shaderProgram, "u_opaqueTexture");
     locTransmission = glGetUniformLocation(shaderProgram, "u_transmission");
     locIor = glGetUniformLocation(shaderProgram, "u_ior");
+    locBehindBlur = glGetUniformLocation(shaderProgram, "u_behindBlur");
+    locBehindTexel = glGetUniformLocation(shaderProgram, "u_behindTexel");
     locHasAerialPerspective = glGetUniformLocation(shaderProgram, "u_hasAerialPerspective");
     locAerialSunDirection = glGetUniformLocation(shaderProgram, "u_aerialSunDirection");
     locAerialDistanceScale = glGetUniformLocation(shaderProgram, "u_aerialDistanceScale");
@@ -8072,6 +8195,7 @@ void SceneRenderer::EnsureResources()
     glUniform1i(locMetallicRoughnessMap, kMetallicRoughnessMapUnit);
     glUniform1i(glGetUniformLocation(shaderProgram, "u_emissiveMap"), kEmissiveMapUnit);
     glUniform1i(glGetUniformLocation(shaderProgram, "u_occlusionMap"), kOcclusionMapUnit);
+    glUniform1i(glGetUniformLocation(shaderProgram, "u_behind"), kBehindUnit);
     {
         const glm::mat3 unturned(1.0f);
         glUniformMatrix3fv(materialMapLocations.uvTransform, 1, GL_FALSE, glm::value_ptr(unturned));
@@ -8451,6 +8575,11 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         UpdateSkyCube(light.sunDirection, toneMapping, keepColor, look);
     }
 
+    // Whether the draw spreads what is behind it (drawSeeThrough), and how
+    // many pixels a metre spans a metre from the eye.
+    bool spreadsBehind = false;
+    const float pixelsPerMetre = 0.5f * static_cast<float>(targetHeight) * std::abs(projection[1][1]);
+
     // The material a draw is lit in: its numbers, its glow and its images.
     auto useMaterial = [&](GLuint texture, const EntityMaterial& shown) {
         // A material without its images, when set_raster_debug says so.
@@ -8482,6 +8611,9 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         glUniform1i(locOpaqueTexture, material.opaqueTexture ? 1 : 0);
         glUniform1f(locTransmission, material.transmission);
         glUniform1f(locIor, material.ior);
+        glUniform1f(locBehindBlur, (spreadsBehind && material.isFrosted)
+                                       ? kFrostedMetres * material.roughness * material.roughness * pixelsPerMetre
+                                       : 0.0f);
         glUniform1i(materialMapLocations.ownCoat, material.hasOwnCoat ? 1 : 0);
         glUniform1f(materialMapLocations.coat, material.coat);
         glUniform1f(materialMapLocations.coatRoughness, material.coatRoughness);
@@ -8559,6 +8691,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         glUniformMatrix4fv(locMvp, 1, GL_FALSE, glm::value_ptr(mvp));
         glUniformMatrix4fv(locModel, 1, GL_FALSE, glm::value_ptr(model));
         glUniformMatrix3fv(locNormalMatrix, 1, GL_FALSE, glm::value_ptr(normalMatrix));
+        glUniform1i(locJointTinted, (generated == nullptr && mesh->hasJointTints) ? 1 : 0);
 
         // Back faces left out where none can be seen: an opaque, closed mesh
         // the model does not mirror (graphics-quality.md M2).
@@ -9815,6 +9948,69 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                      {
                          return first.distanceSquared > second.distanceSquared;
                      });
+    // How many pixels a draw spreads what is behind it over: none for one that
+    // is clear or so far off that it could not be told.
+    auto frostPixelsOf = [&](const SeeThroughDraw& draw)
+    {
+        if (draw.isSprite || isTraced)
+        {
+            return 0.0f;
+        }
+        float roughness = draw.material.isFrosted ? draw.material.roughness : 0.0f;
+        if (draw.generated == nullptr && draw.mesh != nullptr && !draw.mesh->materials.empty())
+        {
+            roughness = 0.0f;
+            for (const MeshMaterial& own : draw.mesh->materials)
+            {
+                if (IsFrosted(own.transmission, own.roughness))
+                {
+                    roughness = std::max(roughness, std::min(own.roughness, 1.0f));
+                }
+            }
+        }
+        const float pixels = kFrostedMetres * roughness * roughness * pixelsPerMetre /
+                             std::sqrt(std::max(draw.distanceSquared, 0.01f));
+        return (pixels >= kLeastFrostPixels) ? pixels : 0.0f;
+    };
+    // Where a draw stands on the screen, and as far round it as it reads what
+    // is behind: the whole of it for one with no bounds or partly behind the
+    // eye.
+    auto regionOf = [&](const SeeThroughDraw& draw, float around)
+    {
+        BehindGlass::Region region;
+        region.toX = targetWidth;
+        region.toY = targetHeight;
+        if (draw.generated != nullptr || draw.mesh == nullptr || !draw.mesh->hasBounds)
+        {
+            return region;
+        }
+        glm::vec2 least(std::numeric_limits<float>::max());
+        glm::vec2 most(std::numeric_limits<float>::lowest());
+        for (int corner = 0; corner < 8; ++corner)
+        {
+            const glm::vec3 place((corner & 1) != 0 ? draw.mesh->boundsMax.x : draw.mesh->boundsMin.x,
+                                  (corner & 2) != 0 ? draw.mesh->boundsMax.y : draw.mesh->boundsMin.y,
+                                  (corner & 4) != 0 ? draw.mesh->boundsMax.z : draw.mesh->boundsMin.z);
+            const glm::vec4 clip = viewProjection * draw.model * glm::vec4(place, 1.0f);
+            if (clip.w < 0.01f)
+            {
+                return region;
+            }
+            const glm::vec2 pixel = (glm::vec2(clip) / clip.w * 0.5f + 0.5f) *
+                                    glm::vec2(static_cast<float>(targetWidth), static_cast<float>(targetHeight));
+            least = glm::min(least, pixel);
+            most = glm::max(most, pixel);
+        }
+        const auto held = [](float pixel, int size)
+        {
+            return static_cast<int>(std::clamp(pixel, 0.0f, static_cast<float>(size)));
+        };
+        region.fromX = held(least.x - around, targetWidth);
+        region.fromY = held(least.y - around, targetHeight);
+        region.toX = held(most.x + around + 1.0f, targetWidth);
+        region.toY = held(most.y + around + 1.0f, targetHeight);
+        return region;
+    };
     auto drawSeeThrough = [&](size_t firstDraw, size_t endDraw)
     {
         if (firstDraw >= endDraw)
@@ -9850,6 +10046,23 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                     lightTarget.UseLightAndLayer();
                 }
             }
+            // A frosted one lays down all it covers, so it writes its depth
+            // as an opaque one does: its own near side hides its far one.
+            // What is behind it is the frame as it finds it.
+            const float frostPixels = frostPixelsOf(draw);
+            const bool hasMips = frostPixels > kFrostMipPixels;
+            spreadsBehind = frostPixels > 0.0f && lightTarget.IsOn() &&
+                            behindGlass.Take(lightTarget.Framebuffer(), targetWidth, targetHeight,
+                                             regionOf(draw, 3.0f * frostPixels + 8.0f), hasMips);
+            if (spreadsBehind)
+            {
+                glActiveTexture(GL_TEXTURE0 + kBehindUnit);
+                glBindTexture(GL_TEXTURE_2D, behindGlass.Texture());
+                glActiveTexture(GL_TEXTURE0);
+                glUniform2f(locBehindTexel, 1.0f / static_cast<float>(targetWidth),
+                            1.0f / static_cast<float>(targetHeight));
+            }
+            const GLboolean writesDepth = spreadsBehind ? GL_TRUE : GL_FALSE;
             if (!draw.isSprite)
             {
                 // A mesh file's opaque parts hide one another and what is
@@ -9862,13 +10075,16 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                     glDepthMask(GL_TRUE);
                     partsDrawn = PartsDrawn::Opaque;
                     drawMesh(draw.mesh, draw.generated, draw.model, draw.color, draw.texture, draw.material);
-                    glDepthMask(GL_FALSE);
+                    glDepthMask(writesDepth);
                     partsDrawn = PartsDrawn::SeenThrough;
                     drawMesh(draw.mesh, draw.generated, draw.model, draw.color, draw.texture, draw.material);
                     partsDrawn = PartsDrawn::All;
+                    glDepthMask(GL_FALSE);
                     continue;
                 }
+                glDepthMask(writesDepth);
                 drawMesh(draw.mesh, draw.generated, draw.model, draw.color, draw.texture, draw.material);
+                glDepthMask(GL_FALSE);
                 continue;
             }
             drawSprite(draw);
@@ -11788,7 +12004,7 @@ bool SceneRenderer::PlacePosedObject(unsigned int slot, const TransformComponent
         skinned.mesh.vao == 0)
     {
         std::chrono::steady_clock::time_point skinStart = std::chrono::steady_clock::now();
-        if (!skinningPass.Skin(source, state.PaletteMatrices(), skinned.mesh))
+        if (!skinningPass.Skin(source, state.PaletteMatrices(), state.PaletteTints(), skinned.mesh))
         {
             skinned.isHeld = false;
             return false;

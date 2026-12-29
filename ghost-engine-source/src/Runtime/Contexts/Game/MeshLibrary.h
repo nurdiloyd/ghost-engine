@@ -21,7 +21,8 @@ namespace MeshAttribute
     // An instanced copy's model matrix, a column a location from here to
     // three past it, and its tint: read once a copy rather than once a
     // vertex (objects drawn together and mesh particles, scene-objects.md M3,
-    // M4).
+    // M4). A posed mesh, which is never drawn instanced, has the tint its
+    // joints give it there, a vertex (SkinningPass).
     constexpr GLuint InstanceModel = 4;
     constexpr GLuint InstanceTint = 8;
     // Which of them a draw gives is a layout, and each a scene is drawn from
@@ -60,10 +61,13 @@ struct Mesh
     // its rest pose), and the buffer its bound vertices, joints and weights
     // are uploaded to, read through skinVao, for the GPU to skin an object's
     // pose from (SkinningPass, skeletal-animation.md D5). Null and 0 for any
-    // other mesh.
+    // other mesh. A skinned copy whose joints tint it has the colour of each
+    // vertex in a buffer of its own, read through its `vao`.
     std::shared_ptr<const MeshRig> rig;
     GLuint skinVao = 0;
     GLuint skinVbo = 0;
+    GLuint tintVbo = 0;
+    bool hasJointTints = false;
     // A rigged mesh's shared vertices by the place of the rig's skin each was
     // first (MeshImport::sharedFrom): the skin is three a triangle, as read.
     std::vector<unsigned int> sharedFrom;

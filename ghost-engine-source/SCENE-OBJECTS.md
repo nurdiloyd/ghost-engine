@@ -668,8 +668,9 @@ handle: `SceneService::ReachJoint` holds an end
 joint (a hand) on a point in the world by a two-bone solve of its parent and
 grandparent (`JointReach`: the target, a pole the elbow bends toward, the hand's
 world turn, a weight; `Animation::ReachTwoBone`), `WriteJoint` writes a joint's
-turn (in place of the clip's or added after it) and scale (0 hides what hangs
-from it; `JointWrite`), `ClearJoints` lets go; kept in the object's
+turn (in place of the clip's or added after it), its scale (0 hides what hangs
+from it) and the colour of what it carries itself (`JointWrite`: a tube coloured
+where something goes through it), `ClearJoints` lets go; kept in the object's
 `AnimatorState` by name, the run's world only, solved whenever the pose is
 worked out against where the object is then (writes, then reaches); a
 behaviour's through `entity.animator->reaches` and `->writes`; `reach_joint`,

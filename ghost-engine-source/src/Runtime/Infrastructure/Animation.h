@@ -12,7 +12,10 @@
 // parent's space, in place of the clip's or, `isAdded`, after it (turned by
 // this from where the clip has it, about its own axes: a finger curled), and
 // its scale in place of the clip's (0 gathers what hangs from it to its point:
-// a first-person head hidden). `weight` mixes the clip's (0) with the
+// a first-person head hidden). `tint` (linear), with `hasTint`, colours what
+// the joint itself carries, its material's own colour times it, mixed as the
+// skin is where another joint carries some of it, and nothing of what hangs
+// from the joint. `weight` mixes the clip's (0), whose tint is none, with the
 // write's (1), the turns on the shorter arc.
 struct JointWrite
 {
@@ -21,6 +24,8 @@ struct JointWrite
     bool isAdded = false;
     bool hasScale = false;
     glm::vec3 scale = glm::vec3(1.0f);
+    bool hasTint = false;
+    glm::vec3 tint = glm::vec3(1.0f);
     float weight = 1.0f;
 };
 
@@ -222,6 +227,9 @@ public:
     unsigned long long PoseVersion() const { return poseVersion; }
     const std::vector<glm::mat4>& NodeMatrices() const { return world; }
     const std::vector<glm::mat4>& PaletteMatrices() const { return palette; }
+    // The colour each joint of the palette gives what it carries, white where
+    // no write tints it; empty while none does.
+    const std::vector<glm::vec4>& PaletteTints() const { return paletteTints; }
     // The posed mesh's box in its own space; false without a pose.
     bool PoseBox(glm::vec3& outMinimum, glm::vec3& outMaximum) const;
 
@@ -239,6 +247,8 @@ private:
     static float Moved(float position, float delta, float length, bool loop, bool& outFinished);
     // The local pose the clip, the fade and the rest make now.
     void LocalPose(std::vector<RigNodePose>& outLocal);
+    // What the writes tint, into `paletteTints`.
+    void TintJoints();
     // Each write's node and each reach's chain found in the rig by its name
     // again, -1 and an empty chain for those it has not.
     void FindHeldJoints();
@@ -278,6 +288,7 @@ private:
     std::vector<RigNodePose> fromLocal;
     std::vector<glm::mat4> world;
     std::vector<glm::mat4> palette;
+    std::vector<glm::vec4> paletteTints;
     bool hasBox = false;
     glm::vec3 boxMinimum = glm::vec3(0.0f);
     glm::vec3 boxMaximum = glm::vec3(0.0f);

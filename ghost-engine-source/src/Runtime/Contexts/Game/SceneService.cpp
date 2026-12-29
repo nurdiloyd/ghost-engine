@@ -274,6 +274,8 @@ namespace
         view.isAdded = held.write.isAdded;
         view.hasScale = held.write.hasScale;
         view.scale = BehaviourVectorOf(held.write.scale);
+        view.hasTint = held.write.hasTint;
+        view.tint = BehaviourVectorOf(held.write.tint);
         view.weight = held.write.weight;
         return view;
     }
@@ -287,6 +289,8 @@ namespace
         held.write.isAdded = view.isAdded;
         held.write.hasScale = view.hasScale;
         held.write.scale = VectorOf(view.scale);
+        held.write.hasTint = view.hasTint;
+        held.write.tint = VectorOf(view.tint);
         held.write.weight = view.weight;
         return held;
     }

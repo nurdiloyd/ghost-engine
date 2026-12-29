@@ -25,7 +25,7 @@
 // over the one it was built with, the engine refuses any other, and it is part
 // of what a built module is cached under. Bump it whenever anything below
 // changes shape.
-#define GHOST_BEHAVIOUR_ABI_VERSION 12
+#define GHOST_BEHAVIOUR_ABI_VERSION 13
 
 // Keeps a symbol to the module that defines it. A module's behaviour registry
 // and its host table must be its own: a rebuilt module is loaded beside the one
@@ -271,7 +271,8 @@ namespace ghost
     // its parent's space when hasRotation, in place of the clip's or, with
     // isAdded, after it (turned by `rotation` from where the clip has it, about
     // its own axes: a finger curled), and its scale when hasScale, in place of
-    // the clip's (0 gathers what hangs from it to its point: a head hidden).
+    // the clip's (0 gathers what hangs from it to its point: a head hidden);
+    // its tint (linear) when hasTint colours what the joint itself carries.
     // weight mixes the clip's (0) with the write's (1).
     struct JointWrite
     {
@@ -281,6 +282,8 @@ namespace ghost
         bool isAdded = false;
         bool hasScale = false;
         Vector3 scale = Vector3{1.0f, 1.0f, 1.0f};
+        bool hasTint = false;
+        Vector3 tint = Vector3{1.0f, 1.0f, 1.0f};
         float weight = 1.0f;
     };
 

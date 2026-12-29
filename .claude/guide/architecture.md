@@ -320,7 +320,17 @@ what this file says, change it here, in the same commit.
   KHR_materials_sheen), a soft light at the edge in the face's light; a
   metal's reflection blurred by its perceptual roughness; glass that
   reflects two and a half times its Fresnel share over what it lets
-  through, its highlight whole; and a micro detail (`detail`, a glTF
+  through, its highlight whole, and with a coat of its own reflects by the
+  coat's roughness; glass 0.3 rough or more is frosted, in raster: what is
+  behind it is read from `BehindGlass` (the light so far where it stands, at
+  half the size, its mips the blur), spread by its roughness squared, it
+  writes its depth, with no face left out as other glass's far sides are, and it
+  mirrors its Fresnel share once, or as much of it as
+  its coat weighs, the sun on that coat a patch of one brightness with a sharp
+  edge, thirty degrees times its roughness either way (`CoatSunPatch`), over
+  none of its normal map's relief, and what it lets through and what its joints
+  tint are lost toward its edge, which is its own colour (`SeenInFrost`);
+  and a micro detail (`detail`, a glTF
   part's extras' "detail"), a grain or a brushed relief in the object's
   frame laid on by the screen's derivatives where it spans a few pixels;
   `transmission` and `ior` make glass, which the tracer refracts through (a
