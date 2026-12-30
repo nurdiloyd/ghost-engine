@@ -15,6 +15,7 @@
 #include <Jolt/Physics/Constraints/FixedConstraint.h>
 #include <Jolt/Physics/Constraints/HingeConstraint.h>
 #include <Jolt/Physics/Constraints/SliderConstraint.h>
+#include <Jolt/Physics/Constraints/SwingTwistConstraint.h>
 #include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Collision/ContactListener.h>
@@ -35,6 +36,7 @@
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 #include <Jolt/Physics/PhysicsSettings.h>
 #include <Jolt/Physics/PhysicsSystem.h>
+#include <Jolt/Physics/Ragdoll/Ragdoll.h>
 #include <Jolt/Physics/StateRecorderImpl.h>
 #include <Jolt/Physics/Vehicle/VehicleCollisionTester.h>
 #include <Jolt/Physics/Vehicle/VehicleConstraint.h>
@@ -75,6 +77,13 @@ namespace
     bool IsMovedByPush(const JPH::Body& body, float pushedInverseMass)
     {
         return body.IsDynamic() && body.GetMotionProperties()->GetInverseMass() > pushedInverseMass;
+    }
+
+    // One limb of a limp figure (AddRagdoll): the only bodies here that are
+    // filed under a group of their own.
+    bool IsLimb(const JPH::Body& body)
+    {
+        return body.GetCollisionGroup().GetGroupFilter() != nullptr;
     }
 
     // What a body is filed under, for Jolt: its layer of the scene's, and
@@ -806,6 +815,44 @@ struct PhysicsWorld::Implementation final : public JPH::ContactListener
         }
     }
 
+    // The limp figures, each with its limbs' numbers in their order; and
+    // what each weighs, by the group its limbs are filed under: read by
+    // Jolt's threads inside a step, changed only outside one.
+    struct HeldRagdoll
+    {
+        JPH::Ref<JPH::Ragdoll> ragdoll;
+        std::vector<PhysicsWorld::BodyId> limbs;
+    };
+    std::map<PhysicsWorld::RagdollId, HeldRagdoll> ragdolls;
+    std::unordered_map<JPH::CollisionGroup::GroupID, float> ragdollWeights;
+    PhysicsWorld::RagdollId nextRagdollId = 1;
+
+    // A limb against a body heavier than its whole figure: that body is as
+    // good as fixed to it. Said anew at every step the two touch, since Jolt
+    // keeps none of it.
+    void HoldAgainstLimb(const JPH::Body& limb, const JPH::Body& other, float& ioOtherMass, float& ioOtherInertia) const
+    {
+        if (!IsLimb(limb) || IsLimb(other) || !other.IsDynamic())
+        {
+            return;
+        }
+        auto weight = ragdollWeights.find(limb.GetCollisionGroup().GetGroupID());
+        if (weight != ragdollWeights.end() && other.GetMotionProperties()->GetInverseMass() * weight->second < 1.0f)
+        {
+            ioOtherMass = 0.0f;
+            ioOtherInertia = 0.0f;
+        }
+    }
+    void HoldAgainstLimbs(const JPH::Body& firstBody, const JPH::Body& secondBody, JPH::ContactSettings& settings) const
+    {
+        if (ragdollWeights.empty())
+        {
+            return;
+        }
+        HoldAgainstLimb(firstBody, secondBody, settings.mInvMassScale2, settings.mInvInertiaScale2);
+        HoldAgainstLimb(secondBody, firstBody, settings.mInvMassScale1, settings.mInvInertiaScale1);
+    }
+
     // The grounds' shapes, kept to write a rectangle of heights into.
     std::unordered_map<PhysicsWorld::BodyId, JPH::Ref<JPH::HeightFieldShape>> grounds;
 
@@ -892,8 +939,15 @@ struct PhysicsWorld::Implementation final : public JPH::ContactListener
     // JPH::ContactListener, on Jolt's threads, every body locked: only what
     // the bodies say is read, and only the list is written.
     void OnContactAdded(const JPH::Body& firstBody, const JPH::Body& secondBody, const JPH::ContactManifold& manifold,
-                        JPH::ContactSettings&) override
+                        JPH::ContactSettings& settings) override
     {
+        HoldAgainstLimbs(firstBody, secondBody, settings);
+        if (IsLimb(firstBody) && IsLimb(secondBody) &&
+            firstBody.GetCollisionGroup().GetGroupID() == secondBody.GetCollisionGroup().GetGroupID())
+        {
+            // An arm across its own chest is no touch to tell of.
+            return;
+        }
         ContactEvent event;
         event.isAdded = true;
         event.first = firstBody.GetUserData();
@@ -925,6 +979,12 @@ struct PhysicsWorld::Implementation final : public JPH::ContactListener
 
         std::lock_guard<std::mutex> lock(eventsMutex);
         events.push_back(event);
+    }
+
+    void OnContactPersisted(const JPH::Body& firstBody, const JPH::Body& secondBody, const JPH::ContactManifold&,
+                            JPH::ContactSettings& settings) override
+    {
+        HoldAgainstLimbs(firstBody, secondBody, settings);
     }
 
     void OnContactRemoved(const JPH::SubShapeIDPair& subShapePair) override
@@ -1213,6 +1273,17 @@ PhysicsWorld::~PhysicsWorld()
         implementation->system.RemoveConstraint(joint.second.constraint);
     }
     implementation->joints.clear();
+    // A ragdoll takes its limbs and what joins them with it.
+    for (auto& [number, held] : implementation->ragdolls)
+    {
+        (void)number;
+        for (BodyId limb : held.limbs)
+        {
+            implementation->bodies.erase(limb);
+        }
+        held.ragdoll->RemoveFromPhysicsSystem();
+    }
+    implementation->ragdolls.clear();
     // A character takes its own inner body with it.
     for (const auto& character : implementation->characters)
     {
@@ -2111,8 +2182,10 @@ public:
                 // Every body is locked while the wheels are cast.
                 JPH::BodyLockRead lock(physics.GetBodyLockInterfaceNoLock(), hit.mBodyID2);
                 const JPH::Body* met = &lock.GetBody();
-                if (met->IsSensor())
+                if (met->IsSensor() || IsLimb(*met))
                 {
+                    // Nor does a wheel stand on a limp figure: it would
+                    // press all its vehicle's weight onto a limb.
                     return;
                 }
                 JPH::Vec3 normal = -hit.mPenetrationAxis.Normalized();
@@ -3257,6 +3330,240 @@ bool PhysicsWorld::HasJoint(JointId joint) const
     return implementation->joints.count(joint) != 0;
 }
 
+namespace
+{
+    // How hard the solver works at a limp figure, its passes over the speeds
+    // and over the places a step (Jolt's own are 10 and 2): a vehicle's blow
+    // lands on one limb and has to reach the rest through their joints. Four
+    // hundred blows of 3 to 16 m/s on a figure of eleven limbs left its worst
+    // joint 7 mm apart in half of them, where Jolt's own left it 13, and 24
+    // where 40 in nineteen of twenty.
+    constexpr JPH::uint kRagdollVelocitySteps = 20;
+    constexpr JPH::uint kRagdollPositionSteps = 6;
+    // A hinge's limb bends this far the wrong way, so one that is straight is
+    // not at its end.
+    constexpr float kHingeBackRadians = 0.035f;
+
+    JPH::ShapeRefC LimbShape(const PhysicsWorld::Ragdoll::Limb& limb)
+    {
+        const float radius = std::max(limb.radius, 0.01f);
+        const JPH::Vec3 along = ToJolt(limb.end - limb.begin);
+        const float length = along.Length();
+        const JPH::Vec3 middle = ToJolt(0.5f * (limb.begin + limb.end));
+        if (length < 0.01f)
+        {
+            return new JPH::RotatedTranslatedShape(middle, JPH::Quat::sIdentity(), new JPH::SphereShape(radius));
+        }
+        return new JPH::RotatedTranslatedShape(middle, JPH::Quat::sFromTo(JPH::Vec3::sAxisY(), along / length),
+                                               new JPH::CapsuleShape(0.5f * length, radius));
+    }
+
+    JPH::Ref<JPH::TwoBodyConstraintSettings> LimbJoint(const PhysicsWorld::Ragdoll::Limb& above,
+                                                       const PhysicsWorld::Ragdoll::Limb& limb)
+    {
+        const JPH::Quat aboveTurn = ToJolt(above.place.rotation).Normalized();
+        const JPH::Quat limbTurn = ToJolt(limb.place.rotation).Normalized();
+        const JPH::RVec3 joint(ToJolt(limb.place.position));
+        const JPH::Vec3 axisAbove = (aboveTurn * ToJolt(limb.axisInAbove)).NormalizedOr(JPH::Vec3::sAxisY());
+        const JPH::Vec3 axis = (limbTurn * ToJolt(limb.axisInLimb)).NormalizedOr(JPH::Vec3::sAxisY());
+        const JPH::Vec3 zeroAbove =
+            (aboveTurn * ToJolt(limb.zeroInAbove)).NormalizedOr(axisAbove.GetNormalizedPerpendicular());
+        const JPH::Vec3 zero = (limbTurn * ToJolt(limb.zeroInLimb)).NormalizedOr(axis.GetNormalizedPerpendicular());
+        if (limb.isHinge)
+        {
+            JPH::Ref<JPH::HingeConstraintSettings> hinge = new JPH::HingeConstraintSettings;
+            hinge->mSpace = JPH::EConstraintSpace::WorldSpace;
+            hinge->mPoint1 = joint;
+            hinge->mPoint2 = joint;
+            hinge->mHingeAxis1 = axisAbove;
+            hinge->mHingeAxis2 = axis;
+            hinge->mNormalAxis1 = zeroAbove;
+            hinge->mNormalAxis2 = zero;
+            hinge->mLimitsMin = -kHingeBackRadians;
+            hinge->mLimitsMax = std::min(std::max(limb.bendRadians, 0.0f), JPH::JPH_PI);
+            hinge->mMaxFrictionTorque = std::max(limb.stiffness, 0.0f);
+            return hinge.GetPtr();
+        }
+        JPH::Ref<JPH::SwingTwistConstraintSettings> ball = new JPH::SwingTwistConstraintSettings;
+        ball->mSpace = JPH::EConstraintSpace::WorldSpace;
+        ball->mPosition1 = joint;
+        ball->mPosition2 = joint;
+        ball->mTwistAxis1 = axisAbove;
+        ball->mTwistAxis2 = axis;
+        ball->mPlaneAxis1 = zeroAbove;
+        ball->mPlaneAxis2 = zero;
+        // In the plane of what is aside, and out of it.
+        ball->mPlaneHalfConeAngle = std::min(std::max(limb.asideRadians, 0.0f), JPH::JPH_PI);
+        ball->mNormalHalfConeAngle = std::min(std::max(limb.foreAndAftRadians, 0.0f), JPH::JPH_PI);
+        const float twist = std::min(std::max(limb.twistRadians, 0.0f), JPH::JPH_PI);
+        ball->mTwistMinAngle = -twist;
+        ball->mTwistMaxAngle = twist;
+        ball->mMaxFrictionTorque = std::max(limb.stiffness, 0.0f);
+        return ball.GetPtr();
+    }
+}
+
+PhysicsWorld::RagdollId PhysicsWorld::AddRagdoll(const Ragdoll& ragdoll)
+{
+    bool isInOrder = !ragdoll.limbs.empty();
+    for (std::size_t index = 0; index < ragdoll.limbs.size(); ++index)
+    {
+        const int above = ragdoll.limbs[index].above;
+        isInOrder = isInOrder && ((index == 0) ? above < 0 : (above >= 0 && above < static_cast<int>(index)));
+    }
+    if (!isInOrder)
+    {
+        LogService::Log("[Physics] No ragdoll was made: each limb after the first hangs from one before it.");
+        return 0;
+    }
+
+    const int sceneLayer = std::min(std::max(ragdoll.layer, 0), MaximumLayers - 1);
+    JPH::Ref<JPH::RagdollSettings> settings = new JPH::RagdollSettings;
+    settings->mSkeleton = new JPH::Skeleton;
+    settings->mParts.resize(ragdoll.limbs.size());
+    std::vector<JPH::Mat44> placed;
+    float weight = 0.0f;
+    for (std::size_t index = 0; index < ragdoll.limbs.size(); ++index)
+    {
+        const Ragdoll::Limb& limb = ragdoll.limbs[index];
+        settings->mSkeleton->AddJoint(std::to_string(index), limb.above);
+        JPH::RagdollSettings::Part& part = settings->mParts[index];
+        part.SetShape(LimbShape(limb));
+        part.mPosition = JPH::RVec3(ToJolt(limb.place.position));
+        part.mRotation = ToJolt(limb.place.rotation).Normalized();
+        part.mMotionType = JPH::EMotionType::Dynamic;
+        part.mObjectLayer = ObjectLayerOf(sceneLayer, BodyClass::Moving);
+        // Thin, and thrown fast: each is swept, or it is through the ground
+        // before it has touched it.
+        part.mMotionQuality = JPH::EMotionQuality::LinearCast;
+        part.mFriction = std::max(ragdoll.friction, 0.0f);
+        part.mRestitution = std::min(std::max(ragdoll.restitution, 0.0f), 1.0f);
+        part.mLinearDamping = std::max(ragdoll.linearDamping, 0.0f);
+        part.mAngularDamping = std::max(ragdoll.angularDamping, 0.0f);
+        part.mNumVelocityStepsOverride = kRagdollVelocitySteps;
+        part.mNumPositionStepsOverride = kRagdollPositionSteps;
+        part.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
+        part.mMassPropertiesOverride.mMass = std::max(limb.mass, World::MinimumMass);
+        weight += part.mMassPropertiesOverride.mMass;
+        if (limb.above >= 0)
+        {
+            part.mToParent = LimbJoint(ragdoll.limbs[static_cast<std::size_t>(limb.above)], limb);
+        }
+        placed.push_back(JPH::Mat44::sRotationTranslation(part.mRotation, JPH::Vec3(part.mPosition)));
+    }
+    // The weight shared out so that no joint holds a heavy limb by a light
+    // one, which is what makes a figure tremble; its whole is as told.
+    settings->Stabilize();
+    settings->CalculateConstraintPriorities();
+    settings->DisableParentChildCollisions(placed.data());
+    settings->CalculateBodyIndexToConstraintIndex();
+    settings->CalculateConstraintIndexToBodyIdxPair();
+
+    const RagdollId number = implementation->nextRagdollId;
+    const JPH::CollisionGroup::GroupID group = static_cast<JPH::CollisionGroup::GroupID>(number);
+    JPH::Ref<JPH::Ragdoll> made = settings->CreateRagdoll(group, 0, &implementation->system);
+    if (made == nullptr)
+    {
+        LogService::Log("[Physics] The world is full: no ragdoll was made past " + std::to_string(MaximumBodies) +
+                        " bodies.");
+        return 0;
+    }
+    ++implementation->nextRagdollId;
+
+    Implementation::HeldRagdoll held;
+    held.ragdoll = made;
+    JPH::BodyInterface& bodyInterface = implementation->system.GetBodyInterfaceNoLock();
+    JPH::Vec3 middle = JPH::Vec3::sZero();
+    float whole = 0.0f;
+    for (std::size_t index = 0; index < ragdoll.limbs.size(); ++index)
+    {
+        const JPH::BodyID jolt = made->GetBodyID(static_cast<int>(index));
+        const BodyId limb = implementation->nextBodyId;
+        ++implementation->nextBodyId;
+        bodyInterface.SetUserData(jolt, limb);
+        Implementation::Entry entry;
+        entry.jolt = jolt;
+        entry.owner = ragdoll.owner;
+        entry.motion = PhysicsBody::Motion::Dynamic;
+        implementation->bodies.emplace(limb, entry);
+        implementation->byJolt.emplace(jolt.GetIndexAndSequenceNumber(), limb);
+        held.limbs.push_back(limb);
+        const float mass = settings->mParts[index].mMassPropertiesOverride.mMass;
+        middle += mass * JPH::Vec3(bodyInterface.GetCenterOfMassPosition(jolt));
+        whole += mass;
+    }
+    middle /= whole;
+    implementation->ragdollWeights.emplace(group, weight);
+    made->AddToPhysicsSystem(JPH::EActivation::Activate);
+    const JPH::Vec3 turning = ToJolt(ragdoll.angularVelocity);
+    for (std::size_t index = 0; index < ragdoll.limbs.size(); ++index)
+    {
+        const JPH::BodyID jolt = made->GetBodyID(static_cast<int>(index));
+        const JPH::Vec3 out = JPH::Vec3(bodyInterface.GetCenterOfMassPosition(jolt)) - middle;
+        bodyInterface.SetLinearAndAngularVelocity(jolt, ToJolt(ragdoll.velocity) + turning.Cross(out), turning);
+    }
+    implementation->ragdolls.emplace(number, held);
+    return number;
+}
+
+void PhysicsWorld::RemoveRagdoll(RagdollId ragdoll)
+{
+    auto found = implementation->ragdolls.find(ragdoll);
+    if (found == implementation->ragdolls.end())
+    {
+        return;
+    }
+    for (BodyId limb : found->second.limbs)
+    {
+        const Implementation::Entry* entry = implementation->Find(limb);
+        if (entry == nullptr)
+        {
+            continue;
+        }
+        implementation->ForgetPairsOf(limb, true);
+        implementation->WakeAround(entry->jolt);
+        implementation->byJolt.erase(entry->jolt.GetIndexAndSequenceNumber());
+        implementation->bodies.erase(limb);
+    }
+    found->second.ragdoll->RemoveFromPhysicsSystem();
+    implementation->ragdollWeights.erase(static_cast<JPH::CollisionGroup::GroupID>(ragdoll));
+    // Its bodies go with the last that holds it.
+    implementation->ragdolls.erase(found);
+}
+
+void PhysicsWorld::PushRagdoll(RagdollId ragdoll, const glm::vec3& velocity)
+{
+    auto found = implementation->ragdolls.find(ragdoll);
+    if (found != implementation->ragdolls.end())
+    {
+        found->second.ragdoll->AddLinearVelocity(ToJolt(velocity));
+    }
+}
+
+bool PhysicsWorld::ReadRagdoll(RagdollId ragdoll, std::vector<State>& outLimbs, float* outLowest) const
+{
+    outLimbs.clear();
+    auto found = implementation->ragdolls.find(ragdoll);
+    if (found == implementation->ragdolls.end())
+    {
+        return false;
+    }
+    for (BodyId limb : found->second.limbs)
+    {
+        State state;
+        if (!Read(limb, state))
+        {
+            return false;
+        }
+        outLimbs.push_back(state);
+    }
+    if (outLowest != nullptr)
+    {
+        *outLowest = found->second.ragdoll->GetWorldSpaceBounds().mMin.GetY();
+    }
+    return true;
+}
+
 void PhysicsWorld::FinishFilling()
 {
     implementation->system.OptimizeBroadPhase();
@@ -3842,6 +4149,137 @@ void PhysicsRuntime::CollectDebugLines(const glm::vec3& cameraEye, std::vector<G
     }
 }
 
+namespace
+{
+    // A grown figure of eleven limbs, 1.75 m tall, stood upright at `x`: every
+    // limb's frame along the world's axes, facing -Z.
+    PhysicsWorld::Ragdoll StandingFigure(float x)
+    {
+        PhysicsWorld::Ragdoll figure;
+        auto add = [&figure, x](int above, const glm::vec3& joint, const glm::vec3& begin, const glm::vec3& end,
+                                float radius, float mass) -> PhysicsWorld::Ragdoll::Limb&
+        {
+            PhysicsWorld::Ragdoll::Limb limb;
+            limb.above = above;
+            limb.place.position = joint + glm::vec3(x, 0.0f, 0.0f);
+            limb.begin = begin;
+            limb.end = end;
+            limb.radius = radius;
+            limb.mass = mass;
+            limb.stiffness = 10.0f;
+            figure.limbs.push_back(limb);
+            return figure.limbs.back();
+        };
+        const glm::vec3 down(0.0f, -1.0f, 0.0f);
+        const glm::vec3 none(0.0f);
+        add(-1, glm::vec3(0.0f, 0.82f, 0.0f), none, glm::vec3(0.0f, 0.07f, 0.0f), 0.17f, 12.0f);
+        add(0, glm::vec3(0.0f, 1.13f, 0.0f), glm::vec3(0.0f, 0.02f, 0.0f), glm::vec3(0.0f, 0.02f, 0.0f), 0.17f, 20.0f);
+        add(1, glm::vec3(0.0f, 1.37f, 0.0f), glm::vec3(0.0f, 0.18f, 0.0f), glm::vec3(0.0f, 0.18f, 0.0f), 0.2f, 6.0f);
+        for (float side : {-1.0f, 1.0f})
+        {
+            const int arm = static_cast<int>(figure.limbs.size());
+            PhysicsWorld::Ragdoll::Limb& upperArm =
+                add(1, glm::vec3(side * 0.24f, 1.2f, 0.0f), 0.06f * down, 0.18f * down, 0.06f, 2.6f);
+            upperArm.axisInAbove = down;
+            upperArm.axisInLimb = down;
+            upperArm.foreAndAftRadians = 1.5f;
+            upperArm.asideRadians = 1.4f;
+            const int thigh = arm + 2;
+            for (bool isLeg : {false, true})
+            {
+                if (isLeg)
+                {
+                    PhysicsWorld::Ragdoll::Limb& upperLeg =
+                        add(0, glm::vec3(side * 0.12f, 0.72f, 0.0f), none, 0.23f * down, 0.1f, 6.5f);
+                    upperLeg.axisInAbove = down;
+                    upperLeg.axisInLimb = down;
+                    upperLeg.foreAndAftRadians = 1.1f;
+                    upperLeg.asideRadians = 0.5f;
+                }
+                PhysicsWorld::Ragdoll::Limb& lower =
+                    isLeg ? add(thigh, glm::vec3(side * 0.12f, 0.43f, 0.0f), 0.05f * down, 0.35f * down, 0.075f, 4.2f)
+                          : add(arm, glm::vec3(side * 0.24f, 0.98f, 0.0f), 0.04f * down, 0.29f * down, 0.057f, 2.2f);
+                // A knee bends back and an elbow to the front.
+                lower.isHinge = true;
+                lower.axisInAbove = glm::cross(down, glm::vec3(0.0f, 0.0f, isLeg ? 1.0f : -1.0f));
+                lower.axisInLimb = lower.axisInAbove;
+                lower.zeroInAbove = down;
+                lower.zeroInLimb = down;
+            }
+        }
+        return figure;
+    }
+
+    // A figure let go limp and run into at 8 m/s by a body of 450 kg: how
+    // long until it lies still and how far off, how far a joint came apart at
+    // the worst, and what the blow took of the body's speed, which is to be
+    // nothing.
+    nlohmann::json SelfTestFigure(bool onThreads)
+    {
+        PhysicsWorld world;
+        world.SetGravity(glm::vec3(0.0f, -World::StandardGravity, 0.0f));
+        PhysicsBody ground;
+        ground.position = glm::vec3(0.0f, -0.5f, 0.0f);
+        ground.halfExtents = glm::vec3(60.0f, 0.5f, 60.0f);
+        ground.friction = 1.0f;
+        world.Add(ground);
+        PhysicsBody runner;
+        runner.position = glm::vec3(-2.0f, 0.85f, 0.0f);
+        runner.halfExtents = glm::vec3(0.9f, 0.45f, 0.55f);
+        runner.motion = PhysicsBody::Motion::Dynamic;
+        runner.mass = 450.0f;
+        runner.friction = 0.0f;
+        runner.useGravity = false;
+        runner.velocity = glm::vec3(8.0f, 0.0f, 0.0f);
+        PhysicsWorld::BodyId run = world.Add(runner);
+
+        const PhysicsWorld::Ragdoll described = StandingFigure(0.0f);
+        const PhysicsWorld::RagdollId figure = world.AddRagdoll(described);
+        std::vector<PhysicsWorld::State> limbs;
+        std::vector<double> microseconds;
+        float worst = 0.0f;
+        int still = -1;
+        constexpr int kSteps = 360;
+        for (int step = 0; step < kSteps; ++step)
+        {
+            std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+            world.Step(World::FixedTimestep, onThreads);
+            microseconds.push_back(
+                std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - started).count());
+            world.ReadRagdoll(figure, limbs);
+            float quickest = 0.0f;
+            for (std::size_t index = 0; index < limbs.size(); ++index)
+            {
+                quickest = std::max(quickest, glm::length(limbs[index].velocity));
+                const PhysicsWorld::Ragdoll::Limb& limb = described.limbs[index];
+                if (limb.above >= 0)
+                {
+                    const std::size_t above = static_cast<std::size_t>(limb.above);
+                    const glm::vec3 hung = limb.place.position - described.limbs[above].place.position;
+                    const glm::vec3 joint = limbs[above].position + limbs[above].rotation * hung;
+                    worst = std::max(worst, glm::length(joint - limbs[index].position));
+                }
+            }
+            still = (quickest < 0.3f) ? ((still < 0) ? step : still) : -1;
+        }
+        PhysicsWorld::State ran;
+        world.Read(run, ran);
+        nlohmann::json result;
+        result["limbs"] = limbs.size();
+        result["stillAfterSeconds"] = (still < 0) ? -1.0 : still * static_cast<double>(World::FixedTimestep);
+        result["wentMetres"] = limbs.empty() ? 0.0f : glm::length(glm::vec2(limbs[0].position.x, limbs[0].position.z));
+        result["worstJointMillimetres"] = worst * 1000.0f;
+        result["runnerSpeedLost"] = 8.0f - glm::length(ran.velocity);
+        result["stepMicroseconds"] = Summarize(microseconds);
+        const std::string hash = world.Hash();
+        result["hash"] = hash;
+        const int bodies = world.BodyCount();
+        world.RemoveRagdoll(figure);
+        result["bodiesTakenAway"] = bodies - world.BodyCount();
+        return result;
+    }
+}
+
 nlohmann::json PhysicsRuntime::SelfTest(int boxes, int steps, bool onThreads, bool keepPile)
 {
     keptPile.reset();
@@ -3878,6 +4316,7 @@ nlohmann::json PhysicsRuntime::SelfTest(int boxes, int steps, bool onThreads, bo
         }
         result["fallerWorstMillimetres"] = worst * 1000.0;
     }
+    result["figure"] = SelfTestFigure(onThreads);
 
     // The pile of jolt-physics-fixtures.py: half-metre boxes in 5 by 5
     // columns, each layer a little off the one below.

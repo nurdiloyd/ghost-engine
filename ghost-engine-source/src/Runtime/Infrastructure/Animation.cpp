@@ -763,7 +763,10 @@ void AnimatorState::UseRig(const std::shared_ptr<const MeshRig>& newRig)
         seconds = 0.0f;
         isFinished = false;
     }
-    // A fade's pose is the old rig's nodes: let it go.
+    // A fade's pose, and one given from outside, is the old rig's nodes: let
+    // both go.
+    isHeld = false;
+    held.clear();
     fadeSeconds = 0.0f;
     fromClipIndex = -1;
     fromHeld.clear();
@@ -1024,7 +1027,13 @@ bool AnimatorState::Play(const std::string& clip, float fade)
 
     if (fade > 0.0f && hasPose && rig != nullptr)
     {
-        if (fadeSeconds > 0.0f)
+        if (isHeld)
+        {
+            // Out of a pose given from outside, as it was last given.
+            fromHeld = held;
+            fromClipIndex = -1;
+        }
+        else if (fadeSeconds > 0.0f)
         {
             // Cut short: the pose as the fade had it is what the next starts
             // from, held still.
@@ -1053,12 +1062,34 @@ bool AnimatorState::Play(const std::string& clip, float fade)
         fromHeld.clear();
     }
 
+    isHeld = false;
+    held.clear();
     playingName = clip;
     clipIndex = found;
     seconds = 0.0f;
     isFinished = false;
     needsPose = true;
     return found >= 0 || rig == nullptr || clip.empty();
+}
+
+void AnimatorState::Hold(const std::vector<RigNodePose>& pose)
+{
+    if (rig == nullptr || pose.size() != rig->nodes.size())
+    {
+        return;
+    }
+    auto isSame = [](const RigNodePose& first, const RigNodePose& second)
+    {
+        return first.translation == second.translation && first.rotation == second.rotation &&
+               first.scale == second.scale;
+    };
+    if (isHeld && std::equal(pose.begin(), pose.end(), held.begin(), held.end(), isSame))
+    {
+        return;
+    }
+    held = pose;
+    isHeld = true;
+    needsPose = true;
 }
 
 float AnimatorState::Moved(float position, float delta, float length, bool loop, bool& outFinished)
@@ -1106,7 +1137,11 @@ void AnimatorState::Advance(float elapsed, float speed, bool loop)
     if (fadeSeconds > 0.0f)
     {
         fadeElapsed += std::abs(elapsed);
-        if (fromClipIndex >= 0)
+        // One that had come to its end stays there: the clip after it may go
+        // round and it did not, and wound on by that one's looping it began
+        // again while it was crossed over from (a figure that had got up off
+        // the ground lay down once more on its way to standing).
+        if (fromClipIndex >= 0 && !fromFinished)
         {
             fromSeconds = Moved(fromSeconds, elapsed * speed, rig->clips[static_cast<size_t>(fromClipIndex)].seconds,
                                 loop, fromFinished);
@@ -1123,6 +1158,11 @@ void AnimatorState::Advance(float elapsed, float speed, bool loop)
 
 void AnimatorState::LocalPose(std::vector<RigNodePose>& outLocal)
 {
+    if (isHeld && held.size() == rig->nodes.size())
+    {
+        outLocal = held;
+        return;
+    }
     Animation::RestPose(*rig, outLocal);
     if (clipIndex >= 0)
     {
@@ -1191,11 +1231,16 @@ bool AnimatorState::Pose()
         int node = writeNodes[index];
         if (node >= 0 && static_cast<size_t>(node) < local.size())
         {
-            Animation::ApplyWrite(writes[index].write, local[static_cast<size_t>(node)]);
+            JointWrite write = writes[index].write;
+            write.hasRotation = write.hasRotation && !isHeld;
+            Animation::ApplyWrite(write, local[static_cast<size_t>(node)]);
         }
     }
     Animation::WorldMatrices(*rig, local, world);
-    ReachHeldJoints();
+    if (!isHeld)
+    {
+        ReachHeldJoints();
+    }
     Animation::Palette(*rig, world, palette);
     TintJoints();
     hasBox = Animation::PaletteBox(*rig, palette, boxMinimum, boxMaximum);

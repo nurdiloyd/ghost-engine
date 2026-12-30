@@ -1224,7 +1224,9 @@ void RegisterGameHostCommands(GameHost& gameHost)
         "microseconds as median, p95, max and mean, how many bodies are awake after, the world's `hash` (the "
         "same call twice gives the same hash, on the pool or off it, or the step is not deterministic), how far "
         "a lone falling box strays from v -= g dt, x += v dt over 120 steps, in millimetres, and what the "
-        "library was built as. It holds the frame that asks for as long as it steps. With `keep` the pile's world "
+        "library was built as; and of a limp figure (`figure`) run into by a body of 450 kg at 8 m/s: when it "
+        "lies still, how far off, how far its joints came apart at the worst and what the body lost of its "
+        "speed, which is nothing. It holds the frame that asks for as long as it steps. With `keep` the pile's world "
         "is left standing afterwards, for toggle_physics_debug to draw, until the next self-test; without it "
         "the one kept before is dropped. Changes nothing of the scene.";
     physicsSelfTest.category = "state";

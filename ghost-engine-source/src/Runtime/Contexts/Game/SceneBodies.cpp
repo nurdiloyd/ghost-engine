@@ -11,6 +11,8 @@
 #include "Infrastructure/Rotation.h"
 #include "Contexts/Game/TransformHierarchy.h"
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
@@ -1012,12 +1014,114 @@ entt::entity SceneBodies::EntityOf(const entt::registry& registry, std::uint64_t
     {
         return entity;
     }
+    // A limp figure as any of its limbs.
+    const RagdollComponent* limp = registry.try_get<RagdollComponent>(entity);
+    if (limp != nullptr && std::find(limp->bodies.begin(), limp->bodies.end(), body) != limp->bodies.end())
+    {
+        return entity;
+    }
     const PhysicsBodyComponent* held = registry.try_get<PhysicsBodyComponent>(entity);
     if (held == nullptr || held->body != body)
     {
         return entt::null;
     }
     return entity;
+}
+
+namespace
+{
+    void TakeLimbs(const std::vector<PhysicsWorld::State>& limbs, std::vector<PhysicsWorld::LimbPlace>& outPlaces)
+    {
+        outPlaces.resize(limbs.size());
+        for (size_t index = 0; index < limbs.size(); ++index)
+        {
+            outPlaces[index].position = limbs[index].position;
+            outPlaces[index].rotation = limbs[index].rotation;
+        }
+    }
+}
+
+bool SceneBodies::StartRagdoll(entt::registry& registry, PhysicsWorld& world, const PhysicsSpec& physics,
+                               entt::entity entity, const MeshRig& rig, const std::vector<glm::mat4>& nodeMatrices,
+                               const RagdollSpec& spec, const RagdollThrow& thrown, std::string& outProblem)
+{
+    const TransformComponent* transform = registry.try_get<TransformComponent>(entity);
+    if (transform == nullptr)
+    {
+        outProblem = "it has no Transform";
+        return false;
+    }
+    glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(transform->x, transform->y, transform->z));
+    model = model * glm::mat4_cast(RotationMath::ToQuat(transform->rotation));
+    model = glm::scale(model, glm::vec3(transform->scaleX, transform->scaleY, transform->scaleZ));
+
+    RagdollComponent limp;
+    PhysicsWorld::Ragdoll described;
+    if (!RagdollPose::Bind(rig, spec, nodeMatrices, model, limp.binding, described, outProblem))
+    {
+        return false;
+    }
+    described.velocity = thrown.velocity;
+    described.angularVelocity = thrown.angularVelocity;
+    described.layer = LayerIndex(physics, spec.layer);
+    described.owner = static_cast<std::uint64_t>(entt::to_integral(entity));
+    limp.ragdoll = world.AddRagdoll(described);
+    std::vector<PhysicsWorld::State> limbs;
+    if (limp.ragdoll == 0 || !world.ReadRagdoll(limp.ragdoll, limbs))
+    {
+        outProblem = "the physics world has no room for it";
+        return false;
+    }
+    for (const PhysicsWorld::State& limb : limbs)
+    {
+        limp.bodies.push_back(limb.body);
+    }
+    TakeLimbs(limbs, limp.now);
+    limp.before = limp.now;
+    registry.emplace<RagdollComponent>(entity, std::move(limp));
+    return true;
+}
+
+void SceneBodies::ReadRagdolls(entt::registry& registry, PhysicsWorld& world, unsigned long long stepNumber)
+{
+    std::vector<PhysicsWorld::State> limbs;
+    for (auto&& [entity, limp] : registry.storage<RagdollComponent>().each())
+    {
+        (void)entity;
+        if (!world.ReadRagdoll(limp.ragdoll, limbs))
+        {
+            continue;
+        }
+        limp.before.swap(limp.now);
+        TakeLimbs(limbs, limp.now);
+        limp.movedInStep = stepNumber;
+        limp.shownShare = 1.0f;
+    }
+}
+
+void SceneBodies::ShowRagdollsBetween(entt::registry& registry, float alpha, unsigned long long stepNumber)
+{
+    for (auto&& [entity, limp] : registry.storage<RagdollComponent>().each())
+    {
+        (void)entity;
+        limp.shownShare = (limp.movedInStep == stepNumber) ? std::min(std::max(alpha, 0.0f), 1.0f) : 1.0f;
+    }
+}
+
+std::vector<PhysicsWorld::LimbPlace> SceneBodies::ShownLimbs(const RagdollComponent& limp)
+{
+    std::vector<PhysicsWorld::LimbPlace> shown = limp.now;
+    if (limp.shownShare >= 1.0f || limp.before.size() != limp.now.size())
+    {
+        return shown;
+    }
+    for (size_t index = 0; index < shown.size(); ++index)
+    {
+        shown[index].position = glm::mix(limp.before[index].position, limp.now[index].position, limp.shownShare);
+        shown[index].rotation =
+            glm::normalize(glm::slerp(limp.before[index].rotation, limp.now[index].rotation, limp.shownShare));
+    }
+    return shown;
 }
 
 void SceneBodies::Place(entt::registry& registry, PhysicsWorld& world, entt::entity entity)

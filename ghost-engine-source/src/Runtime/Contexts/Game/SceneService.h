@@ -2,6 +2,7 @@
 #include "Behaviour/BehaviourModule.h"
 #include "Contexts/Game/GroundLayer.h"
 #include "Contexts/Game/Heightfield.h"
+#include "Contexts/Game/Ragdoll.h"
 #include "Contexts/Game/SceneSpec.h"
 #include "Contexts/Game/ScenePicking.h"
 #include "Contexts/Game/SceneViewMatrices.h"
@@ -512,6 +513,27 @@ public:
     // of every one when none is named: the clip's pose again. False for a
     // dead handle or an object with no Animator.
     bool ClearJoints(SceneObjectHandle handle, const std::vector<std::string>& joints = std::vector<std::string>());
+    // A rigged figure let go limp (Ragdoll.h): from the pose it is drawn in,
+    // each limb of `spec` becomes a body of the physics world's, the whole of
+    // it setting out as `thrown` says, and the figure is drawn as they lie,
+    // wherever its own object is put meanwhile; its clip, its reaches and the
+    // turns written over it are not seen. Its limbs are met, asked for by a
+    // cast and told of by a touch (TouchesBegun) as this object. False,
+    // nothing changed, for a dead handle, an object with no Animator or no
+    // rig, one that is limp already, or a spec its rig cannot take;
+    // `outProblem`, when given, says which.
+    //
+    // StopRagdoll takes the bodies away and leaves it in the pose it lay in,
+    // which moves with its object from then on: put the object where it is
+    // to get up first, then stop it, then play the clip it gets up by, which
+    // crosses over from there. PushRagdoll changes every limb's velocity at
+    // once, metres a second. ReadRagdoll answers for a limp one alone. The
+    // run's world only: gone when the object is made again (a load, a Stop).
+    bool StartRagdoll(SceneObjectHandle handle, const RagdollSpec& spec, const RagdollThrow& thrown = RagdollThrow(),
+                      std::string* outProblem = nullptr);
+    bool StopRagdoll(SceneObjectHandle handle);
+    bool PushRagdoll(SceneObjectHandle handle, const glm::vec3& velocity);
+    bool ReadRagdoll(SceneObjectHandle handle, RagdollReading& outReading) const;
     // Every Animator's pose worked out where it changed: the clip the scene or
     // a write named started, the rig its mesh carries now (a file read again)
     // taken up, and the joints a game holds and writes over it, where the
@@ -814,6 +836,7 @@ private:
     void OnBodyComponentDestroyed(entt::registry& changedRegistry, entt::entity entity);
     // And a PhysicsCharacterComponent: its character leaves the world.
     void OnCharacterComponentDestroyed(entt::registry& changedRegistry, entt::entity entity);
+    void OnRagdollComponentDestroyed(entt::registry& changedRegistry, entt::entity entity);
     // After the solver: each child body's own Transform worked back from where
     // the solver left it, and what hangs below each body the step moved
     // placed under it. A step that moved none places nothing (E98).

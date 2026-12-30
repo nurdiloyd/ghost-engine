@@ -852,6 +852,7 @@ SceneService::SceneService()
     physicsWorld = std::make_unique<PhysicsWorld>();
     registry.on_destroy<PhysicsBodyComponent>().connect<&SceneService::OnBodyComponentDestroyed>(this);
     registry.on_destroy<PhysicsCharacterComponent>().connect<&SceneService::OnCharacterComponentDestroyed>(this);
+    registry.on_destroy<RagdollComponent>().connect<&SceneService::OnRagdollComponentDestroyed>(this);
 }
 
 SceneService::~SceneService()
@@ -879,6 +880,15 @@ void SceneService::OnCharacterComponentDestroyed(entt::registry& changedRegistry
         return;
     }
     physicsWorld->RemoveCharacter(changedRegistry.get<PhysicsCharacterComponent>(entity).character);
+}
+
+void SceneService::OnRagdollComponentDestroyed(entt::registry& changedRegistry, entt::entity entity)
+{
+    if (isWorldGoing || physicsWorld == nullptr)
+    {
+        return;
+    }
+    physicsWorld->RemoveRagdoll(changedRegistry.get<RagdollComponent>(entity).ragdoll);
 }
 
 void SceneService::RestoreSimulatedBodies()
@@ -1691,6 +1701,14 @@ bool SceneService::PoseAnimator(entt::entity entity)
     {
         animator->state->UsePlacement(ObjectModel(*transform));
     }
+    // A limp one is posed as its limbs lie, seen from where its object is.
+    const RagdollComponent* limp = registry.try_get<RagdollComponent>(entity);
+    if (limp != nullptr && transform != nullptr)
+    {
+        std::vector<RigNodePose> pose;
+        RagdollPose::LocalPose(limp->binding, SceneBodies::ShownLimbs(*limp), ObjectModel(*transform), pose);
+        animator->state->Hold(pose);
+    }
     return animator->state->Pose();
 }
 
@@ -1769,6 +1787,77 @@ bool SceneService::ClearJoints(SceneObjectHandle handle, const std::vector<std::
         {
             animator->state->Clear(joint);
         }
+    }
+    return true;
+}
+
+bool SceneService::StartRagdoll(SceneObjectHandle handle, const RagdollSpec& spec, const RagdollThrow& thrown,
+                                std::string* outProblem)
+{
+    std::string problem;
+    AnimatorComponent* animator = RiggedAnimatorOf(handle, problem);
+    entt::entity entity = EntityOf(handle);
+    bool isStarted = false;
+    if (animator != nullptr && registry.all_of<RagdollComponent>(entity))
+    {
+        problem = "it is limp already";
+    }
+    else if (animator != nullptr && PoseAnimator(entity))
+    {
+        isStarted = SceneBodies::StartRagdoll(registry, *physicsWorld, authoredScene.physics, entity,
+                                              *animator->state->Rig(), animator->state->NodeMatrices(), spec, thrown,
+                                              problem);
+    }
+    if (!isStarted && outProblem != nullptr)
+    {
+        *outProblem = problem;
+    }
+    return isStarted;
+}
+
+bool SceneService::StopRagdoll(SceneObjectHandle handle)
+{
+    entt::entity entity = EntityOf(handle);
+    if (entity == entt::null || !registry.all_of<RagdollComponent>(entity))
+    {
+        return false;
+    }
+    // Posed once more where its object is now, which is the pose it keeps.
+    PoseAnimator(entity);
+    registry.remove<RagdollComponent>(entity);
+    return true;
+}
+
+bool SceneService::PushRagdoll(SceneObjectHandle handle, const glm::vec3& velocity)
+{
+    entt::entity entity = EntityOf(handle);
+    const RagdollComponent* limp = (entity != entt::null) ? registry.try_get<RagdollComponent>(entity) : nullptr;
+    if (limp == nullptr || !std::isfinite(velocity.x) || !std::isfinite(velocity.y) || !std::isfinite(velocity.z))
+    {
+        return false;
+    }
+    physicsWorld->PushRagdoll(limp->ragdoll, velocity);
+    return true;
+}
+
+bool SceneService::ReadRagdoll(SceneObjectHandle handle, RagdollReading& outReading) const
+{
+    outReading = RagdollReading();
+    entt::entity entity = EntityOf(handle);
+    const RagdollComponent* limp = (entity != entt::null) ? registry.try_get<RagdollComponent>(entity) : nullptr;
+    std::vector<PhysicsWorld::State> limbs;
+    if (limp == nullptr || !physicsWorld->ReadRagdoll(limp->ragdoll, limbs, &outReading.lowest) || limbs.empty())
+    {
+        return false;
+    }
+    outReading.position = limbs[0].position;
+    outReading.rotation = limbs[0].rotation;
+    outReading.drawnPosition = SceneBodies::ShownLimbs(*limp)[0].position;
+    for (const PhysicsWorld::State& limb : limbs)
+    {
+        outReading.velocity += limb.velocity / static_cast<float>(limbs.size());
+        outReading.quickestLimb = std::max(outReading.quickestLimb, glm::length(limb.velocity));
+        outReading.isAwake = outReading.isAwake || limb.isAwake;
     }
     return true;
 }
@@ -2808,6 +2897,7 @@ void SceneService::StepPhysics(float deltaTime)
         movedBodies.clear();
         SceneBodies::SyncOut(registry, *physicsWorld, physicsStepNumber, &movedBodies);
         SceneBodies::ReadVehicles(registry, *physicsWorld, &movedBodies);
+        SceneBodies::ReadRagdolls(registry, *physicsWorld, physicsStepNumber);
         std::chrono::steady_clock::time_point stepped = std::chrono::steady_clock::now();
         FollowMovedBodies(movedBodies);
         std::chrono::steady_clock::time_point followed = std::chrono::steady_clock::now();
@@ -2862,6 +2952,7 @@ void SceneService::StepPhysics(float deltaTime)
     bool isSteppedByHand = deltaTime == World::FixedTimestep;
     if (!isSteppedByHand && alpha > 0.0f && alpha < 1.0f && physicsStepNumber > 0)
     {
+        SceneBodies::ShowRagdollsBetween(registry, alpha, physicsStepNumber);
         std::vector<entt::entity> shown;
         SceneBodies::ShowBetween(registry, alpha, physicsStepNumber, shown);
         for (entt::entity entity : shown)

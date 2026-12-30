@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Contexts/Game/PhysicsWorld.h"
+#include "Contexts/Game/RagdollPose.h"
 #include "Contexts/Game/SceneSpec.h"
 #include "Contexts/Game/Heightfield.h"
 #include "Infrastructure/Components.h"
@@ -155,6 +156,23 @@ struct PhysicsJointComponent
     PhysicsWorld::BodyId second = 0;
 };
 
+// A rigged object gone limp (SceneService::StartRagdoll): the ragdoll the
+// world holds for it, its limbs' bodies and where they are in its rig; and
+// where each limb was before the step that last moved them and where that
+// left it, which the pose is worked out from, `shownShare` of the way from
+// the one to the other. The run's alone, as PhysicsBodyComponent is: never
+// authored, never saved, gone with its object.
+struct RagdollComponent
+{
+    PhysicsWorld::RagdollId ragdoll = 0;
+    std::vector<PhysicsWorld::BodyId> bodies;
+    RagdollBinding binding;
+    std::vector<PhysicsWorld::LimbPlace> before;
+    std::vector<PhysicsWorld::LimbPlace> now;
+    unsigned long long movedInStep = 0;
+    float shownShare = 1.0f;
+};
+
 // The registry and the physics world kept in step (jolt-physics.md D7). The
 // components are what everything writes and reads: an editor edit, a
 // behaviour's copy coming back, a game's handle, a game writing the registry
@@ -215,6 +233,23 @@ namespace SceneBodies
     // under it, for the wheels' Transforms in the world to be worked out.
     void DriveVehicles(entt::registry& registry, PhysicsWorld& world);
     void ReadVehicles(entt::registry& registry, PhysicsWorld& world, std::vector<entt::entity>* outRead = nullptr);
+
+    // A rigged object given to the world limp, and its limbs' bodies: posed
+    // as `nodeMatrices` have its rig in the mesh's space, where its Transform
+    // stands. False, with why, for a spec its rig cannot take
+    // (RagdollPose::Bind), no Transform or a full world.
+    bool StartRagdoll(entt::registry& registry, PhysicsWorld& world, const PhysicsSpec& physics, entt::entity entity,
+                      const MeshRig& rig, const std::vector<glm::mat4>& nodeMatrices, const RagdollSpec& spec,
+                      const RagdollThrow& thrown, std::string& outProblem);
+    // After a step: every limb of the limp where it left them.
+    void ReadRagdolls(entt::registry& registry, PhysicsWorld& world, unsigned long long stepNumber);
+    // How far between the last step's two places a frame draws the limp: a
+    // step behind, as ShowBetween draws a body, and 1 where the step left
+    // them. Nothing is written that has to be put back: the pose is worked
+    // out anew each time from the two.
+    void ShowRagdollsBetween(entt::registry& registry, float alpha, unsigned long long stepNumber);
+    // The limbs as a frame draws them.
+    std::vector<PhysicsWorld::LimbPlace> ShownLimbs(const RagdollComponent& limp);
 
     // `stepNumber` counts the world's steps, from 1. `outMoved`, when given,
     // takes each entity whose Transform the step wrote, for what hangs below

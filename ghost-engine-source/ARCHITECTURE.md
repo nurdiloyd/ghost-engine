@@ -12,7 +12,7 @@ The accurate sources are:
   `src/Runtime/Contexts/Contexts.h` (facade, `Contexts::Get<T>` non-null contract),
   `src/Infrastructure/ServiceLocator.h` and `IContextUnit.h` (services),
   `src/Runtime/Contexts/Game/SceneSpec.h`, `SceneParser.h`, `SceneService.h`,
-  `SceneRenderer.h`, `PhysicsWorld.h`, `SceneBodies.h`, `ScenePicking.h`,
+  `SceneRenderer.h`, `PhysicsWorld.h`, `SceneBodies.h`, `Ragdoll.h`, `ScenePicking.h`,
   `WorldConstants.h` (scene pipeline, the rigid bodies Jolt Physics steps and how the
   registry is kept in step with them, the editor's pick, cameras), `GameRenderTarget.h` (the multisampled target every game draws into),
   `SunShadowMap.h` (the sun's shadow map, which any renderer can own),
