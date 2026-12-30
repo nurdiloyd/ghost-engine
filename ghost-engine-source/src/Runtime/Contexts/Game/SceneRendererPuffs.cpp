@@ -266,7 +266,7 @@ void main()
     // (E121): as much of the sun's light goes round in it as it takes.
     vVisibility = min(max(SunVisibility(a_puff.xyz, u_sunDirection), a_turn.w), terrainSun) * cloudLight;
     vGroundSun = terrainSun * cloudLight;
-    gl_Position = u_viewProjection * vec4(world, 1.0);
+    gl_Position = BendClip(u_viewProjection * vec4(world, 1.0), world.xz);
 }
 )GLSL";
 
@@ -669,7 +669,7 @@ bool SceneRenderer::EnsurePuffProgram()
     }
     const std::string version = "#version 330 core\n";
     std::string vertexShader =
-        version + SunShadowMap::ReceiverGlsl() + TerrainShadow::ReceiverGlsl() + DustShadow::ReceiverGlsl() +
+        version + WorldBendGlsl::Source() + SunShadowMap::ReceiverGlsl() + TerrainShadow::ReceiverGlsl() + DustShadow::ReceiverGlsl() +
         CloudGlsl() + kPuffVertexShader;
     std::string fragmentShader = version + ClusteredLampsHeader() + kPuffFragmentShaderHead + ToneCurveGlsl::Srgb() +
                                  ToneCurveGlsl::ToneMap() + AerialPerspectiveGlsl::Source() + kPuffLampGlsl +
@@ -1055,6 +1055,7 @@ void SceneRenderer::DrawPuffs(int targetWidth, int targetHeight, const PuffLight
     terrainShadow.Use(puffProgram, kPuffTerrainShadowUnit, hasTerrainShadow);
     dustShadow.Use(puffProgram, kPuffDustShadowUnit, hasDustShadow);
     glUniformMatrix4fv(puffLocations.viewProjection, 1, GL_FALSE, glm::value_ptr(light.viewProjection));
+    UseBend(puffProgram, true);
     glm::vec3 right(light.view[0][0], light.view[1][0], light.view[2][0]);
     glm::vec3 up(light.view[0][1], light.view[1][1], light.view[2][1]);
     glUniform3fv(puffLocations.cameraRight, 1, glm::value_ptr(right));

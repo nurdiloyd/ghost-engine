@@ -18,6 +18,7 @@
 #include "Contexts/Game/SunShadowMap.h"
 #include "Contexts/Game/DustShadow.h"
 #include "Contexts/Game/TerrainShadow.h"
+#include "Contexts/Game/WorldBend.h"
 #include "Infrastructure/Components.h"
 #include "Infrastructure/MeshLod.h"
 #include "Infrastructure/Particles.h"
@@ -1095,6 +1096,7 @@ private:
     // A path-traced frame's depth pass: a transform, and no colour.
     GLuint depthOnlyProgram = 0;
     GLint locDepthOnlyMvp = -1;
+    GLint locDepthOnlyModel = -1;
     // What the last traced frame made of each entity, by the entity's index,
     // kept while what it was made from is the same (path-tracing.md M5: a
     // city's thousands of buildings stand still, and remaking their matrices,
@@ -1125,6 +1127,7 @@ private:
     // The unlit program SpriteRenderers are drawn by.
     GLuint spriteProgram = 0;
     GLint locSpriteMvp = -1;
+    GLint locSpriteModel = -1;
     GLint locSpriteShape = -1;
     GLint locSpriteColor = -1;
     GLint locSpriteHalfSize = -1;
@@ -1280,6 +1283,12 @@ private:
     // view's centre, which the stars' size is a share of (Sands E46).
     bool UpdateSky(const AtmosphereParameters& parameters, const glm::vec3& sunDirection);
     void UploadSky();
+    // The world's bend this frame (WorldBend.h), none unless the scene names
+    // one, and the view-projection's second column, which lowers a point of
+    // the picture. UseBend gives a program both, or none of it.
+    WorldBend frameBend;
+    glm::vec4 frameBendUp = glm::vec4(0.0f);
+    void UseBend(GLuint program, bool isBent) const;
     void DrawSky(const glm::mat4& viewProjection, int targetWidth, int targetHeight, const glm::vec3& sunDirection,
                  const glm::vec3& sunDiskRadiance, float exposure, int toneMapping, float keepColor,
                  const CameraLook& look, float pixelAngle);

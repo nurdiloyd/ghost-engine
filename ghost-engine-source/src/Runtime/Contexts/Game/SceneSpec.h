@@ -1186,6 +1186,14 @@ struct EnvironmentSpec
     // it while it runs, to put its lamps out by day; it is never read from a
     // scene or saved.
     float lampShare = 1.0f;
+    // The world bent into a dome about the camera (WorldBend.h), raster, in
+    // the Game view, none unless named: "worldBend": {"degrees", "metres"}.
+    // Far off everything is seen `degrees` lower than it stands, the skyline
+    // and the sky by it alike, and by the camera's feet nothing: it comes in
+    // over about `metres`. The picture's alone.
+    bool hasWorldBend = false;
+    float worldBendDegrees = 6.0f;
+    float worldBendMetres = 14.0f;
     // The heat's shimmer (Sands E38), raster, in the Game view, none unless
     // named: "heatShimmer": {"amount", "start", "degrees", "phase"}. Ground
     // farther than `start` metres (all of it at twice that), wherever it

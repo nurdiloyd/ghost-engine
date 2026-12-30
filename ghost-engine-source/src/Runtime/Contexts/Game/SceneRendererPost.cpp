@@ -228,13 +228,19 @@ float InkNearness(ivec2 pixel)
     return max((depth * u_depthScale + 1.0 - u_depthScale + u_depthTerms.x) / u_depthTerms.y, 0.0);
 }
 
+)GLSL"
+                                       // Two of them: a compiler's most for one is 16 KB.
+                                       R"GLSL(
 // Where a pixel stands in the world, by its depth.
 vec3 InkPlace(ivec2 pixel)
 {
     pixel = clamp(pixel, ivec2(0), ivec2(u_targetSize) - 1);
     float depth = texelFetch(u_depth, pixel, 0).r;
     vec4 place = u_inverseViewProjection * vec4((vec2(pixel) + 0.5) / u_targetSize * 2.0 - 1.0, depth * u_depthScale + 1.0 - u_depthScale, 1.0);
-    return place.xyz / place.w;
+    // Where it stands, not where the world's bend shows it.
+    vec3 stands = place.xyz / place.w;
+    stands.y += BendDrop(stands.xz);
+    return stands;
 }
 
 // How far what a pixel shows is ground that lies (E78), 0 to 1: the least
@@ -428,7 +434,7 @@ void main()
         float metres = isSky ? 1.0e9 : u_depthTerms.y / (depth * u_depthScale + 1.0 - u_depthScale + u_depthTerms.x);
         vec4 nearPoint = u_inverseViewProjection * vec4(uv * 2.0 - 1.0, -1.0, 1.0);
         vec4 farPoint = u_inverseViewProjection * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
-        vec3 direction = normalize(farPoint.xyz / farPoint.w - nearPoint.xyz / nearPoint.w);
+        vec3 direction = BendTrueWay(normalize(farPoint.xyz / farPoint.w - nearPoint.xyz / nearPoint.w));
         // Ground by how far it is, wherever it stands in the picture (a far
         // dune's ridge is well over the horizon); the sky only near the
         // horizon, where hot air lies over the ground.
@@ -1091,7 +1097,10 @@ void main()
         discard;
     }
     float metres = length(point);
-    vec3 ray = point / metres;
+    // The way the light truly came, in view space, before the world's bend
+    // lowered it in the picture.
+    mat3 toWorld = mat3(u_viewToWorld);
+    vec3 ray = transpose(toWorld) * BendTrueWay(toWorld * (point / metres));
     float rise = clamp(dot(ray, u_up), -1.0, 1.0);
     // The layer turns up rays that come down to it: what is seen over the
     // view's own level, a ridge's top or a far slope, mirrors nothing.
@@ -1129,6 +1138,7 @@ void main()
         vec3 level = ray - rise * u_up;
         float levelLength = length(level);
         vec3 outward = (levelLength > 1.0e-4) ? (cos(dip) * (level / levelLength) + sin(dip) * u_up) : vec3(0.0);
+        outward = transpose(toWorld) * BendSeenWay(toWorld * outward);
         if (outward.z < -1.0e-4)
         {
             vec2 source = (outward.xy * u_lens / -outward.z) * 0.5 + 0.5;
@@ -1472,6 +1482,7 @@ bool GroundAlong(ivec2 pixel, vec3 viewRay, out float distanceAlong)
 // (behind the eye, far over the top).
 vec2 PlaceToward(vec3 eye, vec3 way)
 {
+    way = BendSeenWay(way);
     vec4 clip = u_worldToClip * vec4(eye + way * 1.0e4, 1.0);
     if (clip.w <= 1.0e-4)
     {
@@ -1522,14 +1533,33 @@ void main()
     vec3 viewRay = normalize(vec3(ndc / u_lens, -1.0));
     vec3 eye = u_viewToWorld[3].xyz;
     vec3 ray = normalize(mat3(u_viewToWorld) * viewRay);
-    if (eye.y <= u_level || ray.y >= -1.0e-5)
+    // How far out the ray meets the sea: the level, or, with the world bent,
+    // where the level is as much lower as the ray is there. In the picture it
+    // is met at `seenAlong`, and the light came along `ray` to it.
+    float flatLength = max(length(ray.xz), 1.0e-6);
+    float falls = ray.y / flatLength;
+    if (eye.y <= u_level || falls >= -u_bend.z - 1.0e-5)
     {
         discard;
     }
-    float t = (u_level - eye.y) / ray.y;
+    float over = eye.y - u_level;
+    float seenAlong = -over / ray.y;
+    float t = seenAlong;
+    if (u_bend.z > 0.0)
+    {
+        // over + slope * (sqrt(out^2 + metres^2) - metres) = -falls * out.
+        float kept = u_bend.z * u_bend.w - over;
+        float square = falls * falls - u_bend.z * u_bend.z;
+        float root = max(falls * falls * kept * kept - square * (kept * kept - u_bend.z * u_bend.z * u_bend.w * u_bend.w), 0.0);
+        float outward = max((falls * kept + sqrt(root)) / square, 0.0);
+        seenAlong = outward / flatLength;
+        ray = vec3(ray.xz / flatLength * outward, -over).xzy;
+        t = length(ray);
+        ray /= t;
+    }
     float groundAlong;
     bool hasGround = GroundAlong(pixel, viewRay, groundAlong);
-    if (hasGround && groundAlong <= t)
+    if (hasGround && groundAlong <= seenAlong)
     {
         discard;
     }
@@ -1548,7 +1578,7 @@ void main()
     // Seen through: the seabed the frame drew, through as much water as the
     // ray goes, toward the deep, tinted by the shallow's colour first.
     vec3 seabed = texelFetch(u_color, pixel, 0).rgb;
-    float through = hasGround ? groundAlong - t : 1.0e9;
+    float through = hasGround ? groundAlong - seenAlong : 1.0e9;
     float kept = exp(-through * 1.1 / u_clearMetres);
     vec3 deep = u_deep * skyLight;
     vec3 shallow = mix(seabed, u_shallow * skyLight, 0.45);
@@ -1607,7 +1637,7 @@ void main()
     }
     FragColor = vec4(water, 1.0);
     // Its depth, held inside the depth's range.
-    float viewMetres = t * -viewRay.z;
+    float viewMetres = seenAlong * -viewRay.z;
     float ndcDepth = u_depthTerms.y / viewMetres - u_depthTerms.x;
     float depth = (ndcDepth - 1.0 + u_depthScale) / u_depthScale;
     gl_FragDepth = clamp(depth, 0.0, 1.0);
@@ -1644,7 +1674,7 @@ bool SceneRenderer::EnsurePostResources(int targetWidth, int targetHeight)
         const std::string toneCurve =
             std::string("#version 330 core\n") + ToneCurveGlsl::Srgb() + ToneCurveGlsl::ToneMap();
         const std::string downShader = toneCurve + kPostDownShader;
-        const std::string compositeShader = toneCurve + kPostCompositeShader;
+        const std::string compositeShader = toneCurve + WorldBendGlsl::Source() + kPostCompositeShader;
         postDownProgram =
             GLProgram::LinkProgramOrNone(kPostVertexShader, downShader.c_str(), "SceneRenderer/post-down");
         postUpProgram = GLProgram::LinkProgramOrNone(kPostVertexShader, kPostUpShader, "SceneRenderer/post-up");
@@ -1809,6 +1839,7 @@ void SceneRenderer::DrawPost(int targetWidth, int targetHeight, const PostFrame&
     glEnable(GL_BLEND);
     glBlendFuncSeparate(GL_ONE_MINUS_DST_ALPHA, GL_ONE, GL_ONE_MINUS_DST_ALPHA, GL_ONE);
     glUseProgram(postCompositeProgram);
+    UseBend(postCompositeProgram, true);
     glUniform1i(glGetUniformLocation(postCompositeProgram, "u_light"), kPostLightUnit);
     glUniform1i(glGetUniformLocation(postCompositeProgram, "u_samples"), std::max(lightTarget.Samples(), 1));
     glUniform1i(glGetUniformLocation(postCompositeProgram, "u_toneMapping"), frame.toneMapping);
@@ -2216,7 +2247,10 @@ void SceneRenderer::DrawMirage(int targetWidth, int targetHeight, const MirageFr
     }
     if (mirageProgram == 0)
     {
-        mirageProgram = GLProgram::LinkProgramOrNone(kPostVertexShader, kMirageShader, "SceneRenderer/mirage");
+        std::string mirageShader = kMirageShader;
+        mirageShader.insert(mirageShader.find('\n') + 1, WorldBendGlsl::Source());
+        mirageProgram =
+            GLProgram::LinkProgramOrNone(kPostVertexShader, mirageShader.c_str(), "SceneRenderer/mirage");
         if (mirageProgram == 0)
         {
             hasMirageProgramFailed = true;
@@ -2266,6 +2300,7 @@ void SceneRenderer::DrawMirage(int targetWidth, int targetHeight, const MirageFr
     glDisable(GL_SCISSOR_TEST);
     glDepthMask(GL_FALSE);
     glUseProgram(mirageProgram);
+    UseBend(mirageProgram, true);
     glUniform1i(glGetUniformLocation(mirageProgram, "u_color"), kPostColorUnit);
     glUniform1i(glGetUniformLocation(mirageProgram, "u_depth"), kPostDepthUnit);
     glUniform2f(glGetUniformLocation(mirageProgram, "u_targetSize"), static_cast<float>(targetWidth),
@@ -2542,7 +2577,7 @@ void SceneRenderer::DrawSea(int targetWidth, int targetHeight, const SeaFrame& f
     {
         // The air's sums (E89) after its #version line.
         std::string source = kSeaShader;
-        source.insert(source.find('\n') + 1, AirGlsl());
+        source.insert(source.find('\n') + 1, WorldBendGlsl::Source() + std::string(AirGlsl()));
         seaProgram = GLProgram::LinkProgramOrNone(kSeaVertexShader, source.c_str(), "SceneRenderer/sea");
         seaSkyProgram = GLProgram::LinkProgramOrNone(kPostVertexShader, kSeaSkyShader, "SceneRenderer/sea-sky");
         if (seaProgram == 0 || seaSkyProgram == 0)
@@ -2655,6 +2690,7 @@ void SceneRenderer::DrawSea(int targetWidth, int targetHeight, const SeaFrame& f
     glUniform1f(location("u_hazeDistance"), frame.hazeDistance);
     // The air (E89), none at the far plane: the sea reaches the horizon.
     UseAirIn(seaProgram);
+    UseBend(seaProgram, true);
     glUniform1i(location("u_seaSky"), kPostSeaSkyUnit);
     glActiveTexture(GL_TEXTURE0 + kPostSeaSkyUnit);
     glBindTexture(GL_TEXTURE_2D, seaSkyTexture);

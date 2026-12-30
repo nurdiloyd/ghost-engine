@@ -466,6 +466,7 @@ void AssetService::RequestMesh(const std::string& assetName, const std::filesyst
     job.ticket = streaming->nextTicket++;
     job.label = assetName;
     job.path = filePath.string();
+    job.longestEdge = longestMeshEdge;
     Streaming::Pending entry;
     entry.ticket = job.ticket;
     std::error_code timeError;
@@ -755,6 +756,20 @@ void AssetService::ScanRoot(const std::filesystem::path& root)
     }
 }
 
+void AssetService::SetLongestMeshEdge(float metres)
+{
+    if (metres == longestMeshEdge)
+    {
+        return;
+    }
+    longestMeshEdge = metres;
+    // Those in already are read again as a file that was saved is.
+    for (std::pair<const std::string, LoadedMesh>& entry : loadedMeshes)
+    {
+        entry.second.writeTime = std::filesystem::file_time_type();
+    }
+}
+
 void AssetService::ReloadChangedAssets()
 {
     for (std::pair<const std::string, LoadedMesh>& entry : loadedMeshes)
@@ -882,7 +897,7 @@ void AssetService::ReleaseTextures()
 bool AssetService::ReadMeshFile(const std::filesystem::path& filePath, const std::string& assetName,
                                 MeshImport& outImport)
 {
-    return ::ReadMeshFile(filePath.string(), assetName, outImport);
+    return ::ReadMeshFile(filePath.string(), assetName, outImport, longestMeshEdge);
 }
 
 bool AssetService::IsLivePictureName(const std::string& assetName)
