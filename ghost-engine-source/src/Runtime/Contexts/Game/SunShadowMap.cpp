@@ -55,73 +55,129 @@ vec2 DiskPoint(int index, int count)
     return radius * vec2(cos(angle), sin(angle));
 }
 
+// The turn, in radians, a point's taps are given round their disk. A fragment
+// stage sets it from its pixel (ShadowTurnAt) before it asks: the same taps at
+// every pixel lay as many faint copies of a caster's edge beside one another,
+// like cut-outs laid over each other, where the disk makes one soft ramp. A
+// vertex stage leaves it at none.
+float g_shadowTurn = 0.0;
+// Interleaved gradient noise: pixels beside one another turned far apart, so a
+// few of them together have taken the whole disk.
+float ShadowTurnAt(vec2 pixel)
+{
+    return 6.2831853 * fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
+}
+
+// The widest a penumbra is drawn, in metres either side of its middle, the same
+// in every cascade: capped in texels, one shadow was three widths, and stepped
+// where one cascade gave way to the next. Nor wider than what stands so many
+// metres off makes it: a sun as small as the real one has penumbrae a
+// centimetre wide, which a search forty wide would find by luck, in a grain.
+// Never more than an eighth of a map. SunShadowMap::SoftReachTexels is the same
+// number.
+const float kWidestPenumbraMetres = 0.4;
+const float kFarthestBlockerMetres = 30.0;
+float SoftReachTexels(int cascade, float mapTexels)
+{
+    float widest = min(kWidestPenumbraMetres, kFarthestBlockerMetres * u_sunConeTangent);
+    return min(widest / u_shadowMetres[cascade].x, mapTexels / 8.0);
+}
+
+// The disk a point's taps are laid over: its two axes in the map, and how much
+// nearer the sun than the point what lies at a tap must be to stand in its way,
+// as a depth of the map. Two things nearer than it do not: the receiver's own
+// plane (`plane`, its depth along the two axes), which runs toward the sun
+// across the disk; and what is so near for how far aside it lies that the
+// sun's disk clears it, the ground's own swells among them, given three times
+// the disk's room (`clear`, at the rim). Without it the ground to the side
+// shadowed the point, and a penumbra began half dark with a cut for its edge.
+struct ShadowDisk
+{
+    vec2 across;
+    vec2 along;
+    vec2 plane;
+    float clear;
+};
+ShadowDisk ShadowDiskOf(float radiusTexels, float mapTexels, vec2 depthPerMapUnit, float texelsPerDepth)
+{
+    vec2 turned = vec2(cos(g_shadowTurn), sin(g_shadowTurn)) * (radiusTexels / mapTexels);
+    ShadowDisk disk;
+    disk.across = turned;
+    disk.along = vec2(-turned.y, turned.x);
+    disk.plane = vec2(dot(depthPerMapUnit, disk.across), dot(depthPerMapUnit, disk.along));
+    disk.clear = radiusTexels / (3.0 * texelsPerDepth);
+    return disk;
+}
+// A tap's place in the map from the point's, and the depth it must be nearer
+// than: `unit` a point of the disk of unit radius, `radius` how far out it is.
+vec3 ShadowTap(ShadowDisk disk, vec3 mapCoordinate, vec2 unit, float radius)
+{
+    return vec3(mapCoordinate.xy + disk.across * unit.x + disk.along * unit.y,
+                mapCoordinate.z - max(-dot(disk.plane, unit), disk.clear * radius));
+}
+
 // A disk's shadow, percentage-closer soft shadows (Fernando, 2005): the depth
-// of what stands between the point and the sun, averaged over the widest the
-// penumbra could be, gives how far the shadow has spread — the distance from
-// blocker to receiver times the tangent — and the comparisons are averaged
-// over that, thirty-two taps over the disk each already a 2x2 comparison.
-// The search takes eight depths (sands-engine.md E18): a point where none of
-// them stands in the way is lit, and one where all of them do is in the
-// shadow's middle, wider than the penumbra round it, so only a point in a
-// penumbra pays for the thirty-two.
-float SunVisibilitySoft(int cascade, vec3 mapCoordinate)
+// of what stands between the point and the sun gives how far the shadow has
+// spread (the distance from blocker to receiver times the tangent), and the
+// comparisons are averaged over that, twenty-four taps over the disk each
+// already a 2x2 comparison. The search looks as wide as the widest penumbra,
+// or a shadow's edge would be cut off where the search ended, and closer
+// together toward its middle, so that what is thin or close by is found too.
+// A point where nothing it finds stands in the way is lit, and one where all
+// of it does is in the shadow's middle if the first eight comparisons say so
+// too, so only a point near a penumbra pays for the twenty-four.
+//
+// Every loop here is a count of its own with no way out of it, and reads its
+// points by nothing but its count, so that the driver can lay it out with the
+// points already worked out and no tap works a sine out.
+float SunVisibilitySoft(int cascade, vec3 mapCoordinate, vec2 depthPerMapUnit)
 {
     float mapTexels = float(textureSize(u_shadowMap, 0).x);
-    vec2 texel = vec2(1.0 / mapTexels);
-    // The widest a search and a penumbra are, in texels of a map of 2048,
-    // and so as many more of a finer one: the same metres whatever the map.
-    float finer = mapTexels / 2048.0;
     float layer = float(cascade);
-    float receiver = mapCoordinate.z;
     vec2 metres = u_shadowMetres[cascade];
     float texelsPerDepth = metres.y * u_sunConeTangent / metres.x;
     float bias = 2.0 * metres.x / metres.y;
-    float searchTexels = clamp(receiver * texelsPerDepth, 1.5, 24.0 * finer);
+    float widestTexels = SoftReachTexels(cascade, mapTexels);
+    ShadowDisk search = ShadowDiskOf(widestTexels, mapTexels, depthPerMapUnit, texelsPerDepth);
     float blockerSum = 0.0;
     float blockers = 0.0;
-    for (int tap = 0; tap < 8; ++tap)
+    for (int tap = 0; tap < 12; ++tap)
     {
-        float depth = texture(u_shadowDepth, vec3(mapCoordinate.xy + DiskPoint(tap, 8) * searchTexels * texel, layer)).r;
-        if (depth < receiver - bias)
-        {
-            blockerSum += depth;
-            blockers += 1.0;
-        }
+        // From the disk's even spread to the three halves' power of the share.
+        float share = (float(tap) + 0.5) / 12.0;
+        vec3 at = ShadowTap(search, mapCoordinate, DiskPoint(tap, 12) * share, sqrt(share) * share);
+        float depth = texture(u_shadowDepth, vec3(at.xy, layer)).r;
+        float blocks = step(depth, at.z - bias);
+        blockerSum += depth * blocks;
+        blockers += blocks;
     }
     if (blockers == 0.0)
     {
         return 1.0;
     }
-    float penumbraTexels = clamp((receiver - blockerSum / blockers) * texelsPerDepth, 1.5, 32.0 * finer);
-    if (blockers == 8.0)
-    {
-        // All eight in the way: the shadow's middle, unless the comparisons
-        // over the penumbra's own width still find the sun (E68b). The search
-        // and the penumbra are not the same disk (their caps differ, and the
-        // search reads the nearest texel's depth where the comparison is
-        // filtered and biased), so answering 0 from the search alone left the
-        // shadow's middle a hard, jagged edge inside its soft one, and dark
-        // islands in a wide penumbra. Eight comparisons over the penumbra
-        // settle it: none lit is the middle, and any lit pays for the
-        // thirty-two.
-        float found = 0.0;
-        for (int tap = 0; tap < 8; ++tap)
-        {
-            found += texture(u_shadowMap,
-                             vec4(mapCoordinate.xy + DiskPoint(tap, 8) * penumbraTexels * texel, layer, receiver));
-        }
-        if (found == 0.0)
-        {
-            return 0.0;
-        }
-    }
+    float penumbraTexels =
+        clamp((mapCoordinate.z - blockerSum / blockers) * texelsPerDepth, 1.5, widestTexels);
+    ShadowDisk disk = ShadowDiskOf(penumbraTexels, mapTexels, depthPerMapUnit, texelsPerDepth);
+    // Every third of the spiral's points, which are spread over the whole of
+    // the disk as all of them are, and then the two between.
     float visibility = 0.0;
-    for (int tap = 0; tap < 32; ++tap)
+    for (int tap = 0; tap < 8; ++tap)
     {
-        visibility += texture(u_shadowMap,
-                              vec4(mapCoordinate.xy + DiskPoint(tap, 32) * penumbraTexels * texel, layer, receiver));
+        vec3 at = ShadowTap(disk, mapCoordinate, DiskPoint(tap * 3, 24), sqrt((float(tap * 3) + 0.5) / 24.0));
+        visibility += texture(u_shadowMap, vec4(at.xy, layer, at.z));
     }
-    return visibility / 32.0;
+    if (visibility == 0.0 && blockers == 12.0)
+    {
+        return 0.0;
+    }
+    for (int tap = 0; tap < 8; ++tap)
+    {
+        vec3 at = ShadowTap(disk, mapCoordinate, DiskPoint(tap * 3 + 1, 24), sqrt((float(tap * 3) + 1.5) / 24.0));
+        visibility += texture(u_shadowMap, vec4(at.xy, layer, at.z));
+        at = ShadowTap(disk, mapCoordinate, DiskPoint(tap * 3 + 2, 24), sqrt((float(tap * 3) + 2.5) / 24.0));
+        visibility += texture(u_shadowMap, vec4(at.xy, layer, at.z));
+    }
+    return visibility / 24.0;
 }
 
 // How much of the sun reaches this point, from 0 to 1. Nine taps a texel and a
@@ -143,11 +199,6 @@ float SunVisibilitySoft(int cascade, vec3 mapCoordinate)
 // One cascade's answer, at the point's place in its map.
 float SunVisibilityIn(int cascade, vec3 mapCoordinate, vec3 worldNormal)
 {
-    if (u_sunConeTangent > 0.0)
-    {
-        return SunVisibilitySoft(cascade, mapCoordinate);
-    }
-
     // The plane's depth per unit of map coordinate; a plane edge-on to the map
     // has none worth following. The sun's direction is the light matrix's
     // depth row, turned round: its view looks down -z, towards the ground.
@@ -157,6 +208,13 @@ float SunVisibilityIn(int cascade, vec3 mapCoordinate, vec3 worldNormal)
     vec3 towardsSun = -normalize(vec3(lightViewProjection[0][2], lightViewProjection[1][2],
                                       lightViewProjection[2][2]));
     float facing = max(dot(worldNormal, towardsSun), 1e-4);
+    if (u_sunConeTangent > 0.0)
+    {
+        // The disk's taps lie as far aside as a hand or an arm, where the
+        // ground itself is well nearer the sun, so they follow the plane
+        // however it lies; one the sun hardly meets no steeper than twenty.
+        return SunVisibilitySoft(cascade, mapCoordinate, depthPerMapUnit * min(1.0, facing * 20.0));
+    }
     float steepness = sqrt(max(1.0 - facing * facing, 0.0)) / facing;
     depthPerMapUnit *= smoothstep(1.0, 2.0, steepness);
 
@@ -176,14 +234,13 @@ float SunVisibilityIn(int cascade, vec3 mapCoordinate, vec3 worldNormal)
 }
 
 // The first cascade that shadows the point's view depth and whose map holds
-// it, with room for its widest lookup (the soft shadow's 32 texels, the
+// it, with room for its widest lookup (the soft shadow's SoftReachTexels, the
 // filter's 3), answers; a point none does is lit, because nothing was drawn
 // there to cast. The last slice's shadow fades out over its last tenth, so
 // the shadows end without a line.
 float SunVisibility(vec3 worldPosition, vec3 worldNormal)
 {
     float mapTexels = float(textureSize(u_shadowMap, 0).x);
-    float reach = ((u_sunConeTangent > 0.0) ? 32.0 * mapTexels / 2048.0 + 1.0 : 3.0) / mapTexels;
     float viewDepth = dot(worldPosition - u_shadowViewEye, u_shadowViewForward);
     for (int cascade = 0; cascade < u_shadowCascadeCount; ++cascade)
     {
@@ -192,6 +249,7 @@ float SunVisibility(vec3 worldPosition, vec3 worldNormal)
         {
             continue;
         }
+        float reach = ((u_sunConeTangent > 0.0) ? SoftReachTexels(cascade, mapTexels) + 1.0 : 3.0) / mapTexels;
         vec4 lightClip = u_lightViewProjection[cascade] *
                          vec4(worldPosition + worldNormal * u_shadowNormalOffset[cascade], 1.0);
         vec3 mapCoordinate = (lightClip.xyz / lightClip.w) * 0.5 + 0.5;
@@ -299,6 +357,12 @@ void main()
     // Receivers are pushed out along their normal by this many texels before
     // the lookup (the shader's u_shadowNormalOffset).
     constexpr float kShadowNormalOffsetTexels = 1.5f;
+
+    // The widest a soft shadow's penumbra is drawn, in metres either side of
+    // its middle, and the farthest off what casts it is taken to stand (the
+    // shader's constants of the same names).
+    constexpr float kWidestPenumbraMetres = 0.4f;
+    constexpr float kFarthestBlockerMetres = 30.0f;
 
     // The depth pass's slope-scaled and constant bias (glPolygonOffset). Slope
     // is what a face the sun grazes needs; the normal offset does the rest, and
@@ -507,11 +571,6 @@ void SunShadowMap::SetMapSize(int requestedMapSize)
 
 void SunShadowMap::PlaceCascades(const glm::vec3& sunDirection, const Region* regions, int count)
 {
-    // How far a receiver's lookup reaches round it, in the map's [-1, 1]:
-    // the soft shadow's 32 texels and a texel, or the filter's 3.
-    float reachTexels = (sunConeTangent > 0.0f) ? 32.0f * (float)mapSize / 2048.0f + 1.0f : 3.0f;
-    float reach = 2.0f * reachTexels / (float)mapSize;
-
     cascadeCount = std::clamp(count, 0, MaximumCascades);
     for (int cascade = 0; cascade < cascadeCount; ++cascade)
     {
@@ -522,6 +581,11 @@ void SunShadowMap::PlaceCascades(const glm::vec3& sunDirection, const Region* re
         normalOffsets[cascade] = kShadowNormalOffsetTexels * (2.0f * region.radius) / (float)mapSize;
         texelMetres[cascade] = (2.0f * region.radius) / (float)mapSize;
         depthRangeMetres[cascade] = 2.0f * region.radius + kShadowCasterReach;
+        // How far a receiver's lookup reaches round it, in metres and in the
+        // map's [-1, 1]: the soft shadow's and a texel, or the filter's 3.
+        float reachTexels = (sunConeTangent > 0.0f) ? SoftReachTexels(cascade) + 1.0f : 3.0f;
+        reachMetres[cascade] = reachTexels * texelMetres[cascade];
+        float reach = 2.0f * reachTexels / (float)mapSize;
         sliceDepths[cascade] = glm::vec2(-1e30f, 1e30f);
         if (region.sliceFar <= region.sliceNear)
         {
@@ -608,6 +672,12 @@ void SunShadowMap::PlaceCascades(const glm::vec3& sunDirection, const Region* re
     }
 }
 
+float SunShadowMap::SoftReachTexels(int cascade) const
+{
+    float widest = std::min(kWidestPenumbraMetres, kFarthestBlockerMetres * sunConeTangent);
+    return std::min(widest / std::max(texelMetres[cascade], 1e-6f), (float)mapSize / 8.0f);
+}
+
 void SunShadowMap::PlaceCasterPlanes(int cascade, const Region& region, const glm::vec3& sunDirection)
 {
     // The slice's view as a frustum, its planes inward (Gribb and Hartmann),
@@ -660,7 +730,7 @@ bool SunShadowMap::IsCasterOutside(int cascade, const glm::vec4& sphere) const
     for (int plane = 0; plane < casterPlaneCounts[cascade]; ++plane)
     {
         const glm::vec4& inward = casterPlanes[cascade][plane];
-        if (glm::dot(glm::vec3(inward), glm::vec3(sphere)) + inward.w < -sphere.w)
+        if (glm::dot(glm::vec3(inward), glm::vec3(sphere)) + inward.w < -sphere.w - reachMetres[cascade])
         {
             return true;
         }
