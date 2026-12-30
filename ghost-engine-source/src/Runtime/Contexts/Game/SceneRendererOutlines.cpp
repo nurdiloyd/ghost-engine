@@ -36,12 +36,14 @@ namespace
     // object walked up to does not make them again every frame.
     constexpr int kSizeStep = 256;
 
-    const char* kMaskVertexShader = R"GLSL(#version 330 core
+    // After the version line and WorldBendGlsl.
+    const char* kMaskVertexShader = R"GLSL(
 layout(location = 0) in vec3 aPos;
 uniform mat4 u_mvp;
+uniform mat4 u_model;
 void main()
 {
-    gl_Position = u_mvp * vec4(aPos, 1.0);
+    gl_Position = BendClip(u_mvp * vec4(aPos, 1.0), (u_model * vec4(aPos, 1.0)).xz);
 }
 )GLSL";
 
@@ -185,7 +187,8 @@ void main()
     // Where the object's box falls on the picture, in pixels, grown by the
     // line's reach, and how far off its nearest corner is; the whole picture
     // where some of it is behind the eye. False for one that falls outside.
-    bool PlaceOnPicture(const glm::mat4& modelViewProjection, const glm::vec3& boxMinimum, const glm::vec3& boxMaximum,
+    // `lowered` is what the world's bend takes off its place on it (WorldBend.h).
+    bool PlaceOnPicture(const glm::mat4& modelViewProjection, const glm::vec4& lowered, const glm::vec3& boxMinimum, const glm::vec3& boxMaximum,
                         int targetWidth, int targetHeight, int grown, glm::ivec2& outOrigin, glm::ivec2& outSize,
                         float& outMetres)
     {
@@ -198,7 +201,7 @@ void main()
         {
             const glm::vec3 at((corner & 1) ? boxMaximum.x : boxMinimum.x, (corner & 2) ? boxMaximum.y : boxMinimum.y,
                                (corner & 4) ? boxMaximum.z : boxMinimum.z);
-            const glm::vec4 clip = modelViewProjection * glm::vec4(at, 1.0f);
+            const glm::vec4 clip = modelViewProjection * glm::vec4(at, 1.0f) - lowered;
             outMetres = std::min(outMetres, clip.w);
             if (clip.w < kLeastMetres)
             {
@@ -237,7 +240,8 @@ bool SceneRenderer::EnsureOutlinePrograms()
         return true;
     }
     outlineMaskProgram =
-        GLProgram::LinkProgramOrNone(kMaskVertexShader, kMaskFragmentShader, "SceneRenderer/outline-mask");
+        GLProgram::LinkProgramOrNone((std::string("#version 330 core\n") + WorldBendGlsl::Source() + kMaskVertexShader).c_str(),
+                                     kMaskFragmentShader, "SceneRenderer/outline-mask");
     outlineNearestProgram =
         GLProgram::LinkProgramOrNone(kFullVertexShader, kNearestFragmentShader, "SceneRenderer/outline-nearest");
     outlineLineProgram =
@@ -368,7 +372,11 @@ void SceneRenderer::DrawOutlines(int targetWidth, int targetHeight, const glm::m
         glm::ivec2 origin(0);
         glm::ivec2 size(0);
         float objectMetres = 0.0f;
-        if (!PlaceOnPicture(modelViewProjection, outline.boundsMinimum, outline.boundsMaximum, targetWidth, targetHeight,
+        // By its middle: what is pointed out is small beside what the bend
+        // comes in over, and its line's reach takes the rest.
+        const glm::vec3 middle(outline.model * glm::vec4(0.5f * (outline.boundsMinimum + outline.boundsMaximum), 1.0f));
+        const glm::vec4 lowered = frameBendUp * frameBend.DropAt(middle);
+        if (!PlaceOnPicture(modelViewProjection, lowered, outline.boundsMinimum, outline.boundsMaximum, targetWidth, targetHeight,
                             radius + 1, origin, size, objectMetres) ||
             !EnsureOutlineTargets(size.x, size.y))
         {
@@ -390,6 +398,9 @@ void SceneRenderer::DrawOutlines(int targetWidth, int targetHeight, const glm::m
         glUniform2i(glGetUniformLocation(outlineMaskProgram, "u_origin"), origin.x, origin.y);
         glUniformMatrix4fv(glGetUniformLocation(outlineMaskProgram, "u_mvp"), 1, GL_FALSE,
                            glm::value_ptr(modelViewProjection));
+        glUniformMatrix4fv(glGetUniformLocation(outlineMaskProgram, "u_model"), 1, GL_FALSE,
+                           glm::value_ptr(outline.model));
+        UseBend(outlineMaskProgram, true);
         DepthRange::SetUniforms(outlineMaskProgram);
         if (outline.generated != nullptr)
         {

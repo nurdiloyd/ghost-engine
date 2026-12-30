@@ -2990,6 +2990,36 @@ void EditorUIProjectScene::RegisterCommands()
         reply.Succeed("The tint over distance is set.", readNamedFields(named));
     });
 
+    CommandSpec setWorldBend;
+    setWorldBend.name = "set_world_bend";
+    setWorldBend.description =
+        "Bend the world into a dome about the camera, and save it (WorldBend.h), drawn raster in the Game view: far "
+        "off everything, the sky by the skyline too, is seen `degrees` (0 to 20) lower than it stands, and nothing "
+        "by the camera's feet; it comes in over about `metres` (1 to 1000). The picture's alone: what stands where, "
+        "and its shadow, is as it was. Either of them names it, `enabled` false takes it away. During a run it is "
+        "the run's world only. Answers with it as it now is.";
+    setWorldBend.category = "authoring";
+    setWorldBend.inputSchema = {
+        {"type", "object"},
+        {"properties",
+         {{"enabled", Property("boolean", "Bend the world.")},
+          {"degrees", Property("number", "How much lower the far world is seen, 0 to 20.")},
+          {"metres", Property("number", "Over how far it comes in, 1 to 1000.")}}}};
+    add(setWorldBend, [setNamedFields, readNamedFields](const nlohmann::json& args, CommandReply reply)
+    {
+        const std::vector<NamedField> named = {{"enabled", "worldBend", ComponentField::Kind::Toggle},
+                                               {"degrees", "worldBendDegrees", ComponentField::Kind::Number},
+                                               {"metres", "worldBendMetres", ComponentField::Kind::Number}};
+        std::vector<ComponentField> fields;
+        if (!setNamedFields(args, named, fields))
+        {
+            reply.Fail("The bend kept what it had: degrees out of 0 to 20, metres out of 1 to 1000, or a game with "
+                       "no light to set.");
+            return;
+        }
+        reply.Succeed("The world's bend is set.", readNamedFields(named));
+    });
+
     CommandSpec setHeatShimmer;
     setHeatShimmer.name = "set_heat_shimmer";
     setHeatShimmer.description =

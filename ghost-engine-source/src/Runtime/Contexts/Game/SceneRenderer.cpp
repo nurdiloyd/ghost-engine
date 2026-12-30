@@ -106,7 +106,7 @@ void main()
         // it, and the pixels are told by how much.
         vHeightfieldRise = HeightfieldRiseUnder(ground.xz, ground.y, aInstanceColumn0.z / kHeightfieldPatchQuads);
         ground.y += vHeightfieldRise;
-        gl_Position = u_viewProjection * vec4(ground, 1.0);
+        gl_Position = BendClip(u_viewProjection * vec4(ground, 1.0), ground.xz);
         vWorldPosition = ground;
         vObjectPosition = ground;
         // Lit per pixel from the detail's rises (E22), or, with
@@ -134,13 +134,13 @@ void main()
             normalMatrix = -normalMatrix;
         }
         vec4 world = model * vec4(aPos, 1.0);
-        gl_Position = u_viewProjection * world;
+        gl_Position = BendClip(u_viewProjection * world, world.xz);
         vWorldPosition = world.xyz;
         vNormal = normalize(normalMatrix * aNormal);
         vInstanceTint = aInstanceTint.rgb;
         return;
     }
-    gl_Position = u_mvp * vec4(aPos, 1.0);
+    gl_Position = BendClip(u_mvp * vec4(aPos, 1.0), (u_model * vec4(aPos, 1.0)).xz);
     vWorldPosition = vec3(u_model * vec4(aPos, 1.0));
     vNormal = normalize(u_normalMatrix * aNormal);
     vInstanceTint = (u_jointTinted == 1) ? aInstanceTint.rgb : vec3(1.0);
@@ -5679,14 +5679,15 @@ void main()
     // with its light switched off, because a sprite has none of the lit
     // program's inputs — no normal, no material, no shadow to receive.
     // A path-traced frame's depth: where each opaque mesh is, and no colour.
+    // After the version line and WorldBendGlsl, as the object program's.
     const char* kDepthOnlyVertexShader = R"GLSL(
-#version 330 core
 layout(location = 0) in vec3 aPos;
 uniform mat4 u_mvp;
+uniform mat4 u_model;
 invariant gl_Position;
 void main()
 {
-    gl_Position = u_mvp * vec4(aPos, 1.0);
+    gl_Position = BendClip(u_mvp * vec4(aPos, 1.0), (u_model * vec4(aPos, 1.0)).xz);
 }
 )GLSL";
 
@@ -5796,15 +5797,16 @@ void main()
 }
 )GLSL";
 
+    // After the version line and WorldBendGlsl.
     const char* kSpriteVertexShader = R"GLSL(
-#version 330 core
 layout(location = 0) in vec3 aPos;
 layout(location = 2) in vec2 aUv;
 uniform mat4 u_mvp;
+uniform mat4 u_model;
 out vec2 vUv;
 void main()
 {
-    gl_Position = u_mvp * vec4(aPos, 1.0);
+    gl_Position = BendClip(u_mvp * vec4(aPos, 1.0), (u_model * vec4(aPos, 1.0)).xz);
     vUv = aUv;
 }
 )GLSL";
@@ -6506,7 +6508,8 @@ void main()
 }
 )GLSL";
 
-    const char* kSkyFragmentShaderHead = R"GLSL(#version 330 core
+    // After the version line and WorldBendGlsl.
+    const char* kSkyFragmentShaderHead = R"GLSL(
 uniform mat4 u_inverseViewProjection;
 uniform vec2 u_viewportSize;
 uniform vec3 u_sunDirection;
@@ -6737,7 +6740,7 @@ void main()
     vec2 ndc = gl_FragCoord.xy / u_viewportSize * 2.0 - 1.0;
     vec4 nearPoint = u_inverseViewProjection * vec4(ndc, -1.0, 1.0);
     vec4 farPoint = u_inverseViewProjection * vec4(ndc, 1.0, 1.0);
-    vec3 direction = normalize(farPoint.xyz / farPoint.w - nearPoint.xyz / nearPoint.w);
+    vec3 direction = BendTrueWay(normalize(farPoint.xyz / farPoint.w - nearPoint.xyz / nearPoint.w));
     vec3 radiance = texture(u_skyView, SkyViewCoordinates(direction, u_sunDirection)).rgb;
     if (u_paintAmount > 0.0)
     {
@@ -7821,7 +7824,7 @@ void SceneRenderer::EnsureResources()
         return;
     }
 
-    std::string objectVertexShader = std::string(kGlslVersion) + HeightfieldGlsl::Source() + kVertexShader;
+    std::string objectVertexShader = std::string(kGlslVersion) + WorldBendGlsl::Source() + HeightfieldGlsl::Source() + kVertexShader;
     std::string objectFragmentShader = std::string(kGlslVersion) + ClusteredLampsHeader() + SunShadowMap::ReceiverGlsl() +
                                        TerrainShadow::ReceiverGlsl() + DustShadow::ReceiverGlsl() + kSkyCubeGlsl +
                                        HeightfieldGlsl::Source() + kFragmentShaderBeforeSrgb + kAirGlsl + kCloudGlsl +
@@ -7881,7 +7884,7 @@ void SceneRenderer::EnsureResources()
     locGroundRoadMesh = glGetUniformLocation(shaderProgram, "u_groundRoadMesh");
     locSunDirection = glGetUniformLocation(shaderProgram, "u_sunDirection");
 
-    std::string skyFragmentShader = std::string(kSkyFragmentShaderHead) + kCloudGlsl + ToneCurveGlsl::Srgb() +
+    std::string skyFragmentShader = std::string(kGlslVersion) + WorldBendGlsl::Source() + kSkyFragmentShaderHead + kCloudGlsl + ToneCurveGlsl::Srgb() +
                                     ToneCurveGlsl::ToneMap() + kSkyFragmentShaderMain;
     skyProgram = GLProgram::LinkProgram(kSkyVertexShader, skyFragmentShader.c_str(), "SceneRenderer/sky");
     locSkyInverseViewProjection = glGetUniformLocation(skyProgram, "u_inverseViewProjection");
@@ -8230,11 +8233,17 @@ void SceneRenderer::EnsureResources()
     glUniform1i(glGetUniformLocation(screenProgram, "u_texture"), 0);
     glUniform1i(glGetUniformLocation(screenProgram, "u_metallicRoughnessMap"), kMetallicRoughnessMapUnit);
 
-    depthOnlyProgram = GLProgram::LinkProgram(kDepthOnlyVertexShader, kDepthOnlyFragmentShader, "SceneRenderer/depth");
+    depthOnlyProgram = GLProgram::LinkProgram(
+        (std::string(kGlslVersion) + WorldBendGlsl::Source() + kDepthOnlyVertexShader).c_str(), kDepthOnlyFragmentShader,
+        "SceneRenderer/depth");
     locDepthOnlyMvp = glGetUniformLocation(depthOnlyProgram, "u_mvp");
+    locDepthOnlyModel = glGetUniformLocation(depthOnlyProgram, "u_model");
 
-    spriteProgram = GLProgram::LinkProgram(kSpriteVertexShader, kSpriteFragmentShader, "SceneRenderer/sprite");
+    spriteProgram =
+        GLProgram::LinkProgram((std::string(kGlslVersion) + WorldBendGlsl::Source() + kSpriteVertexShader).c_str(),
+                               kSpriteFragmentShader, "SceneRenderer/sprite");
     locSpriteMvp = glGetUniformLocation(spriteProgram, "u_mvp");
+    locSpriteModel = glGetUniformLocation(spriteProgram, "u_model");
     locSpriteShape = glGetUniformLocation(spriteProgram, "u_shape");
     locSpriteColor = glGetUniformLocation(spriteProgram, "u_color");
     locSpriteHalfSize = glGetUniformLocation(spriteProgram, "u_halfSize");
@@ -8466,6 +8475,33 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
     frameHazeAndClouds.airFar = frameHazeAndClouds.hasAir ? farPlane : 0.0f;
     glm::mat4 viewMatrix = glm::lookAt(cameraEye, cameraCenter, cameraUp);
     glm::mat4 viewProjection = projection * viewMatrix;
+    // The world's bend (WorldBend.h), the Game view's alone. What it lowers
+    // into the picture stood over the top of it, so what the camera sees is
+    // worked out with a wider lens: half as much again as it bends, for the
+    // picture's corners. None where the frame is traced, whose rays run
+    // straight.
+    // Its large flat pieces come in smaller triangles, to bend with it.
+    constexpr float kLongestBentEdge = 2.5f;
+    Contexts::Get<AssetService>()->SetLongestMeshEdge(environment.hasWorldBend ? kLongestBentEdge : 0.0f);
+    frameBend = WorldBend();
+    glm::mat4 seenViewProjection = viewProjection;
+    float seenFov = fov;
+    if (view == GameView::Game && environment.hasWorldBend && std::isfinite(environment.worldBendDegrees) &&
+        std::isfinite(environment.worldBendMetres) && environment.worldBendDegrees > 0.0f &&
+        environment.lighting != SceneLighting::PathTraced)
+    {
+        frameBend.eye = glm::vec2(cameraEye.x, cameraEye.z);
+        frameBend.slope = std::tan(glm::radians(std::min(environment.worldBendDegrees, 20.0f)));
+        frameBend.metres = std::clamp(environment.worldBendMetres, 1.0f, 1000.0f);
+        const float wider = 1.5f * frameBend.Radians();
+        const float halfAcross = std::min(std::atan(std::tan(0.5f * fov) * aspect) + wider, glm::radians(85.0f));
+        seenFov = std::min(fov + 2.0f * wider, glm::radians(170.0f));
+        seenViewProjection =
+            DepthRange::Perspective(seenFov, std::tan(halfAcross) / std::tan(0.5f * seenFov), nearPlane, farPlane) *
+            viewMatrix;
+    }
+    frameBendUp = viewProjection[1];
+    UseBend(spriteProgram, true);
     lastView.view = viewMatrix;
     lastView.projection = projection;
     lastView.eyePosition = cameraEye;
@@ -8480,9 +8516,11 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
     // Before them all, what the camera sees nearest it, in texels of its
     // own (graphics-quality.md M3, World::ShadowNearDistance).
     SunShadowMap::Region shadowRegions[SunShadowMap::MaximumCascades];
-    float tangentHalfVertical = std::tan(0.5f * fov);
-    shadowRegions[0] = SunShadowMap::AroundViewSlice(cameraEye, cameraCenter - cameraEye, cameraUp,
-                                                     tangentHalfVertical, aspect, 0.0f, World::ShadowNearDistance);
+    // The nearest as the lens has it: the bend is nothing there.
+    shadowRegions[0] =
+        SunShadowMap::AroundViewSlice(cameraEye, cameraCenter - cameraEye, cameraUp, std::tan(0.5f * fov), aspect, 0.0f,
+                                      World::ShadowNearDistance);
+    float tangentHalfVertical = std::tan(0.5f * seenFov);
     shadowRegions[1].center = cameraCenter;
     shadowRegions[1].radius = World::ShadowFrameRadius;
     if (view == GameView::Scene)
@@ -8531,7 +8569,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                 frameHazeAndClouds.cloudGroundLight * frameHazeAndClouds.cloudAmbientTint * light.exposure;
             cloudLight.exposure = light.exposure;
             frameHazeAndClouds.hasCloudPicture =
-                cloudVolume.RenderPicture(volume, cloudLight, viewProjection, cameraEye, targetWidth, targetHeight);
+                cloudVolume.RenderPicture(volume, cloudLight, viewProjection, cameraEye, frameBend, targetWidth, targetHeight);
         }
     }
 
@@ -8782,6 +8820,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
     auto drawDepth = [&](const Mesh* mesh, const GeneratedMeshComponent* generated, const glm::mat4& model) {
         glm::mat4 mvp = viewProjection * model;
         glUniformMatrix4fv(locDepthOnlyMvp, 1, GL_FALSE, glm::value_ptr(mvp));
+        glUniformMatrix4fv(locDepthOnlyModel, 1, GL_FALSE, glm::value_ptr(model));
         SetBackFacesCulled(generated == nullptr && MayCullBackFaces(*mesh, model));
         const std::vector<MeshMaterial>& materials =
             (generated != nullptr) ? generated->mesh->materials : mesh->materials;
@@ -9016,7 +9055,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         // sun's shadows off, the receivers are then handed no cascades, and
         // every one is lit.
         RenderTiming::BeginPass("sun shadows");
-        DrawShadowMap(light.sunDirection, shadowRegions, SunShadowMap::MaximumCascades, viewProjection, cameraEye);
+        DrawShadowMap(light.sunDirection, shadowRegions, SunShadowMap::MaximumCascades, seenViewProjection, cameraEye);
         if (!debug.sunShadows)
         {
             shadowMap.PlaceCascades(light.sunDirection, nullptr, 0);
@@ -9114,6 +9153,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
     }
 
     glUseProgram(shaderProgram);
+    UseBend(shaderProgram, !isTraced);
     terrainShadow.Use(shaderProgram, kTerrainShadowUnit, hasTerrainShadow && !isTraced);
     dustShadow.Use(shaderProgram, kDustShadowUnit, hasDustShadow && !isTraced);
     glUniform1i(glGetUniformLocation(shaderProgram, "u_hasSkyCube"), (hasSkyCube && !isTraced) ? 1 : 0);
@@ -9370,7 +9410,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
             // see-through pass (sands-engine.md E5): a city seen from one
             // corner is a few hundred of its two thousand meshes.
             glm::mat4 model = EntityModel(transform);
-            if (placedHeightfield == nullptr && IsMeshOutsideView(mesh, generated, viewProjection * model))
+            if (placedHeightfield == nullptr && IsMeshOutsideView(mesh, generated, seenViewProjection * model))
             {
                 continue;
             }
@@ -9457,6 +9497,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         {
             RenderTiming::Pass depthPass("opaque depth");
             glUseProgram(depthOnlyProgram);
+            UseBend(depthOnlyProgram, true);
             glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
             int laid = 0;
             for (size_t index : opaqueOrder)
@@ -9617,7 +9658,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
             const HeightfieldGlsl::Locations* ownLocations =
                 RasterDebug().groundProgram ? groundProgram.Use(ground.placed->heightfield->HasFine()) : nullptr;
             DrawHeightfieldNodes(*ground.placed, ground.placed->nodes, ground.placed->fineNodes,
-                                 (ownLocations != nullptr) ? *ownLocations : heightfieldLocations, viewProjection);
+                                 (ownLocations != nullptr) ? *ownLocations : heightfieldLocations, seenViewProjection);
             RasterObjectCounts& counts = LastRasterObjects();
             counts.groundDraws++;
             if (ownLocations != nullptr)
@@ -9991,7 +10032,8 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
             const glm::vec3 place((corner & 1) != 0 ? draw.mesh->boundsMax.x : draw.mesh->boundsMin.x,
                                   (corner & 2) != 0 ? draw.mesh->boundsMax.y : draw.mesh->boundsMin.y,
                                   (corner & 4) != 0 ? draw.mesh->boundsMax.z : draw.mesh->boundsMin.z);
-            const glm::vec4 clip = viewProjection * draw.model * glm::vec4(place, 1.0f);
+            const glm::vec4 world = draw.model * glm::vec4(place, 1.0f);
+            const glm::vec4 clip = viewProjection * world - frameBendUp * frameBend.DropAt(glm::vec3(world));
             if (clip.w < 0.01f)
             {
                 return region;
@@ -10365,6 +10407,22 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
     // hands the window's 2D pass its state once the target is in the window.
 }
 
+void SceneRenderer::UseBend(GLuint program, bool isBent) const
+{
+    if (program == 0)
+    {
+        return;
+    }
+    GLint previousProgram = 0;
+    glGetIntegerv(GL_CURRENT_PROGRAM, &previousProgram);
+    glUseProgram(program);
+    glUniform4f(glGetUniformLocation(program, "u_bend"), frameBend.eye.x, frameBend.eye.y,
+                isBent ? frameBend.slope : 0.0f, frameBend.metres);
+    // A program that places nothing has none of it (-1, which GL lets be).
+    glUniform4fv(glGetUniformLocation(program, "u_bendUp"), 1, glm::value_ptr(frameBendUp));
+    glUseProgram(static_cast<GLuint>(previousProgram));
+}
+
 void SceneRenderer::DrawSpritePart(const SeeThroughDraw& draw, const glm::mat4& viewProjection)
 {
     // A text is laid out and baked now, just before it is drawn: a bake can
@@ -10378,6 +10436,7 @@ void SceneRenderer::DrawSpritePart(const SeeThroughDraw& draw, const glm::mat4& 
 
     glm::mat4 mvp = viewProjection * draw.model;
     glUniformMatrix4fv(locSpriteMvp, 1, GL_FALSE, glm::value_ptr(mvp));
+    glUniformMatrix4fv(locSpriteModel, 1, GL_FALSE, glm::value_ptr(draw.model));
     glUniform1i(locSpriteShape, static_cast<int>(draw.spriteShape));
     glUniform4fv(locSpriteColor, 1, glm::value_ptr(draw.color));
     glUniform2fv(locSpriteHalfSize, 1, glm::value_ptr(draw.spriteHalfSize));
@@ -10422,6 +10481,8 @@ void SceneRenderer::DrawUiParts(const glm::mat4& viewProjection, const glm::mat4
                          return first.distanceSquared > second.distanceSquared;
                      });
     glUseProgram(spriteProgram);
+    // The interface is laid by its own numbers on the picture, not bent.
+    UseBend(spriteProgram, false);
     glActiveTexture(GL_TEXTURE0);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -11048,6 +11109,7 @@ std::vector<SceneRenderer::OutlineDraw> SceneRenderer::OutlinesOfFrame()
 void SceneRenderer::DrawDepthOnly(const glm::mat4& viewProjection)
 {
     glUseProgram(depthOnlyProgram);
+    UseBend(depthOnlyProgram, false);
     glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
@@ -16407,6 +16469,9 @@ uniform mat4 u_view;
 uniform mat4 u_inverseProjection;
 uniform ivec3 u_clusterGrid;
 uniform vec2 u_clusterDepths;
+// The world's bend (WorldBend.h): a lamp is where it is seen, as the pixels it
+// lights are.
+uniform vec4 u_bend;
 const int kMostClusterLamps = 128;
 
 // A point of the camera's space on the ray through `ndc`, `metres` ahead.
@@ -16445,8 +16510,11 @@ void main()
     uint listed = 0u;
     for (int which = 0; which < u_lampCount && listed < uint(kMostClusterLamps); ++which)
     {
-        vec3 centre = (u_view * vec4(sceneLamps[which].placeRange.xyz, 1.0)).xyz;
-        float reach = sceneLamps[which].placeRange.w;
+        vec3 stands = sceneLamps[which].placeRange.xyz;
+        vec2 away = stands.xz - u_bend.xy;
+        stands.y -= u_bend.z * (sqrt(dot(away, away) + u_bend.w * u_bend.w) - u_bend.w);
+        vec3 centre = (u_view * vec4(stands, 1.0)).xyz;
+        float reach = sceneLamps[which].placeRange.w * (1.0 + u_bend.z);
         vec3 nearest = clamp(centre, boxLow, boxHigh);
         vec3 apart = centre - nearest;
         if (dot(apart, apart) <= reach * reach)
@@ -16578,6 +16646,7 @@ void SceneRenderer::ClusterLamps(const glm::mat4& view, const glm::mat4& project
     GLint previousProgram = 0;
     glGetIntegerv(GL_CURRENT_PROGRAM, &previousProgram);
     glUseProgram(clusterProgram);
+    UseBend(clusterProgram, true);
     glUniform1i(glGetUniformLocation(clusterProgram, "u_lampCount"), static_cast<int>(frameLamps.size()));
     glUniformMatrix4fv(glGetUniformLocation(clusterProgram, "u_view"), 1, GL_FALSE, glm::value_ptr(view));
     glm::mat4 inverseProjection = glm::inverse(projection);
@@ -17851,6 +17920,7 @@ void SceneRenderer::DrawSky(const glm::mat4& viewProjection, int targetWidth, in
 
     const EnvironmentSpec& environment = scene.AuthoredScene().environment;
     glUseProgram(skyProgram);
+    UseBend(skyProgram, true);
     glm::mat4 inverseViewProjection = glm::inverse(viewProjection);
     glUniformMatrix4fv(locSkyInverseViewProjection, 1, GL_FALSE, glm::value_ptr(inverseViewProjection));
     glUniform2f(locSkyViewportSize, static_cast<float>(targetWidth), static_cast<float>(targetHeight));

@@ -3163,6 +3163,10 @@ bool SceneGame::ReadEnvironment(std::vector<ComponentField>& outFields) const
     outFields.push_back(NumberField("cloudPaintSoftness", environment.cloudPaintSoftness));
     outFields.push_back(NumberField("cloudStrokeStretch", environment.cloudStrokeStretch));
     outFields.push_back(NumberField("cloudPaintCrisp", environment.cloudPaintCrisp));
+    // The world bent into a dome (WorldBend.h).
+    outFields.push_back(ToggleField("worldBend", environment.hasWorldBend));
+    outFields.push_back(NumberField("worldBendDegrees", environment.worldBendDegrees));
+    outFields.push_back(NumberField("worldBendMetres", environment.worldBendMetres));
     // The heat's shimmer (Sands E38).
     outFields.push_back(ToggleField("heatShimmer", environment.hasHeatShimmer));
     outFields.push_back(NumberField("heatShimmerAmount", environment.heatShimmerAmount));
@@ -3495,6 +3499,12 @@ bool SceneGame::WriteEnvironment(const std::vector<ComponentField>& fields)
                 changed = true;
             }
         }
+        if (field.name == "worldBend" && field.kind == ComponentField::Kind::Toggle &&
+            field.toggle != environment.hasWorldBend)
+        {
+            environment.hasWorldBend = field.toggle;
+            changed = true;
+        }
         if (field.name == "heatShimmer" && field.kind == ComponentField::Kind::Toggle &&
             field.toggle != environment.hasHeatShimmer)
         {
@@ -3577,6 +3587,10 @@ bool SceneGame::WriteEnvironment(const std::vector<ComponentField>& fields)
                            &environment.hasSkyPaint},
               NamingNumber{"skyPaintBrightness", 0.0f, 8.0f, &environment.skyPaintBrightness,
                            &environment.hasSkyPaint},
+              NamingNumber{"worldBendDegrees", 0.0f, 20.0f, &environment.worldBendDegrees,
+                           &environment.hasWorldBend},
+              NamingNumber{"worldBendMetres", 1.0f, 1000.0f, &environment.worldBendMetres,
+                           &environment.hasWorldBend},
               NamingNumber{"heatShimmerAmount", 0.0f, 0.02f, &environment.heatShimmerAmount,
                            &environment.hasHeatShimmer},
               NamingNumber{"heatShimmerStart", 0.0f, 100000.0f, &environment.heatShimmerStart,

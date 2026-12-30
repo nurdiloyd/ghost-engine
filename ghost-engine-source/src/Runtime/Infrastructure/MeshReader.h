@@ -19,6 +19,9 @@ struct MeshJob
     unsigned long long ticket = 0;
     std::string label;
     std::string path;
+    // The longest edge its triangles may have along the ground (MeshSplit.h),
+    // 0 for as they are.
+    float longestEdge = 0.0f;
 };
 
 struct MeshResult
@@ -32,7 +35,8 @@ struct MeshResult
 // Reads a mesh file, whichever reader its extension calls for, into
 // `outImport`: false, logged, for one that will not parse or is no mesh this
 // build reads. Any thread.
-bool ReadMeshFile(const std::string& filePath, const std::string& assetName, MeshImport& outImport);
+bool ReadMeshFile(const std::string& filePath, const std::string& assetName, MeshImport& outImport,
+                  float longestEdge = 0.0f);
 
 class MeshReader : public WorkerPool<MeshJob, MeshResult>
 {

@@ -50,6 +50,12 @@ namespace Process
         // that runs it, before its first line: what a caller that may have to
         // end it from elsewhere keeps (ExportRunner, drive-exports.md M2).
         std::function<void(long processId)> onStarted;
+
+        // Told once the program has exited and before the system may give its
+        // id to another, on the thread that runs it: from here on nothing may
+        // be sent to that id. Never called for one that could not start.
+        // RunStreaming alone calls it.
+        std::function<void()> onExited;
     };
 
     // Runs the command to its end and hands back each line it prints as the

@@ -3,6 +3,7 @@
 #include "Contexts/Services/LogService.h"
 #include "Infrastructure/GltfLoader.h"
 #include "Infrastructure/MeshShare.h"
+#include "Infrastructure/MeshSplit.h"
 #include "Infrastructure/ObjLoader.h"
 
 #include <algorithm>
@@ -18,12 +19,12 @@ namespace
         MeshResult result;
         result.ticket = job.ticket;
         result.label = job.label;
-        result.isRead = ReadMeshFile(job.path, job.label, result.import);
+        result.isRead = ReadMeshFile(job.path, job.label, result.import, job.longestEdge);
         return result;
     }
 }
 
-bool ReadMeshFile(const std::string& filePath, const std::string& assetName, MeshImport& outImport)
+bool ReadMeshFile(const std::string& filePath, const std::string& assetName, MeshImport& outImport, float longestEdge)
 {
     outImport = MeshImport();
     std::string extension = std::filesystem::path(filePath).extension().string();
@@ -45,6 +46,7 @@ bool ReadMeshFile(const std::string& filePath, const std::string& assetName, Mes
     }
     if (isRead)
     {
+        SplitLongEdges(outImport, longestEdge);
         // Here, on the reader's thread: a million vertices take tens of
         // milliseconds to share, which the main thread's upload has not.
         const std::vector<RigSkinVertex>* skin = (outImport.rig != nullptr) ? &outImport.rig->skin : nullptr;

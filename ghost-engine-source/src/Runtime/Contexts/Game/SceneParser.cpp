@@ -520,6 +520,23 @@ namespace
             }
         }
 
+        // The world bent into a dome (WorldBend.h).
+        if (environmentJson.contains("worldBend"))
+        {
+            const json& bend = environmentJson["worldBend"];
+            if (!bend.is_object())
+            {
+                outProblems.push_back("The environment's \"worldBend\" is " + bend.dump() +
+                                      "; it is {\"degrees\": 6, \"metres\": 14} (either left out keeps its "
+                                      "default), and was read as none.");
+            }
+            else
+            {
+                environment.hasWorldBend = true;
+                ReadFloat(bend, "degrees", environment.worldBendDegrees);
+                ReadFloat(bend, "metres", environment.worldBendMetres);
+            }
+        }
         // The heat's shimmer (Sands E38).
         if (environmentJson.contains("heatShimmer"))
         {
@@ -2977,6 +2994,10 @@ std::string SceneParser::SerializeSpec(const SceneSpec& spec)
                               {"range", light.range}});
         }
         environmentJson["lights"] = std::move(lights);
+    }
+    if (environment.hasWorldBend)
+    {
+        environmentJson["worldBend"] = {{"degrees", environment.worldBendDegrees}, {"metres", environment.worldBendMetres}};
     }
     if (environment.hasHeatShimmer)
     {
