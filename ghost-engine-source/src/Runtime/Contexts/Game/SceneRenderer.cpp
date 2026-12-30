@@ -4861,6 +4861,7 @@ void main()
     // of the two, since near the camera both know the same shadow.
     float terrainSun = TerrainSunVisibility(vWorldPosition);
     g_groundSun = terrainSun * cloudLight;
+    g_shadowTurn = ShadowTurnAt(gl_FragCoord.xy);
     float visibility = (diffuse > 0.0)
                            ? min(min(SunVisibility(vWorldPosition, normal), terrainSun), fineSun) * cloudLight
                            : fineSun;
