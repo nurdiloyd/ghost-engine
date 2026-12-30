@@ -54,6 +54,8 @@ namespace
     StoreStatsFunction g_storeStats = nullptr;
     AppsFunction g_apps = nullptr;
     GameLanguageFunction g_gameLanguage = nullptr;
+    SteamShapes::InterfaceFunction g_user = nullptr;
+    SteamShapes::GetSteamIdFunction g_getSteamId = nullptr;
 
     // What Steam has to say taken one by one (steam_api.h's "manual
     // dispatch"), in place of SteamAPI_RunCallbacks, which hands it to the
@@ -128,6 +130,9 @@ namespace
         g_apps = reinterpret_cast<AppsFunction>(GetProcAddress(g_library, "SteamAPI_SteamApps_v009"));
         g_gameLanguage = reinterpret_cast<GameLanguageFunction>(
             GetProcAddress(g_library, "SteamAPI_ISteamApps_GetCurrentGameLanguage"));
+        g_user = reinterpret_cast<SteamShapes::InterfaceFunction>(GetProcAddress(g_library, "SteamAPI_SteamUser_v023"));
+        g_getSteamId = reinterpret_cast<SteamShapes::GetSteamIdFunction>(
+            GetProcAddress(g_library, "SteamAPI_ISteamUser_GetSteamID"));
         return true;
     }
 
@@ -417,4 +422,16 @@ void SteamPlatform::Shutdown()
 bool SteamPlatform::IsRunning()
 {
     return g_isRunning;
+}
+
+uint32_t SteamPlatform::AccountId()
+{
+#ifdef _WIN32
+    if (g_isRunning && g_user != nullptr && g_getSteamId != nullptr)
+    {
+        void* user = g_user();
+        return user != nullptr ? static_cast<uint32_t>(g_getSteamId(user) & 0xFFFFFFFFull) : 0;
+    }
+#endif
+    return 0;
 }

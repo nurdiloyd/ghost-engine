@@ -42,6 +42,7 @@
 #include "Infrastructure/SystemDialog.h"
 #include "Infrastructure/Time.h"
 #include "Infrastructure/WindowPainter.h"
+#include "AccountSaves.h"
 #include "PlayerSplash.h"
 #include "PlayerSystem.h"
 #include "SteamPlatform.h"
@@ -289,6 +290,17 @@ namespace
         std::error_code createError;
         std::filesystem::create_directories(directory, createError);
         return directory;
+    }
+
+    // Where this player's game keeps its saves: saves/ in its data folder, and
+    // of a game sold on Steam the folder there of the account that plays
+    // (AccountSaves). A development player keeps to saves/ itself, which the
+    // editor's Play shares with it (E7a).
+    std::string PlayerSaves(uint32_t steamAppId, bool isDevelopmentExport)
+    {
+        const std::string saves = Constants::PlayerSavesDir();
+        return (steamAppId != 0 && !isDevelopmentExport) ? AccountSaves::Folder(saves, SteamPlatform::AccountId())
+                                                         : saves;
     }
 
     // The whole window, at whatever aspect it is (sands-engine.md D12): a
@@ -1190,7 +1202,7 @@ int main()
         Contexts::DeactivateContexts();
         return 1;
     }
-    gameHost->Activate(std::move(createdGame), PlayerProjectDirectory(), Constants::PlayerSavesDir());
+    gameHost->Activate(std::move(createdGame), PlayerProjectDirectory(), PlayerSaves(steamAppId, isDevelopmentExport));
 
     // The host opens in the Scene view because that is what an editor wants.
     // There is no editor here and no toggle to leave it with, so the player says

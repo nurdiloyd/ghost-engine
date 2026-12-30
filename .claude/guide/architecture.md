@@ -352,7 +352,11 @@ what this file says, change it here, in the same commit.
   running game as a `GameFrame` — for its step as well as its draw.
 - Saves: what a player does is never the project. GameHost hands a game a folder
   for its saves just before Load (`IGame::UseSaveDirectory`):
-  a player's `saves/` in its own data folder, and the editor's Play the
+  a player's `saves/` in its own data folder (of a game sold on Steam, a
+  shipping player's is one further in, `saves/<AccountID>`, so two people of one
+  computer keep their own and neither's Steam Cloud takes the other's:
+  `src/Player/AccountSaves.h`; the first account takes what lay in `saves/`),
+  and the editor's Play the
   `saves/` of the folder the project's dev exports keep their data
   in, `<title>-dev` as above (`Constants::GameSavesDir`, E7a), so a game
   played in the editor goes on in a dev export and back, kept from
