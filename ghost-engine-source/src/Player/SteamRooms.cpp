@@ -323,6 +323,18 @@ namespace
             }
         }
 
+        // A message of Steam's own, beside the stream of the rest, and told
+        // from it by how it was sent.
+        void SendLoose(int peer, const std::string& bytes) override
+        {
+            Peer* to = PeerAt(peer);
+            if (to != nullptr && !to->isGone && to->isOnTheLine)
+            {
+                functions.send(sockets, to->connection, bytes.data(), static_cast<uint32_t>(bytes.size()),
+                               SendUnreliableNoDelay, nullptr);
+            }
+        }
+
         void Drop(int peer) override
         {
             Peer* gone = PeerAt(peer);
@@ -687,8 +699,20 @@ namespace
                 count = functions.receive(sockets, peer.connection, taken, kMost);
                 for (int index = 0; index < count; index++)
                 {
-                    peer.incoming.append(static_cast<const char*>(taken[index]->data),
-                                         static_cast<size_t>(std::max(taken[index]->size, 0)));
+                    const char* const data = static_cast<const char*>(taken[index]->data);
+                    const size_t size = static_cast<size_t>(std::max(taken[index]->size, 0));
+                    if ((taken[index]->flags & SendReliable) != 0)
+                    {
+                        peer.incoming.append(data, size);
+                    }
+                    else if (size <= StoreRooms::MostLooseBytes)
+                    {
+                        StoreRooms::Event loose;
+                        loose.kind = StoreRooms::Event::Kind::Message;
+                        loose.peer = number;
+                        loose.bytes.assign(data, size);
+                        events.push_back(std::move(loose));
+                    }
                     functions.releaseMessage(taken[index]);
                 }
             }

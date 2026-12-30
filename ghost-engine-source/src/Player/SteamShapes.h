@@ -158,7 +158,9 @@ namespace SteamShapes
     constexpr int32_t StateConnected = 3;
     constexpr int32_t StateClosedByPeer = 4;
     constexpr int32_t StateProblemHere = 5;
+    constexpr int32_t SendReliable = 8;
     constexpr int32_t SendReliableAtOnce = 9;
+    constexpr int32_t SendUnreliableNoDelay = 5;
     constexpr int32_t EndedByTheGame = 1000;
     constexpr int32_t ConfigSendBufferSize = 9;
     constexpr int32_t ConfigSendRateMin = 10;
