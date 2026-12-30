@@ -269,6 +269,15 @@ void ProcessPlatform::Stop(Running& running)
     kill(running.child, SIGTERM);
 }
 
+void ProcessPlatform::WaitForExit(Running& running)
+{
+    // WNOWAIT leaves it a zombie, which keeps its id until Finish reaps it.
+    siginfo_t information = {};
+    while (waitid(P_PID, static_cast<id_t>(running.child), &information, WEXITED | WNOWAIT) < 0 && errno == EINTR)
+    {
+    }
+}
+
 int ProcessPlatform::Finish(Running* running)
 {
     pid_t child = running->child;

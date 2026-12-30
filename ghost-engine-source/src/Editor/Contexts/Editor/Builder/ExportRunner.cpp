@@ -31,10 +31,10 @@ namespace
         return std::chrono::duration<double>(std::chrono::steady_clock::now() - then).count();
     }
 
-    bool IsSameDirectory(const std::string& first, const std::string& second)
+    // The endpoint file a process writes while its agent server listens.
+    std::filesystem::path EndpointFileOf(long processId)
     {
-        std::error_code error;
-        return std::filesystem::weakly_canonical(first, error) == std::filesystem::weakly_canonical(second, error);
+        return std::filesystem::u8path(Constants::AgentEndpointsDir()) / (std::to_string(processId) + ".json");
     }
 }
 
@@ -88,16 +88,21 @@ void ExportRunner::Update()
 
     // Asked and not gone: a player that is hung, or one an agent holds the
     // lock of on Windows, where the ask is a command. Ended outright.
-    if (current.isRunning && current.isStopAsked && !current.wasForced && current.processId > 0 &&
+    if (current.isRunning && current.isStopAsked && !isForceTried && current.processId > 0 &&
         SecondsSince(stopAskedAt) >= ForceAfterSeconds)
     {
-        ForceProcessToEnd(current.processId);
+        isForceTried = true;
+        std::string late = "[Export run] The player did not quit within " +
+                           std::to_string(static_cast<int>(ForceAfterSeconds)) + " s; ";
+        if (ForcePlayerToEnd())
         {
-            std::lock_guard<std::mutex> lock(statusMutex);
-            status.wasForced = true;
+            LogService::Log(late + "it was ended.");
         }
-        LogService::Log("[Export run] The player did not quit within " +
-                        std::to_string(static_cast<int>(ForceAfterSeconds)) + " s; it was ended.");
+        else
+        {
+            LogService::Log(late + "it could not be ended (pid " + std::to_string(current.processId) +
+                            "), or was exiting by itself.");
+        }
     }
 }
 
@@ -115,11 +120,7 @@ void ExportRunner::Shutdown()
         {
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
-        Status current = ReadStatus();
-        if (!current.hasExited && current.processId > 0)
-        {
-            ForceProcessToEnd(current.processId);
-        }
+        ForcePlayerToEnd();
     }
     JoinThreads();
 }
@@ -213,6 +214,8 @@ bool ExportRunner::Start(const std::filesystem::path& application, const std::fi
         status = started;
     }
     lastEndpointLook = std::chrono::steady_clock::time_point();
+    runBeganAt = std::filesystem::file_time_type::clock::now();
+    isForceTried = false;
 
     Process::Command command;
     command.arguments = {executable.string()};
@@ -228,6 +231,17 @@ bool ExportRunner::Start(const std::filesystem::path& application, const std::fi
         g_runningProcessId.store(processId);
         std::lock_guard<std::mutex> lock(statusMutex);
         status.processId = processId;
+        endableProcessId = processId;
+    };
+    command.onExited = [this]()
+    {
+        g_runningProcessId.store(0);
+        std::lock_guard<std::mutex> lock(statusMutex);
+        // A player that quits removes its endpoint file itself; one that
+        // crashed or was ended, by this editor or by anyone, left it.
+        std::error_code removeError;
+        std::filesystem::remove(EndpointFileOf(endableProcessId), removeError);
+        endableProcessId = 0;
     };
 
     LogService::Log("[Export run] Starting " + executable.string() + (startHeld ? ", held," : "") +
@@ -243,7 +257,6 @@ bool ExportRunner::Start(const std::filesystem::path& application, const std::fi
             return true;
         });
         std::string failure = Process::LastStartFailure();
-        g_runningProcessId.store(0);
         {
             std::lock_guard<std::mutex> lock(statusMutex);
             status.isRunning = false;
@@ -277,9 +290,12 @@ bool ExportRunner::RequestStop(std::string& outError)
     }
     LogService::Log("[Export run] Asking the player to quit.");
 
-    if (current.processId > 0 && AskProcessToEnd(current.processId))
     {
-        return true;
+        std::lock_guard<std::mutex> lock(statusMutex);
+        if (endableProcessId > 0 && AskProcessToEnd(endableProcessId))
+        {
+            return true;
+        }
     }
 
     // Windows, where a program with a window has no SIGTERM: its own quit
@@ -386,36 +402,43 @@ int ExportRunner::CountSaves(const std::string& dataDirectory)
 
 void ExportRunner::FindEndpoint()
 {
-    Status current = ReadStatus();
-    std::error_code error;
-    for (std::filesystem::directory_iterator iterator(Constants::AgentEndpointsDir(), error), end;
-         !error && iterator != end; iterator.increment(error))
+    // Known a moment after the start, from onStarted, and from nowhere else:
+    // the file is looked for by the pid, never the pid by a file.
+    long processId = ReadStatus().processId;
+    if (processId <= 0)
     {
-        if (iterator->path().extension() != ".json")
-        {
-            continue;
-        }
-        std::ifstream endpointFile(iterator->path());
-        nlohmann::json endpoint = nlohmann::json::parse(endpointFile, nullptr, false);
-        if (endpoint.is_discarded() || !endpoint.is_object() || endpoint.value("kind", std::string()) != "player")
-        {
-            continue;
-        }
-        long processId = endpoint.value("pid", 0L);
-        bool isThisRun = (current.processId > 0) ? processId == current.processId
-                                                 : IsSameDirectory(endpoint.value("dataDirectory", std::string()),
-                                                                   current.dataDirectory);
-        if (!isThisRun)
-        {
-            continue;
-        }
-        std::lock_guard<std::mutex> lock(statusMutex);
-        status.processId = processId;
-        status.port = endpoint.value("port", 0);
-        status.token = endpoint.value("token", std::string());
-        status.isListening = true;
         return;
     }
+    std::filesystem::path endpointPath = EndpointFileOf(processId);
+    std::error_code error;
+    std::filesystem::file_time_type writtenAt = std::filesystem::last_write_time(endpointPath, error);
+    if (error || writtenAt < runBeganAt)
+    {
+        return;
+    }
+    std::ifstream endpointFile(endpointPath);
+    nlohmann::json endpoint = nlohmann::json::parse(endpointFile, nullptr, false);
+    if (!endpoint.is_object() || endpoint.value("kind", std::string()) != "player" ||
+        endpoint.value("pid", 0L) != processId)
+    {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(statusMutex);
+    status.port = endpoint.value("port", 0);
+    status.token = endpoint.value("token", std::string());
+    status.isListening = true;
+}
+
+bool ExportRunner::ForcePlayerToEnd()
+{
+    // Under the lock, which onExited takes before the pid can be anyone else's.
+    std::lock_guard<std::mutex> lock(statusMutex);
+    if (endableProcessId <= 0 || !ForceProcessToEnd(endableProcessId))
+    {
+        return false;
+    }
+    status.wasForced = true;
+    return true;
 }
 
 void ExportRunner::JoinThreads()
