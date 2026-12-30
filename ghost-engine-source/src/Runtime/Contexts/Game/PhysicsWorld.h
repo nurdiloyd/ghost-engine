@@ -267,7 +267,12 @@ public:
     // What holds two bodies together (jolt-physics.md M3), made where they
     // stand: `second` 0 is the world. `anchor`, `otherAnchor` and `axis` are
     // the world's. The limits and the motor are a hinge's in radians and
-    // radians a second, a slider's and a distance joint's in metres.
+    // radians a second, a slider's and a distance joint's in metres. A ball
+    // holds `anchor` on `otherAnchor`: at its rest `axis` lies along
+    // `otherAxis` and `up` along `otherUp`, wherever the two stand when it is
+    // made; it twists about `axis` by its limits, swings off it by the two
+    // `swing`s, is held against turning by `motorForce`, and the two bodies
+    // do not meet each other while it is there.
     struct Joint
     {
         enum class Kind
@@ -275,7 +280,8 @@ public:
             Fixed,
             Hinge,
             Slider,
-            Distance
+            Distance,
+            Ball
         };
         Kind kind = Kind::Fixed;
         BodyId first = 0;
@@ -283,9 +289,14 @@ public:
         glm::vec3 anchor = glm::vec3(0.0f);
         glm::vec3 otherAnchor = glm::vec3(0.0f);
         glm::vec3 axis = glm::vec3(0.0f, 1.0f, 0.0f);
+        glm::vec3 otherAxis = glm::vec3(0.0f, 1.0f, 0.0f);
+        glm::vec3 up = glm::vec3(0.0f, 0.0f, 1.0f);
+        glm::vec3 otherUp = glm::vec3(0.0f, 0.0f, 1.0f);
         bool hasLimits = false;
         float minimum = 0.0f;
         float maximum = 0.0f;
+        float swingAside = 0.0f;
+        float swingUp = 0.0f;
         float motorSpeed = 0.0f;
         float motorForce = 0.0f;
         float spring = 0.0f;
