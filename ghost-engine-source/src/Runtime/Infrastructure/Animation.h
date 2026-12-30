@@ -210,6 +210,15 @@ public:
     // rig names them; false while the rig has no such chain.
     bool ReachChainJoints(size_t index, std::string& outRoot, std::string& outMiddle) const;
 
+    // The whole pose given from outside, every node's own transform, in the
+    // place of the clip's: a limp figure's (Ragdoll.h). Given again it
+    // changes, given as it is it changes nothing; and it stays as last given
+    // until a clip is played, which crosses over from it. While it does, the
+    // turns a game writes and the points it holds are left, since a limp
+    // hand holds nothing; what it writes of a joint's scale and tint is not.
+    void Hold(const std::vector<RigNodePose>& pose);
+    bool IsHeld() const { return isHeld; }
+
     // Where the object is drawn: the matrix its mesh is placed by, through
     // which a reach's numbers are carried from the world into the mesh's
     // space (D6). Posed again when it moved while a reach is held; an object
@@ -266,6 +275,10 @@ private:
     int clipIndex = -1;
     float seconds = 0.0f;
     bool isFinished = false;
+
+    // The pose given from outside (Hold), while it is what is shown.
+    bool isHeld = false;
+    std::vector<RigNodePose> held;
 
     // The fade: from another clip, still playing, or from a pose held as it
     // was when a fade was cut short by another. fadeSeconds 0 is none.

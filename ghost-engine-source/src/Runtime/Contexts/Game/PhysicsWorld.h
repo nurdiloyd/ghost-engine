@@ -456,6 +456,85 @@ public:
     bool ReadVehicle(VehicleId vehicle, std::vector<WheelState>& outWheels, float& outSpeed,
                      float* outSideSpeed = nullptr) const;
 
+    // A figure gone limp (Ragdoll.h): a capsule for each of its limbs, held to
+    // the limb above it at its joint, by a ball or a hinge that turns no
+    // further than it is told. Every limb is a dynamic body of this world's,
+    // numbered with the rest, and met, asked for and told of as they are, all
+    // under the figure's one owner. Among themselves the limbs meet, but for
+    // two that are joined or were in each other as the figure was made, and
+    // tell of no touch.
+    //
+    // It is no match for what weighs more than the whole of it: such a body
+    // meets it as if nothing could move it, and a vehicle's wheel finds no
+    // ground in it. So whatever runs into a figure, or over one, is not
+    // slowed, turned or lifted by it.
+    struct LimbPlace
+    {
+        glm::vec3 position = glm::vec3(0.0f);
+        glm::quat rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+
+        bool operator==(const LimbPlace& other) const
+        {
+            return position == other.position && rotation == other.rotation;
+        }
+    };
+    struct Ragdoll
+    {
+        struct Limb
+        {
+            // The limb above it, one before it in the list; -1 for the first.
+            int above = -1;
+            // Its body's frame is its joint's: where that is, how it is
+            // turned.
+            LimbPlace place;
+            // The middles of its capsule's two round ends in that frame, one
+            // point for a ball.
+            glm::vec3 begin = glm::vec3(0.0f);
+            glm::vec3 end = glm::vec3(0.0f);
+            float radius = 0.05f;
+            float mass = 5.0f;
+            // How it turns on the limb above, each way told in the frame of
+            // the one it is of. A ball: the middle of its cone in the limb
+            // above and its own bone, and what is aside of each, which has
+            // no twist between them. A hinge: what it turns about, and the
+            // two ways that are one when it is straight.
+            bool isHinge = false;
+            glm::vec3 axisInAbove = glm::vec3(0.0f, 1.0f, 0.0f);
+            glm::vec3 axisInLimb = glm::vec3(0.0f, 1.0f, 0.0f);
+            glm::vec3 zeroInAbove = glm::vec3(1.0f, 0.0f, 0.0f);
+            glm::vec3 zeroInLimb = glm::vec3(1.0f, 0.0f, 0.0f);
+            float foreAndAftRadians = 0.8f;
+            float asideRadians = 0.8f;
+            float twistRadians = 0.5f;
+            float bendRadians = 2.2f;
+            // Newton metres it is held by against turning.
+            float stiffness = 0.0f;
+        };
+        std::vector<Limb> limbs;
+        // How the whole of it sets out: a velocity, and turning about its
+        // middle.
+        glm::vec3 velocity = glm::vec3(0.0f);
+        glm::vec3 angularVelocity = glm::vec3(0.0f);
+        float friction = 0.9f;
+        float restitution = 0.05f;
+        float linearDamping = 0.05f;
+        float angularDamping = 0.35f;
+        int layer = 0;
+        std::uint64_t owner = 0;
+    };
+    using RagdollId = std::uint64_t;
+    // 0, with a line in the log, for no limbs, a limb above that is not
+    // before it, or a full world.
+    RagdollId AddRagdoll(const Ragdoll& ragdoll);
+    void RemoveRagdoll(RagdollId ragdoll);
+    // Every limb's velocity changed by this much at once, the whole of it
+    // pushed as one and turned by nothing.
+    void PushRagdoll(RagdollId ragdoll, const glm::vec3& velocity);
+    // Every limb as it is, in their order; and how low the figure reaches,
+    // when asked. False for no such ragdoll.
+    struct State;
+    bool ReadRagdoll(RagdollId ragdoll, std::vector<State>& outLimbs, float* outLowest = nullptr) const;
+
     // Called once the first bodies of a scene are in: the tree they are
     // looked up in is built whole, which a tree grown a body at a time is not.
     void FinishFilling();
@@ -596,7 +675,9 @@ namespace PhysicsRuntime
     // its own with no scene, stepped `steps` times: each step's microseconds
     // as median, p95, max and mean, how many bodies are awake after, and the
     // world's hash; and a lone box falling for 120 steps against the discrete
-    // parabola, in millimetres. What says the library runs here before any
+    // parabola, in millimetres; and a limp figure run into by a heavy body
+    // (`figure`): when it lies still, how far its joints came apart and what
+    // the body lost of its speed. What says the library runs here before any
     // scene steps on it (jolt-physics.md M0). With `keepPile` the pile's
     // world is left standing, for the debug drawing to show, until the next
     // self-test or Shutdown; without, the one kept before is dropped.

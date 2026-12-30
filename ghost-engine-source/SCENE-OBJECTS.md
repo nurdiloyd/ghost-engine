@@ -677,6 +677,20 @@ behaviour's through `entity.animator->reaches` and `->writes`; `reach_joint`,
 `write_joint` and `clear_joints` are their commands, `read_animator` lists them,
 and `game.render.animation` counts them.
 
+A figure goes limp by handle too (`Ragdoll.h`): `SceneService::StartRagdoll`
+takes a `RagdollSpec`, the figure's limbs by its rig's joints (each a capsule
+along its bone, its weight, and a ball or a hinge on the limb above with how far
+it turns, in the mesh's own metres and axes at rest), and a `RagdollThrow`, how
+it sets out; from the pose it is drawn in, each limb is then a body of the
+physics world's and the figure is drawn as they lie. They are met on the spec's
+layer, named by a cast and a touch as the figure, and no match for what weighs
+more than all of them: a vehicle that runs into a limp figure, or over it, is
+neither slowed nor lifted. `ReadRagdoll` says where its root is, how fast it goes
+and whether it still moves, `PushRagdoll` changes its speed, and `StopRagdoll`
+takes the bodies away and leaves it in the pose it lay in, which the next
+`PlayClip` crosses over from: put the object where it gets up, stop it, play the
+clip. The run's world only; `physics_selftest` throws one.
+
 ## Pictures a game makes
 
 A game that works a picture out itself while it runs (a map, a graph, a film
