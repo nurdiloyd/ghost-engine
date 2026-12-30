@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -12,7 +13,7 @@
 // a player outside a store, IsThere is false and nothing is opened.
 //
 // One room at a time, hosted or joined. A message is whole, and arrives once
-// and in the order it was sent. Nothing here waits: what is asked for happens
+// and in the order it was sent, but for one sent loosely. Nothing here waits: what is asked for happens
 // over the next frames, and Poll says how it went. Main thread only.
 namespace StoreRooms
 {
@@ -55,6 +56,7 @@ namespace StoreRooms
         virtual void Join(std::uint64_t room) = 0;
         virtual void Leave() = 0;
         virtual void Send(int peer, const std::string& bytes) = 0;
+        virtual void SendLoose(int peer, const std::string& bytes) = 0;
         virtual void Drop(int peer) = 0;
         virtual int PeerCount() = 0;
         virtual void Poll(std::vector<Event>& outEvents) = 0;
@@ -91,6 +93,11 @@ namespace StoreRooms
     // line is there; and a peer let go of.
     void Send(int peer, const std::string& bytes);
     void Drop(int peer);
+    // One that is no use late, a piece of a voice: sent at once or not at all,
+    // past whatever else waits, so it may never arrive, or after one sent later.
+    // It comes as a Message, and is at most MostLooseBytes.
+    constexpr std::size_t MostLooseBytes = 1000;
+    void SendLoose(int peer, const std::string& bytes);
     // How many peers are on the line or on their way onto it.
     int PeerCount();
     // What happened since the last call, in order, added to `outEvents`.

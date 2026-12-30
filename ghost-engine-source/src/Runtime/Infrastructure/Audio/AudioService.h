@@ -18,8 +18,12 @@ enum class AudioBus
     Effects,
     Music,
     Interface,
+    // The players' own, off a line (VoiceService).
+    Voices,
     Count
 };
+
+class AudioStream;
 
 // The process's one audio device, on miniaudio's engine (sands-engine.md E8).
 //
@@ -128,6 +132,11 @@ public:
     // Music read from a file as it plays, looped, on the music bus.
     SoundHandle StartMusic(const std::string& path, float volume = 1.0f);
 
+    // A sound made as it is heard (AudioStream), until it is stopped: a
+    // friend's voice off a line. Kept here while it plays, and read on the
+    // audio thread; placed, turned up and stopped as a loop is.
+    SoundHandle StartStream(std::shared_ptr<AudioStream> stream, AudioBus bus, float volume = 1.0f);
+
     // Every sound, loops and music included.
     void StopAll();
 
@@ -195,6 +204,8 @@ private:
     Voice* StartVoice(ClipId clip, AudioBus bus, float volume, float pitch, bool isLooping, bool isKept);
     SoundHandle HandleOf(const Voice& voice) const;
     void FreeVoice(Voice& voice);
+    // What every kept sound on the mixer begins as.
+    void SetUpVoice(Voice& voice, float volume, float pitch);
 
     // Once a few seconds: a device that stopped is started again, one that is
     // gone is looked for, and one that has come is opened.
@@ -215,7 +226,7 @@ private:
     // A deque, not a vector: the audio thread reads these buffers and a vector
     // would move them all on its next growth.
     std::deque<Clip> clips;
-    float busVolumes[static_cast<int>(AudioBus::Count)] = {1.0f, 1.0f, 1.0f};
+    float busVolumes[static_cast<int>(AudioBus::Count)] = {1.0f, 1.0f, 1.0f, 1.0f};
     float masterVolume = 1.0f;
     Meter meter;
     bool isRunning = false;

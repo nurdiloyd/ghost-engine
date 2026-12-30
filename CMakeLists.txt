@@ -209,6 +209,58 @@ if(WIN32)
     target_compile_options(Jolt PRIVATE $<$<CONFIG:Release>:/Z7>)
 endif()
 
+# Opus - the codec a voice goes over a room's line in (VoiceService), by its
+# own CMake as a static library the runtime links and nothing else names. The
+# release's archive, by the hash its authors publish. Its neural parts (DRED,
+# OSCE) stay off, as they are by default. Fetched before RNNoise, which has
+# files of the same names and none of the same functions.
+set(OPUS_INSTALL_PKG_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+set(OPUS_INSTALL_CMAKE_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+    opus
+    URL      "https://github.com/xiph/opus/releases/download/v1.5.2/opus-1.5.2.tar.gz"
+    URL_HASH SHA256=65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1
+)
+FetchContent_MakeAvailable(opus)
+
+# RNNoise - takes what is not a voice out of a microphone's sound, and says
+# how surely there is one in it (VoiceCleaner). Its release has no CMake: the
+# library's own sources are listed here, for the AVX2 every processor that
+# runs Jolt's build has, so its choosing between instruction sets as it runs
+# is left out.
+FetchContent_Declare(
+    rnnoise
+    URL      "https://github.com/xiph/rnnoise/releases/download/v0.2/rnnoise-0.2.tar.gz"
+    URL_HASH SHA256=90fce4b00b9ff24c08dbfe31b82ffd43bae383d85c5535676d28b0a2b11c0d37
+)
+FetchContent_MakeAvailable(rnnoise)
+add_library(rnnoise STATIC
+    "${rnnoise_SOURCE_DIR}/src/denoise.c"
+    "${rnnoise_SOURCE_DIR}/src/rnn.c"
+    "${rnnoise_SOURCE_DIR}/src/pitch.c"
+    "${rnnoise_SOURCE_DIR}/src/kiss_fft.c"
+    "${rnnoise_SOURCE_DIR}/src/celt_lpc.c"
+    "${rnnoise_SOURCE_DIR}/src/nnet.c"
+    "${rnnoise_SOURCE_DIR}/src/nnet_default.c"
+    "${rnnoise_SOURCE_DIR}/src/parse_lpcnet_weights.c"
+    "${rnnoise_SOURCE_DIR}/src/rnnoise_data.c"
+    "${rnnoise_SOURCE_DIR}/src/rnnoise_tables.c"
+)
+target_include_directories(rnnoise PUBLIC "${rnnoise_SOURCE_DIR}/include" PRIVATE "${rnnoise_SOURCE_DIR}/src")
+target_compile_definitions(rnnoise PRIVATE _USE_MATH_DEFINES)
+if(MSVC AND NOT CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64|aarch64")
+    target_compile_options(rnnoise PRIVATE /arch:AVX2)
+endif()
+# Optimised in a Debug tree too, as Jolt is: a voice is worked on a hundred
+# times a second.
+foreach(voice_library opus rnnoise)
+    if(MSVC)
+        target_compile_options(${voice_library} PRIVATE $<$<CONFIG:Release>:/Z7>)
+    else()
+        target_compile_options(${voice_library} PRIVATE $<$<CONFIG:Debug>:-O2>)
+    endif()
+endforeach()
+
 # Sparkle - the editor's updater on macOS (auto-update.md). The release's
 # archive as it is, pinned by its hash: the framework the editor links and
 # carries, and the tools that sign an update (bin/sign_update) and make the

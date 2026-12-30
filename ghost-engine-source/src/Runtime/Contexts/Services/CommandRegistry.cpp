@@ -565,7 +565,7 @@ void CommandRegistry::Bind()
     CommandSpec setAudioVolume;
     setAudioVolume.name = "set_audio_volume";
     setAudioVolume.description =
-        "Set the mixer's volumes, 0 to 1: `master`, and a bus's (`effects`, `music`, `interface`), as a game's "
+        "Set the mixer's volumes, 0 to 1: `master`, and a bus's (`effects`, `music`, `interface`, `voices`), as a game's "
         "settings menu does; what is left out stays. For an agent that must make sound while the user is near, "
         "a low master keeps get_state's audio peak and RMS measurable. Answers with get_state's audio.";
     setAudioVolume.category = "state";
@@ -575,7 +575,8 @@ void CommandRegistry::Bind()
          {{"master", {{"type", "number"}, {"minimum", 0}, {"maximum", 1}}},
           {"effects", {{"type", "number"}, {"minimum", 0}, {"maximum", 1}}},
           {"music", {{"type", "number"}, {"minimum", 0}, {"maximum", 1}}},
-          {"interface", {{"type", "number"}, {"minimum", 0}, {"maximum", 1}}}}}};
+          {"interface", {{"type", "number"}, {"minimum", 0}, {"maximum", 1}}},
+          {"voices", {{"type", "number"}, {"minimum", 0}, {"maximum", 1}}}}}};
     Register(setAudioVolume, [this](const nlohmann::json& args, CommandReply reply)
     {
         AudioService* audio = Contexts::Get<AudioService>();
