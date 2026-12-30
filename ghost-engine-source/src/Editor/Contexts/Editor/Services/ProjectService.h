@@ -102,10 +102,9 @@ public:
     std::string ActiveProjectDirectory();
     // The active project's id, as its manifest names it; empty with none.
     std::string ActiveProjectId();
-    // Where the editor's Play keeps the active project's saves (E7, E7a):
-    // Constants::GameSavesDir by its manifest's title, the folder its
-    // development exports share ("<name>-dev"), or by its id in an editor
-    // that keeps its saves apart; empty with no project.
+    // Where the editor's Play keeps the active project's saves (E7):
+    // Constants::GameSavesDir by its id, a folder of this editor's own that no
+    // export shares; empty with no project.
     std::string ActiveGameSavesDirectory();
 
     // Where a project's module is, as a path GameLoader can open, for a project

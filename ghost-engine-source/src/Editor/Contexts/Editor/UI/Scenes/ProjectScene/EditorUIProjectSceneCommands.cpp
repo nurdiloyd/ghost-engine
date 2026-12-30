@@ -1556,11 +1556,9 @@ void EditorUIProjectScene::RegisterCommands()
     CommandSpec clearGameSaves;
     clearGameSaves.name = "clear_game_saves";
     clearGameSaves.description = "Delete every file the open project's game has saved during the editor's Plays "
-                                 "(sands-engine.md E7, E7a): the saves/ of its development data folder, "
-                                 "~/Library/Application Support/<title>-dev/ (%LOCALAPPDATA% on Windows), which its "
-                                 "dev exports share, so theirs go too; in an editor started with "
-                                 "GHOST_DATA_DIR or built from a git worktree, its own folder beside the editor's "
-                                 "data, by the project's id. Plays otherwise keep them from one to the next. A game "
+                                 "(sands-engine.md E7): the folder beside this editor's own data named by the "
+                                 "project's id, work/game-saves/<id>, which no export shares, so an export's saves "
+                                 "stay. Plays otherwise keep them from one to the next. A game "
                                  "that is running writes again at its next save. Answers the folder and how many "
                                  "files went.";
     clearGameSaves.category = "project";

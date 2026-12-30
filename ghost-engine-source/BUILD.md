@@ -889,7 +889,7 @@ the running executable, so no path is ever compiled in:
   `theme.json`, `logs/` (`engine_execution.log`, and
   `engine_execution-<pid>.log` for each other editor sharing the folder), `module-cache/`, `agent-port`, `tabs/`
   (the window's tabs: one record each, the shell's `shell.json` and `window.json`), `game-saves/`
-  (only in a worktree's build or one started with `GHOST_DATA_DIR`), `export-runs/`, `requests/`, `screenshots/`; `Constants::WorkDir()`). The first
+  (its Play's saves, a folder a project), `export-runs/`, `requests/`, `screenshots/`; `Constants::WorkDir()`). The first
   editor that opens a workspace from before moves its `debug-data/` up into it
   and rewrites the project list's paths that named it. The name decides, not the location: a release
   bundle may sit anywhere.
@@ -898,10 +898,10 @@ the running executable, so no path is ever compiled in:
 - **A shipped game's player** — a folder named for the game's title in lower
   case with dashes for spaces, `~/Library/Application Support/desert-sweepers/`
   (`%LOCALAPPDATA%\desert-sweepers`), holding its `saves/` and `logs/`; a dev export's has `-dev` after it,
-  `desert-sweepers-dev`, whose `saves/` the editor's Play keeps the project's
-  saves in too (except in a worktree's build or one started with
-  `GHOST_DATA_DIR`, which keeps them in `work/game-saves/<project id>/`). A
-  player never uses the workspace, even one named ` - Dev` that sits in it.
+  `desert-sweepers-dev`. The saves of a game that names a Steam app are one
+  folder further in, the account's that plays (`saves/<AccountID>`), and the
+  editor's Play keeps the project's in its own `work/game-saves/<project id>/`,
+  which no export shares. A player never uses the workspace, even one named ` - Dev` that sits in it.
 
 Two consequences worth remembering: an export starts with an empty project list,
 and nothing is written inside the bundle — a signed bundle is read only,

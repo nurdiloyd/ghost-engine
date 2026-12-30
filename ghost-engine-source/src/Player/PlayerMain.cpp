@@ -293,14 +293,12 @@ namespace
     }
 
     // Where this player's game keeps its saves: saves/ in its data folder, and
-    // of a game sold on Steam the folder there of the account that plays
-    // (AccountSaves). A development player keeps to saves/ itself, which the
-    // editor's Play shares with it (E7a).
-    std::string PlayerSaves(uint32_t steamAppId, bool isDevelopmentExport)
+    // of a game that names its Steam app the folder there of the account that
+    // plays (AccountSaves).
+    std::string PlayerSaves(uint32_t steamAppId)
     {
         const std::string saves = Constants::PlayerSavesDir();
-        return (steamAppId != 0 && !isDevelopmentExport) ? AccountSaves::Folder(saves, SteamPlatform::AccountId())
-                                                         : saves;
+        return steamAppId != 0 ? AccountSaves::Folder(saves, SteamPlatform::AccountId()) : saves;
     }
 
     // The whole window, at whatever aspect it is (sands-engine.md D12): a
@@ -948,9 +946,8 @@ int main()
     // (sands-engine.md E7): its title, read from the manifest it carries,
     // before anything, the log first, asks where that is — "desert-sweepers"
     // for a prod export, and for a dev one, whose manifest says so,
-    // "desert-sweepers-dev", the folder the editor's Play keeps the project's
-    // saves in (E7a). A player with the agent server is a dev one, marked or
-    // not: a Mac's Debug editor's own.
+    // "desert-sweepers-dev" (E7a). A player with the agent server is a dev one,
+    // marked or not: a Mac's Debug editor's own.
     // The title is empty where the manifest names none, which names the
     // folder "ghost-engine-game".
     nlohmann::json manifest = BundledManifest();
@@ -1202,7 +1199,7 @@ int main()
         Contexts::DeactivateContexts();
         return 1;
     }
-    gameHost->Activate(std::move(createdGame), PlayerProjectDirectory(), PlayerSaves(steamAppId, isDevelopmentExport));
+    gameHost->Activate(std::move(createdGame), PlayerProjectDirectory(), PlayerSaves(steamAppId));
 
     // The host opens in the Scene view because that is what an editor wants.
     // There is no editor here and no toggle to leave it with, so the player says

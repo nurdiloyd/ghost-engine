@@ -758,14 +758,8 @@ std::string ProjectService::ActiveProjectId()
 
 std::string ProjectService::ActiveGameSavesDirectory()
 {
-    std::string id;
-    std::string title;
-    {
-        std::lock_guard<std::mutex> lock(projectMutex);
-        id = activeProjectId;
-        title = activeProjectTitle;
-    }
-    return id.empty() ? std::string() : Constants::GameSavesDir(id, title);
+    const std::string id = ActiveProjectId();
+    return id.empty() ? std::string() : Constants::GameSavesDir(id);
 }
 
 void ProjectService::StashActiveProjectLocked()
