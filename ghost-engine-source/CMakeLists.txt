@@ -208,6 +208,8 @@ function(ghost_configure_runtime target)
     # headers and its definitions reach the runtime's own sources and no game
     # module's (jolt-physics.md D4).
     target_link_libraries(${target} PRIVATE Jolt)
+    # The voice's codec and its cleaning (VoiceService), as private.
+    target_link_libraries(${target} PRIVATE opus rnnoise)
 
     # The agent protocol: a loopback server with no authentication at all, so it is
     # in editors and the dev exports that ask for it and in no game that ships (drive-exports.md
@@ -906,6 +908,8 @@ if(GHOST_WINDOWS_KIT_WANTED AND GHOST_WINDOWS_TOOLS_FOUND AND NOT GHOST_WINDOWS_
             "-DFETCHCONTENT_SOURCE_DIR_MINIAUDIO=${miniaudio_SOURCE_DIR}"
             "-DFETCHCONTENT_SOURCE_DIR_STBDXT=${stbdxt_SOURCE_DIR}"
             "-DFETCHCONTENT_SOURCE_DIR_JOLT=${jolt_SOURCE_DIR}"
+            "-DFETCHCONTENT_SOURCE_DIR_OPUS=${opus_SOURCE_DIR}"
+            "-DFETCHCONTENT_SOURCE_DIR_RNNOISE=${rnnoise_SOURCE_DIR}"
         BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --target GhostPlayer --parallel ${GHOST_HOST_CORES}
         BUILD_ALWAYS TRUE
         INSTALL_COMMAND ""

@@ -101,7 +101,7 @@ Read it before changing a service, the frame or how a project is stored.
 ## Threading contract (hard rules)
 
 Long-form comments: SceneSpec.h, SceneService.h, SceneRenderer.h, Input.h,
-AgentServer.h, PhysicsWorld.h, AudioService.h, PathTracer.h.
+AgentServer.h, PhysicsWorld.h, AudioService.h, VoiceService.h, PathTracer.h.
 
 - MAIN THREAD ONLY: the EnTT registry, behaviour modules and their instances,
   every OpenGL call, every Metal object of the path tracer, every call into a
@@ -114,6 +114,8 @@ AgentServer.h, PhysicsWorld.h, AudioService.h, PathTracer.h.
 - Workers (`MeshReader`, `TextureDecoder`, `AtmosphereBuilder`, `FrameCapture`,
   `ProjectBuilder`) touch only what they are handed, give results back under
   their mutex, and never call GL.
+- The audio thread runs `AudioStream::Read` (a friend's voice is decoded there):
+  nothing in one waits, allocates or logs.
 - A worker never logs: it queues lines its `Update` logs on the main thread. Every
   thread is joinable and joined in its owner's `Shutdown`. Never `detach()`.
 - Jolt's contact callbacks run on Jolt's threads with every body locked: they read

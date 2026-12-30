@@ -87,6 +87,8 @@ static_assert(shapes::StateConnected == k_ESteamNetworkingConnectionState_Connec
 static_assert(shapes::StateClosedByPeer == k_ESteamNetworkingConnectionState_ClosedByPeer);
 static_assert(shapes::StateProblemHere == k_ESteamNetworkingConnectionState_ProblemDetectedLocally);
 static_assert(shapes::SendReliableAtOnce == k_nSteamNetworkingSend_ReliableNoNagle);
+static_assert(shapes::SendReliable == k_nSteamNetworkingSend_Reliable);
+static_assert(shapes::SendUnreliableNoDelay == k_nSteamNetworkingSend_UnreliableNoDelay);
 static_assert(shapes::EndedByTheGame == k_ESteamNetConnectionEnd_App_Generic);
 static_assert(shapes::ConfigSendBufferSize == k_ESteamNetworkingConfig_SendBufferSize);
 static_assert(shapes::ConfigSendRateMin == k_ESteamNetworkingConfig_SendRateMin);

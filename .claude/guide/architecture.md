@@ -11,7 +11,7 @@ what this file says, change it here, in the same commit.
   own through `Contexts::AppServices()` between CreateContexts and
   ActivateContexts, which is how the editor keeps its services out of the runtime.
 - Services inherit `IContextUnit` (`Bind/Update/Shutdown`). Runtime: Log, Window,
-  Time, Platform, Audio, CommandRegistry, RayTracingService, AgentServer
+  Time, Platform, Audio, CommandRegistry, Voice, RayTracingService, AgentServer
   (AppContext.cpp); editor: UI, Project, AI,
   ProjectBuilder, ExportRunner (run_export), Update (Sparkle) (ApplicationContextController.cpp). Game: GameHost,
   AssetService (GameContext.cpp); a SceneGame owns its SceneService and SceneRenderer.

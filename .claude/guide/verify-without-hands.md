@@ -358,6 +358,12 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   AVFoundation on macOS. While it records, a red frame and "REC m:ss" are
   drawn round what is recorded, in no video and in `/screenshot?overlay=1`
   only. For frames that repeat exactly, `capture_frames`.
+- A VOICE CHAT is tried with nobody speaking: `voice_selftest {"speech": <wav>,
+  "other": <wav>}` takes speech through the cleaning, bad lines and the receiver
+  and answers in numbers; `voice_try {"path": <wav>}`, or `GHOST_MICROPHONE` from
+  the start, puts a file in the microphone's place, so the computer's own is not
+  opened; `get_state`'s `voice` is the microphone. Two players in one room:
+  `tools/steam-stand-in/`, `GHOST_STAND_IN_LOSS` for a line that loses some.
 - `./ghost-engine-source/pixels-debug.py sample X,Y ... | line A B | find RRGGBB | diff A.png B.png [--crop X,Y,W,H] | stats A B`
   reads colours off that screenshot (or `--file` a saved one), in screenshot pixels. A
   rendering change is accepted on these numbers, not on a look: "the ground under the

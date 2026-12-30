@@ -72,6 +72,14 @@ void StoreRooms::Send(int peer, const std::string& bytes)
     }
 }
 
+void StoreRooms::SendLoose(int peer, const std::string& bytes)
+{
+    if (g_platform != nullptr && bytes.size() <= MostLooseBytes)
+    {
+        g_platform->SendLoose(peer, bytes);
+    }
+}
+
 void StoreRooms::Drop(int peer)
 {
     if (g_platform != nullptr)

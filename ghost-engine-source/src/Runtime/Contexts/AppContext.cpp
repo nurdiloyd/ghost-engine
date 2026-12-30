@@ -9,6 +9,7 @@
 #include "Contexts/Services/TimeService.h"
 #include "Contexts/Services/WindowService.h"
 #include "Infrastructure/Audio/AudioService.h"
+#include "Infrastructure/Voice/VoiceService.h"
 
 AppContext::AppContext()
 {
@@ -27,6 +28,9 @@ AppContext::AppContext()
     // the agent server, which runs them, and empty until whoever is running
     // registers its own (editor-commands.md).
     contextLocator.AddService<CommandRegistry>();
+    // The players' voices: after the registry, which its commands go into, and
+    // so shut down before the mixer that plays them.
+    contextLocator.AddService<VoiceService>();
     // The GPU's ray tracing, for a scene that asks to be path traced: here
     // rather than in a game, so the device outlives every reload. After the
     // registry, which its state section goes into.
