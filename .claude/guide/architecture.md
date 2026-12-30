@@ -351,20 +351,15 @@ what this file says, change it here, in the same commit.
   through and the pointer navigation that drives it, and hands all of it to the
   running game as a `GameFrame` — for its step as well as its draw.
 - Saves: what a player does is never the project. GameHost hands a game a folder
-  for its saves just before Load (`IGame::UseSaveDirectory`):
-  a player's `saves/` in its own data folder (of a game sold on Steam, a
-  shipping player's is one further in, `saves/<AccountID>`, so two people of one
-  computer keep their own and neither's Steam Cloud takes the other's:
-  `src/Player/AccountSaves.h`; the first account takes what lay in `saves/`),
-  and the editor's Play the
-  `saves/` of the folder the project's dev exports keep their data
-  in, `<title>-dev` as above (`Constants::GameSavesDir`, E7a), so a game
-  played in the editor goes on in a dev export and back, kept from
-  Play to Play until `clear_game_saves` (which empties it for both). An
-  editor started with `GHOST_DATA_DIR` or built from a git worktree keeps
-  them apart instead, in `work/game-saves/<project id>/`
-  (`Constants::KeepsGameSavesApart`), so another session's Play never
-  touches the developer's; `Infrastructure/SaveFiles.h` writes there atomically, read
+  for its saves just before Load (`IGame::UseSaveDirectory`). A player's is
+  `saves/` in its own data folder, and of a game that names a Steam app one
+  further in, `saves/<AccountID>`, so two people of one computer keep their own
+  and neither's Steam Cloud takes the other's (`src/Player/AccountSaves.h`; the
+  first account takes what lay in `saves/`), a dev export's in `<title>-dev` as
+  a prod one's in `<title>`. The editor's Play keeps a project's in the editor's
+  own data, `work/game-saves/<project id>/` (`Constants::GameSavesDir`), from
+  Play to Play until `clear_game_saves`; no export and no other session's editor
+  shares it. `Infrastructure/SaveFiles.h` writes there atomically, read
   back, with rolling backups, and reads back the newest whole copy.
 - Persistence: a project is a DIRECTORY holding `project.json` (the manifest: id,
   title, the `module` that runs it, as a stem (`game`; `.dylib` or `.dll` is the

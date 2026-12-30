@@ -232,7 +232,7 @@ public:
 
     // What the editor writes for itself beside the user's own files — its
     // log, its builds, the theme, the project list, its agent
-    // port, the saves of a Play that keeps them apart (KeepsGameSavesApart),
+    // port, the saves of its Play (GameSavesDir),
     // the requests it hands curl, run_export's folders and the scripts'
     // screenshots — so that the top of UserDataDir holds only the projects
     // New Project made.
@@ -314,11 +314,9 @@ public:
     // folder of its own named for it (sands-engine.md E7, D13): the player
     // names it from its manifest's title before anything asks for
     // UserDataDir, and a call after that changes nothing. A dev export's
-    // (ExportKindKey, whichever runtime it carries) is the one the editor's
-    // Play keeps the project's saves in, "<name>-dev" (E7a, D18), so it goes
-    // on from the game the developer played and never touches a player's
-    // saves; a prod one's is "<name>". The editor never calls it and keeps
-    // "Ghost Engine".
+    // (ExportKindKey, whichever runtime it carries) is "<name>-dev" (E7a,
+    // D18), so it never touches a player's saves; a prod one's is "<name>".
+    // The editor never calls it and keeps "Ghost Engine".
     static void UseGameDataFolder(const std::string& title, bool isDevelopment)
     {
         GameDataFolderName() = GameFolderName(title, isDevelopment);
@@ -369,53 +367,16 @@ public:
         return legal.empty() ? std::string("Ghost Engine Game") : legal;
     }
 
-    // Where the editor's Play keeps a project's saves (E7, D15, E7a, D18): the
-    // saves/ of the folder the project's development exports keep their data
-    // in, "<name>-dev" by its title, so a game played in the editor goes on in
-    // a development export and back, never in the project, and kept from one
-    // Play to the next until clear_game_saves. An editor that keeps its saves
-    // apart (KeepsGameSavesApart) keeps them beside its own data, by the
-    // project's id, as every editor did before (D14). UTF-8, as GameHost reads
-    // it. The first time, the saves its Play kept beside its data are moved
-    // there (MoveFormerGameSaves).
-    static std::string GameSavesDir(const std::string& projectId, const std::string& title)
+    // Where the editor's Play keeps a project's saves: beside the editor's own
+    // data, by the project's id (D14), never in the project, and kept from one
+    // Play to the next until clear_game_saves. No game exported from the
+    // project shares it (the user's word, 2026-12-30; until then its
+    // development exports did, E7a): what the developer tries in the editor
+    // and the world they play in an export are each their own. UTF-8, as
+    // GameHost reads it.
+    static std::string GameSavesDir(const std::string& projectId)
     {
-        std::filesystem::path formerDirectory = FormerGameSavesDir(projectId);
-        if (KeepsGameSavesApart())
-        {
-            return formerDirectory.u8string();
-        }
-
-        std::filesystem::path savesDirectory = ApplicationSupportDirectory(GameFolderName(title, true)) / "saves";
-        MoveFormerGameSaves(formerDirectory, savesDirectory);
-        return savesDirectory.u8string();
-    }
-
-    // Whether this editor keeps its games' saves beside its own data rather
-    // than in the folders its projects' development exports share (E7a): one
-    // started with a data folder of its own (GHOST_DATA_DIR: an editor window
-    // of an agent's, dev.py open), and the development build of a git
-    // worktree, which another session drives, so neither reads nor clears the
-    // saves the developer plays.
-    static bool KeepsGameSavesApart()
-    {
-        if (IsDataDirectoryGiven())
-        {
-            return true;
-        }
-
-        std::filesystem::path bundlePath = BundlePath();
-        if (bundlePath.empty() || !IsDevelopmentBundle(bundlePath))
-        {
-            return false;
-        }
-
-        // A worktree's checkout has a .git FILE that names the repository's;
-        // the main checkout has the folder itself.
-        std::filesystem::path checkoutDirectory = DevelopmentCheckoutDirectory(bundlePath);
-        std::error_code checkError;
-        return !checkoutDirectory.empty() &&
-               std::filesystem::is_regular_file(checkoutDirectory / ".git", checkError);
+        return (std::filesystem::path(WorkDir()) / "game-saves" / LegalFolderName(projectId)).u8string();
     }
 
     // Whether whoever started this process gave it a data folder of its own
@@ -426,7 +387,8 @@ public:
         return givenDirectory != nullptr && givenDirectory[0] != '\0';
     }
 
-    // Where a player keeps its game's saves: its own data folder's saves/.
+    // Where a player keeps its game's saves: its own data folder's saves/, or
+    // in there the folder of the Steam account that plays (AccountSaves).
     static std::string PlayerSavesDir()
     {
         return UserDataDir() + "/saves";
@@ -575,23 +537,6 @@ private:
         }
 
         return FindWorkspaceDirectory(bundlePath.parent_path());
-    }
-
-    // The checkout the development build was built in, the folder its
-    // workspace is in, whether the workspace is there or not: a Windows
-    // build lies in the checkout's archive/releases and keeps its data
-    // elsewhere, so a fresh worktree has no workspace. Empty when neither
-    // the build's resources nor the folders above the bundle name one.
-    static std::filesystem::path DevelopmentCheckoutDirectory(const std::filesystem::path& bundlePath)
-    {
-        std::filesystem::path checkoutDirectory = NamedWorkspaceDirectory().parent_path();
-        std::error_code directoryError;
-        if (!checkoutDirectory.empty() && std::filesystem::is_directory(checkoutDirectory, directoryError))
-        {
-            return checkoutDirectory;
-        }
-
-        return FindWorkspaceDirectory(bundlePath.parent_path()).parent_path();
     }
 
     // The workspace the build wrote into the bundle's resources
@@ -863,39 +808,6 @@ private:
                 std::error_code renameError;
                 std::filesystem::rename(oldPath, newPath, renameError);
             }
-        }
-    }
-
-    // Where every editor's Play kept a project's saves before E7a, and where
-    // one that keeps them apart still does: beside its own data, by the
-    // project's id (D14).
-    static std::filesystem::path FormerGameSavesDir(const std::string& projectId)
-    {
-        return std::filesystem::path(WorkDir()) / "game-saves" / LegalFolderName(projectId);
-    }
-
-    // The saves an editor's Play kept beside its data, moved once into the
-    // folder its Play keeps them in now, while that has none; copied where
-    // they cannot be moved (another volume), the old ones then left as they
-    // were.
-    static void MoveFormerGameSaves(const std::filesystem::path& formerDirectory,
-                                    const std::filesystem::path& savesDirectory)
-    {
-        std::error_code checkError;
-        if (std::filesystem::exists(savesDirectory, checkError) ||
-            !std::filesystem::is_directory(formerDirectory, checkError))
-        {
-            return;
-        }
-
-        std::error_code moveError;
-        std::filesystem::create_directories(savesDirectory.parent_path(), moveError);
-        std::filesystem::rename(formerDirectory, savesDirectory, moveError);
-        if (moveError)
-        {
-            std::error_code copyError;
-            std::filesystem::copy(formerDirectory, savesDirectory, std::filesystem::copy_options::recursive,
-                                  copyError);
         }
     }
 

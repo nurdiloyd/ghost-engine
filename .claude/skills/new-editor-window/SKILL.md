@@ -50,10 +50,9 @@ python ghost-engine-source/dev.py open [<name>] [--project <directory>]
 ## What a window is and is not
 
 - **Its own:** log (`editors/<name>/work/logs/`), project list, module cache,
-  trust, theme and Play's saves (`work/game-saves/<project>/` under it, since
-  `GHOST_DATA_DIR` keeps them apart, `Constants::KeepsGameSavesApart`). So Play
-  there never touches the saves the master editor's Play keeps, which are the
-  developer's in `~/Library/Application Support/<title>-dev/saves/`.
+  trust, theme and Play's saves (`work/game-saves/<project>/` under it,
+  `Constants::GameSavesDir`). So Play there never touches the saves the master
+  editor's Play keeps, nor an export's.
 - **A worktree's project:** the editor names a project by its folder
   (`LocalDataService::LoadProject`), not by its manifest's `id`, which keeps
   its saves apart from the main checkout's, and writes the manifest's own
