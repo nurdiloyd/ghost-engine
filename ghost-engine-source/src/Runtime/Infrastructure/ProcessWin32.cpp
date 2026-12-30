@@ -463,6 +463,12 @@ void ProcessPlatform::Stop(Running& running)
     }
 }
 
+void ProcessPlatform::WaitForExit(Running& running)
+{
+    // The open handle is what keeps the id from being given again.
+    WaitForSingleObject(running.process, INFINITE);
+}
+
 int ProcessPlatform::Finish(Running* running)
 {
     WaitForSingleObject(running->process, INFINITE);

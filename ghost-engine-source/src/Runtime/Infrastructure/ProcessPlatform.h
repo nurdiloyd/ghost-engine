@@ -24,6 +24,10 @@ namespace ProcessPlatform
     // Ends the program, and on Windows every process it started.
     void Stop(Running& running);
 
+    // Waits for the program to exit and keeps what tracks it, its id with it:
+    // the system gives that id to no other program until Finish.
+    void WaitForExit(Running& running);
+
     // Waits for the program to exit and frees what tracked it. The exit code,
     // or -1 when it did not exit on its own.
     int Finish(Running* running);

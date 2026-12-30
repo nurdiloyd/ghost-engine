@@ -17,7 +17,9 @@
 // on the saves a player of the game keeps, a port the system picks
 // (GHOST_AGENT_PORT=0), and, when asked, held from its first step
 // (GHOST_START_PAUSED). It is found listening by its endpoint file, the one
-// whose data folder is the run's (AgentServer, M1).
+// named for the pid it was started with (AgentServer, M1) and written since:
+// a player ended by force leaves its file behind, and that file is never
+// taken for the new run's. The runner removes the file of its own player.
 //
 // One run at a time. The player is a program of its own: it is asked to quit
 // as the system asks (SIGTERM, which a player takes as its Quit; on Windows
@@ -95,6 +97,9 @@ public:
 private:
     // Looks for the run's endpoint file. Main thread, from Update.
     void FindEndpoint();
+    // Ends the run's player outright. False when it has exited already, or
+    // the system refused. Never reaches another process: see endableProcessId.
+    bool ForcePlayerToEnd();
     // Windows: posts the player's `quit` command until it is taken, the
     // player has gone or the force is due. The ask thread's.
     void AskToQuitByCommand();
@@ -104,12 +109,21 @@ private:
 
     mutable std::mutex statusMutex;
     Status status;
+    // The player's pid while the system cannot have given it to another
+    // process: from its start until it has exited, 0 otherwise. What is sent
+    // to the player by pid is sent to this one, with statusMutex held.
+    long endableProcessId = 0;
 
     std::thread runThread;
     // Windows: the quit command sent through curl, which may take a moment.
     std::thread askThread;
     std::chrono::steady_clock::time_point stopAskedAt;
     std::chrono::steady_clock::time_point lastEndpointLook;
+    // When the run began, by the clock a file's time is told in: an endpoint
+    // file older than this is of an earlier process with the same pid.
+    std::filesystem::file_time_type runBeganAt;
+    // The force was due and was tried, whatever came of it.
+    bool isForceTried = false;
 
     std::mutex logMutex;
     std::vector<std::string> queuedLogLines;
