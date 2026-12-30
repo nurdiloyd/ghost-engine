@@ -1,4 +1,6 @@
 #pragma once
+#include "Contexts/Game/WorldBend.h"
+
 #include <glad/glad.h>
 #include <glm/glm.hpp>
 
@@ -121,8 +123,9 @@ public:
     // x `targetHeight` seen through `viewProjection` from `cameraPosition`.
     // False, with no picture, when its programs or images could not be made
     // or the camera stands in or over the shell.
+    // Lowered by the horizon as the sky is with the world's bend.
     bool RenderPicture(const Settings& settings, const Light& light, const glm::mat4& viewProjection,
-                       const glm::vec3& cameraPosition, int targetWidth, int targetHeight);
+                       const glm::vec3& cameraPosition, const WorldBend& bend, int targetWidth, int targetHeight);
     // Marches the ground's shadow toward the sun over the square round
     // `centre`'s X and Z into ShadowMap(). False, with none, when its
     // programs or images could not be made.

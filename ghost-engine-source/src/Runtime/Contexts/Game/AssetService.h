@@ -154,6 +154,12 @@ public:
     // for a name that does not begin so and for pixels that are no image.
     bool SetMadePicture(const std::string& assetName, const TextureLoader::Pixels& pixels);
 
+    // The longest edge a triangle of a mesh file may have along the ground, in
+    // metres (MeshSplit.h): what the renderer asks for in a world that is bent
+    // as it is drawn. 0, a file as it is. Another number has the meshes read
+    // already read again.
+    void SetLongestMeshEdge(float metres);
+
     // Meshes and textures asked for and not yet in, and those that are.
     size_t MeshesLoading() const;
     size_t MeshesLoaded() const;
@@ -220,6 +226,7 @@ private:
     // missing is given another chance.
     void RescanNames();
     void ReloadChangedAssets();
+    float longestMeshEdge = 0.0f;
 
     // Read a mesh file, whichever reader its extension calls for.
     bool ReadMeshFile(const std::filesystem::path& filePath, const std::string& assetName, MeshImport& outImport);

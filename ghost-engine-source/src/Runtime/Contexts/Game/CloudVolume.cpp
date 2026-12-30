@@ -367,7 +367,7 @@ void main()
     vec2 ndc = place * 2.0 - 1.0;
     vec4 nearPoint = u_inverseViewProjection * vec4(ndc, -1.0, 1.0);
     vec4 farPoint = u_inverseViewProjection * vec4(ndc, 1.0, 1.0);
-    vec3 direction = normalize(farPoint.xyz / farPoint.w - nearPoint.xyz / nearPoint.w);
+    vec3 direction = BendTrueWay(normalize(farPoint.xyz / farPoint.w - nearPoint.xyz / nearPoint.w));
     vec3 scattered = vec3(0.0);
     float transmittance = 1.0;
     float faded = 0.0;
@@ -818,7 +818,7 @@ bool CloudVolume::EnsurePrograms()
     programsTried = true;
     std::string head = "#version 330 core\n";
     noiseProgram = LinkCheckedProgram(kNoiseFragmentShader, "CloudVolume/noise");
-    marchProgram = LinkCheckedProgram(head + kDensityGlsl + kMarchFragmentShader, "CloudVolume/march");
+    marchProgram = LinkCheckedProgram(head + WorldBendGlsl::Source() + kDensityGlsl + kMarchFragmentShader, "CloudVolume/march");
     resolveProgram = LinkCheckedProgram(kResolveFragmentShader, "CloudVolume/resolve");
     shadowProgram = LinkCheckedProgram(head + kDensityGlsl + kShadowFragmentShader, "CloudVolume/shadow");
     if (noiseProgram == 0 || marchProgram == 0 || resolveProgram == 0 || shadowProgram == 0)
@@ -1088,7 +1088,7 @@ bool CloudVolume::IsHistoryUsable(const Settings& settings, const Light& light,
 }
 
 bool CloudVolume::RenderPicture(const Settings& settings, const Light& light, const glm::mat4& viewProjection,
-                                const glm::vec3& cameraPosition, int targetWidth, int targetHeight)
+                                const glm::vec3& cameraPosition, const WorldBend& bend, int targetWidth, int targetHeight)
 {
     if (targetWidth <= 0 || targetHeight <= 0 || cameraPosition.y >= settings.baseMetres)
     {
@@ -1121,6 +1121,7 @@ bool CloudVolume::RenderPicture(const Settings& settings, const Light& light, co
     UseDensity(marchDensity, settings);
     unsigned int jitterIndex = (frameIndex % 16u) + 1u;
     glUniformMatrix4fv(locMarchInverseViewProjection, 1, GL_FALSE, glm::value_ptr(inverseViewProjection));
+    glUniform4f(glGetUniformLocation(marchProgram, "u_bend"), bend.eye.x, bend.eye.y, bend.slope, bend.metres);
     glUniform2f(locMarchSize, static_cast<float>(pictureWidth), static_cast<float>(pictureHeight));
     glUniform2f(locMarchJitter, Halton(jitterIndex, 2), Halton(jitterIndex, 3));
     glUniform1f(locMarchFrame, static_cast<float>(frameIndex % 64u));
