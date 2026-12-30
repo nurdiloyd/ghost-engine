@@ -56,6 +56,11 @@ int Process::RunStreaming(const Command& command, const std::function<bool(const
         deliver(pending);
     }
 
+    if (command.onExited)
+    {
+        ProcessPlatform::WaitForExit(*running);
+        command.onExited();
+    }
     int exitCode = ProcessPlatform::Finish(running);
     return keepGoing ? exitCode : -1;
 }
