@@ -95,13 +95,16 @@ void PlayerSplash::Begin()
     {
         studioSoundClip = audioService->LoadClip(studioCard.soundPath);
     }
+    painter.Prepare();
+    ReadEngineCardPictures();
 }
 
 void PlayerSplash::Advance(float seconds)
 {
-    // Reading the pictures makes the first frame a long one: the clock and
-    // the sound wait until it is on screen, or the sound would run ahead.
-    if (!hasEngineCardAssets)
+    // The window is shown and sized just before the first frame, which makes
+    // it a long one: the clock and the sound wait until it is on screen, or
+    // the sound would run ahead.
+    if (!hasDrawn)
     {
         return;
     }
@@ -208,6 +211,7 @@ void PlayerSplash::Draw(int windowWidth, int windowHeight, int framebufferWidth,
         }
     }
     painter.End();
+    hasDrawn = true;
 }
 
 void PlayerSplash::DrawLoading(int windowWidth, int windowHeight, int framebufferWidth, int framebufferHeight,
@@ -254,14 +258,20 @@ void PlayerSplash::DrawLoading(int windowWidth, int windowHeight, int framebuffe
     painter.End();
 }
 
+void PlayerSplash::ReadEngineCardPictures()
+{
+    if (hasEngineCardAssets)
+    {
+        return;
+    }
+    linesImage = painter.LoadPicture(LinesPath);
+    nameImage = painter.LoadPicture(NamePath);
+    hasEngineCardAssets = true;
+}
+
 void PlayerSplash::DrawEngineCard(float windowWidth, float windowHeight, float pixelsPerPoint)
 {
-    if (!hasEngineCardAssets)
-    {
-        linesImage = painter.LoadPicture(LinesPath);
-        nameImage = painter.LoadPicture(NamePath);
-        hasEngineCardAssets = true;
-    }
+    ReadEngineCardPictures();
 
     painter.FillRect(0.0f, 0.0f, windowWidth, windowHeight, BackgroundColor);
 

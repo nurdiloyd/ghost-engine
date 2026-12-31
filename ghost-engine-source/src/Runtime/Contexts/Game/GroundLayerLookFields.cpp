@@ -176,6 +176,8 @@ const std::vector<GroundLayerLookField>& GroundLayerLookFields::All()
         Number("deepAmount", "Beneath", &GroundLayerLook::deepAmount, 0.0f, 2.0f),
         Number("deepCrustMetres", "Beneath", &GroundLayerLook::deepCrustMetres, 0.0f, 1.0f),
         Number("deepFadeMetres", "Beneath", &GroundLayerLook::deepFadeMetres, 0.0f, 1.0f, true),
+        Color("deeperColor", "Beneath", &GroundLayerLook::deeperColor),
+        Number("deeperMetres", "Beneath", &GroundLayerLook::deeperMetres, 0.0f, 10.0f),
         Number("strataAmount", "Beneath", &GroundLayerLook::strataAmount, 0.0f, 1.0f),
         Number("strataMetres", "Beneath", &GroundLayerLook::strataMetres, 0.0f, 1.0f, true),
         Number("strataBendMetres", "Beneath", &GroundLayerLook::strataBendMetres, 0.0f, 10.0f),
