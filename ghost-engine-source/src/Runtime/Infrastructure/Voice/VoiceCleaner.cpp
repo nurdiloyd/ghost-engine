@@ -1,4 +1,5 @@
 #include "Infrastructure/Voice/VoiceCleaner.h"
+#include "Infrastructure/Voice/VoiceEvener.h"
 #include "Infrastructure/Voice/VoicePackets.h"
 
 #include <opus.h>
@@ -13,10 +14,10 @@ using namespace VoicePackets;
 
 namespace
 {
-    // How a voice is sent: clear speech, some 3 KB a second, each packet with a
+    // How a voice is sent: clear speech, some 4 KB a second, each packet with a
     // rough copy of the one before it for a line that loses some.
-    constexpr int kBitsASecond = 24000;
-    constexpr int kEffort = 5;
+    constexpr int kBitsASecond = 32000;
+    constexpr int kEffort = 8;
     constexpr int kLossExpectedPercent = 10;
 
     // The gate by voice: open once this many steps running are this surely
@@ -32,13 +33,6 @@ namespace
     // How many packets from before it opened go with it.
     constexpr int kPacketsBefore = 3;
 
-    // The level speech is brought to, how far it is moved for it, and how fast,
-    // a step: up over seconds, down at once a voice is too loud.
-    constexpr float kSpeechLoudness = 0.1f;
-    constexpr float kLeastGain = 0.25f;
-    constexpr float kMostGain = 10.0f;
-    constexpr float kGainUp = 1.006f;
-    constexpr float kGainDown = 0.97f;
     // Where the loudest of it is bent rather than cut.
     constexpr float kBendFrom = 0.7f;
 
@@ -51,7 +45,7 @@ namespace
     // player speaking over a friend, or an echo far louder than was thought.
     constexpr float kFriendsHeardFrom = 0.004f;
     constexpr int kStepsLate = 30;
-    constexpr int kStepsHeld = 20;
+    constexpr int kStepsHeld = 30;
     constexpr float kHeldFade = 0.887f;
     constexpr float kEchoAtFirst = 0.5f;
     constexpr float kEchoLearntDown = 0.02f;
@@ -86,6 +80,7 @@ struct VoiceCleaner::State
 {
     DenoiseState* denoiser = nullptr;
     OpusEncoder* encoder = nullptr;
+    VoiceEvener evener;
     Reading reading;
 
     // The packet being filled, and those before it, oldest first, for a gate
@@ -240,17 +235,15 @@ void VoiceCleaner::Step(const float* samples, float friendsLoudness, Gate gate, 
         isWanted = state->isOpen ? state->stepsSince <= kStepsToShut : state->surely >= kStepsToOpen;
     }
 
-    // One level for every voice, moved only by what is surely one.
-    if (reading.speech > kSurelySpeech && reading.loudness > kQuietest && isOverEcho)
-    {
-        const float levelled = reading.loudness * reading.gain;
-        reading.gain *= (levelled > 1.5f * kSpeechLoudness) ? kGainDown : (levelled < 0.7f * kSpeechLoudness) ? kGainUp : 1.0f;
-        reading.gain = std::clamp(reading.gain, kLeastGain, kMostGain);
-    }
+    // Made like the others', by what is surely a voice.
+    state->evener.Step(clean, reading.speech > kSurelySpeech && reading.loudness > kQuietest && isOverEcho);
+    reading.gain = state->evener.Now().gain;
+    reading.lowDecibels = state->evener.Now().lowDecibels;
+    reading.highDecibels = state->evener.Now().highDecibels;
 
     for (int index = 0; index < StepSamples; index++)
     {
-        state->filling[static_cast<size_t>(state->filled + index)] = Bent(clean[index] * reading.gain);
+        state->filling[static_cast<size_t>(state->filled + index)] = Bent(clean[index]);
     }
     state->filled += StepSamples;
     if (isWanted && !state->isOpen)
