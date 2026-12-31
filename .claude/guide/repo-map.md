@@ -36,10 +36,13 @@ what this file says, change it here, in the same commit.
   folder of pictures the logo moves through first, `"frames"`, each named for
   the sixtieth of a second it comes in at), loads the
   game behind its last frame,
-  three small dots taking turns on it (`PlayerSplash::DrawLoading`, drawn
-  between the game's loading steps, its modules and its shaders' links
-  included, `GLProgram::SetLinkListener`, so Windows never calls the window
-  hung), until the game's first frame replaces it at once — a key or a click skips
+  three small dots taking turns on it, which Windows' own compositor turns
+  (`LoadingDots`), so they go on while the main thread waits for the driver
+  (elsewhere `PlayerSplash::DrawLoading` draws them, between the game's
+  loading steps, its modules and its shaders' links included,
+  `GLProgram::SetLinkListener`), until the game's first frame replaces it at
+  once; the run has begun behind it by then, and the game is told that it is
+  not seen yet (`GameFrame::isCovered`) — a key or a click skips
   it, and a player started with `GHOST_START_PAUSED=1` or
   `GHOST_SKIP_SPLASH=1` has none; a first start on a machine compiles the
   shaders its export carries behind the opening (`GLProgram::BeginWarmUp`) and

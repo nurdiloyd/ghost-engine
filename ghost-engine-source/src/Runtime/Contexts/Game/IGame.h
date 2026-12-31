@@ -305,6 +305,13 @@ struct GameFrame
     // shown (a render scale under 1). A game that keeps it draws no UI layer
     // in Render and draws it in RenderUiLayer instead.
     bool isUiLayerDeferred = false;
+
+    // Whether something of the host's still lies over the game's picture: a
+    // player's splash, behind which the run has begun and is stepped and
+    // drawn until its first picture is whole. Nobody sees or plays it yet, so
+    // what should begin with it, its music, waits for this to be false.
+    // Never in the editor.
+    bool isCovered = false;
 };
 
 // How the editor shapes the viewport for the running game. Which shape each

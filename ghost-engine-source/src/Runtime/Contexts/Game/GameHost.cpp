@@ -1849,6 +1849,7 @@ GameFrame GameHost::CurrentFrame() const
     frame.view = activeView;
     UseSceneCamera(frame, editorCamera);
     frame.isPlaying = isRunning;
+    frame.isCovered = isCovered;
     return frame;
 }
 

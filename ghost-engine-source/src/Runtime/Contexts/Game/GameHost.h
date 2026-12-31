@@ -186,6 +186,10 @@ public:
     // answers to, and what the editor draws its Play button from.
     bool IsRunning() const { return isRunning; }
 
+    // Said by a player: whether its splash lies over the game's picture,
+    // which the game is told by GameFrame::isCovered.
+    void SetCovered(bool covered) { isCovered = covered; }
+
     // Whether the active game is still making its world over frames
     // (IGame::ContinueLoading, game-loads-aside.md D1): neither updated nor
     // drawn meanwhile, its views saying "No view".
@@ -476,6 +480,8 @@ private:
     // the start rather than asked of the game, so a game whose Restore does not
     // guard itself is never handed a snapshot nobody took.
     bool isRunning = false;
+    // A player's splash over the game's picture (SetCovered).
+    bool isCovered = false;
     bool runCanBeUndone = false;
 
     // Which navigation a held pointer button is performing, decided once when
