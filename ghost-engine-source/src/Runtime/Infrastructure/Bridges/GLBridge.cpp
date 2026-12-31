@@ -51,6 +51,24 @@ namespace
     const char* const kContextName = "3.3";
 #endif
 
+#ifdef _WIN32
+    // The hidden cursor back in the middle of the window it is held in, as GLFW
+    // puts it for the reports it takes itself: at an edge of a full screen it
+    // would call up a taskbar that hides.
+    void PutHeldCursorInMiddle(GLFWwindow* window)
+    {
+        HWND handle = glfwGetWin32Window(window);
+        RECT client;
+        if (GetForegroundWindow() != handle || !GetClientRect(handle, &client))
+        {
+            return;
+        }
+        POINT middle = {client.right / 2, client.bottom / 2};
+        ClientToScreen(handle, &middle);
+        SetCursorPos(middle.x, middle.y);
+    }
+#endif
+
     // GHOST_GL_DEBUG=1 in the environment: a debug context, its messages in
     // the log.
     bool WantsDriverMessages()
@@ -604,6 +622,13 @@ void GLBridge::GetFrame(int* x, int* y, int* width, int* height) const
 
 void GLBridge::PollEvents()
 {
+    if (m_isRawMotionHeld && NativeWindow::TakeRawMouseMotion(&m_rawTravelX, &m_rawTravelY))
+    {
+        WindowService::NoteUserInput(WindowService::Touch::Pointer);
+#ifdef _WIN32
+        PutHeldCursorInMiddle(m_window);
+#endif
+    }
     glfwPollEvents();
     if (m_remoteWindow == nullptr)
     {
@@ -798,6 +823,8 @@ void GLBridge::GetCursorPos(double* xpos, double* ypos) const
         return;
     }
     glfwGetCursorPos(m_window, xpos, ypos);
+    *xpos += m_rawTravelX;
+    *ypos += m_rawTravelY;
 #ifndef __APPLE__
     double scale = GetContentScale();
     *xpos /= scale;
@@ -866,9 +893,13 @@ void GLBridge::SetCursorCaptured(bool captured)
     // counting the mouse's travel: what mouse look reads. Raw motion skips the
     // system's acceleration; macOS does not offer it and keeps its own curve.
     glfwSetInputMode(m_window, GLFW_CURSOR, captured ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
+    m_isRawMotionHeld = false;
+    m_rawTravelX = 0.0;
+    m_rawTravelY = 0.0;
     if (glfwRawMouseMotionSupported())
     {
         glfwSetInputMode(m_window, GLFW_RAW_MOUSE_MOTION, captured ? GLFW_TRUE : GLFW_FALSE);
+        m_isRawMotionHeld = captured;
     }
 }
 

@@ -98,4 +98,10 @@ namespace NativeWindow
         }
         return radius;
     }
+
+    bool TakeRawMouseMotion(double*, double*)
+    {
+        // Raw motion is not GLFW's here.
+        return false;
+    }
 }
