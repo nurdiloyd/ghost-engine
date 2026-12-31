@@ -776,6 +776,29 @@ namespace
             {
                 joint.kind = PhysicsWorld::Joint::Kind::Distance;
             }
+            else if (spec.kind == "ball")
+            {
+                // Its rest: the same axis and the same up in both.
+                joint.kind = PhysicsWorld::Joint::Kind::Ball;
+                glm::vec3 axis(spec.axisX, spec.axisY, spec.axisZ);
+                axis = (glm::length(axis) > 1.0e-6f) ? glm::normalize(axis) : glm::vec3(0.0f, 1.0f, 0.0f);
+                glm::vec3 up = glm::vec3(0.0f, 1.0f, 0.0f) - axis * axis.y;
+                up = (glm::length(up) > 1.0e-3f) ? glm::normalize(up)
+                                                 : glm::normalize(glm::vec3(0.0f, 0.0f, 1.0f) - axis * axis.z);
+                glm::quat otherTurn(1.0f, 0.0f, 0.0f, 0.0f);
+                if (other != entt::null && transforms.contains(other))
+                {
+                    otherTurn = RotationMath::ToQuat(transforms.get(other).rotation);
+                }
+                joint.axis = turn * axis;
+                joint.up = turn * up;
+                joint.otherAxis = otherTurn * axis;
+                joint.otherUp = otherTurn * up;
+                joint.minimum = spec.minimum * kDegreesToRadians;
+                joint.maximum = spec.maximum * kDegreesToRadians;
+                joint.swingAside = spec.swingAside * kDegreesToRadians;
+                joint.swingUp = spec.swingUp * kDegreesToRadians;
+            }
 
             PhysicsJointComponent now;
             now.joint = world.AddJoint(joint);

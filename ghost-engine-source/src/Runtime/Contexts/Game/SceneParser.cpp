@@ -912,6 +912,8 @@ namespace
         ReadFloat(obj, "connectedAnchorZ", joint.connectedAnchorZ);
         ReadFloat(obj, "minimum", joint.minimum);
         ReadFloat(obj, "maximum", joint.maximum);
+        ReadFloat(obj, "swingAside", joint.swingAside);
+        ReadFloat(obj, "swingUp", joint.swingUp);
         ReadFloat(obj, "motorSpeed", joint.motorSpeed);
         ReadFloat(obj, "motorForce", joint.motorForce);
         ReadFloat(obj, "spring", joint.spring);
@@ -2554,6 +2556,14 @@ std::string SceneParser::SerializeSpec(const SceneSpec& spec)
             if (joint.maximum != 0.0f)
             {
                 jointJson["maximum"] = joint.maximum;
+            }
+            if (joint.swingAside != 45.0f)
+            {
+                jointJson["swingAside"] = joint.swingAside;
+            }
+            if (joint.swingUp != 45.0f)
+            {
+                jointJson["swingUp"] = joint.swingUp;
             }
             if (joint.motorSpeed != 0.0f)
             {

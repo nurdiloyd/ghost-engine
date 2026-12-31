@@ -1858,7 +1858,7 @@ bool SceneGame::ReadComponents(const std::string& name, std::vector<ObjectCompon
         kind.name = "kind";
         kind.kind = ComponentField::Kind::Choice;
         kind.text = joint.kind;
-        kind.choices = {"fixed", "hinge", "slider", "distance"};
+        kind.choices = {"fixed", "hinge", "slider", "distance", "ball"};
         component.fields.push_back(kind);
         component.fields.push_back(TextField("connectedTo", joint.connectedTo));
         component.fields.push_back(NumberField("anchorX", joint.anchorX));
@@ -1872,6 +1872,8 @@ bool SceneGame::ReadComponents(const std::string& name, std::vector<ObjectCompon
         component.fields.push_back(NumberField("connectedAnchorZ", joint.connectedAnchorZ));
         component.fields.push_back(NumberField("minimum", joint.minimum));
         component.fields.push_back(NumberField("maximum", joint.maximum));
+        component.fields.push_back(NumberField("swingAside", joint.swingAside));
+        component.fields.push_back(NumberField("swingUp", joint.swingUp));
         component.fields.push_back(NumberField("motorSpeed", joint.motorSpeed));
         component.fields.push_back(NumberField("motorForce", joint.motorForce));
         component.fields.push_back(NumberField("spring", joint.spring));
@@ -2532,7 +2534,7 @@ bool SceneGame::WriteComponent(const std::string& name, const ObjectComponent& c
             if (field.name == "kind")
             {
                 if (field.text == "fixed" || field.text == "hinge" || field.text == "slider" ||
-                    field.text == "distance")
+                    field.text == "distance" || field.text == "ball")
                 {
                     joint.kind = field.text;
                 }
@@ -2588,6 +2590,14 @@ bool SceneGame::WriteComponent(const std::string& name, const ObjectComponent& c
             else if (field.name == "maximum")
             {
                 TakeNumber(field, -largest, largest, joint.maximum);
+            }
+            else if (field.name == "swingAside")
+            {
+                TakeNumber(field, 0.0f, 180.0f, joint.swingAside);
+            }
+            else if (field.name == "swingUp")
+            {
+                TakeNumber(field, 0.0f, 180.0f, joint.swingUp);
             }
             else if (field.name == "motorSpeed")
             {
