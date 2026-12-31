@@ -1155,6 +1155,10 @@ uniform float u_groundLayerMarkReach;
 // deep the ground is pressed, 1 at u_groundLayerPressedMetres and -1 raised
 // as far (E91), a pressed floor up to u_groundLayerPressedShade darker.
 uniform int u_groundLayerHasPressedMarks;
+// Whether its marks dry: their third channel then says how much of each is
+// fresh, in the mark's own measure, which the marks' shade and the colour
+// beneath are drawn by.
+uniform int u_groundLayerHasFreshMarks;
 uniform float u_groundLayerPressedMetres;
 uniform float u_groundLayerPressedShade;
 // Whether the layer is the ground's own stuff, its steep faces the layer too
@@ -1295,10 +1299,11 @@ void GroundLayerAt(vec2 ground, float texelsPerPixel, out float thickness, out v
 
 )GLSL"
     // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
-    R"GLSL(// One mark, how deep it is pressed (E19e) and, fourth, how deep it was dug, 0
-// to 1 each: its chunk's, and none where the chunk keeps none or past the
-// grid. A layer without pressed marks keeps one channel, whose second reads
-// 0, and one without depths two, whose fourth reads 1 and is not asked.
+    R"GLSL(// One mark, how deep it is pressed (E19e), how much of it is fresh and how
+// deep it was dug, 0 to 1 each: its chunk's, and none where the chunk keeps
+// none or past the grid. A layer without pressed marks keeps one channel,
+// whose second reads 0, and one that neither dries nor tells its depths two,
+// whose fourth reads 1; what it does not keep is not asked.
 vec4 GroundLayerMark(ivec2 mark)
 {
     ivec2 extent = u_groundLayerChunkCount * u_groundLayerMarkTexelsPerChunk;
@@ -1316,9 +1321,9 @@ vec4 GroundLayerMark(ivec2 mark)
 }
 
 // The marks at a point of their grid, in marks from the first one's centre:
-// the four round it blended, each as a mark, as pressed and as dug. All four
-// in one chunk, but beside a chunk's edge: its entry read once, and the four
-// blended by the texture's filter, one read.
+// the four round it blended, each as a mark, as pressed, as fresh and as dug.
+// All four in one chunk, but beside a chunk's edge: its entry read once, and
+// the four blended by the texture's filter, one read.
 vec4 GroundLayerMarksNear(vec2 position)
 {
     vec2 cornerFloor = floor(position);
@@ -1357,9 +1362,10 @@ vec4 GroundLayerMarksNear(vec2 position)
 // pixel too, where it would only flicker.
 // A mark, cut at half so its edge is crisp; `changed` is its value as read,
 // faded with it, how far the ground changed there as a share of a whole mark
-// (E119), and `dug` how deep it was dug, as its marks tell it.
+// (E119), `dug` how deep it was dug, as its marks tell it, and `fresh` how
+// much of the change has not dried, all of it on a layer whose marks do not.
 float GroundLayerMarkAt(vec2 ground, float distance, vec2 metresPerPixel, out float pressed, out vec2 pressedSlope,
-                        out float changed, out float dug)
+                        out float changed, out float dug, out float fresh)
 {
     float fade = 1.0 - smoothstep(0.8 * u_groundLayerMarkReach, u_groundLayerMarkReach, distance);
     vec4 value = vec4(0.0);
@@ -1382,6 +1388,7 @@ float GroundLayerMarkAt(vec2 ground, float distance, vec2 metresPerPixel, out fl
     pressed = (u_groundLayerHasPressedMarks == 1) ? value.y : 0.0;
     changed = value.x;
     dug = value.w;
+    fresh = (u_groundLayerHasFreshMarks == 1) ? value.z : value.x;
     float edge = max(fwidth(value.x) * 0.5, 0.001);
     return smoothstep(0.5 - edge, 0.5 + edge, value.x);
 }
@@ -4086,6 +4093,7 @@ void main()
     float groundMark = 0.0;
     float groundChanged = 0.0;
     float groundDug = 0.0;
+    float groundFresh = 0.0;
     float groundPressed = 0.0;
     vec2 groundPressedSlope = vec2(0.0);
     vec2 groundSlope = vec2(0.0);
@@ -4263,7 +4271,7 @@ void main()
         groundShade = max(groundLip * u_groundLayerEdgeShade * beside, groundLipShade);
         groundMark = groundCover * GroundLayerMarkAt(vWorldPosition.xz, length(vWorldPosition.xz - u_cameraPosition.xz),
                                                      fwidth(vWorldPosition.xz), groundPressed, groundPressedSlope,
-                                                     groundChanged, groundDug);
+                                                     groundChanged, groundDug, groundFresh);
         groundPressed *= groundCover;
         // Where a heightfield's fine ground is drawn, a game may have pressed
         // its marks into the fine ground itself (E91b): its slope is the
@@ -4727,8 +4735,12 @@ void main()
             groundUnlippedTurn = dot(unlipped, u_sunDirection) - dot(unrippled, u_sunDirection);
             groundUnlippedNormal = unlipped;
         }
+        // A mark's shade is its fresh sand's: whole while half of it is
+        // fresh, as every mark is whose layer does not dry, and gone as it
+        // dries.
+        float freshShade = groundMark * clamp(2.0 * groundFresh, 0.0, 1.0);
         float grain = mix(GroundLayerGrain(vWorldPosition.xz), 1.0, u_groundLayerMarkSmoothing * smoothed) *
-                      (1.0 - u_groundLayerMarkShade * groundMark) * (1.0 - u_groundLayerPressedShade * max(groundPressed, 0.0));
+                      (1.0 - u_groundLayerMarkShade * freshShade) * (1.0 - u_groundLayerPressedShade * max(groundPressed, 0.0));
         if (groundSide > 0.0)
         {
             // A side's grain is read across it, by which way it faces, not
@@ -4784,11 +4796,13 @@ void main()
         // dry at its top. None where it is wet, which is its wet colour then.
         // A wall is taller than a whole mark says, and is a mark's width or
         // less across: down a fine ground's steep face the change read counts
-        // for more, so that only the wall's rim is its crust.
-        if (u_groundLayerDeep.x > 0.0 && groundChanged > 0.0)
+        // for more, so that only the wall's rim is its crust. On a layer whose
+        // marks dry only what is still fresh of that change counts: the crust
+        // thickens until all of it is dry, however deep it was dug.
+        if (u_groundLayerDeep.x > 0.0 && groundFresh > 0.0)
         {
-            float changedMetres = groundChanged * u_groundLayerDeep.w * (1.0 + 2.5 * fineSmooth);
-            float deepShare = smoothstep(u_groundLayerDeep.y, u_groundLayerDeep.y + u_groundLayerDeep.z, changedMetres);
+            float freshMetres = groundFresh * u_groundLayerDeep.w * (1.0 + 2.5 * fineSmooth);
+            float deepShare = smoothstep(u_groundLayerDeep.y, u_groundLayerDeep.y + u_groundLayerDeep.z, freshMetres);
             float deep = u_groundLayerDeep.x * deepShare;
             // Deeper still, the farther it was dug under the ground as made:
             // on from that colour to the second, slower and slower, so it is
@@ -8149,6 +8163,7 @@ void SceneRenderer::EnsureResources()
     groundLayerLocations.markSmoothing = glGetUniformLocation(shaderProgram, "u_groundLayerMarkSmoothing");
     groundLayerLocations.markReach = glGetUniformLocation(shaderProgram, "u_groundLayerMarkReach");
     groundLayerLocations.hasPressedMarks = glGetUniformLocation(shaderProgram, "u_groundLayerHasPressedMarks");
+    groundLayerLocations.hasFreshMarks = glGetUniformLocation(shaderProgram, "u_groundLayerHasFreshMarks");
     groundLayerLocations.pressedMetres = glGetUniformLocation(shaderProgram, "u_groundLayerPressedMetres");
     groundLayerLocations.pressedShade = glGetUniformLocation(shaderProgram, "u_groundLayerPressedShade");
     groundLayerLocations.coversSides = glGetUniformLocation(shaderProgram, "u_groundLayerCoversSides");
@@ -12581,12 +12596,14 @@ void SceneRenderer::MakeGroundLayerMarks(const GroundLayer& layer, CachedGroundL
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_LEVEL, 0);
     const bool isPressed = layer.HasPressedMarks();
-    const bool isDug = layer.HasMarkDepths();
+    const bool isFour = layer.HasFreshMarks() || layer.HasMarkDepths();
     // Pressed, signed (E91): a mark pressed down or raised, and filtered
-    // between the two through flat. With how deep each was dug, four.
-    glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, isDug ? GL_RGBA8_SNORM : (isPressed ? GL_RG8_SNORM : GL_R8),
+    // between the two through flat. With how fresh each is or how deep it was
+    // dug, four: every texture unit the object program has is taken, so
+    // neither is a texture of its own.
+    glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, isFour ? GL_RGBA8_SNORM : (isPressed ? GL_RG8_SNORM : GL_R8),
                  spec.markTexelsPerChunkSide, spec.markTexelsPerChunkSide, slotCount, 0,
-                 isDug ? GL_RGBA : (isPressed ? GL_RG : GL_RED), (isDug || isPressed) ? GL_BYTE : GL_UNSIGNED_BYTE,
+                 isFour ? GL_RGBA : (isPressed ? GL_RG : GL_RED), (isFour || isPressed) ? GL_BYTE : GL_UNSIGNED_BYTE,
                  nullptr);
 
     // Every chunk's marks' entry at once, each marked or pressed one's marks
@@ -12673,27 +12690,27 @@ void SceneRenderer::UploadGroundLayerMarks(const GroundLayer& layer, int chunkIn
 {
     const std::uint8_t* marks = layer.MarksOf(chunkIndex);
     const int side = layer.Spec().markTexelsPerChunkSide;
-    if (layer.HasPressedMarks() || layer.HasMarkDepths())
+    const bool isFour = layer.HasFreshMarks() || layer.HasMarkDepths();
+    if (layer.HasPressedMarks() || isFour)
     {
         // Each mark and how deep it is pressed side by side (E19e), and how
-        // deep it was dug where the layer keeps that, none of any where the
-        // chunk keeps no grid of it: an R channel alone would clear the G
-        // beside it.
-        const bool isDug = layer.HasMarkDepths();
+        // fresh it is and how deep it was dug where the layer keeps either,
+        // none of any where the chunk keeps no grid of it: an R channel alone
+        // would clear those beside it.
         const int width = rectangle.maxX - rectangle.minX + 1;
         const int height = rectangle.maxZ - rectangle.minZ + 1;
         // Grown and never shrunk: a Debug build lets a vector's elements go
         // one at a time, 4 ms for a chunk's.
         const std::size_t bytes =
-            static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * (isDug ? 4 : 2);
+            static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * (isFour ? 4 : 2);
         if (markUpload.size() < bytes)
         {
             markUpload.resize(bytes);
         }
-        if (isDug)
+        if (isFour)
         {
-            WeaveGroundLayerMarks(marks, layer.PressedMarksOf(chunkIndex), layer.MarkDepthsOf(chunkIndex), side,
-                                  rectangle, markUpload.data());
+            WeaveGroundLayerMarks(marks, layer.PressedMarksOf(chunkIndex), layer.FreshMarksOf(chunkIndex),
+                                  layer.MarkDepthsOf(chunkIndex), side, rectangle, markUpload.data());
         }
         else
         {
@@ -12702,7 +12719,7 @@ void SceneRenderer::UploadGroundLayerMarks(const GroundLayer& layer, int chunkIn
         glBindTexture(GL_TEXTURE_2D_ARRAY, markArray);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
         glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, rectangle.minX, rectangle.minZ, slot, width, height, 1,
-                        isDug ? GL_RGBA : GL_RG, GL_BYTE, markUpload.data());
+                        isFour ? GL_RGBA : GL_RG, GL_BYTE, markUpload.data());
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         return;
     }
@@ -13169,6 +13186,7 @@ bool SceneRenderer::UseGroundLayer(const GroundLayer& layer)
     // Its pressed marks (E19e), which the marks' switch draws or leaves out
     // with them.
     glUniform1i(groundLayerLocations.hasPressedMarks, layer.HasPressedMarks() ? 1 : 0);
+    glUniform1i(groundLayerLocations.hasFreshMarks, layer.HasFreshMarks() ? 1 : 0);
     glUniform1f(groundLayerLocations.pressedMetres, spec.pressedMarkMetres);
     glUniform1f(groundLayerLocations.pressedShade, spec.pressedMarkShade);
     // E54: its speckle, its ripples' crispness and its marks' relief.
