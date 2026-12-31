@@ -398,6 +398,17 @@ void AudioService::DropStaleSounds()
     }
 }
 
+namespace
+{
+    // A fade that has ended is still the mixer's to apply, and it holds the
+    // bus to whole scale from then on, where a crowd of effects goes over it
+    // under a lower master: one from 1 to 1 is none.
+    void TakeFadeOff(ma_sound_group* group)
+    {
+        ma_sound_group_set_fade_in_milliseconds(group, 1.0f, 1.0f, 0);
+    }
+}
+
 void AudioService::Update()
 {
     if (!isRunning)
@@ -405,6 +416,11 @@ void AudioService::Update()
         return;
     }
     LookAfterDevice();
+    if (isSwelling && std::chrono::steady_clock::now() >= swellEndsAt)
+    {
+        isSwelling = false;
+        TakeFadeOff(&engineHolder->buses[static_cast<int>(AudioBus::Effects)]);
+    }
     // One-shots at their end give their voice back.
     for (Voice& voice : engineHolder->voices)
     {
@@ -827,6 +843,44 @@ float AudioService::BusVolume(AudioBus bus) const
     return (index >= 0 && index < static_cast<int>(AudioBus::Count)) ? busVolumes[index] : 0.0f;
 }
 
+void AudioService::SetGameCovered(bool isCovered)
+{
+    isGameCovered = isCovered;
+    isSwelling = false;
+    if (!isRunning)
+    {
+        return;
+    }
+    for (int index = 0; index < static_cast<int>(AudioBus::Count); index++)
+    {
+        const AudioBus bus = static_cast<AudioBus>(index);
+        if (bus == AudioBus::Splash)
+        {
+            continue;
+        }
+        ma_sound_group* group = &engineHolder->buses[index];
+        if (isCovered)
+        {
+            ma_sound_group_set_fade_in_milliseconds(group, 0.0f, 0.0f, 0);
+        }
+        else if (bus == AudioBus::Effects)
+        {
+            ma_sound_group_set_fade_in_milliseconds(group, 0.0f, 1.0f, EffectsSwellMilliseconds);
+            isSwelling = true;
+            swellEndsAt = std::chrono::steady_clock::now() + std::chrono::milliseconds(2 * EffectsSwellMilliseconds);
+        }
+        else
+        {
+            TakeFadeOff(group);
+        }
+    }
+}
+
+bool AudioService::IsGameCovered() const
+{
+    return isGameCovered;
+}
+
 void AudioService::SetMasterVolume(float volume)
 {
     masterVolume = std::clamp(volume, 0.0f, 1.0f);
@@ -863,6 +917,8 @@ const char* AudioService::BusName(AudioBus bus)
             return "interface";
         case AudioBus::Voices:
             return "voices";
+        case AudioBus::Splash:
+            return "splash";
         case AudioBus::Count:
             break;
     }
