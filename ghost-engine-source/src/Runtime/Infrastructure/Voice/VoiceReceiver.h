@@ -15,11 +15,7 @@
 // little, and from then on one more is kept. What piles up is caught up with by
 // laying two packets into one.
 //
-// Between near and far it is two sounds: the voice itself, and the same through
-// a radio: narrow, a little torn, with a hiss under it and a click as it is let
-// go (SetRadio).
-//
-// THREADING. Take, SetLoudness, SetRadio and the readings are the main
+// THREADING. Take, SetLoudness and the readings are the main
 // thread's; Read, the audio thread's, decodes there, so that a frame that takes
 // its time is not heard. Between them is a ring no side waits at.
 class VoiceReceiver : public AudioStream
@@ -47,10 +43,8 @@ public:
     // that is none.
     bool Take(const std::string& packet);
 
-    // How loud it is heard, 0 to 4, and how much of it is by radio, 0 to 1:
-    // each glides to it.
+    // How loud it is heard, 0 to 4: it glides to it.
     void SetLoudness(float loudness);
-    void SetRadio(float share);
 
     // Whether it is speaking, from its first packet played to its last, and how
     // loud it has been played just now: what may come back into a microphone
