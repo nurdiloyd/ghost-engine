@@ -410,6 +410,17 @@ std::string GroundLayer::Problem(const GroundLayerSpec& spec)
                "crust of 0 to 1 metre and over a fade wider than nothing and at most a metre; a whole mark says a "
                "change of 0 metres (nothing) or more.";
     }
+    if (!IsFraction(spec.deeperColor.r) || !IsFraction(spec.deeperColor.g) || !IsFraction(spec.deeperColor.b) ||
+        !std::isfinite(spec.deeperMetres) || spec.deeperMetres < 0.0f || spec.deeperMetres > 10.0f ||
+        !std::isfinite(spec.markDepthMetres) || spec.markDepthMetres < 0.0f)
+    {
+        return "A ground layer's colour deeper down has channels 0 to 1 and is whole 0 (none) to 10 metres down, and "
+               "its marks tell a depth of 0 metres (none) or more.";
+    }
+    if (spec.markDepthMetres > 0.0f && spec.markTexelsPerChunkSide == 0)
+    {
+        return "A ground layer's marks' depths need its marks.";
+    }
     if (!IsFraction(spec.strataAmount) || !IsFraction(spec.strataLevelShare) || !std::isfinite(spec.strataMetres) ||
         spec.strataMetres <= 0.0f || spec.strataMetres > 1.0f || !std::isfinite(spec.strataBendMetres) ||
         spec.strataBendMetres < 0.0f || spec.strataBendMetres > 10.0f)
@@ -457,6 +468,16 @@ GroundLayer::GroundLayer(const GroundLayerSpec& layerSpec)
         pressedGrids.resize(chunkCount);
         sparePressedGrids.resize(spareMarkGrids.size());
         for (std::vector<std::uint8_t>& grid : sparePressedGrids)
+        {
+            grid.assign(static_cast<std::size_t>(MarksPerChunk()), 0);
+        }
+    }
+    if (HasMarkDepths())
+    {
+        // And how deep they were dug, the same way.
+        depthGrids.resize(chunkCount);
+        spareDepthGrids.resize(spareMarkGrids.size());
+        for (std::vector<std::uint8_t>& grid : spareDepthGrids)
         {
             grid.assign(static_cast<std::size_t>(MarksPerChunk()), 0);
         }
@@ -904,6 +925,15 @@ const std::uint8_t* GroundLayer::PressedMarksOf(int chunkIndex) const
     return pressedGrids[static_cast<std::size_t>(chunkIndex)].data();
 }
 
+const std::uint8_t* GroundLayer::MarkDepthsOf(int chunkIndex) const
+{
+    if (!HasMarkDepths() || !IsMarkResident(chunkIndex) || depthGrids[static_cast<std::size_t>(chunkIndex)].empty())
+    {
+        return nullptr;
+    }
+    return depthGrids[static_cast<std::size_t>(chunkIndex)].data();
+}
+
 void GroundLayer::ChooseMarkChunks(float x, float z)
 {
     if (!HasMarks())
@@ -1033,6 +1063,18 @@ bool GroundLayer::WritePressedMarks(int chunkIndex, const GroundLayerRectangle& 
     return WriteMarkGrid(pressedGrids, sparePressedGrids, chunkIndex, rectangle, grid);
 }
 
+bool GroundLayer::WriteMarkDepths(int chunkIndex, const GroundLayerRectangle& rectangle, const std::uint8_t* grid)
+{
+    const int side = spec.markTexelsPerChunkSide;
+    if (!HasMarkDepths() || !IsMarkResident(chunkIndex) || grid == nullptr || rectangle.minX < 0 ||
+        rectangle.minZ < 0 || rectangle.maxX >= side || rectangle.maxZ >= side || rectangle.minX > rectangle.maxX ||
+        rectangle.minZ > rectangle.maxZ)
+    {
+        return false;
+    }
+    return WriteMarkGrid(depthGrids, spareDepthGrids, chunkIndex, rectangle, grid);
+}
+
 bool GroundLayer::WriteMarkGrid(std::vector<std::vector<std::uint8_t>>& markOrPressedGrids,
                                 std::vector<std::vector<std::uint8_t>>& spares, int chunkIndex,
                                 const GroundLayerRectangle& rectangle, const std::uint8_t* grid)
@@ -1070,6 +1112,12 @@ bool GroundLayer::ClearMarks(int chunkIndex)
     if (!markGrids[static_cast<std::size_t>(chunkIndex)].empty())
     {
         LetGoOfMarkGrid(markGrids[static_cast<std::size_t>(chunkIndex)], spareMarkGrids);
+        NoteMarkChange(chunkIndex, WholeMarkChunk());
+    }
+    // Unmarked, nothing of it is dug.
+    if (HasMarkDepths() && !depthGrids[static_cast<std::size_t>(chunkIndex)].empty())
+    {
+        LetGoOfMarkGrid(depthGrids[static_cast<std::size_t>(chunkIndex)], spareDepthGrids);
         NoteMarkChange(chunkIndex, WholeMarkChunk());
     }
     return true;
@@ -1113,6 +1161,10 @@ void GroundLayer::LetGoOfMarks(int chunkIndex)
     if (HasPressedMarks())
     {
         LetGoOfMarkGrid(pressedGrids[static_cast<std::size_t>(chunkIndex)], sparePressedGrids);
+    }
+    if (HasMarkDepths())
+    {
+        LetGoOfMarkGrid(depthGrids[static_cast<std::size_t>(chunkIndex)], spareDepthGrids);
     }
 }
 
