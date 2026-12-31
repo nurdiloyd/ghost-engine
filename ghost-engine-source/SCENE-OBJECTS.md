@@ -441,7 +441,9 @@ centres before it is cut, may say how far the ground changed there (E119:
 `markFullMetres` at 255), and the layer is then drawn under a dry crust
 `deepCrustMetres` thick in a colour of its own beneath, `deepColor` taken up
 to `deepAmount` over `deepFadeMetres`, on its steep faces too, none where it
-is wet, and with its strata: the layers the wind laid it in, `strataMetres`
+is wet, going on to `deeperColor` the deeper the ground was dug, whole
+`deeperMetres` down (where the game writes how deep, `WriteMarkDepths`, up to
+`markDepthMetres`), and with its strata: the layers the wind laid it in, `strataMetres`
 thick and up to `strataAmount` lighter or darker, told by the height in the
 world and bent `strataBendMetres`, ruled across a cut's steep faces and
 `strataLevelShare` as strong where it is level; the bare floor under it may stand in relief (E123: `floorReliefMetres`

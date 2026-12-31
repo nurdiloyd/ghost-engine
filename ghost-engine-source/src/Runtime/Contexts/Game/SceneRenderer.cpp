@@ -1177,6 +1177,12 @@ uniform float u_groundLayerDropMetres;
 // changed where a mark is whole (w).
 uniform vec3 u_groundLayerDeepShade;
 uniform vec4 u_groundLayerDeep;
+// Deeper still: what its colour is multiplied by as far down as the colour
+// goes on, and how far that is as a share of the deepest its marks tell (x,
+// 0 none), whose fourth channel then says how deep each was dug
+// (GroundLayer's DepthMark).
+uniform vec3 u_groundLayerDeeperShade;
+uniform float u_groundLayerDeeper;
 // Its strata: how much lighter or darker one is at the most (x, 0 none), how
 // thick (y) and how far they bend up and down (z), in metres, and how much of
 // them is drawn where a cut is level (w).
@@ -1289,30 +1295,31 @@ void GroundLayerAt(vec2 ground, float texelsPerPixel, out float thickness, out v
 
 )GLSL"
     // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
-    R"GLSL(// One mark and how deep it is pressed (E19e), 0 to 1 each: its chunk's, and
-// none where the chunk keeps none or past the grid. A layer without pressed
-// marks keeps one channel, whose second reads 0.
-vec2 GroundLayerMark(ivec2 mark)
+    R"GLSL(// One mark, how deep it is pressed (E19e) and, fourth, how deep it was dug, 0
+// to 1 each: its chunk's, and none where the chunk keeps none or past the
+// grid. A layer without pressed marks keeps one channel, whose second reads
+// 0, and one without depths two, whose fourth reads 1 and is not asked.
+vec4 GroundLayerMark(ivec2 mark)
 {
     ivec2 extent = u_groundLayerChunkCount * u_groundLayerMarkTexelsPerChunk;
     if (any(lessThan(mark, ivec2(0))) || any(greaterThanEqual(mark, extent)))
     {
-        return vec2(0.0);
+        return vec4(0.0);
     }
     ivec2 chunk = ivec2(floor((vec2(mark) + 0.5) / float(u_groundLayerMarkTexelsPerChunk)));
     uint entry = texelFetch(u_groundLayerChunks, chunk, 0).g;
     if (entry == 0u)
     {
-        return vec2(0.0);
+        return vec4(0.0);
     }
-    return texelFetch(u_groundLayerMarks, ivec3(mark - chunk * u_groundLayerMarkTexelsPerChunk, int(entry) - 1), 0).rg;
+    return texelFetch(u_groundLayerMarks, ivec3(mark - chunk * u_groundLayerMarkTexelsPerChunk, int(entry) - 1), 0);
 }
 
 // The marks at a point of their grid, in marks from the first one's centre:
-// the four round it blended, each as a mark and as pressed. All four in one
-// chunk, but beside a chunk's edge: its entry read once, and the four
+// the four round it blended, each as a mark, as pressed and as dug. All four
+// in one chunk, but beside a chunk's edge: its entry read once, and the four
 // blended by the texture's filter, one read.
-vec2 GroundLayerMarksNear(vec2 position)
+vec4 GroundLayerMarksNear(vec2 position)
 {
     vec2 cornerFloor = floor(position);
     ivec2 corner = ivec2(cornerFloor);
@@ -1326,15 +1333,15 @@ vec2 GroundLayerMarksNear(vec2 position)
         uint entry = texelFetch(u_groundLayerChunks, chunk, 0).g;
         if (entry == 0u)
         {
-            return vec2(0.0);
+            return vec4(0.0);
         }
         vec2 st = (vec2(cornerWithin) + 0.5 + within) / float(side);
-        return textureLod(u_groundLayerMarks, vec3(st, float(int(entry) - 1)), 0.0).rg;
+        return textureLod(u_groundLayerMarks, vec3(st, float(int(entry) - 1)), 0.0);
     }
-    vec2 first = GroundLayerMark(corner);
-    vec2 plusX = GroundLayerMark(corner + ivec2(1, 0));
-    vec2 plusZ = GroundLayerMark(corner + ivec2(0, 1));
-    vec2 plusBoth = GroundLayerMark(corner + ivec2(1, 1));
+    vec4 first = GroundLayerMark(corner);
+    vec4 plusX = GroundLayerMark(corner + ivec2(1, 0));
+    vec4 plusZ = GroundLayerMark(corner + ivec2(0, 1));
+    vec4 plusBoth = GroundLayerMark(corner + ivec2(1, 1));
     return mix(mix(first, plusX, within.x), mix(plusZ, plusBoth, within.x), within.y);
 }
 
@@ -1350,12 +1357,12 @@ vec2 GroundLayerMarksNear(vec2 position)
 // pixel too, where it would only flicker.
 // A mark, cut at half so its edge is crisp; `changed` is its value as read,
 // faded with it, how far the ground changed there as a share of a whole mark
-// (E119).
+// (E119), and `dug` how deep it was dug, as its marks tell it.
 float GroundLayerMarkAt(vec2 ground, float distance, vec2 metresPerPixel, out float pressed, out vec2 pressedSlope,
-                        out float changed)
+                        out float changed, out float dug)
 {
     float fade = 1.0 - smoothstep(0.8 * u_groundLayerMarkReach, u_groundLayerMarkReach, distance);
-    vec2 value = vec2(0.0);
+    vec4 value = vec4(0.0);
     pressedSlope = vec2(0.0);
     if (u_groundLayerHasMarks == 1 && fade > 0.0)
     {
@@ -1374,6 +1381,7 @@ float GroundLayerMarkAt(vec2 ground, float distance, vec2 metresPerPixel, out fl
     }
     pressed = (u_groundLayerHasPressedMarks == 1) ? value.y : 0.0;
     changed = value.x;
+    dug = value.w;
     float edge = max(fwidth(value.x) * 0.5, 0.001);
     return smoothstep(0.5 - edge, 0.5 + edge, value.x);
 }
@@ -4077,6 +4085,7 @@ void main()
     float groundLip = 0.0;
     float groundMark = 0.0;
     float groundChanged = 0.0;
+    float groundDug = 0.0;
     float groundPressed = 0.0;
     vec2 groundPressedSlope = vec2(0.0);
     vec2 groundSlope = vec2(0.0);
@@ -4254,7 +4263,7 @@ void main()
         groundShade = max(groundLip * u_groundLayerEdgeShade * beside, groundLipShade);
         groundMark = groundCover * GroundLayerMarkAt(vWorldPosition.xz, length(vWorldPosition.xz - u_cameraPosition.xz),
                                                      fwidth(vWorldPosition.xz), groundPressed, groundPressedSlope,
-                                                     groundChanged);
+                                                     groundChanged, groundDug);
         groundPressed *= groundCover;
         // Where a heightfield's fine ground is drawn, a game may have pressed
         // its marks into the fine ground itself (E91b): its slope is the
@@ -4779,9 +4788,21 @@ void main()
         if (u_groundLayerDeep.x > 0.0 && groundChanged > 0.0)
         {
             float changedMetres = groundChanged * u_groundLayerDeep.w * (1.0 + 2.5 * fineSmooth);
-            float deep = u_groundLayerDeep.x * smoothstep(u_groundLayerDeep.y, u_groundLayerDeep.y + u_groundLayerDeep.z,
-                                                          changedMetres);
-            groundSurface *= mix(pow(u_groundLayerDeepShade, vec3(deep)), vec3(1.0), clamp(groundWet, 0.0, 1.0));
+            float deepShare = smoothstep(u_groundLayerDeep.y, u_groundLayerDeep.y + u_groundLayerDeep.z, changedMetres);
+            float deep = u_groundLayerDeep.x * deepShare;
+            // Deeper still, the farther it was dug under the ground as made:
+            // on from that colour to the second, slower and slower, so it is
+            // whole with no line where.
+            vec3 deeperShade = vec3(1.0);
+            if (u_groundLayerDeeper > 0.0)
+            {
+                float dugShare = clamp((1.0 - sqrt(clamp(1.0 - groundDug, 0.0, 1.0))) / u_groundLayerDeeper, 0.0, 1.0);
+                dugShare *= 2.0 - dugShare;
+                deep *= 1.0 - dugShare;
+                deeperShade = pow(u_groundLayerDeeperShade, vec3(deepShare * dugShare));
+            }
+            groundSurface *= mix(pow(u_groundLayerDeepShade, vec3(deep)) * deeperShade, vec3(1.0),
+                                 clamp(groundWet, 0.0, 1.0));
         }
         // And its strata there, from under its crust: whole on a steep face,
         // fainter as the cut lies level, and none where it is pressed.
@@ -8138,6 +8159,8 @@ void SceneRenderer::EnsureResources()
     groundLayerLocations.wetShade = glGetUniformLocation(shaderProgram, "u_groundLayerWetShade");
     groundLayerLocations.dropMetres = glGetUniformLocation(shaderProgram, "u_groundLayerDropMetres");
     groundLayerLocations.deepShade = glGetUniformLocation(shaderProgram, "u_groundLayerDeepShade");
+    groundLayerLocations.deeperShade = glGetUniformLocation(shaderProgram, "u_groundLayerDeeperShade");
+    groundLayerLocations.deeper = glGetUniformLocation(shaderProgram, "u_groundLayerDeeper");
     groundLayerLocations.strata = glGetUniformLocation(shaderProgram, "u_groundLayerStrata");
     groundLayerLocations.deep = glGetUniformLocation(shaderProgram, "u_groundLayerDeep");
     groundLayerLocations.floorRelief = glGetUniformLocation(shaderProgram, "u_groundLayerFloorRelief");
@@ -12558,11 +12581,13 @@ void SceneRenderer::MakeGroundLayerMarks(const GroundLayer& layer, CachedGroundL
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_LEVEL, 0);
     const bool isPressed = layer.HasPressedMarks();
+    const bool isDug = layer.HasMarkDepths();
     // Pressed, signed (E91): a mark pressed down or raised, and filtered
-    // between the two through flat.
-    glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, isPressed ? GL_RG8_SNORM : GL_R8, spec.markTexelsPerChunkSide,
-                 spec.markTexelsPerChunkSide, slotCount, 0, isPressed ? GL_RG : GL_RED,
-                 isPressed ? GL_BYTE : GL_UNSIGNED_BYTE, nullptr);
+    // between the two through flat. With how deep each was dug, four.
+    glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, isDug ? GL_RGBA8_SNORM : (isPressed ? GL_RG8_SNORM : GL_R8),
+                 spec.markTexelsPerChunkSide, spec.markTexelsPerChunkSide, slotCount, 0,
+                 isDug ? GL_RGBA : (isPressed ? GL_RG : GL_RED), (isDug || isPressed) ? GL_BYTE : GL_UNSIGNED_BYTE,
+                 nullptr);
 
     // Every chunk's marks' entry at once, each marked or pressed one's marks
     // whole: beside its texels' entry, in the one texture MakeGroundLayer
@@ -12648,25 +12673,36 @@ void SceneRenderer::UploadGroundLayerMarks(const GroundLayer& layer, int chunkIn
 {
     const std::uint8_t* marks = layer.MarksOf(chunkIndex);
     const int side = layer.Spec().markTexelsPerChunkSide;
-    if (layer.HasPressedMarks())
+    if (layer.HasPressedMarks() || layer.HasMarkDepths())
     {
-        // Each mark and how deep it is pressed side by side (E19e), none of
-        // either where the chunk keeps no grid of it: an R channel alone
-        // would clear the G beside it.
+        // Each mark and how deep it is pressed side by side (E19e), and how
+        // deep it was dug where the layer keeps that, none of any where the
+        // chunk keeps no grid of it: an R channel alone would clear the G
+        // beside it.
+        const bool isDug = layer.HasMarkDepths();
         const int width = rectangle.maxX - rectangle.minX + 1;
         const int height = rectangle.maxZ - rectangle.minZ + 1;
         // Grown and never shrunk: a Debug build lets a vector's elements go
         // one at a time, 4 ms for a chunk's.
-        const std::size_t pairs = static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 2;
-        if (markUpload.size() < pairs)
+        const std::size_t bytes =
+            static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * (isDug ? 4 : 2);
+        if (markUpload.size() < bytes)
         {
-            markUpload.resize(pairs);
+            markUpload.resize(bytes);
         }
-        PairGroundLayerMarks(marks, layer.PressedMarksOf(chunkIndex), side, rectangle, markUpload.data());
+        if (isDug)
+        {
+            WeaveGroundLayerMarks(marks, layer.PressedMarksOf(chunkIndex), layer.MarkDepthsOf(chunkIndex), side,
+                                  rectangle, markUpload.data());
+        }
+        else
+        {
+            PairGroundLayerMarks(marks, layer.PressedMarksOf(chunkIndex), side, rectangle, markUpload.data());
+        }
         glBindTexture(GL_TEXTURE_2D_ARRAY, markArray);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-        glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, rectangle.minX, rectangle.minZ, slot, width, height, 1, GL_RG,
-                        GL_BYTE, markUpload.data());
+        glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, rectangle.minX, rectangle.minZ, slot, width, height, 1,
+                        isDug ? GL_RGBA : GL_RG, GL_BYTE, markUpload.data());
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         return;
     }
@@ -13198,6 +13234,11 @@ bool SceneRenderer::UseGroundLayer(const GroundLayer& layer)
     glUniform3fv(groundLayerLocations.deepShade, 1, glm::value_ptr(deepShade));
     glUniform4f(groundLayerLocations.deep, isDeepShown ? spec.deepAmount : 0.0f, spec.deepCrustMetres,
                 spec.deepFadeMetres, spec.markFullMetres);
+    // And the one deeper still, where the marks say how deep each was dug.
+    glm::vec3 deeperShade = glm::clamp(DecodeSrgb(spec.deeperColor) / glm::max(linear, glm::vec3(0.0001f)), 0.0f, 2.0f);
+    const bool isDeeperShown = isDeepShown && spec.deeperMetres > 0.0f && layer.HasMarkDepths();
+    glUniform3fv(groundLayerLocations.deeperShade, 1, glm::value_ptr(deeperShade));
+    glUniform1f(groundLayerLocations.deeper, isDeeperShown ? spec.deeperMetres / spec.markDepthMetres : 0.0f);
     glUniform4f(groundLayerLocations.strata, layer.HasMarks() ? spec.strataAmount : 0.0f, spec.strataMetres,
                 spec.strataBendMetres, spec.strataLevelShare);
     // E123: the floor's relief, how deep, how far, its shadow and its fill.
