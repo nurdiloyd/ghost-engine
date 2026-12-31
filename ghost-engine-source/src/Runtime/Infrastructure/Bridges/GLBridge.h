@@ -107,6 +107,11 @@ private:
     // Where the pointer was last told to be, to tell a move from a repeat.
     double m_lastPointerX = -1.0;
     double m_lastPointerY = -1.0;
+    // The cursor is held with raw motion, and how far the mouse has gone since
+    // it was, besides what GLFW's own cursor has counted.
+    bool m_isRawMotionHeld = false;
+    double m_rawTravelX = 0.0;
+    double m_rawTravelY = 0.0;
     // When the last swap returned, which a frame's work is counted from.
     std::chrono::steady_clock::time_point m_lastSwapEnd;
     bool m_hasSwapped = false;
