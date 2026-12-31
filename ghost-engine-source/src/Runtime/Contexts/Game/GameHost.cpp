@@ -1843,6 +1843,16 @@ std::string GameHost::ActiveGameViewNotice() const
     return activeGame->GameViewNotice();
 }
 
+void GameHost::SetCovered(bool covered)
+{
+    if (covered == isCovered)
+    {
+        return;
+    }
+    isCovered = covered;
+    Contexts::Get<AudioService>()->SetGameCovered(covered);
+}
+
 GameFrame GameHost::CurrentFrame() const
 {
     GameFrame frame;

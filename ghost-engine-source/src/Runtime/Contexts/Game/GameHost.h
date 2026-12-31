@@ -186,9 +186,10 @@ public:
     // answers to, and what the editor draws its Play button from.
     bool IsRunning() const { return isRunning; }
 
-    // Said by a player: whether its splash lies over the game's picture,
-    // which the game is told by GameFrame::isCovered.
-    void SetCovered(bool covered) { isCovered = covered; }
+    // Said by a player: whether its splash lies over the game's picture. The
+    // game is told by GameFrame::isCovered, and nothing it plays is heard
+    // (AudioService::SetGameCovered).
+    void SetCovered(bool covered);
 
     // Whether the active game is still making its world over frames
     // (IGame::ContinueLoading, game-loads-aside.md D1): neither updated nor

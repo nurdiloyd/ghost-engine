@@ -16,7 +16,7 @@
 // stands behind them, from the shoulders up, until the person is there. Then
 // the player loads the game behind the last card, held still, and the game's
 // first frame takes its place at once (PlayerMain). A sound of its own plays
-// with it, on the interface bus, from its first frame on screen: a low weight
+// with it, on the splash's bus, from its first frame on screen: a low weight
 // that comes down on the room as the person comes, and stops dead just before
 // they are whole. The logo stands in silence after it.
 //

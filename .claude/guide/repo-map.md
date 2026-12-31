@@ -42,7 +42,8 @@ what this file says, change it here, in the same commit.
   loading steps, its modules and its shaders' links included,
   `GLProgram::SetLinkListener`), until the game's first frame replaces it at
   once; the run has begun behind it by then, and the game is told that it is
-  not seen yet (`GameFrame::isCovered`) — a key or a click skips
+  not seen yet (`GameFrame::isCovered`) and is not heard, only the splash's
+  own bus (`AudioService::SetGameCovered`) — a key or a click skips
   it, and a player started with `GHOST_START_PAUSED=1` or
   `GHOST_SKIP_SPLASH=1` has none; a first start on a machine compiles the
   shaders its export carries behind the opening (`GLProgram::BeginWarmUp`) and

@@ -114,13 +114,13 @@ void PlayerSplash::Advance(float seconds)
     }
     if (!isSoundDone)
     {
-        Contexts::Get<AudioService>()->Play(soundClip, AudioBus::Interface, 1.0f);
+        Contexts::Get<AudioService>()->Play(soundClip, AudioBus::Splash, 1.0f);
         isSoundDone = true;
     }
     introTime = std::min(introTime + (IsStill() ? seconds : std::min(seconds, LongestStep)), IntroLength());
     if (hasStudioCard && !isStudioSoundDone && introTime >= EngineCardLength + studioCard.soundDelay)
     {
-        Contexts::Get<AudioService>()->Play(studioSoundClip, AudioBus::Interface, 1.0f);
+        Contexts::Get<AudioService>()->Play(studioSoundClip, AudioBus::Splash, 1.0f);
         isStudioSoundDone = true;
     }
 }
