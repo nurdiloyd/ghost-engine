@@ -59,6 +59,13 @@ namespace
 #endif
 }
 
+void PlayerSystem::KeepWindowUncovered()
+{
+#ifdef _WIN32
+    DisableProcessWindowsGhosting();
+#endif
+}
+
 void PlayerSystem::NoteResponsive()
 {
 #ifdef _WIN32

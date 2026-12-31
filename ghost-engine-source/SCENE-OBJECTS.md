@@ -95,13 +95,18 @@ no restitution bounces by 0.6, gravity is 9.8).
   otherwise pass. For the few bodies that need it.
 - **A Joint** holds the object's body (it needs a Rigidbody) to
   `connectedTo`'s, or to the world when it names none: `kind` `"fixed"`,
-  `"hinge"`, `"slider"` or `"distance"`; `anchorX/Y/Z` (the object's space,
+  `"hinge"`, `"slider"`, `"distance"` or `"ball"`; `anchorX/Y/Z` (the object's space,
   scaled) and `axisX/Y/Z` (0, 1, 0); with `hasLimits`, `minimum` and
   `maximum` (a hinge's degrees, a slider's and a distance's metres);
   `motorSpeed` and `motorForce` for a hinge (degrees a second) and a slider
   (metres a second); a distance joint's `connectedAnchorX/Y/Z`, `spring` and
-  `damping`. Made where the two stand when the scene is applied, which is
-  its rest; made again when the component, or either body, changes. One
+  `damping`. A `"ball"` is a trailer's hitch: `anchor` is held on the other's
+  `connectedAnchor` and the two turn every way about it, with `hasLimits` no
+  further than `swingAside` and `swingUp` degrees (45) and twisting about
+  `axis` between `minimum` and `maximum`, held against turning by
+  `motorForce` newton metres; the two do not meet each other. Made where the
+  two stand when the scene is applied, which is its rest (a ball's is the
+  two turned alike); made again when the component, or either body, changes. One
   Joint an object: a chain is objects each jointed to the one above.
 - **A CharacterController** makes the object a character that walks: an
   upright capsule of its own (as wide as the larger of its X and Z scale, as
@@ -441,7 +446,13 @@ centres before it is cut, may say how far the ground changed there (E119:
 `markFullMetres` at 255), and the layer is then drawn under a dry crust
 `deepCrustMetres` thick in a colour of its own beneath, `deepColor` taken up
 to `deepAmount` over `deepFadeMetres`, on its steep faces too, none where it
-is wet, and with its strata: the layers the wind laid it in, `strataMetres`
+is wet, going on to `deeperColor` the deeper the ground was dug, whole
+`deeperMetres` down (where the game writes how deep, `WriteMarkDepths`, up to
+`markDepthMetres`), all of it drying away with the marks (`hasFreshMarks`: the
+game writes how much of each is fresh, `WriteFreshMarks`, and the colour
+beneath and `markShade` are drawn by that alone, so ground cut long ago has the
+layer's own colour again and ground cut anew stands out on it), and with its
+strata: the layers the wind laid it in, `strataMetres`
 thick and up to `strataAmount` lighter or darker, told by the height in the
 world and bent `strataBendMetres`, ruled across a cut's steep faces and
 `strataLevelShare` as strong where it is level; the bare floor under it may stand in relief (E123: `floorReliefMetres`

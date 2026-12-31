@@ -1,5 +1,7 @@
 #include "Contexts/Game/Heightfield.h"
 
+#include "Contexts/Game/HeightfieldRiseLine.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -1744,6 +1746,7 @@ void Heightfield::BakeFine(const HeightfieldRectangle& detailSamples, FineTexels
                     cellsWidth * FinePerDetail, cellsDepth * FinePerDetail, drawn, cellsWidth, BankUnitsOf(bank, spec),
                     fineBaseUnits, fineBake.block.data(), fineBake.middles.data(), fineBake.corners.data(), fineBake.smoothed.data(),
                     texels + outTexels.pieces[0].first);
+    LiftFineTexels(cells, texels + outTexels.pieces[0].first);
     HalveFineTexels(texels + outTexels.pieces[0].first, widths[0], widths[1], depths[1],
                     texels + outTexels.pieces[1].first);
     HalveFineTexels(texels + outTexels.pieces[1].first, widths[1], widths[2], depths[2],
@@ -1778,6 +1781,57 @@ void Heightfield::BakeFine(const HeightfieldRectangle& detailSamples, FineTexels
                                         static_cast<std::size_t>(firstX[level] & (levelSide - 1))) *
                                            static_cast<std::size_t>(kTexelNumbers);
             std::memcpy(to, piece + static_cast<std::size_t>(row) * rowNumbers, rowNumbers * sizeof(std::uint16_t));
+        }
+    }
+}
+
+void Heightfield::LiftFineTexels(const HeightfieldRectangle& cells, std::uint16_t* texels) const
+{
+    const HeightfieldRiseLine line(spec);
+    if (!line.IsAny())
+    {
+        return;
+    }
+    const float fineMetres = FineSampleMetres();
+    const float apart = spec.detailSampleMetres;
+    const float metresAUnit = DetailRange() / 65535.0f;
+    const float baseMetres = static_cast<float>(fineBaseUnits) * metresAUnit;
+    const int width = (cells.maxX - cells.minX + 1) * FinePerDetail;
+    const int depth = (cells.maxZ - cells.minZ + 1) * FinePerDetail;
+    const float firstX = spec.originX + static_cast<float>(cells.minX) * apart;
+    const float firstZ = spec.originZ + static_cast<float>(cells.minZ) * apart;
+    const float halfX = 0.5f * static_cast<float>(width) * fineMetres;
+    const float halfZ = 0.5f * static_cast<float>(depth) * fineMetres;
+    if (line.InsideAt(firstX + halfX, firstZ + halfZ) < -(halfX + halfZ + apart))
+    {
+        return;
+    }
+    for (int row = 0; row < depth; row++)
+    {
+        const float cornerZ = firstZ + static_cast<float>(row) * fineMetres;
+        std::uint16_t* texel = texels + static_cast<std::size_t>(row) * static_cast<std::size_t>(width) *
+                                            static_cast<std::size_t>(kTexelNumbers);
+        for (int column = 0; column < width; column++, texel += kTexelNumbers)
+        {
+            const float cornerX = firstX + static_cast<float>(column) * fineMetres;
+            const float middleX = cornerX + 0.5f * fineMetres;
+            const float middleZ = cornerZ + 0.5f * fineMetres;
+            // The sample's own by the rise at its middle; its corner's, which
+            // holds the spline over the sixteen round it banked, by the same
+            // spline over the rise, as much as the share it is weighed by.
+            const float own = line.Lift(middleX, middleZ, line.At(middleX, middleZ), apart,
+                                        baseMetres + static_cast<float>(texel[0]) * metresAUnit) /
+                              metresAUnit;
+            texel[0] = static_cast<std::uint16_t>(std::min(static_cast<float>(texel[0]) + own + 0.5f, 65535.0f));
+            if (texel[3] == 0)
+            {
+                continue;
+            }
+            const float share = static_cast<float>(texel[3]) / 65535.0f;
+            const float corner = line.Lift(cornerX, cornerZ, line.SplineAt(cornerX, cornerZ, fineMetres), apart,
+                                           baseMetres + static_cast<float>(texel[1]) / share * metresAUnit) /
+                                 metresAUnit;
+            texel[1] = static_cast<std::uint16_t>(std::min(static_cast<float>(texel[1]) + corner * share + 0.5f, 65535.0f));
         }
     }
 }
@@ -1853,7 +1907,7 @@ bool Heightfield::FineTileHeights(int tileX, int tileZ, float& outLowest, float&
     return true;
 }
 
-float Heightfield::FineAt(float x, float z, float& outUnits) const
+float Heightfield::FineAt(float x, float z, float& outUnits, float& outTop) const
 {
     if (!isFineChosen)
     {
@@ -1993,6 +2047,28 @@ float Heightfield::FineAt(float x, float z, float& outUnits) const
     outUnits = (withinX + withinZ <= 1.0f)
                    ? corner + withinX * (right - corner) + withinZ * (below - corner)
                    : opposite + (1.0f - withinX) * (below - opposite) + (1.0f - withinZ) * (right - opposite);
+    outTop = outUnits;
+    const HeightfieldRiseLine line(spec);
+    if (line.IsAny() && line.InsideAt(x, z) > -spec.detailSampleMetres)
+    {
+        // Its four corners as they are baked, lifted (LiftFineTexels).
+        const float metresAUnit = DetailRange() / 65535.0f;
+        float lifts[2][2];
+        for (int stepZ = 0; stepZ < 2; stepZ++)
+        {
+            for (int stepX = 0; stepX < 2; stepX++)
+            {
+                const float atX = spec.originX + (floorX + static_cast<float>(stepX)) * fineMetres;
+                const float atZ = spec.originZ + (floorZ + static_cast<float>(stepZ)) * fineMetres;
+                lifts[stepZ][stepX] = line.Lift(atX, atZ, line.SplineAt(atX, atZ, fineMetres), spec.detailSampleMetres,
+                                                banked[stepZ][stepX] * metresAUnit) /
+                                      metresAUnit;
+            }
+        }
+        outTop += (withinX + withinZ <= 1.0f)
+                      ? lifts[0][0] + withinX * (lifts[0][1] - lifts[0][0]) + withinZ * (lifts[1][0] - lifts[0][0])
+                      : lifts[1][1] + (1.0f - withinX) * (lifts[1][0] - lifts[1][1]) + (1.0f - withinZ) * (lifts[0][1] - lifts[1][1]);
+    }
     return weight;
 }
 

@@ -1,5 +1,8 @@
 #include "Contexts/Game/Heightfield.h"
 
+#include "Contexts/Game/HeightfieldDetailTexels.h"
+#include "Contexts/Game/HeightfieldRiseLine.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -356,7 +359,8 @@ float Heightfield::HeightAt(float x, float z) const
             return BeyondHeight(spec.beyond, UnraisedHeightAt(sideX, sideZ), past, slope);
         }
     }
-    return UnraisedHeightAt(x, z) + RiseAt(x, z);
+    float held = 0.0f;
+    return ReadHeight(x, z, held);
 }
 
 namespace
@@ -467,12 +471,32 @@ void Heightfield::SetRise(float x, float z, float degrees, float halfWidthMetres
     const bool isNone = !std::isfinite(x) || !std::isfinite(z) || !std::isfinite(degrees) ||
                         !std::isfinite(halfWidthMetres) || !std::isfinite(metres) || !std::isfinite(edgeMetres) ||
                         metres <= 0.0f || halfWidthMetres <= 0.0f;
+    const HeightfieldSpec before = spec;
     spec.riseX = isNone ? 0.0f : x;
     spec.riseZ = isNone ? 0.0f : z;
     spec.riseDegrees = isNone ? 0.0f : degrees;
     spec.riseHalfWidthMetres = isNone ? 0.0f : halfWidthMetres;
     spec.riseMetres = isNone ? 0.0f : metres;
     spec.riseEdgeMetres = isNone ? 0.0f : std::max(edgeMetres, 0.0f);
+    if (before.riseX == spec.riseX && before.riseZ == spec.riseZ && before.riseDegrees == spec.riseDegrees &&
+        before.riseHalfWidthMetres == spec.riseHalfWidthMetres && before.riseMetres == spec.riseMetres &&
+        before.riseEdgeMetres == spec.riseEdgeMetres)
+    {
+        return;
+    }
+    // What a renderer holds is lifted by it: all of it is handed over again.
+    AddRectangle(changedRectangles, {0, 0, spec.samplesX - 1, spec.samplesZ - 1}, NodeSamples, MaximumChangeRectangles);
+    for (int chunkIndex = 0; chunkIndex < DetailChunkCount(); chunkIndex++)
+    {
+        if (DetailOf(chunkIndex) != nullptr)
+        {
+            NoteDetailChange(chunkIndex, WholeDetailChunk());
+        }
+    }
+    if (HasFine() && isFineChosen)
+    {
+        RepeatFineChanges();
+    }
 }
 
 float Heightfield::RiseAt(float x, float z) const
@@ -490,25 +514,103 @@ float Heightfield::RiseAt(float x, float z) const
         return 0.0f;
     }
     // As HeightfieldGlsl's HeightfieldRise reads it.
-    const float radians = glm::radians(spec.riseDegrees);
-    const float wayX = std::sin(radians);
-    const float wayZ = std::cos(radians);
-    const float across = std::fabs((x - spec.riseX) * wayZ - (z - spec.riseZ) * wayX);
-    const float fromEdge = spec.riseHalfWidthMetres - across;
-    return spec.riseMetres * std::clamp(fromEdge / std::max(spec.riseEdgeMetres, 1.0e-4f), 0.0f, 1.0f);
+    return HeightfieldRiseLine(spec).At(x, z);
 }
 
 float Heightfield::UnraisedHeightAt(float x, float z) const
 {
+    float held = 0.0f;
+    ReadHeight(x, z, held);
+    return held;
+}
+
+float Heightfield::SampleTop(int column, int row) const
+{
+    const float value = static_cast<float>(
+        samples[static_cast<size_t>(row) * static_cast<size_t>(spec.samplesX) + static_cast<size_t>(column)]);
+    const HeightfieldRiseLine line(spec);
+    if (!line.IsAny())
+    {
+        return value;
+    }
+    const float x = spec.originX + static_cast<float>(column) * spec.sampleMetres;
+    const float z = spec.originZ + static_cast<float>(row) * spec.sampleMetres;
+    const float metresAUnit = spec.range / 65535.0f;
+    return value + line.Lift(x, z, line.At(x, z), spec.sampleMetres, value * metresAUnit) / metresAUnit;
+}
+
+void Heightfield::ReadTops(const HeightfieldRectangle& rectangle, std::vector<std::uint16_t>& outTops) const
+{
+    const size_t width = static_cast<size_t>(rectangle.maxX - rectangle.minX + 1);
+    outTops.resize(width * static_cast<size_t>(rectangle.maxZ - rectangle.minZ + 1));
+    const HeightfieldRiseLine line(spec);
+    std::uint16_t* top = outTops.data();
+    for (int row = rectangle.minZ; row <= rectangle.maxZ; ++row)
+    {
+        const std::uint16_t* own = samples.data() + static_cast<size_t>(row) * static_cast<size_t>(spec.samplesX) +
+                                   static_cast<size_t>(rectangle.minX);
+        std::memcpy(top, own, width * sizeof(std::uint16_t));
+        const float z = spec.originZ + static_cast<float>(row) * spec.sampleMetres;
+        for (int column = rectangle.minX; line.IsAny() && column <= rectangle.maxX; ++column)
+        {
+            if (line.InsideAt(spec.originX + static_cast<float>(column) * spec.sampleMetres, z) > 0.0f)
+            {
+                top[column - rectangle.minX] =
+                    static_cast<std::uint16_t>(std::min(SampleTop(column, row) + 0.5f, 65535.0f));
+            }
+        }
+        top += width;
+    }
+}
+
+float Heightfield::SamplesTopAt(float x, float z) const
+{
+    const float across = std::clamp((x - spec.originX) / spec.sampleMetres, 0.0f, static_cast<float>(spec.samplesX - 1));
+    const float along = std::clamp((z - spec.originZ) / spec.sampleMetres, 0.0f, static_cast<float>(spec.samplesZ - 1));
+    const int left = std::min(static_cast<int>(across), spec.samplesX - 2);
+    const int near = std::min(static_cast<int>(along), spec.samplesZ - 2);
+    const float acrossWeight = across - static_cast<float>(left);
+    const float alongWeight = along - static_cast<float>(near);
+    const float nearRow = SampleTop(left, near) * (1.0f - acrossWeight) + SampleTop(left + 1, near) * acrossWeight;
+    const float farRow = SampleTop(left, near + 1) * (1.0f - acrossWeight) + SampleTop(left + 1, near + 1) * acrossWeight;
+    return nearRow * (1.0f - alongWeight) + farRow * alongWeight;
+}
+
+float Heightfield::ReadHeight(float x, float z, float& outHeld) const
+{
+    // The ground's top between its samples' tops, and what they hold beside
+    // it. Off the rise the two are one, and nothing of it is asked for.
+    const HeightfieldRiseLine line(spec);
+    const bool isLifted = line.IsAny() && line.InsideAt(x, z) > -3.0f * spec.sampleMetres;
+    const float rise = RiseAt(x, z);
+    // Ground that holds nothing is the rise's own top.
+    auto finish = [&](float held, float top)
+    {
+        outHeld = held;
+        if (!isLifted)
+        {
+            return held;
+        }
+        const float share = HeightfieldRiseLine::HeldShare(held - spec.lowest);
+        return top * share + (held + rise) * (1.0f - share);
+    };
     if (!HasDetail())
     {
-        return spec.lowest + spec.range * SampleValue(x, z) / 65535.0f;
+        return finish(spec.lowest + spec.range * SampleValue(x, z) / 65535.0f,
+                      isLifted ? spec.lowest + spec.range * SamplesTopAt(x, z) / 65535.0f : 0.0f);
     }
     // In the detail's units from here (E86), the samples' read into them.
+    const float metresAUnit = DetailRange() / 65535.0f;
     float value = 0.0f;
-    if (detailResidentCount == 0)
+    float top = 0.0f;
+    auto readSamples = [&]()
     {
         value = SampleToDetail() * SampleValue(x, z);
+        top = isLifted ? SampleToDetail() * SamplesTopAt(x, z) : value;
+    };
+    if (detailResidentCount == 0)
+    {
+        readSamples();
     }
     else
     {
@@ -537,7 +639,7 @@ float Heightfield::UnraisedHeightAt(float x, float z) const
                                 chunkX >= 0 && chunkZ >= 0 && chunkX < detailChunksX && chunkZ < detailChunksZ;
         if (isInsideOneChunk && DetailOf(chunkZ * detailChunksX + chunkX) == nullptr)
         {
-            value = SampleToDetail() * SampleValue(x, z);
+            readSamples();
         }
         else
         {
@@ -546,16 +648,23 @@ float Heightfield::UnraisedHeightAt(float x, float z) const
             for (int row = 0; row < 4; row++)
             {
                 float rowValue = 0.0f;
+                float rowTop = 0.0f;
                 for (int column = 0; column < 4; column++)
                 {
-                    const float sample = DetailValue(placeX + column - 1, placeZ + row - 1);
-                    lowest = std::min(lowest, sample);
-                    highest = std::max(highest, sample);
+                    const int sampleX = placeX + column - 1;
+                    const int sampleZ = placeZ + row - 1;
+                    const float sample = DetailValue(sampleX, sampleZ);
+                    const float sampleTop = isLifted ? HeightfieldDetailTexels::TopAt(*this, sampleX, sampleZ) : sample;
+                    lowest = std::min(lowest, sampleTop);
+                    highest = std::max(highest, sampleTop);
                     rowValue += weightsX[column] * sample;
+                    rowTop += weightsX[column] * sampleTop;
                 }
                 value += weightsZ[row] * rowValue;
+                top += weightsZ[row] * rowTop;
             }
-            value = std::clamp(value, lowest, highest);
+            top = std::clamp(top, lowest, highest);
+            value = isLifted ? std::max(value, 0.0f) : top;
         }
     }
     if (HasFine() && finePresentCount > 0)
@@ -563,13 +672,15 @@ float Heightfield::UnraisedHeightAt(float x, float z) const
         // Where the fine window has a share drawn round the point, the
         // banked fine ground, by as much as the share there (E58).
         float fine = 0.0f;
-        const float weight = FineAt(x, z, fine);
+        float fineTop = 0.0f;
+        const float weight = FineAt(x, z, fine, fineTop);
         if (weight > 0.0f)
         {
             value += (fine - value) * weight;
+            top += (fineTop - top) * weight;
         }
     }
-    return spec.lowest + DetailRange() * value / 65535.0f;
+    return finish(spec.lowest + metresAUnit * value, spec.lowest + metresAUnit * top);
 }
 
 bool Heightfield::RayHit(const glm::vec3& origin, const glm::vec3& direction, float& outDistance) const

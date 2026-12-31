@@ -6,8 +6,8 @@
 
 // A microphone's sound made into packets of a voice (VoicePackets), and into
 // nothing while nobody speaks: what is no voice taken out of it (RNNoise), the
-// friends' own voices coming back off the speakers held back, a quiet voice and
-// a loud one brought to one level, and what is left put into Opus.
+// friends' own voices coming back off the speakers held back, every
+// voice made like the others in level and tone (VoiceEvener), and what is left put into Opus.
 //
 // A gate decides what goes. By voice it opens where speech is surely heard and
 // stays open over the pauses inside a sentence; what was said just before it
@@ -40,9 +40,11 @@ public:
         // How surely the last 10 ms were speech, 0 to 1.
         float speech = 0.0f;
         // How loud they were with the noise taken out, before they were
-        // brought to one level, and what brings them there.
+        // made like the others, and what makes them so (VoiceEvener).
         float loudness = 0.0f;
         float gain = 1.0f;
+        float lowDecibels = 0.0f;
+        float highDecibels = 0.0f;
         // How much of what the friends are played at comes back.
         float echo = 0.0f;
     };

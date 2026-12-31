@@ -180,6 +180,11 @@ WindowPainter::WindowPainter() = default;
 
 WindowPainter::~WindowPainter() = default;
 
+void WindowPainter::Prepare()
+{
+    EnsureProgram();
+}
+
 void WindowPainter::Begin(int windowWidthPoints, int windowHeightPoints, int framebufferWidth, int framebufferHeight)
 {
     windowWidth = windowWidthPoints;

@@ -28,59 +28,14 @@ namespace
     constexpr int kLongestHeld = 15;
 
     constexpr float kMostLoudness = 4.0f;
-    // How far loudness and radio go toward what they were set to, a sample.
+    // How far loudness goes toward what it was set to, a sample.
     constexpr float kGlide = 1.0f / (0.02f * SampleRate);
     constexpr float kBendFrom = 0.75f;
-    // How long what was played may still come back into a microphone: held
-    // this long, then fading by this much a second.
-    constexpr float kEchoHeldSeconds = 0.2f;
+    // How long what was played may still come back into a microphone: the
+    // loudest of this long and of as long before it, then fading by this much a
+    // second.
+    constexpr float kEchoHeldSeconds = 0.15f;
     constexpr float kEchoFadeASecond = 12.0f;
-
-    // The radio: what it lets through, how hard it is driven, its hiss, and
-    // the click it ends with.
-    constexpr float kRadioFromHertz = 420.0f;
-    constexpr float kRadioToHertz = 2900.0f;
-    constexpr float kRadioDrive = 3.0f;
-    constexpr float kRadioLevel = 0.42f;
-    constexpr float kRadioHiss = 0.010f;
-    constexpr int kClickSamples = SampleRate * 45 / 1000;
-    constexpr float kClickLevel = 0.05f;
-    constexpr float kPi = 3.14159265f;
-
-    // A second-order filter (the audio cookbook's), low or high pass.
-    struct Filter
-    {
-        float b0 = 1.0f, b1 = 0.0f, b2 = 0.0f, a1 = 0.0f, a2 = 0.0f;
-        float first = 0.0f, second = 0.0f;
-
-        Filter(float hertz, bool isLowPass)
-        {
-            const float turn = 2.0f * kPi * hertz / static_cast<float>(SampleRate);
-            const float cosine = std::cos(turn);
-            const float alpha = std::sin(turn) / (2.0f * 0.7071f);
-            const float whole = 1.0f + alpha;
-            const float edge = isLowPass ? (1.0f - cosine) : (1.0f + cosine);
-            b0 = 0.5f * edge / whole;
-            b1 = (isLowPass ? edge : -edge) / whole;
-            b2 = b0;
-            a1 = -2.0f * cosine / whole;
-            a2 = (1.0f - alpha) / whole;
-        }
-
-        float Through(float sample)
-        {
-            const float out = b0 * sample + first;
-            first = b1 * sample - a1 * out + second;
-            second = b2 * sample - a2 * out;
-            return out;
-        }
-
-        void Settle()
-        {
-            first = 0.0f;
-            second = 0.0f;
-        }
-    };
 
     struct Packet
     {
@@ -107,7 +62,6 @@ struct VoiceReceiver::State
     std::atomic<std::uint32_t> taken{0};
 
     std::atomic<float> loudnessAsked{1.0f};
-    std::atomic<float> radioAsked{0.0f};
     std::atomic<bool> isSpeaking{false};
     std::atomic<float> loudnessNow{0.0f};
     std::atomic<std::uint32_t> arrived{0};
@@ -136,15 +90,10 @@ struct VoiceReceiver::State
     std::array<float, PacketSamples> sound = {};
     int soundAt = PacketSamples;
     float loudness = 1.0f;
-    float radio = 0.0f;
     float echo = 0.0f;
-    float echoHeld = 0.0f;
-    Filter lowCut{kRadioFromHertz, false};
-    Filter lowCutAgain{kRadioFromHertz, false};
-    Filter highCut{kRadioToHertz, true};
-    Filter highCutAgain{kRadioToHertz, true};
-    std::uint32_t noise = 0x2545F491u;
-    int clickLeft = 0;
+    float echoLoudest = 0.0f;
+    float echoLoudestBefore = 0.0f;
+    float echoFor = 0.0f;
 
     State()
     {
@@ -349,34 +298,8 @@ struct VoiceReceiver::State
             }
             squeezed.fetch_add(1, std::memory_order_relaxed);
         }
-        if (!isOn && radio > 0.3f)
-        {
-            clickLeft = kClickSamples;
-        }
         isSpeaking.store(isOn, std::memory_order_relaxed);
         waiting.store(CountWaiting(), std::memory_order_relaxed);
-    }
-
-    float Noise()
-    {
-        noise ^= noise << 13;
-        noise ^= noise >> 17;
-        noise ^= noise << 5;
-        return static_cast<float>(noise) / 2147483648.0f - 1.0f;
-    }
-
-    // The same through a radio, its hiss there while it is on the air.
-    float ByRadio(float sample, bool isOn)
-    {
-        float click = 0.0f;
-        if (clickLeft > 0)
-        {
-            click = kClickLevel * static_cast<float>(clickLeft) / kClickSamples * Noise();
-            clickLeft--;
-        }
-        const float hiss = isOn ? kRadioHiss * Noise() : 0.0f;
-        const float narrow = lowCutAgain.Through(lowCut.Through(sample + hiss + click));
-        return highCutAgain.Through(highCut.Through(std::tanh(kRadioDrive * narrow))) * kRadioLevel;
     }
 };
 
@@ -414,11 +337,6 @@ void VoiceReceiver::SetLoudness(float loudness)
     state->loudnessAsked.store(std::clamp(loudness, 0.0f, kMostLoudness), std::memory_order_relaxed);
 }
 
-void VoiceReceiver::SetRadio(float share)
-{
-    state->radioAsked.store(std::clamp(share, 0.0f, 1.0f), std::memory_order_relaxed);
-}
-
 bool VoiceReceiver::IsSpeaking() const
 {
     return state->isSpeaking.load(std::memory_order_relaxed);
@@ -445,7 +363,6 @@ VoiceReceiver::Stats VoiceReceiver::ReadStats() const
 void VoiceReceiver::Read(float* samples, int frameCount)
 {
     const float loudnessAsked = state->loudnessAsked.load(std::memory_order_relaxed);
-    const float radioAsked = state->radioAsked.load(std::memory_order_relaxed);
     double squares = 0.0;
     for (int index = 0; index < frameCount; index++)
     {
@@ -456,13 +373,7 @@ void VoiceReceiver::Read(float* samples, int frameCount)
         const float voice = state->sound[static_cast<size_t>(state->soundAt)];
         state->soundAt++;
         state->loudness += std::clamp(loudnessAsked - state->loudness, -kGlide, kGlide);
-        state->radio += std::clamp(radioAsked - state->radio, -kGlide, kGlide);
-        float heard = voice;
-        if (state->radio > 0.0f || state->clickLeft > 0)
-        {
-            heard += (state->ByRadio(voice, state->isPlaying) - voice) * state->radio;
-        }
-        heard *= state->loudness;
+        float heard = voice * state->loudness;
         const float size = std::fabs(heard);
         if (size > kBendFrom)
         {
@@ -475,18 +386,15 @@ void VoiceReceiver::Read(float* samples, int frameCount)
     // Held a while, since what the speakers play is in the microphone late.
     const float seconds = static_cast<float>(frameCount) / SampleRate;
     const float loudnessOfThis = static_cast<float>(std::sqrt(squares / std::max(frameCount, 1)));
-    if (loudnessOfThis >= state->echo)
+    state->echoFor += seconds;
+    if (state->echoFor > kEchoHeldSeconds)
     {
-        state->echo = loudnessOfThis;
-        state->echoHeld = kEchoHeldSeconds;
+        state->echoFor = 0.0f;
+        state->echoLoudestBefore = state->echoLoudest;
+        state->echoLoudest = 0.0f;
     }
-    else if (state->echoHeld > 0.0f)
-    {
-        state->echoHeld -= seconds;
-    }
-    else
-    {
-        state->echo = std::max(loudnessOfThis, state->echo * std::exp(-kEchoFadeASecond * seconds));
-    }
+    state->echoLoudest = std::max(state->echoLoudest, loudnessOfThis);
+    state->echo = std::max({state->echoLoudest, state->echoLoudestBefore,
+                            state->echo * std::exp(-kEchoFadeASecond * seconds)});
     state->loudnessNow.store(state->echo, std::memory_order_relaxed);
 }

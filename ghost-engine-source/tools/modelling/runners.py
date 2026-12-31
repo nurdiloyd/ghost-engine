@@ -351,6 +351,8 @@ def Prepare(thing, dry_run=False, **unused):
 # ---- place: the game's model into the game's assets; the scene is placed by hand, in an editor
 def Place(thing, dry_run=False, **unused):
     model, target = "rigged" if thing.IsRigged() else "game_model", thing.PathOf("asset")
+    if thing.HasPlaceScript():
+        return PlaceOwn(thing, dry_run)
     if thing.data.get("kind") == "vehicle":
         return PlaceVehicle(thing, dry_run)
     if thing.data.get("kind") == "tool":
@@ -365,6 +367,22 @@ def Place(thing, dry_run=False, **unused):
     os.makedirs(os.path.dirname(target), exist_ok=True)
     shutil.copyfile(thing.PathOf(model), target)
     return {"bytes": os.path.getsize(target)}
+
+
+def PlaceOwn(thing, dry_run):
+    """Placed by a script of the object's own, which object.json's "files" names as "place_script": for a model whose
+    pieces its kind's step does not know (Sands' Issue Sweeper, a vehicle pushed on foot, with no seat and no steering
+    wheel).  Run in Blender with the models' folder, the game's model and the build's folder, it writes the asset and
+    what goes beside it, and says what it wrote in a line "PLACED {json}"."""
+    folder = os.path.dirname(thing.PathOf("asset"))
+    Call(thing, "place", [Blender(thing.root), "-b", "--factory-startup", "--python-exit-code", "1", "--python",
+                          thing.PathOf("place_script"), "--", folder, thing.PathOf("game_model"),
+                          thing.PathOf("build_folder")], dry_run)
+    if dry_run:
+        return {}
+    with open(LogPath(thing, "place"), encoding="utf-8", errors="replace") as file:
+        said = [line for line in file if line.startswith("PLACED ")]
+    return json.loads(said[-1][len("PLACED "):]) if said else {}
 
 
 def PlaceSet(thing, dry_run):

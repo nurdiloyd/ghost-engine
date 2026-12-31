@@ -191,16 +191,13 @@ namespace
             const char* name;
             float loss;
             int mostLate;
-            float radio;
         };
-        const LineTried lines[] = {{"good", 0.0f, 0, 0.0f},
-                                   {"losing", 0.1f, 2, 0.0f},
-                                   {"shaking", 0.02f, 12, 0.0f},
-                                   {"radio", 0.0f, 0, 1.0f}};
+        const LineTried lines[] = {{"good", 0.0f, 0},
+                                   {"losing", 0.1f, 2},
+                                   {"shaking", 0.02f, 12}};
         for (const LineTried& line : lines)
         {
             VoiceReceiver receiver;
-            receiver.SetRadio(line.radio);
             const std::vector<float> heard = HearThrough(receiver, sent, line.loss, line.mostLate, chance);
             int lateSteps = 0;
             const float likeness = Likeness(speech, heard, lateSteps);
@@ -214,6 +211,27 @@ namespace
                                           {"loudness", LoudnessOf(heard.data(), heard.size())},
                                           {"peak", peak},
                                           {"receiver", StatsOf(receiver)}};
+        }
+
+        // The same speech by other microphones, far off and far too loud: each
+        // is to come out as loud as the good line's, from its first words on.
+        const std::pair<const char*, float> microphones[] = {{"far", 0.05f}, {"loud", 4.0f}};
+        for (const std::pair<const char*, float>& microphone : microphones)
+        {
+            std::vector<float> taken = speech;
+            for (float& sample : taken)
+            {
+                sample = std::clamp(sample * microphone.second, -1.0f, 1.0f);
+            }
+            VoiceCleaner evened;
+            const Sent fromIt = SendThrough(evened, taken, nullptr);
+            VoiceReceiver receiver;
+            const std::vector<float> heard = HearThrough(receiver, fromIt, 0.0f, 0, chance);
+            answer["microphones"][microphone.first] = {
+                {"loudness", LoudnessOf(heard.data(), heard.size())},
+                {"loudnessAtFirst", LoudnessOf(heard.data(), std::min<size_t>(heard.size(), 3 * SampleRate))},
+                {"gain", fromIt.gain},
+                {"sentShare", fromIt.SpeakingShare()}};
         }
 
         // A room with nobody speaking: a fan, and keys struck six a second.
@@ -387,7 +405,8 @@ void VoiceService::RegisterCommands()
         "Take a file of speech (`speech`, a wav of a few seconds) through the voice chat with no microphone, line or "
         "speaker (a test hook): how much of it is sent and how large; how alike what is heard is to what was said "
         "(`likeness`, 1 the same, by loudness every 10 ms) and how late, over a good line, one that loses a tenth, "
-        "one that shakes by 120 ms, and by radio; how much of a room with a fan and a keyboard is sent (none should "
+        "one that shakes by 120 ms; how loud the same is by a microphone far off and one far too loud (as the good "
+        "line's); how much of a room with a fan and a keyboard is sent (none should "
         "be); how much of a friend's voice coming back off the speakers is (little), and of another's speech "
         "(`other`) spoken over it; and what 20,000 packets of nonsense do. It holds the frame while it works.";
     selfTest.category = "state";

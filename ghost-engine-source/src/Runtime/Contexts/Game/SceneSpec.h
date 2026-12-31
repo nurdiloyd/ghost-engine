@@ -452,7 +452,11 @@ struct JointSpec
     // "fixed": the two move as one. "hinge": they turn about `axis` through
     // `anchor`, a door, a wheel. "slider": they slide along `axis`, a drawer,
     // a lift. "distance": `anchor` and `connectedAnchor` stay a length apart,
-    // a rope (with `spring`, an elastic one).
+    // a rope (with `spring`, an elastic one). "ball": `anchor` is held on
+    // `connectedAnchor` and the two turn every way about it, a trailer's
+    // hitch. Its rest is not how they stood but the two turned alike, so it
+    // may be made with a trailer already turned; and the two never meet each
+    // other, so their shapes may reach over it.
     std::string kind = "fixed";
     std::string connectedTo = "";
     // The point the joint is at and the direction it turns about or slides
@@ -464,21 +468,29 @@ struct JointSpec
     float axisX = 0.0f;
     float axisY = 1.0f;
     float axisZ = 0.0f;
-    // A distance joint's other end: in the connected object's space, or the
-    // world's when it is connected to none.
+    // A distance joint's other end, and the point of the connected object a
+    // ball is held at: in the connected object's space, or the world's when
+    // it is connected to none.
     float connectedAnchorX = 0.0f;
     float connectedAnchorY = 0.0f;
     float connectedAnchorZ = 0.0f;
     // With `hasLimits`: a hinge turns between `minimum` and `maximum`
     // degrees (-180 to 0 and 0 to 180), a slider travels between them in
-    // metres, a distance joint's ends keep between them in metres. Without,
-    // a hinge and a slider are free and a distance joint keeps the length
-    // its ends were apart.
+    // metres, a distance joint's ends keep between them in metres. A ball
+    // twists about `axis` between them in degrees, and `axis` swings off its
+    // rest no further than `swingAside` degrees to either side and `swingUp`
+    // up or down, up being the object's own Y. Without, a hinge, a slider
+    // and a ball are free and a distance joint keeps the length its ends
+    // were apart.
     bool hasLimits = false;
     float minimum = 0.0f;
     float maximum = 0.0f;
+    float swingAside = 45.0f;
+    float swingUp = 45.0f;
     // A motor, for a hinge (degrees a second, newton metres at most) and a
-    // slider (metres a second, newtons at most): none while `motorForce` is 0.
+    // slider (metres a second, newtons at most): none while `motorForce` is
+    // 0. A ball has none, and is held against turning by up to `motorForce`
+    // newton metres.
     float motorSpeed = 0.0f;
     float motorForce = 0.0f;
     // A distance joint as a spring: how many times a second it swings, 0 for
@@ -493,7 +505,7 @@ struct JointSpec
                axisY == other.axisY && axisZ == other.axisZ && connectedAnchorX == other.connectedAnchorX &&
                connectedAnchorY == other.connectedAnchorY && connectedAnchorZ == other.connectedAnchorZ &&
                hasLimits == other.hasLimits && minimum == other.minimum && maximum == other.maximum &&
-               motorSpeed == other.motorSpeed && motorForce == other.motorForce && spring == other.spring &&
+               swingAside == other.swingAside && swingUp == other.swingUp && motorSpeed == other.motorSpeed && motorForce == other.motorForce && spring == other.spring &&
                damping == other.damping;
     }
 };

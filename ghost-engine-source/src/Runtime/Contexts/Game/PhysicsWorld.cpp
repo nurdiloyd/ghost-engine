@@ -61,6 +61,7 @@
 #include <limits>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -796,13 +797,30 @@ struct PhysicsWorld::Implementation final : public JPH::ContactListener
         JPH::Ref<JPH::Constraint> constraint;
         PhysicsWorld::BodyId first = 0;
         PhysicsWorld::BodyId second = 0;
+        bool isBall = false;
     };
     std::map<PhysicsWorld::JointId, HeldJoint> joints;
     PhysicsWorld::JointId nextJointId = 1;
+    // The pairs a ball holds, the smaller number first, which do not meet
+    // each other: read by Jolt's threads inside a step, changed only outside
+    // one.
+    std::set<std::pair<PhysicsWorld::BodyId, PhysicsWorld::BodyId>> onABall;
+    void PartBalls()
+    {
+        onABall.clear();
+        for (const std::pair<const PhysicsWorld::JointId, HeldJoint>& joint : joints)
+        {
+            if (joint.second.isBall)
+            {
+                onABall.insert(std::minmax(joint.second.first, joint.second.second));
+            }
+        }
+    }
 
     // A body going or made again takes its joints with it.
     void RemoveJointsOf(PhysicsWorld::BodyId body)
     {
+        bool isAnyBall = false;
         for (auto joint = joints.begin(); joint != joints.end();)
         {
             if (joint->second.first != body && joint->second.second != body)
@@ -811,7 +829,12 @@ struct PhysicsWorld::Implementation final : public JPH::ContactListener
                 continue;
             }
             system.RemoveConstraint(joint->second.constraint);
+            isAnyBall = isAnyBall || joint->second.isBall;
             joint = joints.erase(joint);
+        }
+        if (isAnyBall)
+        {
+            PartBalls();
         }
     }
 
@@ -938,6 +961,17 @@ struct PhysicsWorld::Implementation final : public JPH::ContactListener
 
     // JPH::ContactListener, on Jolt's threads, every body locked: only what
     // the bodies say is read, and only the list is written.
+    JPH::ValidateResult OnContactValidate(const JPH::Body& firstBody, const JPH::Body& secondBody, JPH::RVec3Arg,
+                                          const JPH::CollideShapeResult&) override
+    {
+        if (!onABall.empty() &&
+            onABall.count(std::minmax<PhysicsWorld::BodyId>(firstBody.GetUserData(), secondBody.GetUserData())) != 0)
+        {
+            return JPH::ValidateResult::RejectAllContactsForThisBodyPair;
+        }
+        return JPH::ValidateResult::AcceptAllContactsForThisBodyPair;
+    }
+
     void OnContactAdded(const JPH::Body& firstBody, const JPH::Body& secondBody, const JPH::ContactManifold& manifold,
                         JPH::ContactSettings& settings) override
     {
@@ -3289,6 +3323,31 @@ PhysicsWorld::JointId PhysicsWorld::AddJoint(const Joint& joint)
         }
         made = settings.Create(*firstBody, *secondBody);
     }
+    else if (joint.kind == Joint::Kind::Ball)
+    {
+        JPH::Vec3 otherAxis = ToJolt(joint.otherAxis).NormalizedOr(axis);
+        JPH::SwingTwistConstraintSettings settings;
+        settings.mSpace = JPH::EConstraintSpace::WorldSpace;
+        // The other body first, as a hinge's.
+        settings.mPosition1 = JPH::RVec3(ToJolt(joint.otherAnchor));
+        settings.mPosition2 = anchor;
+        settings.mTwistAxis1 = otherAxis;
+        settings.mTwistAxis2 = axis;
+        settings.mPlaneAxis1 = ToJolt(joint.otherUp).NormalizedOr(otherAxis.GetNormalizedPerpendicular());
+        settings.mPlaneAxis2 = ToJolt(joint.up).NormalizedOr(axis.GetNormalizedPerpendicular());
+        // Each way by itself: a cone would take of one what the other uses.
+        settings.mSwingType = JPH::ESwingType::Pyramid;
+        auto within = [&joint](float radians)
+        {
+            return joint.hasLimits ? std::min(std::max(radians, 0.0f), JPH::JPH_PI) : JPH::JPH_PI;
+        };
+        settings.mNormalHalfConeAngle = within(joint.swingAside);
+        settings.mPlaneHalfConeAngle = within(joint.swingUp);
+        settings.mTwistMinAngle = -within(-joint.minimum);
+        settings.mTwistMaxAngle = within(joint.maximum);
+        settings.mMaxFrictionTorque = std::max(joint.motorForce, 0.0f);
+        made = settings.Create(*secondBody, *firstBody);
+    }
     else
     {
         JPH::FixedConstraintSettings settings;
@@ -3310,7 +3369,9 @@ PhysicsWorld::JointId PhysicsWorld::AddJoint(const Joint& joint)
     held.constraint = made;
     held.first = joint.first;
     held.second = joint.second;
+    held.isBall = joint.kind == Joint::Kind::Ball;
     implementation->joints.emplace(number, held);
+    implementation->PartBalls();
     return number;
 }
 
@@ -3323,6 +3384,7 @@ void PhysicsWorld::RemoveJoint(JointId joint)
     }
     implementation->system.RemoveConstraint(found->second.constraint);
     implementation->joints.erase(found);
+    implementation->PartBalls();
 }
 
 bool PhysicsWorld::HasJoint(JointId joint) const
@@ -4280,6 +4342,99 @@ namespace
     }
 }
 
+namespace
+{
+    // Three trailers of 2.5 t behind a tug of 12 t, each on a ball that turns
+    // 30 degrees aside, 20 up and 25 about its length, their shapes reaching
+    // over one another: pulled off at 100 kN, then the tug spun on the spot
+    // till every ball is at its end. How far a ball came apart at the worst
+    // in each, and the furthest one turned past where it should have
+    // stopped.
+    nlohmann::json SelfTestBall(bool onThreads)
+    {
+        PhysicsWorld world;
+        world.SetGravity(glm::vec3(0.0f, -World::StandardGravity, 0.0f));
+        PhysicsBody ground;
+        ground.position = glm::vec3(0.0f, -0.5f, 0.0f);
+        ground.halfExtents = glm::vec3(200.0f, 0.5f, 200.0f);
+        ground.friction = 0.2f;
+        world.Add(ground);
+        const glm::vec3 half(0.6f, 0.6f, 1.2f);
+        const float apart = 2.2f;
+        std::vector<PhysicsWorld::BodyId> chain;
+        for (int index = 0; index < 4; ++index)
+        {
+            PhysicsBody body;
+            body.position = glm::vec3(0.0f, half.y, apart * static_cast<float>(index));
+            body.halfExtents = half;
+            body.motion = PhysicsBody::Motion::Dynamic;
+            body.mass = (index == 0) ? 12000.0f : 2500.0f;
+            body.friction = 0.2f;
+            chain.push_back(world.Add(body));
+        }
+        constexpr float kAside = 0.5236f;
+        const glm::vec3 behind(0.0f, 0.0f, 0.5f * apart);
+        for (int index = 1; index < 4; ++index)
+        {
+            const std::size_t place = static_cast<std::size_t>(index);
+            PhysicsWorld::Joint ball;
+            ball.kind = PhysicsWorld::Joint::Kind::Ball;
+            ball.first = chain[place];
+            ball.second = chain[place - 1];
+            ball.anchor = glm::vec3(0.0f, half.y, apart * (static_cast<float>(index) - 0.5f));
+            ball.otherAnchor = ball.anchor;
+            ball.axis = glm::vec3(0.0f, 0.0f, -1.0f);
+            ball.otherAxis = ball.axis;
+            ball.up = glm::vec3(0.0f, 1.0f, 0.0f);
+            ball.otherUp = ball.up;
+            ball.hasLimits = true;
+            ball.minimum = -0.436f;
+            ball.maximum = 0.436f;
+            ball.swingAside = kAside;
+            ball.swingUp = 0.349f;
+            world.AddJoint(ball);
+        }
+        float worst[2] = {0.0f, 0.0f};
+        float furthest = 0.0f;
+        for (int step = 0; step < 360; ++step)
+        {
+            const bool isSpun = step >= 180;
+            if (isSpun)
+            {
+                world.AddTorque(chain[0], glm::vec3(0.0f, 150000.0f, 0.0f));
+            }
+            else
+            {
+                world.AddForce(chain[0], glm::vec3(0.0f, 0.0f, -100000.0f));
+            }
+            world.Step(World::FixedTimestep, onThreads);
+            std::vector<PhysicsWorld::State> states(chain.size());
+            for (std::size_t index = 0; index < chain.size(); ++index)
+            {
+                world.Read(chain[index], states[index]);
+            }
+            for (std::size_t index = 1; index < chain.size(); ++index)
+            {
+                const glm::vec3 rear = states[index - 1].position + states[index - 1].rotation * behind;
+                const glm::vec3 front = states[index].position - states[index].rotation * behind;
+                worst[isSpun ? 1 : 0] = std::max(worst[isSpun ? 1 : 0], glm::length(rear - front));
+                const glm::vec3 ahead = glm::inverse(states[index - 1].rotation) * (states[index].rotation *
+                                                                                    glm::vec3(0.0f, 0.0f, -1.0f));
+                furthest = std::max(furthest, std::abs(std::atan2(ahead.x, -ahead.z)));
+            }
+        }
+        PhysicsWorld::State tug;
+        world.Read(chain[0], tug);
+        nlohmann::json result;
+        result["pulledApartMillimetres"] = worst[0] * 1000.0f;
+        result["spunApartMillimetres"] = worst[1] * 1000.0f;
+        result["asideLimitDegrees"] = glm::degrees(kAside);
+        result["furthestAsideDegrees"] = glm::degrees(furthest);
+        result["wentMetres"] = glm::length(glm::vec2(tug.position.x, tug.position.z));
+        return result;
+    }
+}
+
 nlohmann::json PhysicsRuntime::SelfTest(int boxes, int steps, bool onThreads, bool keepPile)
 {
     keptPile.reset();
@@ -4317,6 +4472,7 @@ nlohmann::json PhysicsRuntime::SelfTest(int boxes, int steps, bool onThreads, bo
         result["fallerWorstMillimetres"] = worst * 1000.0;
     }
     result["figure"] = SelfTestFigure(onThreads);
+    result["ball"] = SelfTestBall(onThreads);
 
     // The pile of jolt-physics-fixtures.py: half-metre boxes in 5 by 5
     // columns, each layer a little off the one below.

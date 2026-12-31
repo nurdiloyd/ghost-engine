@@ -2,6 +2,7 @@
 
 #include "Infrastructure/TextureLoader.h"
 #include "Infrastructure/WindowPainter.h"
+#include "LoadingDots.h"
 
 #include <glm/glm.hpp>
 
@@ -15,7 +16,7 @@
 // stands behind them, from the shoulders up, until the person is there. Then
 // the player loads the game behind the last card, held still, and the game's
 // first frame takes its place at once (PlayerMain). A sound of its own plays
-// with it, on the interface bus, from its first frame on screen: a low weight
+// with it, on the splash's bus, from its first frame on screen: a low weight
 // that comes down on the room as the person comes, and stops dead just before
 // they are whole. The logo stands in silence after it.
 //
@@ -71,7 +72,9 @@ public:
     // Before Begin: the studio's card, played after the engine's.
     void UseStudioCard(const StudioCard& card);
 
-    // Once, as its first frame is shown: its sounds are loaded.
+    // Once, before the window is shown: its sounds, the engine's card's
+    // pictures and the painter's program are made ready, so that the window
+    // comes with the first frame in it.
     void Begin();
 
     // Once a frame, before Draw: how far the animation moves, and each card's
@@ -98,10 +101,17 @@ public:
     // `framebufferWidth` by `framebufferHeight` pixels.
     void Draw(int windowWidth, int windowHeight, int framebufferWidth, int framebufferHeight);
 
+    // Once, as the intro ends and the game is about to be read: the dots
+    // DrawLoading's card has at its foot are given to the system to turn,
+    // over `systemWindow` (LoadingDots).
+    void BeginLoading(void* systemWindow, int windowWidth, int windowHeight, int framebufferHeight);
+
     // The last card held while the game is read behind it, `seconds` since
     // the intro ended: three dots at the foot of the window that take turns
     // to brighten, coming in once the wait is long enough to be one, and over
-    // them `note` while it is not empty, a line of why the wait is long.
+    // them `note` while it is not empty, a line of why the wait is long. The
+    // dots are the system's to turn, whatever the main thread waits for, and
+    // drawn here only where it does not (LoadingDots).
     void DrawLoading(int windowWidth, int windowHeight, int framebufferWidth, int framebufferHeight, float seconds,
                      const std::string& note, float noteShare);
 
@@ -117,6 +127,13 @@ private:
     bool ReadNextStudioPicture();
     // What the studio's card shows now: a picture of its movement, or the logo.
     const TextureLoader::Texture& StudioPictureNow();
+    void ReadEngineCardPictures();
+    // Where the loading dots stand, in pixels, and the points to a unit of
+    // the card's foot, which the line over them is laid by too.
+    static float LoadingUnit(int windowWidth, int windowHeight);
+    static LoadingDots::Layout DotsLayout(int windowWidth, int windowHeight, int framebufferHeight);
+    // What is written on the card held: white on a dark one, black on a light.
+    glm::vec3 LoadingInk() const;
     // `pixelsPerPoint` framebuffer pixels to a point: the logo's lines are
     // laid on whole pixels.
     void DrawEngineCard(float windowWidth, float windowHeight, float pixelsPerPoint);
@@ -137,8 +154,11 @@ private:
 
     WindowPainter painter;
     bool hasEngineCardAssets = false;
+    // Whether a frame of it has been drawn: its clock begins there.
+    bool hasDrawn = false;
     TextureLoader::Texture linesImage;
     TextureLoader::Texture nameImage;
+    LoadingDots loadingDots;
     // The face of the line under a long load, the painter's handle; -1 until
     // one is said, and when it would not read, and the line is left out.
     int noteFont = -1;

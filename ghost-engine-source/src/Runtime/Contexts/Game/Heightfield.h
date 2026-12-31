@@ -108,9 +108,13 @@ struct HeightfieldSpec
     // sloping down to the samples' own height over the last
     // `riseEdgeMetres` within each side. The samples, the detail and the
     // fine window hold what lies on it, as they hold what lies on the rest:
-    // every pass that draws the ground lifts its points by it, and HeightAt
-    // answers the lifted ground. A slab under what a ground layer covers
-    // (a road under sand) is what it is for. Set by Heightfield::SetRise.
+    // a sample less the rise at its point, a detail sample less the rise's
+    // mean over its square, a fine sample less the rise at its middle. Each is
+    // lifted back by just that, once, before anything reads between them
+    // (HeightfieldRiseLine.h): what is drawn, lit and answered by HeightAt is
+    // the ground's top, so a rise under deep ground leaves no trace on it. A
+    // slab under what a ground layer covers (a road under sand) is what it is
+    // for. Set by Heightfield::SetRise.
     float riseX = 0.0f;
     float riseZ = 0.0f;
     float riseDegrees = 0.0f;
@@ -380,10 +384,15 @@ public:
     // Its rise (HeightfieldSpec's `rise...`): a band that stands higher. A
     // height that is no number or under 0 is none.
     void SetRise(float x, float z, float degrees, float halfWidthMetres, float metres, float edgeMetres);
-    // How much higher the ground stands at a point for its rise, and the
-    // ground there without it, as the samples hold it.
+    // How high the rise itself stands at a point, and what the samples hold
+    // on it there, over the lowest.
     float RiseAt(float x, float z) const;
     float UnraisedHeightAt(float x, float z) const;
+    // The samples of a rectangle, both ends included, lifted by the rise under
+    // each: what a renderer draws between. Row after row, in their own units.
+    void ReadTops(const HeightfieldRectangle& rectangle, std::vector<std::uint16_t>& outTops) const;
+    // The same between them at a point, 0 to 65535.
+    float SamplesTopAt(float x, float z) const;
     // What lies past its sides (HeightfieldBeyond, E90). One with more bends
     // than MaximumBends keeps the first; numbers that are none are 0, a face
     // that falls none is none.
@@ -549,6 +558,10 @@ private:
     // samples' value between them, 0 to 65535 in their own.
     float DetailValue(int placeX, int placeZ) const;
     float SampleValue(float x, float z) const;
+    float SampleTop(int column, int row) const;
+    // The ground's top at a point, and what its samples hold there
+    // (`outHeld`), both world metres up.
+    float ReadHeight(float x, float z, float& outHeld) const;
     void NoteDetailChange(int chunkIndex, const HeightfieldRectangle& rectangle);
     void LetGoOfDetail(int chunkIndex);
     // The fine window's base moved, where it must, for ground at a world
@@ -652,9 +665,13 @@ private:
     // notes those, since the ground beside them was held already.
     void NoteFineBeyond(const HeightfieldRectangle& cameIn);
     // The banked fine ground under a world point, in the samples' units,
-    // and how much of the ground there is drawn from it (0: none, and
-    // nothing answered).
-    float FineAt(float x, float z, float& outUnits) const;
+    // its top with the rise under it, and how much of the ground there is
+    // drawn from it (0: none, and nothing answered).
+    float FineAt(float x, float z, float& outUnits, float& outTop) const;
+    // The texels of a bake's first level lifted by the rise under each, their
+    // own heights and those at their corners, before the levels over it are
+    // halved from it.
+    void LiftFineTexels(const HeightfieldRectangle& cells, std::uint16_t* texels) const;
 
     // Sample (X, Z) at (Z & (N - 1)) * N + (X & (N - 1)), in the detail's
     // units over `lowest` (E86).

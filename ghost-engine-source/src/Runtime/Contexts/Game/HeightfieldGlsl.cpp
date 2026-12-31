@@ -179,9 +179,10 @@ float HeightfieldBeyondHeight(float sideHeight, float past, out float slope)
         // A literal of its own: MSVC takes at most 16 KB in one.
         R"GLSL(
 
-// How much higher than its samples the ground stands at a point for its
-// rise. Every pass that draws the ground adds it to its points, and what a
-// pixel reads of the ground's own height takes it off again. `inset` is how
+// How high the rise stands at a point. It is in the samples' heights already
+// (HeightfieldRiseLine.h): what is read off them, of every kind, is the
+// ground's top, and this is asked only where the ground on the rise is thin
+// or bare. `inset` is how
 // far apart the points it is asked for are: the rise is that much narrower
 // to either side, so the ground drawn between a lifted point and the next
 // one out never stands past the rise's own edge (a slab laid there hides
@@ -205,6 +206,17 @@ float HeightfieldSampleValue(vec2 ground)
     return texture(u_heightfieldSamples, (sampleAt + 0.5) / u_heightfieldSize).r;
 }
 
+// How much ground lies on the rise, or on the lowest where none is, at the
+// point whose height was last read, in metres: for telling the bare from what
+// is covered (HeightfieldStanding), never for a height.
+float heightfieldReadHeld = 0.0;
+
+// That, for a height over the lowest read off the samples.
+float HeightfieldHeldBySamples(vec2 ground, float over)
+{
+    return (u_heightfieldRiseShape.y > 0.0) ? max(over - HeightfieldRise(ground, 0.0), 0.0) : over;
+}
+
 // A chunk's base as its entry holds it, as a detail value (E86).
 float HeightfieldDetailBase(uint bits)
 {
@@ -221,7 +233,8 @@ vec2 HeightfieldDetailCentre(ivec2 place)
 // A detail texel by its sample's place across the heightfield, clamped to
 // it: its chunk's, its height over the lowest (E86), or, where the chunk has
 // none, the samples' at the sample's middle, with the rises the samples have
-// there, both in the detail's units. The chunk by floats, which are exact
+// there, both in the detail's units; and in its alpha how much of the height
+// lies on the rise. The chunk by floats, which are exact
 // here, since a GPU divides integers slowly.
 vec4 HeightfieldDetailTexel(ivec2 place)
 {
@@ -236,12 +249,13 @@ vec4 HeightfieldDetailTexel(ivec2 place)
         vec2 south = vec2(0.0, u_heightfieldDetailMetres);
         float riseEast = 0.5 * (HeightfieldSampleValue(centre + east) - HeightfieldSampleValue(centre - east));
         float riseSouth = 0.5 * (HeightfieldSampleValue(centre + south) - HeightfieldSampleValue(centre - south));
-        return vec4(u_heightfieldSampleScale * HeightfieldSampleValue(centre),
-                    u_heightfieldSampleScale * riseEast + 32768.0 / 65535.0,
-                    u_heightfieldSampleScale * riseSouth + 32768.0 / 65535.0, 0.0);
+        float value = u_heightfieldSampleScale * HeightfieldSampleValue(centre);
+        return vec4(value, u_heightfieldSampleScale * riseEast + 32768.0 / 65535.0,
+                    u_heightfieldSampleScale * riseSouth + 32768.0 / 65535.0,
+                    HeightfieldHeldBySamples(centre, u_heightfieldDetailRange * value) / u_heightfieldDetailRange);
     }
     vec4 texel = texelFetch(u_heightfieldDetailSamples, ivec3(place - chunk * side, int(entry.x) - 1), 0);
-    texel.r += HeightfieldDetailBase(entry.y);
+    texel.ra += HeightfieldDetailBase(entry.y);
     return texel;
 }
 
@@ -267,11 +281,13 @@ vec4 HeightfieldDetailRead(vec2 ground, out bool isDetail)
         if (entry.x == 0u)
         {
             isDetail = false;
-            return vec4(u_heightfieldSampleScale * HeightfieldSampleValue(ground), 0.5, 0.5, 0.0);
+            float value = u_heightfieldSampleScale * HeightfieldSampleValue(ground);
+            return vec4(value, 0.5, 0.5,
+                        HeightfieldHeldBySamples(ground, u_heightfieldDetailRange * value) / u_heightfieldDetailRange);
         }
         vec2 inSlot = (vec2(cornerWithin) + 0.5 + within) / float(side);
         vec4 texel = texture(u_heightfieldDetailSamples, vec3(inSlot, float(entry.x - 1u)));
-        texel.r += HeightfieldDetailBase(entry.y);
+        texel.ra += HeightfieldDetailBase(entry.y);
         return texel;
     }
     vec4 first = HeightfieldDetailTexel(corner);
@@ -321,30 +337,34 @@ float HeightfieldCubicValue(vec2 ground, out bool isDetail)
         if (entry.x == 0u)
         {
             isDetail = false;
-            return u_heightfieldSampleScale * HeightfieldSampleValue(ground);
+            float value = u_heightfieldSampleScale * HeightfieldSampleValue(ground);
+            heightfieldReadHeld = HeightfieldHeldBySamples(ground, u_heightfieldDetailRange * value);
+            return value;
         }
         layer = int(entry.x) - 1;
         base = HeightfieldDetailBase(entry.y);
     }
-    float value = 0.0;
-    float lowest = 1.0e30;
-    float highest = -1.0e30;
+    vec2 value = vec2(0.0);
+    vec2 lowest = vec2(1.0e30);
+    vec2 highest = vec2(-1.0e30);
     for (int row = 0; row < 4; row++)
     {
-        float rowValue = 0.0;
+        vec2 rowValue = vec2(0.0);
         for (int column = 0; column < 4; column++)
         {
             ivec2 offset = ivec2(column - 1, row - 1);
-            float sampled = (layer >= 0)
-                               ? base + texelFetch(u_heightfieldDetailSamples, ivec3(cornerWithin + offset, layer), 0).r
-                               : HeightfieldDetailTexel(corner + offset).r;
+            vec2 sampled = (layer >= 0)
+                               ? base + texelFetch(u_heightfieldDetailSamples, ivec3(cornerWithin + offset, layer), 0).ra
+                               : HeightfieldDetailTexel(corner + offset).ra;
             lowest = min(lowest, sampled);
             highest = max(highest, sampled);
             rowValue += weightsX[column] * sampled;
         }
         value += weightsZ[row] * rowValue;
     }
-    return clamp(value, lowest, highest);
+    value = clamp(value, lowest, highest);
+    heightfieldReadHeld = u_heightfieldDetailRange * value.y;
+    return value.x;
 }
 
 // A point's height: between the detail's samples where its chunk keeps them
@@ -354,12 +374,18 @@ float HeightfieldHeight(vec2 ground)
 {
     if (u_heightfieldDetail == 0)
     {
-        return u_heightfieldLowest + u_heightfieldRange * HeightfieldSampleValue(ground);
+        float over = u_heightfieldRange * HeightfieldSampleValue(ground);
+        heightfieldReadHeld = HeightfieldHeldBySamples(ground, over);
+        return u_heightfieldLowest + over;
     }
     bool isDetail;
-    float value = (u_heightfieldCubic == 1) ? HeightfieldCubicValue(ground, isDetail)
-                                            : HeightfieldDetailRead(ground, isDetail).r;
-    return u_heightfieldLowest + u_heightfieldDetailRange * value;
+    if (u_heightfieldCubic == 1)
+    {
+        return u_heightfieldLowest + u_heightfieldDetailRange * HeightfieldCubicValue(ground, isDetail);
+    }
+    vec4 texel = HeightfieldDetailRead(ground, isDetail);
+    heightfieldReadHeld = u_heightfieldDetailRange * texel.a;
+    return u_heightfieldLowest + u_heightfieldDetailRange * texel.r;
 }
 
 // The detail's height at a point for a grid whose quads are `cells` of its
@@ -370,18 +396,19 @@ float HeightfieldHeight(vec2 ground)
 // a point drew a wall that crosses it at a slant as a zigzag, each point of
 // its rim on the wall's top or on its foot by where it fell, and the sun, low,
 // cast every tooth five times its height along the ground; read so, the wall
-// is a slope a quad wide and its rim a line.
-float HeightfieldSpreadValue(vec2 ground, float cells)
+// is a slope a quad wide and its rim a line. And how much of it lies on the
+// rise (y), spread alike.
+vec2 HeightfieldSpreadValue(vec2 ground, float cells)
 {
     int count = int(cells + 0.5);
-    float sum = 0.0;
+    vec2 sum = vec2(0.0);
     for (int row = 0; row < count; row++)
     {
         for (int column = 0; column < count; column++)
         {
             vec2 place = ground + (vec2(float(column), float(row)) + 0.5 - 0.5 * cells) * u_heightfieldDetailMetres;
             bool isDetail;
-            sum += HeightfieldDetailRead(place, isDetail).r;
+            sum += HeightfieldDetailRead(place, isDetail).ra;
         }
     }
     return sum / float(count * count);
@@ -465,6 +492,16 @@ float HeightfieldFineCoarsen(vec2 point, vec2 ground, float mask, out float fine
     return 2.0 * max(given, smoothstep(0.02, 0.98, 1.0 - finePart));
 }
 
+// A height just read, drawn to a ground layer's round edge (E57) by what of
+// it lies on the rise: only thin ground is moved by it.
+float HeightfieldRounded(vec2 ground, float height)
+{
+    float own = u_heightfieldLowest + heightfieldReadHeld;
+    float rounded = GroundLayerRoundedHeight(ground, own);
+    heightfieldReadHeld = rounded - u_heightfieldLowest;
+    return height + (rounded - own);
+}
+
 // `grid` is a point of the node's grid, 0 to kHeightfieldPatchQuads a side;
 // `node` its corner (xy), size (z) and level (w, 0 for the samples' own,
 // below it the finer ones) in world metres; `morph` the distances its
@@ -497,7 +534,9 @@ vec3 HeightfieldLevelVertex(vec2 grid, vec4 node, vec4 morph)
     {
         float sideHeight = u_heightfieldLowest + u_heightfieldRange * HeightfieldSampleValue(ground);
         float slope;
-        return vec3(unheld.x, HeightfieldBeyondHeight(sideHeight, length(unheld - ground), slope), unheld.y);
+        float fallen = HeightfieldBeyondHeight(sideHeight, length(unheld - ground), slope);
+        heightfieldReadHeld = fallen - u_heightfieldLowest;
+        return vec3(unheld.x, fallen, unheld.y);
     }
     // A level of the samples' or coarser is drawn from them, and so is a
     // point of the level under it slid all the way onto it, where the two
@@ -507,14 +546,18 @@ vec3 HeightfieldLevelVertex(vec2 grid, vec4 node, vec4 morph)
     float height = 0.0;
     if (isOnSamples)
     {
-        height = u_heightfieldLowest + u_heightfieldRange * HeightfieldSampleValue(ground);
+        height = u_heightfieldRange * HeightfieldSampleValue(ground);
+        heightfieldReadHeld = HeightfieldHeldBySamples(ground, height);
+        height += u_heightfieldLowest;
     }
     else if (u_heightfieldSpread == 0)
     {
         height = HeightfieldHeight(ground);
         if (quadMetres < 1.5 * u_heightfieldDetailMetres)
         {
-            height = mix(GroundLayerRoundedHeight(ground, height), height, amount);
+            float held = heightfieldReadHeld;
+            height = mix(HeightfieldRounded(ground, height), height, amount);
+            heightfieldReadHeld = mix(heightfieldReadHeld, held, amount);
         }
     }
     else
@@ -525,16 +568,33 @@ vec3 HeightfieldLevelVertex(vec2 grid, vec4 node, vec4 morph)
         // A coarser level reads them spread, a slope already, and a point
         // sliding onto it leaves the round edge as it slides.
         float cells = quadMetres / u_heightfieldDetailMetres;
-        float own = (cells < 1.5) ? GroundLayerRoundedHeight(ground, HeightfieldHeight(ground))
-                                  : u_heightfieldLowest + u_heightfieldDetailRange * HeightfieldSpreadValue(ground, cells);
-        float next = own;
+        vec2 own;
+        if (cells < 1.5)
+        {
+            own.x = HeightfieldHeight(ground);
+            own.x = HeightfieldRounded(ground, own.x) - u_heightfieldLowest;
+            own.y = heightfieldReadHeld;
+        }
+        else
+        {
+            own = u_heightfieldDetailRange * HeightfieldSpreadValue(ground, cells);
+        }
+        vec2 next = own;
         if (amount > 0.0)
         {
-            next = (node.w >= -1.0)
-                       ? u_heightfieldLowest + u_heightfieldRange * HeightfieldSampleValue(ground)
-                       : u_heightfieldLowest + u_heightfieldDetailRange * HeightfieldSpreadValue(ground, 2.0 * cells);
+            if (node.w >= -1.0)
+            {
+                next.x = u_heightfieldRange * HeightfieldSampleValue(ground);
+                next.y = HeightfieldHeldBySamples(ground, next.x);
+            }
+            else
+            {
+                next = u_heightfieldDetailRange * HeightfieldSpreadValue(ground, 2.0 * cells);
+            }
         }
-        height = mix(own, next, amount);
+        own = mix(own, next, amount);
+        height = u_heightfieldLowest + own.x;
+        heightfieldReadHeld = own.y;
     }
     return vec3(ground.x, height, ground.y);
 }
@@ -608,11 +668,17 @@ vec3 HeightfieldFineVertex(vec2 grid, vec4 node, vec4 place)
         fine = (own.a > 0.001) ? fine : vec4(0.0);
     }
     float share = (fine.a > 0.001) ? 1.0 - 0.5 * coarsen : 0.0;
-    float height = u_heightfieldLowest + u_heightfieldFineBase + u_heightfieldDetailRange * fine.g / max(fine.a, 0.001);
+    float over = u_heightfieldFineBase + u_heightfieldDetailRange * fine.g / max(fine.a, 0.001);
+    float height = u_heightfieldLowest + over;
+    float held = HeightfieldHeldBySamples(ground, over);
     if (share < 1.0)
     {
-        height = mix(GroundLayerRoundedHeight(ground, HeightfieldHeight(ground)), height, share);
+        float coarse = HeightfieldHeight(ground);
+        coarse = HeightfieldRounded(ground, coarse);
+        height = mix(coarse, height, share);
+        held = mix(heightfieldReadHeld, held, share);
     }
+    heightfieldReadHeld = held;
     return vec3(ground.x, height, ground.y);
 }
 
@@ -725,143 +791,32 @@ vec3 HeightfieldPixelNormal(vec2 ground)
 
 )GLSL"
         // A literal of its own: MSVC takes at most 16 KB in one.
-        R"GLSL(// A rise under what the ground holds (E81 h). A game whose ground is sand
-// lying on the rise keeps the sand thinner there by the rise's height, so
-// that its top is as smooth as if nothing lay under it. Its samples then
-// hold a trough the shape of the rise, sampled where the samples are, and
-// the rise must be added back the same way, between the same samples, or
-// the two differ within a sample of each edge and the edge shows as a ridge
-// and a line of shade along the whole rise. This is the rise between the
-// four points of a lattice round a point (bilinear), the lattice's first
-// point and its spacing given. A point of the lattice that holds nothing
-// (the heightfield's lowest: bare ground, which a slab on the rise hides)
-// counts for no rise: nothing was made thinner there, and the ground beside
-// a bare rise must not climb toward it. `isDetail` says the lattice is the
-// detail's, whose points are its texels.
-float HeightfieldRiseAtNode(vec2 node, bool isDetail)
+        R"GLSL(// Where a point of the ground is drawn, `top` being its height just read, in
+// world metres, and `spacing` how far apart the points drawn are; and how much
+// of that is the rise's (`rise`), which the pixels are told. Ground that holds
+// something stands where it was read, whatever lies under it. Bare ground
+// (nothing on the rise) stands on the rise made narrower by the spacing, so it
+// never comes out of a slab laid on the rise, however coarse the level.
+float HeightfieldStanding(vec2 ground, float top, float spacing, out float rise)
 {
-    float rise = HeightfieldRise(node, 0.0);
-    if (rise <= 0.0)
-    {
-        return 0.0;
-    }
-    float held = isDetail ? u_heightfieldDetailRange *
-                                HeightfieldDetailTexel(ivec2(floor((node - u_heightfieldOrigin) / u_heightfieldDetailMetres))).r
-                          : u_heightfieldRange * HeightfieldSampleValue(node);
-    return rise * smoothstep(0.002, 0.02, held);
-}
-
-float HeightfieldRiseBetween(vec2 ground, vec2 first, float spacing, bool isDetail)
-{
-    vec2 position = (ground - first) / spacing;
-    vec2 corner = floor(position);
-    vec2 within = position - corner;
-    vec2 at = first + corner * spacing;
-    float low = mix(HeightfieldRiseAtNode(at, isDetail), HeightfieldRiseAtNode(at + vec2(spacing, 0.0), isDetail), within.x);
-    float high = mix(HeightfieldRiseAtNode(at + vec2(0.0, spacing), isDetail),
-                     HeightfieldRiseAtNode(at + vec2(spacing), isDetail), within.x);
-    return mix(low, high, within.y);
-}
-
-// How far a point is from the rise's middle line, and whether it is within
-// `reach` of either of its edges' slopes, where the rise is neither none nor
-// whole.
-bool HeightfieldRiseIsNearEdge(vec2 ground, float reach, out float across)
-{
-    vec2 fromPoint = ground - u_heightfieldRise.xy;
-    across = abs(dot(fromPoint, vec2(u_heightfieldRise.w, -u_heightfieldRise.z)));
-    return across < u_heightfieldRiseShape.x + reach && across > u_heightfieldRiseShape.x - u_heightfieldRiseShape.z - reach;
-}
-
-// The rise under a point of the ground that holds `height` before it is
-// lifted, drawn with points `spacing` apart. Bare ground (nothing over the
-// heightfield's lowest) is lifted by the rise made narrower by the spacing,
-// so it never stands out of a slab laid on the rise; ground that holds
-// something is lifted by the rise between its own samples, the detail's
-// where its chunk keeps them and the samples' where it keeps none.
-float HeightfieldRiseUnder(vec2 ground, float height, float spacing)
-{
+    rise = 0.0;
     if (u_heightfieldRiseShape.y <= 0.0)
     {
-        return 0.0;
+        return top;
     }
-    float narrow = HeightfieldRise(ground, spacing);
-    float held = smoothstep(0.002, 0.02, height - u_heightfieldLowest);
-    if (held <= 0.0)
-    {
-        return narrow;
-    }
-    float across;
-    float whole = HeightfieldRise(ground, 0.0);
-    if (HeightfieldRiseIsNearEdge(ground, 2.0 * u_heightfieldSampleMetres, across))
-    {
-        bool isDetail = false;
-        if (u_heightfieldDetail == 1)
-        {
-            HeightfieldDetailRead(ground, isDetail);
-        }
-        whole = isDetail ? HeightfieldRiseBetween(ground, u_heightfieldOrigin + 0.5 * u_heightfieldDetailMetres,
-                                                  u_heightfieldDetailMetres, true)
-                         : HeightfieldRiseBetween(ground, u_heightfieldOrigin, u_heightfieldSampleMetres, false);
-    }
-    return mix(narrow, whole, held);
+    float held = smoothstep(0.002, 0.02, heightfieldReadHeld);
+    float drawn = (held >= 1.0) ? top : mix(u_heightfieldLowest + HeightfieldRise(ground, spacing), top, held);
+    rise = max(drawn - u_heightfieldLowest - heightfieldReadHeld, 0.0);
+    return drawn;
 }
 
-// The rise's own slope along x and z at a point, as the normals read the
-// ground's: over the detail's samples where the point's chunk keeps them,
-// over the samples where it keeps none. Added to the slope the samples
-// give, it takes the trough's edges out of the light.
-vec2 HeightfieldRiseSlope(vec2 ground)
+// Whether a point is within `reach` of either of the rise's edges' slopes,
+// where the rise is neither none nor whole.
+bool HeightfieldRiseIsNearEdge(vec2 ground, float reach)
 {
-    float across;
-    if (u_heightfieldRiseShape.y <= 0.0 || HeightfieldIsBeyond(ground) ||
-        !HeightfieldRiseIsNearEdge(ground, 5.0 * u_heightfieldSampleMetres, across))
-    {
-        return vec2(0.0);
-    }
-    bool isDetail = false;
-    if (u_heightfieldDetail == 1)
-    {
-        HeightfieldDetailRead(ground, isDetail);
-    }
-    // Where the samples light the ground off a spline through their knots
-    // (E80, HeightfieldNormal), the rise's slope is that spline's too, each
-    // knot the mean of the rise at its four samples.
-    if (!isDetail && u_heightfieldSharpNormals == 0)
-    {
-        vec2 inKnots = ((ground - u_heightfieldOrigin) / u_heightfieldSampleMetres - 0.5) * 0.5;
-        vec2 firstKnot = floor(inKnots);
-        vec2 within = inKnots - firstKnot;
-        vec4 weightsX = HeightfieldSplineWeights(within.x);
-        vec4 weightsZ = HeightfieldSplineWeights(within.y);
-        vec4 slopesX = HeightfieldSplineSlopes(within.x);
-        vec4 slopesZ = HeightfieldSplineSlopes(within.y);
-        vec2 rise = vec2(0.0);
-        for (int row = 0; row < 4; row++)
-        {
-            for (int column = 0; column < 4; column++)
-            {
-                vec2 knot = firstKnot + vec2(float(column - 1), float(row - 1));
-                vec2 corner = u_heightfieldOrigin + 2.0 * knot * u_heightfieldSampleMetres;
-                float value = 0.25 * (HeightfieldRiseAtNode(corner, false) +
-                                      HeightfieldRiseAtNode(corner + vec2(u_heightfieldSampleMetres, 0.0), false) +
-                                      HeightfieldRiseAtNode(corner + vec2(0.0, u_heightfieldSampleMetres), false) +
-                                      HeightfieldRiseAtNode(corner + vec2(u_heightfieldSampleMetres), false));
-                rise += vec2(slopesX[column] * weightsZ[row], weightsX[column] * slopesZ[row]) * value;
-            }
-        }
-        return rise / (2.0 * u_heightfieldSampleMetres);
-    }
-    vec2 first = isDetail ? u_heightfieldOrigin + 0.5 * u_heightfieldDetailMetres : u_heightfieldOrigin;
-    float spacing = isDetail ? u_heightfieldDetailMetres : u_heightfieldSampleMetres;
-    float step = isDetail ? spacing : ((u_heightfieldSharpNormals == 1) ? 0.5 * spacing : spacing);
-    vec2 east = vec2(step, 0.0);
-    vec2 south = vec2(0.0, step);
-    return vec2(HeightfieldRiseBetween(ground + east, first, spacing, isDetail) -
-                    HeightfieldRiseBetween(ground - east, first, spacing, isDetail),
-                HeightfieldRiseBetween(ground + south, first, spacing, isDetail) -
-                    HeightfieldRiseBetween(ground - south, first, spacing, isDetail)) /
-           (2.0 * step);
+    vec2 fromPoint = ground - u_heightfieldRise.xy;
+    float across = abs(dot(fromPoint, vec2(u_heightfieldRise.w, -u_heightfieldRise.z)));
+    return across < u_heightfieldRiseShape.x + reach && across > u_heightfieldRiseShape.x - u_heightfieldRiseShape.z - reach;
 }
 
 // From the detail, `step` either way: at a vertex of a level finer than the
