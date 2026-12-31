@@ -12,3 +12,9 @@
 // chunk is 640,000 of them, which at -O0 took 13 ms of a Debug editor's frame.
 void PairGroundLayerMarks(const std::uint8_t* marks, const std::uint8_t* pressed, int side,
                           const GroundLayerRectangle& rectangle, std::uint8_t* outPairs);
+
+// The same with how fresh each mark is beside those (GroundLayer's
+// HasFreshMarks), as the renderer's RGBA8_SNORM array takes it: four bytes a
+// mark, the mark, its pressed byte, its fresh one halved as a mark is, and 0.
+void WeaveGroundLayerMarks(const std::uint8_t* marks, const std::uint8_t* pressed, const std::uint8_t* fresh, int side,
+                           const GroundLayerRectangle& rectangle, std::uint8_t* outFours);

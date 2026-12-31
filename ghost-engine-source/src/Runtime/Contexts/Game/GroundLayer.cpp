@@ -323,6 +323,10 @@ std::string GroundLayer::Problem(const GroundLayerSpec& spec)
     {
         return "A ground layer's pressed marks need its marks.";
     }
+    if (spec.hasFreshMarks && spec.markTexelsPerChunkSide == 0)
+    {
+        return "A ground layer's fresh marks need its marks.";
+    }
     if (!IsFraction(spec.pressedMarkShade))
     {
         return "A ground layer's pressed mark shade is 0 to 1.";
@@ -457,6 +461,16 @@ GroundLayer::GroundLayer(const GroundLayerSpec& layerSpec)
         pressedGrids.resize(chunkCount);
         sparePressedGrids.resize(spareMarkGrids.size());
         for (std::vector<std::uint8_t>& grid : sparePressedGrids)
+        {
+            grid.assign(static_cast<std::size_t>(MarksPerChunk()), 0);
+        }
+    }
+    if (HasFreshMarks())
+    {
+        // And how fresh they are, the same way.
+        freshGrids.resize(chunkCount);
+        spareFreshGrids.resize(spareMarkGrids.size());
+        for (std::vector<std::uint8_t>& grid : spareFreshGrids)
         {
             grid.assign(static_cast<std::size_t>(MarksPerChunk()), 0);
         }
@@ -904,6 +918,15 @@ const std::uint8_t* GroundLayer::PressedMarksOf(int chunkIndex) const
     return pressedGrids[static_cast<std::size_t>(chunkIndex)].data();
 }
 
+const std::uint8_t* GroundLayer::FreshMarksOf(int chunkIndex) const
+{
+    if (!HasFreshMarks() || !IsMarkResident(chunkIndex) || freshGrids[static_cast<std::size_t>(chunkIndex)].empty())
+    {
+        return nullptr;
+    }
+    return freshGrids[static_cast<std::size_t>(chunkIndex)].data();
+}
+
 void GroundLayer::ChooseMarkChunks(float x, float z)
 {
     if (!HasMarks())
@@ -1033,6 +1056,18 @@ bool GroundLayer::WritePressedMarks(int chunkIndex, const GroundLayerRectangle& 
     return WriteMarkGrid(pressedGrids, sparePressedGrids, chunkIndex, rectangle, grid);
 }
 
+bool GroundLayer::WriteFreshMarks(int chunkIndex, const GroundLayerRectangle& rectangle, const std::uint8_t* grid)
+{
+    const int side = spec.markTexelsPerChunkSide;
+    if (!HasFreshMarks() || !IsMarkResident(chunkIndex) || grid == nullptr || rectangle.minX < 0 ||
+        rectangle.minZ < 0 || rectangle.maxX >= side || rectangle.maxZ >= side || rectangle.minX > rectangle.maxX ||
+        rectangle.minZ > rectangle.maxZ)
+    {
+        return false;
+    }
+    return WriteMarkGrid(freshGrids, spareFreshGrids, chunkIndex, rectangle, grid);
+}
+
 bool GroundLayer::WriteMarkGrid(std::vector<std::vector<std::uint8_t>>& markOrPressedGrids,
                                 std::vector<std::vector<std::uint8_t>>& spares, int chunkIndex,
                                 const GroundLayerRectangle& rectangle, const std::uint8_t* grid)
@@ -1070,6 +1105,21 @@ bool GroundLayer::ClearMarks(int chunkIndex)
     if (!markGrids[static_cast<std::size_t>(chunkIndex)].empty())
     {
         LetGoOfMarkGrid(markGrids[static_cast<std::size_t>(chunkIndex)], spareMarkGrids);
+        NoteMarkChange(chunkIndex, WholeMarkChunk());
+    }
+    // Unmarked, nothing of it is fresh.
+    return ClearFreshMarks(chunkIndex);
+}
+
+bool GroundLayer::ClearFreshMarks(int chunkIndex)
+{
+    if (!IsMarkResident(chunkIndex))
+    {
+        return false;
+    }
+    if (HasFreshMarks() && !freshGrids[static_cast<std::size_t>(chunkIndex)].empty())
+    {
+        LetGoOfMarkGrid(freshGrids[static_cast<std::size_t>(chunkIndex)], spareFreshGrids);
         NoteMarkChange(chunkIndex, WholeMarkChunk());
     }
     return true;
@@ -1113,6 +1163,10 @@ void GroundLayer::LetGoOfMarks(int chunkIndex)
     if (HasPressedMarks())
     {
         LetGoOfMarkGrid(pressedGrids[static_cast<std::size_t>(chunkIndex)], sparePressedGrids);
+    }
+    if (HasFreshMarks())
+    {
+        LetGoOfMarkGrid(freshGrids[static_cast<std::size_t>(chunkIndex)], spareFreshGrids);
     }
 }
 

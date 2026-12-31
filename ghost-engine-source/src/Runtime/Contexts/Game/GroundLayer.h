@@ -58,6 +58,14 @@
 // `pressedMarkShade` darker. The ground is not lowered: the groove is its
 // light (WritePressedMarks, ClearPressedMarks).
 //
+// And its marks may DRY: a third grid beside those, a byte each, says how
+// much of a mark's change is FRESH, laid bare since the ground last dried
+// there (WriteFreshMarks). The colour beneath the layer's crust (`deepColor`)
+// and the marks' shade are drawn by that and not by the change itself, so a
+// place cut long ago has the layer's own colour again, still without its
+// ripples and with its strata, and one cut anew is told from the ground
+// round it. How fast it dries is the game's to say.
+//
 // It may have LINES (sands-engine.md E55): lines painted on the ground
 // between the cells of a grid of their own, as a game marks out its plots,
 // its fields or its lots (GroundLinesSpec, SetLines, SetLineCell).
@@ -726,6 +734,11 @@ struct GroundLayerSpec : GroundLayerLook
     int residentMarkChunks = 16;
     // How deep a pressed mark of 127 is (`pressedMarkShade`).
     float pressedMarkMetres = 0.0f;
+    // Whether its marks dry (WriteFreshMarks): the colour beneath and the
+    // marks' shade are then drawn by how much of each is fresh, and none
+    // where the game says none is. False, every mark is as fresh as it is
+    // deep. It needs marks.
+    bool hasFreshMarks = false;
     // How far the ground changed where a mark is whole, 255 (`deepColor`,
     // E119): a mark's value is that change in proportion, as far as 255
     // reaches. 0, the marks say nothing of it and nothing is drawn beneath.
@@ -1029,6 +1042,21 @@ public:
     // again. False for a chunk that is not resident.
     bool ClearPressedMarks(int chunkIndex);
 
+    // How much of each mark is fresh, kept by the chunks that keep marks and
+    // let go with them (ClearMarks too): a byte each in a mark's own measure,
+    // from 0 (dry) up to the mark itself. A chunk the game wrote none into is
+    // dry.
+    bool HasFreshMarks() const { return HasMarks() && spec.hasFreshMarks; }
+    // A resident chunk's once the game has written them, in MarksOf's order;
+    // null for any other chunk, and for one cleared.
+    const std::uint8_t* FreshMarksOf(int chunkIndex) const;
+    // As WriteMarks, into the fresh marks: all of the grid when the chunk has
+    // none yet. False, and nothing written, for a layer without them too.
+    bool WriteFreshMarks(int chunkIndex, const GroundLayerRectangle& rectangle, const std::uint8_t* grid);
+    // The resident chunk dry, holding no grid until it is written again.
+    // False for a chunk that is not resident.
+    bool ClearFreshMarks(int chunkIndex);
+
     // How wet the layer is (E45), drawn from the next frame on, written
     // whenever it changes: `wetnessShare` from 0 (dry, drawn as before) to 1
     // (wet all over), laid out by `dryingShare`: at 0 as drops falling on it,
@@ -1181,14 +1209,14 @@ private:
     void ChooseMarkChunks(float x, float z);
     void NoteMarkChange(int chunkIndex, const GroundLayerRectangle& rectangle);
     GroundLayerRectangle WholeMarkChunk() const;
-    // A chunk's marks and pressed marks let go of, their grids kept for the
+    // A chunk's marks, pressed and fresh ones let go of, their grids kept for the
     // next chunk to take, as the layer made one for each chunk that may keep
     // marks: a grid made anew costs its first touch of every page, a few
     // milliseconds a chunk.
     void LetGoOfMarks(int chunkIndex);
     void LetGoOfMarkGrid(std::vector<std::uint8_t>& grid, std::vector<std::vector<std::uint8_t>>& spares);
     // The rectangle of `grid` written into one of a resident chunk's grids,
-    // its marks' or its pressed marks', a spare's room taken for one it has
+    // its marks', its pressed or its fresh ones', a spare's room taken for one it has
     // none in yet, which takes all of `grid`.
     bool WriteMarkGrid(std::vector<std::vector<std::uint8_t>>& grids, std::vector<std::vector<std::uint8_t>>& spares,
                        int chunkIndex, const GroundLayerRectangle& rectangle, const std::uint8_t* grid);
@@ -1196,6 +1224,8 @@ private:
     std::vector<std::vector<std::uint8_t>> spareMarkGrids;
     std::vector<std::vector<std::uint8_t>> pressedGrids;
     std::vector<std::vector<std::uint8_t>> sparePressedGrids;
+    std::vector<std::vector<std::uint8_t>> freshGrids;
+    std::vector<std::vector<std::uint8_t>> spareFreshGrids;
     std::vector<bool> isMarkResident;
     std::vector<int> wantedMarkChunks;
     float markChosenX = 0.0f;
