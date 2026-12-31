@@ -30,12 +30,18 @@ namespace HeightfieldDetailTexels
     // keeps none, and the nearest one's past the heightfield's sides.
     float ValueAt(const Heightfield& heightfield, int placeX, int placeZ);
 
+    // The same with the heightfield's rise under it (HeightfieldRiseLine.h):
+    // the top of the ground there, which is what is read between samples.
+    float TopAt(const Heightfield& heightfield, int placeX, int placeZ);
+
     // The rectangle of a chunk's detail (both ends included, inside the
     // chunk) as its texels, row after row along +X, four 16-bit numbers a
-    // sample: its height over the chunk's base; its rise over a cell east
+    // sample: its top over the chunk's base (its height with the rise under
+    // it); its rise over a cell east
     // and south, half the difference of its two neighbours either way (the
-    // chunk across the edge's where a neighbour lies there, by ValueAt,
-    // whatever that chunk's base), about 32768; and 0. Nothing is written
+    // chunk across the edge's where a neighbour lies there, by TopAt,
+    // whatever that chunk's base), about 32768; and its height alone, over the
+    // base, which says where the ground is thin. Nothing is written
     // for a chunk that keeps no detail.
     void Bake(const Heightfield& heightfield, int chunkIndex, const HeightfieldRectangle& rectangle, std::uint16_t* out);
 

@@ -91,8 +91,8 @@ out vec3 vObjectPosition;
 out vec3 vNormal;
 out vec2 vUv;
 out vec3 vInstanceTint;
-// How much higher than its samples a heightfield's ground stands at the
-// point for its rise (E81 e), 0 for anything else.
+// How much of a heightfield's height at the point is its rise's (E81 e), 0
+// for anything else.
 out float vHeightfieldRise;
 void main()
 {
@@ -102,10 +102,9 @@ void main()
     if (u_heightfield == 1)
     {
         vec3 ground = HeightfieldVertex(aPos.xz, aInstanceColumn0, aInstanceColumn1);
-        // What its samples hold lies on its rise: the point is lifted by
-        // it, and the pixels are told by how much.
-        vHeightfieldRise = HeightfieldRiseUnder(ground.xz, ground.y, aInstanceColumn0.z / kHeightfieldPatchQuads);
-        ground.y += vHeightfieldRise;
+        // What it holds lies on its rise: the pixels are told how much of
+        // the height is the rise's.
+        ground.y = HeightfieldStanding(ground.xz, ground.y, aInstanceColumn0.z / kHeightfieldPatchQuads, vHeightfieldRise);
         gl_Position = BendClip(u_viewProjection * vec4(ground, 1.0), ground.xz);
         vWorldPosition = ground;
         vObjectPosition = ground;
@@ -152,9 +151,8 @@ void main()
     // in EnsureResources.
     const char* kFragmentShaderBeforeSrgb = R"GLSL(
 in vec3 vWorldPosition;
-// How much of the point's height is a heightfield's rise (E81 e): what the
-// pixels read of the ground's own height, its samples', is the height
-// less this.
+// How much of the point's height is a heightfield's rise (E81 e): how much
+// ground lies there is the height less this.
 in float vHeightfieldRise;
 in vec3 vObjectPosition;
 in vec3 vNormal;
@@ -3497,7 +3495,7 @@ float HeightfieldBanked(float height, out float steepness)
 }
 
 // The fine ground at a point, off the sixteen samples round it by a cubic
-// B-spline: its own height in world metres (x) and that height's change a
+// B-spline: its top in world metres (x) and that height's change a
 // metre along X and Z (yz). It does not pass through the samples: a lone low
 // one is a dip of four ninths, and an edge a sample wide is a slope whose
 // line of any height is straight at any slant.
@@ -3531,6 +3529,65 @@ vec3 HeightfieldFineGround(vec2 ground)
                 slope * (u_heightfieldDetailRange / u_heightfieldFineMetres));
 }
 
+// The heightfield's rise under a point of the fine ground, read as the fine
+// ground is, by the spline over its sixteen samples' middles: in metres (x),
+// and its change a metre along X and Z (yz). For ground too thin to stand
+// clear of it, which is banked on it (HeightfieldFineOnRise).
+vec3 HeightfieldFineRise(vec2 ground)
+{
+    vec2 position = (ground - u_heightfieldFineAnchor) / u_heightfieldFineMetres - 0.5;
+    vec2 cornerFloor = floor(position);
+    vec2 within = position - cornerFloor;
+    vec4 weightsX = GroundLayerSplineWeights(within.x);
+    vec4 weightsZ = GroundLayerSplineWeights(within.y);
+    vec4 slopesX = GroundLayerSplineSlopes(within.x);
+    vec4 slopesZ = GroundLayerSplineSlopes(within.y);
+    vec2 first = u_heightfieldFineAnchor + (cornerFloor - 0.5) * u_heightfieldFineMetres;
+    vec2 perMetre = vec2(u_heightfieldRise.w, -u_heightfieldRise.z);
+    vec4 alongX = dot(first - u_heightfieldRise.xy, perMetre) +
+                  perMetre.x * u_heightfieldFineMetres * vec4(0.0, 1.0, 2.0, 3.0);
+    float edge = max(u_heightfieldRiseShape.z, 1.0e-4);
+    vec3 rise = vec3(0.0);
+    for (int row = 0; row < 4; row++)
+    {
+        vec4 across = abs(alongX + perMetre.y * u_heightfieldFineMetres * float(row));
+        vec4 rises = clamp((u_heightfieldRiseShape.x - across) / edge, 0.0, 1.0);
+        float rowValue = dot(weightsX, rises);
+        rise += vec3(weightsZ[row] * rowValue, weightsZ[row] * dot(slopesX, rises), slopesZ[row] * rowValue);
+    }
+    return u_heightfieldRiseShape.y * vec3(rise.x, rise.yz / u_heightfieldFineMetres);
+}
+
+// What the fine ground at a point lies on, for its bank: none, wherever its
+// top stands clear of the rise and its bank, since nothing is asked of the
+// floor under deep ground; the rise under it where it does not.
+vec3 HeightfieldFineOnRise(vec2 ground, float top)
+{
+    float clear = max(u_heightfieldFineBank.z, u_heightfieldLowest + 0.02) + u_heightfieldRiseShape.y;
+    return (u_heightfieldRiseShape.y <= 0.0 || top >= clear) ? vec3(0.0) : HeightfieldFineRise(ground);
+}
+
+// The height the fine ground whose top is `top` is drawn at, on `rise`: banked
+// by how much of it lies there, and bare, on the rise made narrower, as its
+// points are (HeightfieldStanding).
+float HeightfieldFineDrawn(vec2 ground, float top, float rise)
+{
+    float steepness = 1.0;
+    float drawn = HeightfieldBanked(top - rise, steepness);
+    if (rise <= 0.0)
+    {
+        return drawn;
+    }
+    float held = smoothstep(0.002, 0.02, drawn - u_heightfieldLowest);
+    return drawn + mix(HeightfieldRise(ground, u_heightfieldDetailMetres), rise, held);
+}
+
+float HeightfieldFineTop(vec2 ground)
+{
+    float top = HeightfieldFineGround(ground).x;
+    return HeightfieldFineDrawn(ground, top, HeightfieldFineOnRise(ground, top).x);
+}
+
 // Where a view ray meets the fine ground as it is drawn: how far along the
 // ground from `point`, a point of the mesh the pixel is drawn on, `way`
 // being the view's way along the ground and `fall` what the ray falls a
@@ -3548,11 +3605,9 @@ vec3 HeightfieldFineGround(vec2 ground)
 // sixteen at a bank (E58's E6).
 float HeightfieldFineMeets(vec3 point, vec2 way, float fall, float back, float ahead)
 {
-    float steepness = 1.0;
     float pace = (ahead + back) / 8.0;
     float before = -back;
-    float gapBefore = point.y + back * fall -
-                      HeightfieldBanked(HeightfieldFineGround(point.xz - way * back).x, steepness);
+    float gapBefore = point.y + back * fall - HeightfieldFineTop(point.xz - way * back);
     if (gapBefore <= 0.0)
     {
         return before;
@@ -3560,7 +3615,7 @@ float HeightfieldFineMeets(vec3 point, vec2 way, float fall, float back, float a
     for (int step = 1; step <= 8; step++)
     {
         float at = pace * float(step) - back;
-        float gapAt = point.y - at * fall - HeightfieldBanked(HeightfieldFineGround(point.xz + way * at).x, steepness);
+        float gapAt = point.y - at * fall - HeightfieldFineTop(point.xz + way * at);
         if (gapAt <= 0.0)
         {
             float low = before;
@@ -3570,8 +3625,7 @@ float HeightfieldFineMeets(vec3 point, vec2 way, float fall, float back, float a
             for (int halving = 0; halving < 3; halving++)
             {
                 float middle = 0.5 * (low + high);
-                float middleGap = point.y - middle * fall -
-                                  HeightfieldBanked(HeightfieldFineGround(point.xz + way * middle).x, steepness);
+                float middleGap = point.y - middle * fall - HeightfieldFineTop(point.xz + way * middle);
                 if (middleGap <= 0.0)
                 {
                     high = middle;
@@ -3817,20 +3871,14 @@ void main()
                                            ? HeightfieldPixelNormal(vWorldPosition.xz)
                                            : HeightfieldNormal(vWorldPosition.xz)))
                              : normalize(vNormal);
-    // What a heightfield holds over its rise is thinner by the rise (E81
-    // h): its samples' slope has the rise's trough in it, which the rise's
-    // own slope takes out again, so the top is lit as smooth as it stands.
+    // Bare ground beside a heightfield's bare rise is level: the climb its
+    // samples have there is the rise's side, which a slab lies on.
     if (u_heightfield == 1 && u_heightfieldRiseShape.y > 0.0)
     {
         float held = smoothstep(0.002, 0.02, (vWorldPosition.y - vHeightfieldRise) - u_heightfieldLowest);
-        if (held > 0.0)
+        if (held < 1.0 && HeightfieldRiseIsNearEdge(vWorldPosition.xz, 3.0 * u_heightfieldSampleMetres))
         {
-            vec2 riseSlope = HeightfieldRiseSlope(vWorldPosition.xz);
-            if (riseSlope != vec2(0.0))
-            {
-                vec2 slope = -surfaceNormal.xz / max(surfaceNormal.y, 1.0e-3) + held * riseSlope;
-                surfaceNormal = normalize(vec3(-slope.x, 1.0, -slope.y));
-            }
+            surfaceNormal = normalize(vec3(held * surfaceNormal.x, surfaceNormal.y, held * surfaceNormal.z));
         }
     }
     vec3 normal = surfaceNormal;
@@ -3888,7 +3936,7 @@ void main()
     float fineSlope = 0.0;
     // The point of the drawn ground the pixel is, and how much its height
     // changes across the pixel: the fine ground's where it is read exactly.
-    vec3 groundPlace = vec3(vWorldPosition.x, vWorldPosition.y - vHeightfieldRise, vWorldPosition.z);
+    vec3 groundPlace = vWorldPosition;
     float groundRisePerPixel = fwidth(groundPlace.y);
     if (u_heightfield == 1 && u_heightfieldFine == 1)
     {
@@ -3913,7 +3961,10 @@ void main()
             float level = u_heightfieldFineBank.x;
             float foot = u_heightfieldFineBank.y;
             float top = u_heightfieldFineBank.z;
+            // Its top, what it lies on where it is thin, and its height over
+            // that, which is what it is banked by.
             vec3 fineGround = HeightfieldFineGround(vWorldPosition.xz);
+            vec3 onRise = HeightfieldFineOnRise(vWorldPosition.xz, fineGround.x);
             vec3 toPixel = vWorldPosition - u_cameraPosition;
             float flatLength = max(length(toPixel.xz), 0.0001);
             vec2 way = toPixel.xz / flatLength;
@@ -3922,7 +3973,7 @@ void main()
             float travel = 0.0;
             // Where the ground is read: `travel` along the view's way.
             vec2 there = vWorldPosition.xz;
-            float height = fineGround.x;
+            float height = fineGround.x - onRise.x;
             float drawTo = smoothstep(0.9, 1.0, fineShare);
             if (drawTo > 0.0)
             {
@@ -3955,7 +4006,7 @@ void main()
                     float most = 4.0 * u_heightfieldFineMetres;
                     float back = clamp((top - (vWorldPosition.y - vHeightfieldRise)) / max(fall, 0.05), 0.0, most);
                     float ahead = clamp(((vWorldPosition.y - vHeightfieldRise) - level) / max(fall, 0.05), 0.0, most);
-                    isFollowed = abs((vWorldPosition.y - vHeightfieldRise) - HeightfieldBanked(fineGround.x, steepness)) > 0.0003;
+                    isFollowed = abs(vWorldPosition.y - HeightfieldFineDrawn(there, fineGround.x, onRise.x)) > 0.0003;
                     if (!isFollowed && back > 0.0003)
                     {
                         vec4 behind = textureLod(u_heightfieldFineSamples,
@@ -3994,7 +4045,8 @@ void main()
                         travel = drawTo * HeightfieldFineMeets(vWorldPosition, way, meetFall, meetBack, meetAhead);
                         there = vWorldPosition.xz + way * travel;
                         fineGround = HeightfieldFineGround(there);
-                        height = fineGround.x;
+                        onRise = HeightfieldFineOnRise(there, fineGround.x);
+                        height = fineGround.x - onRise.x;
                         if (exactWeight < 1.0)
                         {
                             // The spread there, read as finely as where the
@@ -4010,18 +4062,19 @@ void main()
                 }
                 if (!isFollowed)
                 {
-                    float rise = dot(fineGround.yz, way);
+                    float under = dot(onRise.yz, way);
+                    float rise = dot(fineGround.yz, way) - under;
                     for (int pace = 0; pace < 2; pace++)
                     {
-                        float lit = HeightfieldBanked(fineGround.x + rise * travel, steepness);
-                        float closing = -fall - steepness * rise;
+                        float lit = HeightfieldBanked(height + rise * travel, steepness) + onRise.x + under * travel;
+                        float closing = -fall - steepness * rise - under;
                         closing = (abs(closing) < 0.2) ? ((closing < 0.0) ? -0.2 : 0.2) : closing;
-                        travel = clamp(travel - ((vWorldPosition.y - vHeightfieldRise) - travel * fall - lit) / closing,
+                        travel = clamp(travel - (vWorldPosition.y - travel * fall - lit) / closing,
                                        -u_heightfieldFineMetres, u_heightfieldFineMetres);
                     }
                     travel *= drawTo;
                     there = vWorldPosition.xz + way * travel;
-                    height = fineGround.x + rise * travel;
+                    height += rise * travel;
                 }
             }
             // Banked once more at the height met, for the `steepness` there,
@@ -4039,12 +4092,15 @@ void main()
             {
                 own = smoothstep(top, top + 0.5 * (top - level), height);
             }
-            float lying = inversesqrt(1.0 + own * own * dot(fineGround.yz, fineGround.yz));
-            vec3 fineNormal = vec3(-own * fineGround.y, 1.0, -own * fineGround.z) * lying;
-            fineBankSlope = (fineExact * (steepness - own) * lying) * fineGround.yz;
-            vec2 drawnSlope = steepness * fineGround.yz;
+            vec2 bankSlope = fineGround.yz - onRise.yz;
+            onRise *= smoothstep(0.002, 0.02, drawn - u_heightfieldLowest);
+            vec2 lyingSlope = own * bankSlope + onRise.yz;
+            float lying = inversesqrt(1.0 + dot(lyingSlope, lyingSlope));
+            vec3 fineNormal = vec3(-lyingSlope.x, 1.0, -lyingSlope.y) * lying;
+            fineBankSlope = (fineExact * (steepness - own) * lying) * bankSlope;
+            vec2 drawnSlope = steepness * bankSlope + onRise.yz;
             fineSlope = length(drawnSlope);
-            groundPlace = mix(groundPlace, vec3(there.x, drawn, there.y), fineExact);
+            groundPlace = mix(groundPlace, vec3(there.x, drawn + onRise.x, there.y), fineExact);
             groundRisePerPixel = mix(groundRisePerPixel,
                                      dot(abs(drawnSlope), abs(positionPerPixelX.xz) + abs(positionPerPixelY.xz)), fineExact);
             float cut = 1.0;
@@ -4052,7 +4108,7 @@ void main()
             {
                 // Cut within half a pixel, by how far the height changes
                 // across one.
-                float span = max(dot(abs(fineGround.yz), abs(positionPerPixelX.xz) + abs(positionPerPixelY.xz)), 0.0002);
+                float span = max(dot(abs(bankSlope), abs(positionPerPixelX.xz) + abs(positionPerPixelY.xz)), 0.0002);
                 cut = clamp((height - foot) / span + 0.5, 0.0, 1.0);
                 fineUnder = (height > foot) ? clamp((top - height) / (top - foot), 0.0, 1.0) : 0.0;
                 fineBeside = (height > foot) ? 0.0 : smoothstep(0.35, 1.0, (height - level) / (foot - level));
@@ -4062,7 +4118,7 @@ void main()
             normal = surfaceNormal;
             if (u_heightfieldFineBankLight.x > 0.0 && u_sunDirection.y > 0.02)
             {
-                fineSunlit = mix(1.0, HeightfieldFineSunlit(there, drawn, drawnSlope, u_sunDirection), fineExact);
+                fineSunlit = mix(1.0, HeightfieldFineSunlit(there, drawn + onRise.x, drawnSlope, u_sunDirection), fineExact);
             }
         }
     }
@@ -13535,11 +13591,14 @@ SceneRenderer::CachedHeightfield& SceneRenderer::HeightfieldCopyOf(Heightfield& 
                 static_cast<size_t>(cached.nodeCounts[level].x) * static_cast<size_t>(cached.nodeCounts[level].y),
                 glm::vec2(0.0f));
         }
+        // The samples' tops: each lifted by the heightfield's rise under it,
+        // so that nothing drawn between them reads the rise.
+        std::vector<std::uint16_t> tops;
+        heightfield.ReadTops(whole, tops);
         glGenTextures(1, &cached.samples);
         glBindTexture(GL_TEXTURE_2D, cached.samples);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 2);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_R16, spec.samplesX, spec.samplesZ, 0, GL_RED, GL_UNSIGNED_SHORT,
-                     heightfield.Samples().data());
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R16, spec.samplesX, spec.samplesZ, 0, GL_RED, GL_UNSIGNED_SHORT, tops.data());
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -13561,24 +13620,19 @@ SceneRenderer::CachedHeightfield& SceneRenderer::HeightfieldCopyOf(Heightfield& 
         return cached;
     }
 
-    // What changed, each rectangle read out of the whole grid in place.
+    // What changed, a rectangle at a time.
     RasterWorkTotals& work = RasterWork();
     if (!changes.empty())
     {
         RasterWorkTimer timer(work.heightfieldSamplesMicroseconds);
         glBindTexture(GL_TEXTURE_2D, cached.samples);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 2);
-        glPixelStorei(GL_UNPACK_ROW_LENGTH, spec.samplesX);
         for (const HeightfieldRectangle& changed : changes)
         {
-            glPixelStorei(GL_UNPACK_SKIP_PIXELS, changed.minX);
-            glPixelStorei(GL_UNPACK_SKIP_ROWS, changed.minZ);
+            heightfield.ReadTops(changed, heightfieldDetailStaging);
             glTexSubImage2D(GL_TEXTURE_2D, 0, changed.minX, changed.minZ, changed.maxX - changed.minX + 1,
-                            changed.maxZ - changed.minZ + 1, GL_RED, GL_UNSIGNED_SHORT, heightfield.Samples().data());
+                            changed.maxZ - changed.minZ + 1, GL_RED, GL_UNSIGNED_SHORT, heightfieldDetailStaging.data());
         }
-        glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
-        glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
-        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         glBindTexture(GL_TEXTURE_2D, 0);
     }
@@ -13843,7 +13897,8 @@ void SceneRenderer::UploadHeightfieldDetail(const Heightfield& heightfield, GLui
     {
         return;
     }
-    // Each texel baked as it goes (E22): the sample's height, and its rise
+    // Each texel baked as it goes (E22): the sample's top (its height with the
+    // heightfield's rise under it), and its rise
     // over a cell east and south, half the difference of its two
     // neighbours either way (the chunk across the edge's where a neighbour
     // lies there, or the samples' where that chunk keeps none), about
