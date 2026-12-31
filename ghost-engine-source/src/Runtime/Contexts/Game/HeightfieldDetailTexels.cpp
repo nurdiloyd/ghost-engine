@@ -1,8 +1,11 @@
 #include "Contexts/Game/HeightfieldDetailTexels.h"
 
+#include "Contexts/Game/HeightfieldRiseLine.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <vector>
 
 // This file is optimised in every build: a game whose ground changes every
 // tick near the camera has a hundred thousand detail samples baked a frame
@@ -40,6 +43,32 @@ namespace
         }
         return HeightfieldDetailTexels::ValueAt(heightfield, chunkX * side + localX, chunkZ * side + localZ) -
                static_cast<float>(base);
+    }
+
+    // The top of the ground at a detail sample, by its place across the
+    // heightfield, on the rise whose line is given.
+    float TopOn(const Heightfield& heightfield, const HeightfieldRiseLine& line, int placeX, int placeZ)
+    {
+        const HeightfieldSpec& spec = heightfield.Spec();
+        const int side = spec.detailChunkSamples;
+        placeX = std::clamp(placeX, 0, heightfield.DetailChunksX() * side - 1);
+        placeZ = std::clamp(placeZ, 0, heightfield.DetailChunksZ() * side - 1);
+        const float x = spec.originX + (static_cast<float>(placeX) + 0.5f) * spec.detailSampleMetres;
+        const float z = spec.originZ + (static_cast<float>(placeZ) + 0.5f) * spec.detailSampleMetres;
+        // Off the rise by as far as the samples are read, it is the height.
+        const float value = HeightfieldDetailTexels::ValueAt(heightfield, placeX, placeZ);
+        if (!line.IsAny() || line.InsideAt(x, z) < -3.0f * spec.sampleMetres)
+        {
+            return value;
+        }
+        if (heightfield.DetailOf((placeZ / side) * heightfield.DetailChunksX() + placeX / side) == nullptr)
+        {
+            return heightfield.SampleToDetail() * heightfield.SamplesTopAt(x, z);
+        }
+        const float metresAUnit = Heightfield::DetailRangeOf(spec) / 65535.0f;
+        return value + line.Lift(x, z, line.MeanOver(x, z, spec.detailSampleMetres), spec.detailSampleMetres,
+                                 value * metresAUnit) /
+                           metresAUnit;
     }
 }
 
@@ -95,7 +124,7 @@ void HeightfieldDetailTexels::Bake(const Heightfield& heightfield, int chunkInde
         for (int localX = rectangle.minX; localX <= rectangle.maxX; ++localX, texel += 4)
         {
             texel[0] = here[localX];
-            texel[3] = 0;
+            texel[3] = here[localX];
             if (isRowWithin && localX > 0 && localX < side - 1)
             {
                 // Its four neighbours are the chunk's own: whole numbers,
@@ -120,6 +149,51 @@ void HeightfieldDetailTexels::Bake(const Heightfield& heightfield, int chunkInde
                                    ValueNear(heightfield, detail, base, side, chunkX, chunkZ, localX, localZ - 1)));
         }
     }
+
+    // On the heightfield's rise, and beside it, the tops in place of the
+    // heights, and the rises between them. Few rectangles lie there: asked
+    // first by how far the rectangle's middle is from it.
+    const HeightfieldSpec& spec = heightfield.Spec();
+    const HeightfieldRiseLine line(spec);
+    const float metres = spec.detailSampleMetres;
+    const int firstX = chunkX * side + rectangle.minX;
+    const int firstZ = chunkZ * side + rectangle.minZ;
+    const int depth = rectangle.maxZ - rectangle.minZ + 1;
+    const float halfX = 0.5f * static_cast<float>(width) * metres;
+    const float halfZ = 0.5f * static_cast<float>(depth) * metres;
+    if (!line.IsAny() || line.InsideAt(spec.originX + static_cast<float>(firstX) * metres + halfX,
+                                       spec.originZ + static_cast<float>(firstZ) * metres + halfZ) <
+                             -(halfX + halfZ + 2.0f * metres))
+    {
+        return;
+    }
+    // Grown by one, for the rises.
+    const std::size_t grownWidth = width + 2;
+    std::vector<float> tops(grownWidth * static_cast<std::size_t>(depth + 2));
+    for (int row = 0; row < depth + 2; ++row)
+    {
+        for (std::size_t column = 0; column < grownWidth; ++column)
+        {
+            tops[static_cast<std::size_t>(row) * grownWidth + column] =
+                TopOn(heightfield, line, firstX - 1 + static_cast<int>(column), firstZ - 1 + row) - static_cast<float>(base);
+        }
+    }
+    for (int row = 0; row < depth; ++row)
+    {
+        const float* top = tops.data() + static_cast<std::size_t>(row + 1) * grownWidth + 1;
+        std::uint16_t* texel = out + static_cast<std::size_t>(row) * width * 4;
+        for (std::size_t column = 0; column < width; ++column, ++top, texel += 4)
+        {
+            texel[0] = static_cast<std::uint16_t>(std::clamp(*top + 0.5f, 0.0f, 65535.0f));
+            texel[1] = EncodeRise(0.5f * (top[1] - *(top - 1)));
+            texel[2] = EncodeRise(0.5f * (top[grownWidth] - *(top - static_cast<std::ptrdiff_t>(grownWidth))));
+        }
+    }
+}
+
+float HeightfieldDetailTexels::TopAt(const Heightfield& heightfield, int placeX, int placeZ)
+{
+    return TopOn(heightfield, HeightfieldRiseLine(heightfield.Spec()), placeX, placeZ);
 }
 
 void HeightfieldDetailTexels::MeasureBlocks(const std::uint16_t* detail, int side, const HeightfieldRectangle& rectangle,

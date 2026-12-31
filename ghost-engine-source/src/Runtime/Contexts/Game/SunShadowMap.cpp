@@ -287,9 +287,10 @@ void main()
 {
     if (u_heightfield == 1)
     {
-        // Lifted by its rise (E81 e), as the picture draws it.
+        // Bare ground on its rise (E81 e), as the picture draws it.
         vec3 ground = HeightfieldVertex(aPos.xz, aInstanceColumn0, aInstanceColumn1);
-        ground.y += HeightfieldRiseUnder(ground.xz, ground.y, aInstanceColumn0.z / kHeightfieldPatchQuads);
+        float rise;
+        ground.y = HeightfieldStanding(ground.xz, ground.y, aInstanceColumn0.z / kHeightfieldPatchQuads, rise);
         gl_Position = u_lightViewProjection * vec4(ground, 1.0);
         return;
     }
