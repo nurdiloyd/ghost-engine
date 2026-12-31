@@ -808,9 +808,18 @@ namespace
     void BeginLoading(IGLBridge* bridge, const nlohmann::json& manifest)
     {
         g_loading.isShown = true;
+        Contexts::Get<GameHost>()->SetCovered(true);
         g_loading.begunAt = std::chrono::steady_clock::now();
         g_loading.answeredAt = g_loading.begunAt;
         g_loading.note = FirstStartNote(manifest);
+        int windowWidth = 0;
+        int windowHeight = 0;
+        int framebufferWidth = 0;
+        int framebufferHeight = 0;
+        bridge->GetWindowSize(&windowWidth, &windowHeight);
+        bridge->GetFramebufferSize(&framebufferWidth, &framebufferHeight);
+        g_splash->BeginLoading(Contexts::Get<WindowService>()->GetSystemWindowHandle(), windowWidth, windowHeight,
+                               framebufferHeight);
         // GHOST_SLOW_LINKS_MS=<ms>: each program takes that much longer, for
         // seeing a first start on a machine whose driver has them all.
         const char* slowed = std::getenv("GHOST_SLOW_LINKS_MS");
@@ -831,6 +840,7 @@ namespace
     {
         GLProgram::SetLinkListener(nullptr);
         g_loading.isShown = false;
+        Contexts::Get<GameHost>()->SetCovered(false);
         g_splash.reset();
     }
 

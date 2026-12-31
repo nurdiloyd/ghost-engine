@@ -41,8 +41,12 @@ namespace
     const float StudioFrameRate = 60.0f;
 
     const float LongestStep = 1.0f / 30.0f;
-    // A wait shorter than this after the intro shows no dots.
-    const float LoadingDotsAfter = 0.8f;
+    // The dots under a long load, in units of the card's foot
+    // (PlayerSplash::LoadingUnit): their middles above the window's lower
+    // edge, from one to the next, and a dot's radius.
+    const float DotsAboveFoot = 64.0f;
+    const float DotsSpacing = 18.0f;
+    const float DotsRadius = 4.0f;
 
     // The logo, as shares of its lines' length: from one line's middle to the
     // next's, and from the first line's upper edge to the name's top and to its
@@ -110,13 +114,13 @@ void PlayerSplash::Advance(float seconds)
     }
     if (!isSoundDone)
     {
-        Contexts::Get<AudioService>()->Play(soundClip, AudioBus::Interface, 1.0f);
+        Contexts::Get<AudioService>()->Play(soundClip, AudioBus::Splash, 1.0f);
         isSoundDone = true;
     }
     introTime = std::min(introTime + (IsStill() ? seconds : std::min(seconds, LongestStep)), IntroLength());
     if (hasStudioCard && !isStudioSoundDone && introTime >= EngineCardLength + studioCard.soundDelay)
     {
-        Contexts::Get<AudioService>()->Play(studioSoundClip, AudioBus::Interface, 1.0f);
+        Contexts::Get<AudioService>()->Play(studioSoundClip, AudioBus::Splash, 1.0f);
         isStudioSoundDone = true;
     }
 }
@@ -214,6 +218,36 @@ void PlayerSplash::Draw(int windowWidth, int windowHeight, int framebufferWidth,
     hasDrawn = true;
 }
 
+void PlayerSplash::BeginLoading(void* systemWindow, int windowWidth, int windowHeight, int framebufferHeight)
+{
+    loadingDots.Show(systemWindow, LoadingInk(), DotsLayout(windowWidth, windowHeight, framebufferHeight));
+}
+
+float PlayerSplash::LoadingUnit(int windowWidth, int windowHeight)
+{
+    return std::clamp(static_cast<float>(std::min(windowWidth, windowHeight)) / 900.0f, 0.6f, 2.0f);
+}
+
+LoadingDots::Layout PlayerSplash::DotsLayout(int windowWidth, int windowHeight, int framebufferHeight)
+{
+    const float unit = LoadingUnit(windowWidth, windowHeight);
+    const float pixelsPerPoint =
+        static_cast<float>(framebufferHeight) / std::max(static_cast<float>(windowHeight), 1.0f);
+    LoadingDots::Layout layout;
+    layout.middle = glm::vec2(0.5f * static_cast<float>(windowWidth),
+                              static_cast<float>(windowHeight) - DotsAboveFoot * unit) * pixelsPerPoint;
+    layout.spacing = DotsSpacing * unit * pixelsPerPoint;
+    layout.radius = DotsRadius * unit * pixelsPerPoint;
+    return layout;
+}
+
+glm::vec3 PlayerSplash::LoadingInk() const
+{
+    const glm::vec4 ground = hasStudioCard ? studioCard.background : BackgroundColor;
+    const float lightness = 0.2126f * ground.r + 0.7152f * ground.g + 0.0722f * ground.b;
+    return (lightness > 0.5f) ? glm::vec3(0.0f) : glm::vec3(1.0f);
+}
+
 void PlayerSplash::DrawLoading(int windowWidth, int windowHeight, int framebufferWidth, int framebufferHeight,
                                float seconds, const std::string& note, float noteShare)
 {
@@ -228,21 +262,27 @@ void PlayerSplash::DrawLoading(int windowWidth, int windowHeight, int framebuffe
     {
         DrawEngineCard(width, height, static_cast<float>(framebufferHeight) / std::max(height, 1.0f));
     }
-    // In white on a dark card, in black on a light one.
-    const glm::vec4 ground = hasStudioCard ? studioCard.background : BackgroundColor;
-    const float lightness = 0.2126f * ground.r + 0.7152f * ground.g + 0.0722f * ground.b;
-    const glm::vec3 ink = (lightness > 0.5f) ? glm::vec3(0.0f) : glm::vec3(1.0f);
-    const float shorter = std::min(width, height);
-    const float unit = std::clamp(shorter / 900.0f, 0.6f, 2.0f);
-    const float appear = std::clamp((seconds - LoadingDotsAfter) / 0.4f, 0.0f, 1.0f);
-    const float dotsY = height - 64.0f * unit;
-    const float radius = 4.0f * unit;
-    for (int dot = 0; dot < 3 && appear > 0.0f; dot++)
+    const glm::vec3 ink = LoadingInk();
+    const float unit = LoadingUnit(windowWidth, windowHeight);
+    const float dotsY = height - DotsAboveFoot * unit;
+    if (loadingDots.IsShown())
     {
-        const float turn = 0.5f + 0.5f * std::sin(6.2831853f * (seconds * 0.8f - static_cast<float>(dot) / 5.0f));
-        const float x = 0.5f * width + static_cast<float>(dot - 1) * 18.0f * unit;
-        painter.FillRect(x - radius, dotsY - radius, 2.0f * radius, 2.0f * radius,
-                         glm::vec4(ink, appear * (0.18f + 0.5f * turn)), radius);
+        loadingDots.Place(DotsLayout(windowWidth, windowHeight, framebufferHeight));
+    }
+    else
+    {
+        const float appear =
+            std::clamp((seconds - LoadingDots::AppearAfterSeconds) / LoadingDots::AppearSeconds, 0.0f, 1.0f);
+        const float radius = DotsRadius * unit;
+        for (int dot = 0; dot < LoadingDots::Count && appear > 0.0f; dot++)
+        {
+            const float turns = seconds * LoadingDots::TurnsPerSecond - static_cast<float>(dot) * LoadingDots::TurnBetweenDots;
+            const float turn = 0.5f + 0.5f * std::sin(6.2831853f * turns);
+            const float x = 0.5f * width + static_cast<float>(dot - LoadingDots::Count / 2) * DotsSpacing * unit;
+            painter.FillRect(x - radius, dotsY - radius, 2.0f * radius, 2.0f * radius,
+                             glm::vec4(ink, appear * (LoadingDots::FaintestShare + LoadingDots::TurningShare * turn)),
+                             radius);
+        }
     }
     if (!note.empty() && noteShare > 0.0f)
     {

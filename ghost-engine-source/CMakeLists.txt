@@ -350,8 +350,13 @@ endif()
 # GhostCreateGame the module macro defined is resolved at link time here, because
 # a player has exactly one game and knows which.
 add_library(ghost-player-main STATIC src/Player/PlayerMain.cpp src/Player/PlayerSplash.cpp src/Player/PlayerSystem.cpp
-            src/Player/SteamPlatform.cpp src/Player/SteamRooms.cpp src/Player/AccountSaves.cpp)
+            src/Player/SteamPlatform.cpp src/Player/SteamRooms.cpp src/Player/AccountSaves.cpp
+            src/Player/LoadingDots.cpp)
 target_link_libraries(ghost-player-main PUBLIC ghost-engine-runtime)
+if(WIN32)
+    # The splash's loading dots, turned by Windows' own compositor (LoadingDots).
+    target_link_libraries(ghost-player-main PUBLIC d3d11 dcomp)
+endif()
 
 if(NOT GHOST_ENGINE_BUILD_EDITOR)
     return()

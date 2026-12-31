@@ -557,6 +557,7 @@ void CommandRegistry::Bind()
                               {"placed", stats.placed},
                               {"master", audio->MasterVolume()},
                               {"muted", audio->IsMuted()},
+                              {"gameCovered", audio->IsGameCovered()},
                               {"buses", buses},
                               {"peak", stats.peak},
                               {"rms", stats.rms}};
