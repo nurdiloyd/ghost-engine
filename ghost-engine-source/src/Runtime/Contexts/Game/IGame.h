@@ -305,6 +305,13 @@ struct GameFrame
     // shown (a render scale under 1). A game that keeps it draws no UI layer
     // in Render and draws it in RenderUiLayer instead.
     bool isUiLayerDeferred = false;
+
+    // Whether something of the host's still lies over the game's picture: a
+    // player's splash, behind which the run has begun and is stepped and
+    // drawn until its first picture is whole. Nobody sees or plays it yet, so
+    // what should begin with it, its music, waits for this to be false.
+    // Never in the editor.
+    bool isCovered = false;
 };
 
 // How the editor shapes the viewport for the running game. Which shape each
@@ -653,9 +660,10 @@ public:
 
     // Where this game keeps its saves (sands-engine.md E7): a folder of its
     // own, made before this is called, which GameHost hands over just before
-    // Load. A player's is in the game's own data folder, named for its title;
-    // the editor's Play uses the one the project's development exports share
-    // ("<title>-dev", E7a), kept from one Play to the next. Never the project's directory: what a
+    // Load. A player's is in the game's own data folder, named for its title
+    // ("<title>-dev" for a development export's, E7a), and there the one of the
+    // Steam account that plays; the editor's Play has one of the editor's own,
+    // kept from one Play to the next. Never the project's directory: what a
     // player does is not what the project is (the game's D8).
     // SaveFiles.h writes into it without ever leaving a file half written.
     virtual void UseSaveDirectory(const std::string& saveDirectory) {}

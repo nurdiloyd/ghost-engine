@@ -1,5 +1,6 @@
 #include "Infrastructure/Audio/AudioService.h"
 #include "Infrastructure/Audio/AudioCapture.h"
+#include "Infrastructure/Audio/AudioStream.h"
 #include "Infrastructure/Audio/MiniaudioConfig.h"
 #include "Contexts/Services/LogService.h"
 
@@ -10,12 +11,70 @@
 #include <mutex>
 #include <thread>
 
+namespace
+{
+    // An AudioStream as miniaudio reads one: with no length and no end.
+    struct StreamSource
+    {
+        ma_data_source_base base;
+        AudioStream* stream = nullptr;
+    };
+
+    ma_result ReadStream(ma_data_source* source, void* outFrames, ma_uint64 frameCount, ma_uint64* outRead)
+    {
+        if (outFrames != nullptr)
+        {
+            static_cast<StreamSource*>(source)->stream->Read(static_cast<float*>(outFrames), static_cast<int>(frameCount));
+        }
+        if (outRead != nullptr)
+        {
+            *outRead = frameCount;
+        }
+        return MA_SUCCESS;
+    }
+
+    ma_result SeekStream(ma_data_source* source, ma_uint64 frame)
+    {
+        (void)source;
+        (void)frame;
+        return MA_NOT_IMPLEMENTED;
+    }
+
+    ma_result FormatOfStream(ma_data_source* source, ma_format* outFormat, ma_uint32* outChannels, ma_uint32* outRate,
+                             ma_channel* outMap, size_t mapSize)
+    {
+        (void)source;
+        if (outFormat != nullptr)
+        {
+            *outFormat = ma_format_f32;
+        }
+        if (outChannels != nullptr)
+        {
+            *outChannels = 1;
+        }
+        if (outRate != nullptr)
+        {
+            *outRate = AudioStream::SampleRate;
+        }
+        if (outMap != nullptr)
+        {
+            ma_channel_map_init_standard(ma_standard_channel_map_default, outMap, mapSize, 1);
+        }
+        return MA_SUCCESS;
+    }
+
+    ma_data_source_vtable s_streamFunctions = {&ReadStream, &SeekStream, &FormatOfStream, nullptr, nullptr, nullptr, 0};
+}
+
 // A voice: a sound playing a clip through a reference to its samples, which
-// each sound needs of its own because it carries its own cursor; or music
-// streamed from a file.
+// each sound needs of its own because it carries its own cursor; music
+// streamed from a file; or a stream made as it is heard.
 struct AudioService::Voice
 {
     ma_audio_buffer_ref source;
+    StreamSource streamSource;
+    // What streamSource reads, kept for as long as it may.
+    std::shared_ptr<AudioStream> stream;
     ma_sound sound;
     bool isUsed = false;
     bool isLooping = false;
@@ -339,6 +398,17 @@ void AudioService::DropStaleSounds()
     }
 }
 
+namespace
+{
+    // A fade that has ended is still the mixer's to apply, and it holds the
+    // bus to whole scale from then on, where a crowd of effects goes over it
+    // under a lower master: one from 1 to 1 is none.
+    void TakeFadeOff(ma_sound_group* group)
+    {
+        ma_sound_group_set_fade_in_milliseconds(group, 1.0f, 1.0f, 0);
+    }
+}
+
 void AudioService::Update()
 {
     if (!isRunning)
@@ -346,6 +416,11 @@ void AudioService::Update()
         return;
     }
     LookAfterDevice();
+    if (isSwelling && std::chrono::steady_clock::now() >= swellEndsAt)
+    {
+        isSwelling = false;
+        TakeFadeOff(&engineHolder->buses[static_cast<int>(AudioBus::Effects)]);
+    }
     // One-shots at their end give their voice back.
     for (Voice& voice : engineHolder->voices)
     {
@@ -488,25 +563,72 @@ AudioService::Voice* AudioService::StartVoice(ClipId clip, AudioBus bus, float v
             ma_audio_buffer_ref_uninit(&voice.source);
             return nullptr;
         }
-        voice.isUsed = true;
         voice.isLooping = isLooping;
         voice.isKept = isKept;
         voice.isStream = false;
-        voice.isPlaced = false;
         voice.clip = clip;
-        voice.generation++;
-        ma_sound_set_spatialization_enabled(&voice.sound, MA_FALSE);
-        ma_sound_set_attenuation_model(&voice.sound, ma_attenuation_model_inverse);
-        ma_sound_set_min_distance(&voice.sound, NearMetres);
-        ma_sound_set_max_distance(&voice.sound, FarMetres);
+        SetUpVoice(voice, volume, pitch);
         ma_sound_set_looping(&voice.sound, isLooping ? MA_TRUE : MA_FALSE);
-        ma_sound_set_volume(&voice.sound, std::max(0.0f, volume));
-        ma_sound_set_pitch(&voice.sound, std::max(0.01f, pitch));
         return &voice;
     }
     // Every voice busy. Dropping the newest is the kinder failure: cutting one
     // already sounding would be audible, and this is not.
     return nullptr;
+}
+
+void AudioService::SetUpVoice(Voice& voice, float volume, float pitch)
+{
+    voice.isUsed = true;
+    voice.isPlaced = false;
+    voice.generation++;
+    ma_sound_set_spatialization_enabled(&voice.sound, MA_FALSE);
+    ma_sound_set_attenuation_model(&voice.sound, ma_attenuation_model_inverse);
+    ma_sound_set_min_distance(&voice.sound, NearMetres);
+    ma_sound_set_max_distance(&voice.sound, FarMetres);
+    ma_sound_set_volume(&voice.sound, std::max(0.0f, volume));
+    ma_sound_set_pitch(&voice.sound, std::max(0.01f, pitch));
+}
+
+AudioService::SoundHandle AudioService::StartStream(std::shared_ptr<AudioStream> stream, AudioBus bus, float volume)
+{
+    if (!isRunning || stream == nullptr)
+    {
+        return SoundHandle();
+    }
+    for (Voice& voice : engineHolder->voices)
+    {
+        if (voice.isUsed)
+        {
+            continue;
+        }
+        voice.streamSource = StreamSource();
+        voice.streamSource.stream = stream.get();
+        ma_data_source_config sourceConfig = ma_data_source_config_init();
+        sourceConfig.vtable = &s_streamFunctions;
+        if (ma_data_source_init(&sourceConfig, &voice.streamSource.base) != MA_SUCCESS)
+        {
+            return SoundHandle();
+        }
+        ma_sound_config config = ma_sound_config_init_2(&engineHolder->engine);
+        config.pDataSource = &voice.streamSource;
+        config.pInitialAttachment = &engineHolder->buses[static_cast<int>(bus)];
+        config.volumeSmoothTimeInPCMFrames = ma_engine_get_sample_rate(&engineHolder->engine) / 100;
+        if (ma_sound_init_ex(&engineHolder->engine, &config, &voice.sound) != MA_SUCCESS)
+        {
+            ma_data_source_uninit(&voice.streamSource.base);
+            return SoundHandle();
+        }
+        voice.stream = std::move(stream);
+        // It has no end, as a loop has none.
+        voice.isLooping = true;
+        voice.isKept = true;
+        voice.isStream = false;
+        voice.clip = InvalidClip;
+        SetUpVoice(voice, volume, 1.0f);
+        ma_sound_start(&voice.sound);
+        return HandleOf(voice);
+    }
+    return SoundHandle();
 }
 
 void AudioService::FreeVoice(Voice& voice)
@@ -516,7 +638,13 @@ void AudioService::FreeVoice(Voice& voice)
         return;
     }
     ma_sound_uninit(&voice.sound);
-    if (!voice.isStream)
+    // The audio thread is out of it from here, so what it read can go.
+    if (voice.stream != nullptr)
+    {
+        ma_data_source_uninit(&voice.streamSource.base);
+        voice.stream.reset();
+    }
+    else if (!voice.isStream)
     {
         ma_audio_buffer_ref_uninit(&voice.source);
     }
@@ -715,6 +843,44 @@ float AudioService::BusVolume(AudioBus bus) const
     return (index >= 0 && index < static_cast<int>(AudioBus::Count)) ? busVolumes[index] : 0.0f;
 }
 
+void AudioService::SetGameCovered(bool isCovered)
+{
+    isGameCovered = isCovered;
+    isSwelling = false;
+    if (!isRunning)
+    {
+        return;
+    }
+    for (int index = 0; index < static_cast<int>(AudioBus::Count); index++)
+    {
+        const AudioBus bus = static_cast<AudioBus>(index);
+        if (bus == AudioBus::Splash)
+        {
+            continue;
+        }
+        ma_sound_group* group = &engineHolder->buses[index];
+        if (isCovered)
+        {
+            ma_sound_group_set_fade_in_milliseconds(group, 0.0f, 0.0f, 0);
+        }
+        else if (bus == AudioBus::Effects)
+        {
+            ma_sound_group_set_fade_in_milliseconds(group, 0.0f, 1.0f, EffectsSwellMilliseconds);
+            isSwelling = true;
+            swellEndsAt = std::chrono::steady_clock::now() + std::chrono::milliseconds(2 * EffectsSwellMilliseconds);
+        }
+        else
+        {
+            TakeFadeOff(group);
+        }
+    }
+}
+
+bool AudioService::IsGameCovered() const
+{
+    return isGameCovered;
+}
+
 void AudioService::SetMasterVolume(float volume)
 {
     masterVolume = std::clamp(volume, 0.0f, 1.0f);
@@ -749,6 +915,10 @@ const char* AudioService::BusName(AudioBus bus)
             return "music";
         case AudioBus::Interface:
             return "interface";
+        case AudioBus::Voices:
+            return "voices";
+        case AudioBus::Splash:
+            return "splash";
         case AudioBus::Count:
             break;
     }

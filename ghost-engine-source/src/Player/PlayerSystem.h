@@ -8,9 +8,21 @@
 // Windows' own, each doing nothing elsewhere. Main thread only.
 namespace PlayerSystem
 {
+    // Once, before the window is made. Over a window whose thread has taken no
+    // event for five seconds Windows lays one of its own, at the latest when
+    // it is clicked, greyed and called "Not Responding", and offers to close
+    // the game. Behind the splash a single GL call may wait longer than that
+    // for the driver, which compiles a first start's programs under a lock of
+    // its own, and nothing said between two calls helps there
+    // (NoteResponsive): this process's window is never covered. It holds for
+    // the whole run, since Windows has no way back: a game that stands still
+    // for good is closed from the taskbar or the Task Manager, and leaves its
+    // report (CrashReports::WatchFrames).
+    void KeepWindowUncovered();
+
     // Said while the main thread is long at something and takes no events (a
-    // first start's programs): the system then does not grey the window and
-    // call it not responding. No event is taken or handed on.
+    // first start's programs): the system counts the window as answering from
+    // here on again. No event is taken or handed on.
     void NoteResponsive();
 
     // Called when the session ends under the game (the computer shut down or

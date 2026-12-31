@@ -54,4 +54,9 @@ namespace SteamPlatform
     void Shutdown();
 
     bool IsRunning();
+
+    // The number of the account that plays (Steam's AccountID, the low half of
+    // its SteamID), or 0 where Steam is not running or does not say. It tells
+    // who somebody is: never logged.
+    uint32_t AccountId();
 }

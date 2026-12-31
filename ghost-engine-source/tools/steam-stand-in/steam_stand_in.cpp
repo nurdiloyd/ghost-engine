@@ -12,6 +12,8 @@
 //     GHOST_STAND_IN_USER    who it is: "1:Ada" for one, "2:Bora" for another
 //     GHOST_STAND_IN_ACCEPTS 1 where a friend's invitation is said yes to
 //     GHOST_STAND_IN_RATE    bytes a second a connection carries at most
+//     GHOST_STAND_IN_LOSS    how many in a hundred of the messages sent with no
+//                            promise that they arrive do not (0)
 //     GHOST_STAND_IN_ANSWERS milliseconds an answer to a call takes (30)
 //     GHOST_STAND_IN_NO_FRIENDS 1 where nobody at the door is a friend
 //     GHOST_STAND_IN_LANGUAGE the language chosen for the game, in Steam's
@@ -51,6 +53,7 @@ namespace
     using Clock = std::chrono::steady_clock;
 
     constexpr uint64_t kFirstUser = 76561197960265728ull;
+    constexpr uint32_t kLoose = 0x80000000u;
 
     struct Said
     {
@@ -595,8 +598,10 @@ STAND_IN bool SteamAPI_ISteamNetworkingSockets_CloseListenSocket(void*, uint32_t
     return true;
 }
 STAND_IN int32_t SteamAPI_ISteamNetworkingSockets_SendMessageToConnection(void*, uint32_t handle, const void* data,
-                                                                          uint32_t size, int, int64_t*)
+                                                                          uint32_t size, int flags, int64_t*)
 {
+    static const int s_loss = std::atoi(Setting("GHOST_STAND_IN_LOSS", "0").c_str());
+    const bool isReliable = (flags & SendReliable) != 0;
     const auto found = g_connections.find(handle);
     if (found == g_connections.end() || found->second.state != StateConnected || found->second.isLingering)
     {
@@ -610,7 +615,13 @@ STAND_IN int32_t SteamAPI_ISteamNetworkingSockets_SendMessageToConnection(void*,
     {
         return ResultLimitExceeded;
     }
-    found->second.outgoing.append(reinterpret_cast<const char*>(&size), 4);
+    if (!isReliable && std::rand() % 100 < s_loss)
+    {
+        return ResultOk;
+    }
+    // Its length's highest bit says how it was sent.
+    const uint32_t head = size | (isReliable ? 0u : kLoose);
+    found->second.outgoing.append(reinterpret_cast<const char*>(&head), 4);
     found->second.outgoing.append(static_cast<const char*>(data), size);
     Drain(found->second, false);
     return ResultOk;
@@ -632,6 +643,8 @@ STAND_IN int SteamAPI_ISteamNetworkingSockets_ReceiveMessagesOnConnection(void*,
     {
         uint32_t size = 0;
         std::memcpy(&size, connection.incoming.data() + at, 4);
+        const bool isReliable = (size & kLoose) == 0;
+        size &= ~kLoose;
         if (connection.incoming.size() - at - 4 < size)
         {
             break;
@@ -640,6 +653,7 @@ STAND_IN int SteamAPI_ISteamNetworkingSockets_ReceiveMessagesOnConnection(void*,
         message->data = new char[size + 1];
         std::memcpy(message->data, connection.incoming.data() + at + 4, size);
         message->size = int32_t(size);
+        message->flags = isReliable ? SendReliable : 0;
         message->connection = handle;
         message->release = &FreeMessage;
         outMessages[count++] = message;

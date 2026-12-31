@@ -191,9 +191,12 @@ public:
     // for each cascade u_lightViewProjection, u_shadowNormalOffset and
     // u_lightNormalMatrix, and defines
     //     float SunVisibility(vec3 worldPosition, vec3 worldNormal)
-    // whose normal must be the surface's own: each tap follows the plane it
-    // describes, towards the sun, so a surface the sun grazes does not shadow
-    // itself.
+    // and, for a fragment stage under a sun with a disk to set before it asks,
+    //     g_shadowTurn = ShadowTurnAt(gl_FragCoord.xy);
+    // without which every pixel takes the same taps and a penumbra is copies
+    // of an edge and not a ramp. The normal must be the surface's own: each
+    // tap follows the plane it describes, towards the sun, so a surface the
+    // sun grazes does not shadow itself.
     static const char* ReceiverGlsl();
 
     // Hands a receiving program this frame's shadow: the sampler's texture
@@ -220,6 +223,8 @@ public:
     static constexpr int kRawDepthUnitOffset = 6;
 
 private:
+    // The most texels of a cascade's map a soft shadow's lookup reaches.
+    float SoftReachTexels(int cascade) const;
     void PlaceCasterPlanes(int cascade, const Region& region, const glm::vec3& sunDirection);
     // What its texture and framebuffer are kept under for the window's next
     // shadow map of this size (GLKeep).
@@ -249,6 +254,9 @@ private:
     float normalOffsets[MaximumCascades] = {};
     float texelMetres[MaximumCascades] = {};
     float depthRangeMetres[MaximumCascades] = {};
+    // How far aside of a point its lookup reaches, in metres: a caster that
+    // far outside a slice still takes some of the sun from what is in it.
+    float reachMetres[MaximumCascades] = {};
     // The view depths a slice's cascade shadows, and the camera they are
     // measured from; a cascade that is no slice shadows every depth.
     glm::vec2 sliceDepths[MaximumCascades];

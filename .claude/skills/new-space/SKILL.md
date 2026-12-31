@@ -58,8 +58,8 @@ needs it.
   the worktree's workspace first when you mean to change it. A game with a
   repository of its own (Sands) gets a worktree of its own inside its folder
   (`.claude/worktrees/<name>` there, its CLAUDE.md), opened here by path; the editor
-  keeps its `project.json` `"id"` as it was. Its Play saves are kept apart
-  (`Constants::KeepsGameSavesApart`).
+  keeps its `project.json` `"id"` as it was. Its Play saves are its own
+  (`Constants::GameSavesDir`).
 - A Claude Code session started in the worktree's folder gets the MCP tools
   pointed at that editor (its `.mcp.json`); from elsewhere, `attach` it by pid
   or port (`list_targets`), or `GHOST_AGENT_PORT=<port>` for `dev.py command`.

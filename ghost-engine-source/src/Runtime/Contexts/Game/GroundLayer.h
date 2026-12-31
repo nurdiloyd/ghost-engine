@@ -58,6 +58,21 @@
 // `pressedMarkShade` darker. The ground is not lowered: the groove is its
 // light (WritePressedMarks, ClearPressedMarks).
 //
+// And its marks may DRY: a third grid beside those, a byte each, says how
+// much of a mark's change is FRESH, laid bare since the ground last dried
+// there (WriteFreshMarks). The colour beneath the layer's crust (`deepColor`)
+// and the marks' shade are drawn by that and not by the change itself, so a
+// place cut long ago has the layer's own colour again, still without its
+// ripples and with its strata, and one cut anew is told from the ground
+// round it. How fast it dries is the game's to say.
+//
+// And its marks may say how DEEP the ground was dug: a grid beside those, a
+// byte each, of how far it lies under the ground as it was made
+// (WriteMarkDepths). A mark is whole after a few centimetres and says no
+// more of what lies under that; by its depth the colour beneath
+// (`deepColor`) goes on to a second one, `deeperColor`, as far down as
+// `deeperMetres`.
+//
 // It may have LINES (sands-engine.md E55): lines painted on the ground
 // between the cells of a grid of their own, as a game marks out its plots,
 // its fields or its lots (GroundLinesSpec, SetLines, SetLineCell).
@@ -378,6 +393,14 @@ struct GroundLayerLook
     float deepAmount = 0.0f;
     float deepCrustMetres = 0.0f;
     float deepFadeMetres = 0.02f;
+    // Deeper still, where its marks say how deep it was dug (the spec's
+    // `markDepthMetres`): the colour beneath goes from `deepColor` at the
+    // surface to `deeperColor` `deeperMetres` down and past it, fast at first
+    // and ever slower, so no line shows where it is whole. Read against
+    // `color` as deepColor is, whole whatever `deepAmount` is, but none
+    // without it. 0 metres, `deepColor` alone at any depth.
+    glm::vec3 deeperColor = glm::vec3(1.0f);
+    float deeperMetres = 0.0f;
     // Its strata: the thin layers the wind laid it in, shown where its marks
     // say it was cut, as a dune sliced open shows them. Each is told by its
     // height in the world and has a tone of its own, up to `strataAmount`
@@ -726,10 +749,19 @@ struct GroundLayerSpec : GroundLayerLook
     int residentMarkChunks = 16;
     // How deep a pressed mark of 127 is (`pressedMarkShade`).
     float pressedMarkMetres = 0.0f;
+    // Whether its marks dry (WriteFreshMarks): the colour beneath and the
+    // marks' shade are then drawn by how much of each is fresh, and none
+    // where the game says none is. False, every mark is as fresh as it is
+    // deep. It needs marks.
+    bool hasFreshMarks = false;
     // How far the ground changed where a mark is whole, 255 (`deepColor`,
     // E119): a mark's value is that change in proportion, as far as 255
     // reaches. 0, the marks say nothing of it and nothing is drawn beneath.
     float markFullMetres = 0.0f;
+    // The deepest a mark's depth tells (`deeperColor`, WriteMarkDepths,
+    // DepthMark): anything under it is told as this deep. 0, the marks keep
+    // no depth. It needs marks.
+    float markDepthMetres = 0.0f;
     // Where a layer's sides begin (`coversSides`, `standsOnLevelGround`).
     float sidesFromMetres = 0.0f;
     // The road's line (`roadColor`): its half width (0, none), a point on it
@@ -1029,6 +1061,40 @@ public:
     // again. False for a chunk that is not resident.
     bool ClearPressedMarks(int chunkIndex);
 
+    // How much of each mark is fresh, kept by the chunks that keep marks and
+    // let go with them (ClearMarks too): a byte each in a mark's own measure,
+    // from 0 (dry) up to the mark itself. A chunk the game wrote none into is
+    // dry.
+    bool HasFreshMarks() const { return HasMarks() && spec.hasFreshMarks; }
+    // A resident chunk's once the game has written them, in MarksOf's order;
+    // null for any other chunk, and for one cleared.
+    const std::uint8_t* FreshMarksOf(int chunkIndex) const;
+    // As WriteMarks, into the fresh marks: all of the grid when the chunk has
+    // none yet. False, and nothing written, for a layer without them too.
+    bool WriteFreshMarks(int chunkIndex, const GroundLayerRectangle& rectangle, const std::uint8_t* grid);
+    // The resident chunk dry, holding no grid until it is written again.
+    // False for a chunk that is not resident.
+    bool ClearFreshMarks(int chunkIndex);
+
+    // How deep each mark was dug, kept by the chunks that keep marks and let
+    // go with them (ClearMarks too): a byte each, DepthMark's. A chunk the
+    // game wrote none into is as shallow as it was made.
+    bool HasMarkDepths() const { return HasMarks() && spec.markDepthMetres > 0.0f; }
+    // The byte that says so many metres under the ground as made, of
+    // `fullMetres` the most: finer near the surface, where the eye tells one
+    // depth from the next, than at the bottom.
+    static std::uint8_t DepthMark(float metres, float fullMetres)
+    {
+        const float left = 1.0f - std::clamp(metres / fullMetres, 0.0f, 1.0f);
+        return static_cast<std::uint8_t>((1.0f - left * left) * 255.0f + 0.5f);
+    }
+    // A resident chunk's once the game has written them, in MarksOf's order;
+    // null for any other chunk, and for one cleared.
+    const std::uint8_t* MarkDepthsOf(int chunkIndex) const;
+    // As WriteMarks, into the depths: all of the grid when the chunk has none
+    // yet. False, and nothing written, for a layer without them too.
+    bool WriteMarkDepths(int chunkIndex, const GroundLayerRectangle& rectangle, const std::uint8_t* grid);
+
     // How wet the layer is (E45), drawn from the next frame on, written
     // whenever it changes: `wetnessShare` from 0 (dry, drawn as before) to 1
     // (wet all over), laid out by `dryingShare`: at 0 as drops falling on it,
@@ -1181,14 +1247,14 @@ private:
     void ChooseMarkChunks(float x, float z);
     void NoteMarkChange(int chunkIndex, const GroundLayerRectangle& rectangle);
     GroundLayerRectangle WholeMarkChunk() const;
-    // A chunk's marks and pressed marks let go of, their grids kept for the
+    // A chunk's marks, pressed, fresh and depths, let go of, their grids kept for the
     // next chunk to take, as the layer made one for each chunk that may keep
     // marks: a grid made anew costs its first touch of every page, a few
     // milliseconds a chunk.
     void LetGoOfMarks(int chunkIndex);
     void LetGoOfMarkGrid(std::vector<std::uint8_t>& grid, std::vector<std::vector<std::uint8_t>>& spares);
     // The rectangle of `grid` written into one of a resident chunk's grids,
-    // its marks' or its pressed marks', a spare's room taken for one it has
+    // its marks', its pressed, its fresh or its depths', a spare's room taken for one it has
     // none in yet, which takes all of `grid`.
     bool WriteMarkGrid(std::vector<std::vector<std::uint8_t>>& grids, std::vector<std::vector<std::uint8_t>>& spares,
                        int chunkIndex, const GroundLayerRectangle& rectangle, const std::uint8_t* grid);
@@ -1196,6 +1262,10 @@ private:
     std::vector<std::vector<std::uint8_t>> spareMarkGrids;
     std::vector<std::vector<std::uint8_t>> pressedGrids;
     std::vector<std::vector<std::uint8_t>> sparePressedGrids;
+    std::vector<std::vector<std::uint8_t>> freshGrids;
+    std::vector<std::vector<std::uint8_t>> spareFreshGrids;
+    std::vector<std::vector<std::uint8_t>> depthGrids;
+    std::vector<std::vector<std::uint8_t>> spareDepthGrids;
     std::vector<bool> isMarkResident;
     std::vector<int> wantedMarkChunks;
     float markChosenX = 0.0f;

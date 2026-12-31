@@ -11,6 +11,7 @@
 #include "Contexts/Game/RenderTiming.h"
 #include "Contexts/Game/SceneGame.h"
 #include "Infrastructure/Audio/AudioService.h"
+#include "Infrastructure/Voice/VoiceService.h"
 #include "Contexts/Services/FrameTiming.h"
 #include "Contexts/Services/LogService.h"
 #include "Contexts/Services/ScreenRecorder.h"
@@ -455,6 +456,8 @@ void GameHost::Clear()
     activeGame->Unload();
     // Whatever it left playing ends with it (sands-engine.md E8).
     Contexts::Get<AudioService>()->StopAll();
+    // And a microphone it left open is not heard on by nobody's word.
+    Contexts::Get<VoiceService>()->CloseMicrophone();
     activeGame.reset();
 
     // After the game, which may have been drawing them until now.
@@ -1840,12 +1843,23 @@ std::string GameHost::ActiveGameViewNotice() const
     return activeGame->GameViewNotice();
 }
 
+void GameHost::SetCovered(bool covered)
+{
+    if (covered == isCovered)
+    {
+        return;
+    }
+    isCovered = covered;
+    Contexts::Get<AudioService>()->SetGameCovered(covered);
+}
+
 GameFrame GameHost::CurrentFrame() const
 {
     GameFrame frame;
     frame.view = activeView;
     UseSceneCamera(frame, editorCamera);
     frame.isPlaying = isRunning;
+    frame.isCovered = isCovered;
     return frame;
 }
 

@@ -456,7 +456,9 @@ private:
         // keeps them in which slot (the second number of the chunk's texel
         // in chunkTexture, E58: 0 for none, the slot plus 1), and the slots,
         // an R8 array texture, or RG8_SNORM with how deep each mark is
-        // pressed or raised beside it (E19e, E91). A chunk keeps a slot while it keeps either.
+        // pressed or raised beside it (E19e, E91), or RGBA8_SNORM with how
+        // fresh it is beside those (HasFreshMarks). A chunk keeps a slot
+        // while it keeps its marks or its pressed ones.
         GLuint markArray = 0;
         std::vector<int> markSlotOfChunk;
         std::vector<int> freeMarkSlots;
@@ -615,6 +617,7 @@ private:
         GLint markSmoothing = -1;
         GLint markReach = -1;
         GLint hasPressedMarks = -1;
+        GLint hasFreshMarks = -1;
         GLint pressedMetres = -1;
         GLint pressedShade = -1;
         GLint coversSides = -1;
@@ -625,6 +628,8 @@ private:
         GLint wetShade = -1;
         GLint dropMetres = -1;
         GLint deepShade = -1;
+        GLint deeperShade = -1;
+        GLint deeper = -1;
         GLint strata = -1;
         GLint deep = -1;
         GLint floorRelief = -1;

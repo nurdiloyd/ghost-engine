@@ -889,7 +889,7 @@ the running executable, so no path is ever compiled in:
   `theme.json`, `logs/` (`engine_execution.log`, and
   `engine_execution-<pid>.log` for each other editor sharing the folder), `module-cache/`, `agent-port`, `tabs/`
   (the window's tabs: one record each, the shell's `shell.json` and `window.json`), `game-saves/`
-  (only in a worktree's build or one started with `GHOST_DATA_DIR`), `export-runs/`, `requests/`, `screenshots/`; `Constants::WorkDir()`). The first
+  (its Play's saves, a folder a project), `export-runs/`, `requests/`, `screenshots/`; `Constants::WorkDir()`). The first
   editor that opens a workspace from before moves its `debug-data/` up into it
   and rewrites the project list's paths that named it. The name decides, not the location: a release
   bundle may sit anywhere.
@@ -898,10 +898,10 @@ the running executable, so no path is ever compiled in:
 - **A shipped game's player** — a folder named for the game's title in lower
   case with dashes for spaces, `~/Library/Application Support/desert-sweepers/`
   (`%LOCALAPPDATA%\desert-sweepers`), holding its `saves/` and `logs/`; a dev export's has `-dev` after it,
-  `desert-sweepers-dev`, whose `saves/` the editor's Play keeps the project's
-  saves in too (except in a worktree's build or one started with
-  `GHOST_DATA_DIR`, which keeps them in `work/game-saves/<project id>/`). A
-  player never uses the workspace, even one named ` - Dev` that sits in it.
+  `desert-sweepers-dev`. The saves of a game that names a Steam app are one
+  folder further in, the account's that plays (`saves/<AccountID>`), and the
+  editor's Play keeps the project's in its own `work/game-saves/<project id>/`,
+  which no export shares. A player never uses the workspace, even one named ` - Dev` that sits in it.
 
 Two consequences worth remembering: an export starts with an empty project list,
 and nothing is written inside the bundle — a signed bundle is read only,
@@ -1299,10 +1299,18 @@ once, its process once each compiler has ended the program it is on. What a
 player linked under another
 export's set is forgotten as it starts (`shipped-set.txt` beside it). Its log
 says `[Player] The opening played in ... ms, the longest frame of what moves in it ... ms` and
-`[Player] The game's first picture is in, ... ms after the game was loaded`:
-to time a first start again, start a copy of the export from another folder
-under another program name, with an empty `GHOST_DATA_DIR`, since the driver
-keeps its cache by the program.
+`[Player] The game's first picture is in, ... ms after the opening; the longest
+the window did not answer ... ms, at ...`. A player's window is shown only once
+its next step is the splash's first frame: it was shown first until 2026-12-31,
+and on a busy machine stood black for thirty seconds while the warm-up's
+contexts were made, which a click turned into Windows' "Not Responding". Since a
+single GL call behind the splash may still wait longer than Windows' five
+seconds, a player also asks Windows never to cover its window with that notice
+(`PlayerSystem::KeepWindowUncovered`), for its whole run: a game that hangs for
+good is closed from the taskbar or the Task Manager. To time a first start
+again, start a copy of the export from another folder under another program
+name, with an empty `GHOST_DATA_DIR`, since the driver keeps its cache by the
+program.
 The ground's own program (`GroundProgram.h`) is made only once a scene is
 drawn, since its switches are the scene's, so it is compiled then, on a thread
 with the context the warm-up leaves (`GLProgram::BeginCompileAhead`), while

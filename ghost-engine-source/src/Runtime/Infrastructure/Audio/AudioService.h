@@ -18,8 +18,15 @@ enum class AudioBus
     Effects,
     Music,
     Interface,
+    // The players' own, off a line (VoiceService).
+    Voices,
+    // A player's opening, the one bus heard while it lies over the game
+    // (SetGameCovered). Not a game's to play on.
+    Splash,
     Count
 };
+
+class AudioStream;
 
 // The process's one audio device, on miniaudio's engine (sands-engine.md E8).
 //
@@ -128,6 +135,11 @@ public:
     // Music read from a file as it plays, looped, on the music bus.
     SoundHandle StartMusic(const std::string& path, float volume = 1.0f);
 
+    // A sound made as it is heard (AudioStream), until it is stopped: a
+    // friend's voice off a line. Kept here while it plays, and read on the
+    // audio thread; placed, turned up and stopped as a loop is.
+    SoundHandle StartStream(std::shared_ptr<AudioStream> stream, AudioBus bus, float volume = 1.0f);
+
     // Every sound, loops and music included.
     void StopAll();
 
@@ -137,6 +149,14 @@ public:
 
     void SetBusVolume(AudioBus bus, float volume);
     float BusVolume(AudioBus bus) const;
+    // While a player's splash lies over the game, which runs behind it
+    // already, no bus of the game's is heard, whatever is played on it: the
+    // loading screen has its own sound and no other (GameHost::SetCovered).
+    // The volumes stay as they are set. Once it is gone the effects swell in,
+    // since a loop is in its middle by then (a wind), and the rest are heard
+    // at once, so a piece of music begun then has its first note whole.
+    void SetGameCovered(bool isCovered);
+    bool IsGameCovered() const;
     void SetMasterVolume(float volume);
     float MasterVolume() const;
     static const char* BusName(AudioBus bus);
@@ -163,6 +183,9 @@ public:
 
     // How many frames muting or unmuting fades over: 10 ms at the device's rate.
     static constexpr int MuteFadeFrames = SampleRate / 100;
+
+    // How long the effects take to come in once a player's splash is gone.
+    static constexpr int EffectsSwellMilliseconds = 600;
 
     // The output measured on the audio thread, read on the main one, and
     // silenced there after it is measured while the main thread asks for it.
@@ -195,6 +218,8 @@ private:
     Voice* StartVoice(ClipId clip, AudioBus bus, float volume, float pitch, bool isLooping, bool isKept);
     SoundHandle HandleOf(const Voice& voice) const;
     void FreeVoice(Voice& voice);
+    // What every kept sound on the mixer begins as.
+    void SetUpVoice(Voice& voice, float volume, float pitch);
 
     // Once a few seconds: a device that stopped is started again, one that is
     // gone is looked for, and one that has come is opened.
@@ -215,7 +240,12 @@ private:
     // A deque, not a vector: the audio thread reads these buffers and a vector
     // would move them all on its next growth.
     std::deque<Clip> clips;
-    float busVolumes[static_cast<int>(AudioBus::Count)] = {1.0f, 1.0f, 1.0f};
+    float busVolumes[static_cast<int>(AudioBus::Count)] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
+    bool isGameCovered = false;
+    // The effects coming in (SetGameCovered), and when their fade is taken
+    // off them again.
+    bool isSwelling = false;
+    std::chrono::steady_clock::time_point swellEndsAt;
     float masterVolume = 1.0f;
     Meter meter;
     bool isRunning = false;
