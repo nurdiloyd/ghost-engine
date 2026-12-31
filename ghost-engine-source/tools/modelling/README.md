@@ -418,6 +418,14 @@ vehicle` starts so. The build names the model's objects as the step
 reads them: `body`, `nozzle`, `steering`, `glass` (if it has one) and
 each wheel `wheel_*`, the rig's `"wheel"` the one written.
 
+A vehicle, or any model, whose pieces its kind's step does not know is
+placed by a script of its own: object.json's `"files"` names it as
+`"place_script"` (`"{object}/place.py"`). The step runs it in Blender with
+the models' folder, the game's model and the build's folder; it writes the
+asset and what goes beside it, says so in a line `PLACED {json}`, and is
+an input of the step (Sands' Issue Sweeper, pushed on foot, with no seat
+and no steering wheel).
+
 ## A hand tool placed
 
 A hand tool is built and baked in its sheet's frame at its real size;

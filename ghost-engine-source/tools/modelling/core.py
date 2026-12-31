@@ -752,7 +752,11 @@ class Object:
             placed = "game_model" if self.Top().data.get("kind") == "vehicle" else "asset"
             return ["assembly"] + ["part:{0}:assembly".format(name) for name in self.SetsWithin()] + \
                 ["part:{0}:{1}".format(part, placed) for part in self.Stood()] + rigged
-        return step.inputs + rigged
+        return step.inputs + rigged + (["place_script"] if self.HasPlaceScript() else [])
+
+    def HasPlaceScript(self):
+        """Whether it is placed by a script of its own (runners.PlaceOwn)."""
+        return "place_script" in self.data.get("files", {})
 
     def OutputsOf(self, step):
         """A step's output files: what its makes write, and the design's look, which the user's pick makes.  A set is

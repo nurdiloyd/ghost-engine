@@ -706,6 +706,23 @@ class KindTests(unittest.TestCase):
     def Say(self, settings):
         Write(self.root, "modelling.json", json.dumps(settings))
 
+    def test_a_model_no_kinds_step_knows_is_placed_by_its_own_script(self):
+        # Sands' Issue Sweeper: a vehicle pushed on foot has no rig for place_vehicle.py.
+        import contextlib
+        import io
+        import runners
+        self.Say({})
+        thing = Object.Create("sweeper", "the sweeper", "sweeper", None, (1.0, 1.0, 1.0), None, root=self.root, kind="vehicle")
+        place = STEPS[STEP_NAMES.index("place")]
+        self.assertNotIn("place_script", thing.InputsOf(place))
+        thing.data["files"]["place_script"] = "{object}/place.py"
+        self.assertIn("place_script", thing.InputsOf(place))
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            self.assertEqual(runners.Place(thing, dry_run=True), {})
+        self.assertIn("sweeper/place.py", printed.getvalue().replace("\\", "/"))
+        self.assertNotIn("place_vehicle.py", printed.getvalue())
+
     def test_each_kind_goes_from_its_brief_to_its_place(self):
         # Sands' G88 f: an object of every kind walked through every step (the drawing and modelling tools
         # faked, as PipelineTests' are), then its own place step run dry with what its kind needs said.
