@@ -51,8 +51,9 @@ void PairGroundLayerMarks(const std::uint8_t* marks, const std::uint8_t* pressed
     }
 }
 
-void WeaveGroundLayerMarks(const std::uint8_t* marks, const std::uint8_t* pressed, const std::uint8_t* fresh, int side,
-                           const GroundLayerRectangle& rectangle, std::uint8_t* outFours)
+void WeaveGroundLayerMarks(const std::uint8_t* marks, const std::uint8_t* pressed, const std::uint8_t* fresh,
+                           const std::uint8_t* depths, int side, const GroundLayerRectangle& rectangle,
+                           std::uint8_t* outFours)
 {
     const std::size_t width = static_cast<std::size_t>(rectangle.maxX - rectangle.minX + 1);
     // A grid the chunk keeps none of is read as a row of none.
@@ -65,12 +66,13 @@ void WeaveGroundLayerMarks(const std::uint8_t* marks, const std::uint8_t* presse
         const std::uint8_t* markRow = (marks != nullptr) ? marks + offset : none.data();
         const std::uint8_t* pressedRow = (pressed != nullptr) ? pressed + offset : none.data();
         const std::uint8_t* freshRow = (fresh != nullptr) ? fresh + offset : none.data();
+        const std::uint8_t* depthRow = (depths != nullptr) ? depths + offset : none.data();
         for (std::size_t column = 0; column < width; column++)
         {
             to[4 * column] = HalvedMark(markRow[column]);
             to[4 * column + 1] = pressedRow[column];
             to[4 * column + 2] = HalvedMark(freshRow[column]);
-            to[4 * column + 3] = 0;
+            to[4 * column + 3] = HalvedMark(depthRow[column]);
         }
         to += 4 * width;
     }
