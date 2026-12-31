@@ -1299,10 +1299,18 @@ once, its process once each compiler has ended the program it is on. What a
 player linked under another
 export's set is forgotten as it starts (`shipped-set.txt` beside it). Its log
 says `[Player] The opening played in ... ms, the longest frame of what moves in it ... ms` and
-`[Player] The game's first picture is in, ... ms after the game was loaded`:
-to time a first start again, start a copy of the export from another folder
-under another program name, with an empty `GHOST_DATA_DIR`, since the driver
-keeps its cache by the program.
+`[Player] The game's first picture is in, ... ms after the opening; the longest
+the window did not answer ... ms, at ...`. A player's window is shown only once
+its next step is the splash's first frame: it was shown first until 2026-12-31,
+and on a busy machine stood black for thirty seconds while the warm-up's
+contexts were made, which a click turned into Windows' "Not Responding". Since a
+single GL call behind the splash may still wait longer than Windows' five
+seconds, a player also asks Windows never to cover its window with that notice
+(`PlayerSystem::KeepWindowUncovered`), for its whole run: a game that hangs for
+good is closed from the taskbar or the Task Manager. To time a first start
+again, start a copy of the export from another folder under another program
+name, with an empty `GHOST_DATA_DIR`, since the driver keeps its cache by the
+program.
 The ground's own program (`GroundProgram.h`) is made only once a scene is
 drawn, since its switches are the scene's, so it is compiled then, on a thread
 with the context the warm-up leaves (`GLProgram::BeginCompileAhead`), while
