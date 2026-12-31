@@ -99,6 +99,7 @@ namespace
         {"u_groundLayerLipShadow", 0},
         {"u_groundLayerHasMarks", kAlways},
         {"u_groundLayerHasPressedMarks", kAlways},
+        {"u_groundLayerHasFreshMarks", kAlways},
         {"u_groundLayerMarkRelief", 0},
         {"u_groundLayerDeep", 0},
         {"u_groundLayerDeeper", 0},
