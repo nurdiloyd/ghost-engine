@@ -654,6 +654,11 @@ namespace
         double linkingMilliseconds = 0.0;
         std::chrono::steady_clock::time_point noteSince;
         bool hasNote = false;
+        // When the window last answered, and the longest it did not: what
+        // the main thread was at then, for the log (NoteAnswered).
+        std::chrono::steady_clock::time_point answeredAt;
+        double longestSilenceMilliseconds = 0.0;
+        std::string silentAt;
     };
     Loading g_loading;
     // How long a frame behind the splash waits for the game's files before the
@@ -691,6 +696,25 @@ namespace
             }
         }
         return fallback;
+    }
+
+    // Said after each long piece of the load, `doing` what it was: the system
+    // counts the window as answering from here on again.
+    void NoteAnswered(const char* doing)
+    {
+        PlayerSystem::NoteResponsive();
+        if (!g_loading.isShown)
+        {
+            return;
+        }
+        const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+        const double silence = std::chrono::duration<double, std::milli>(now - g_loading.answeredAt).count();
+        g_loading.answeredAt = now;
+        if (silence > g_loading.longestSilenceMilliseconds)
+        {
+            g_loading.longestSilenceMilliseconds = silence;
+            g_loading.silentAt = doing;
+        }
     }
 
     // Paints it when it is time to, whatever the frame under way has bound,
@@ -753,7 +777,7 @@ namespace
         g_splash->DrawLoading(windowWidth, windowHeight, framebufferWidth, framebufferHeight, seconds,
                               g_loading.hasNote ? g_loading.note : std::string(), noteShare);
         bridge->SwapBuffers();
-        PlayerSystem::NoteResponsive();
+        NoteAnswered("the splash's own picture");
 
         auto put = [](GLenum what, GLboolean isOn)
         {
@@ -785,6 +809,7 @@ namespace
     {
         g_loading.isShown = true;
         g_loading.begunAt = std::chrono::steady_clock::now();
+        g_loading.answeredAt = g_loading.begunAt;
         g_loading.note = FirstStartNote(manifest);
         // GHOST_SLOW_LINKS_MS=<ms>: each program takes that much longer, for
         // seeing a first start on a machine whose driver has them all.
@@ -797,6 +822,7 @@ namespace
                 std::this_thread::sleep_for(std::chrono::milliseconds(slowMilliseconds));
             }
             g_loading.linkingMilliseconds += milliseconds + slowMilliseconds;
+            NoteAnswered("a program's link");
             PaintLoading(bridge);
         });
     }
@@ -1021,6 +1047,7 @@ int main()
 
     // The window is the game's (sands-engine.md E10): hidden until it is
     // shown the way the game's display settings say.
+    PlayerSystem::KeepWindowUncovered();
     WindowService::OpenHidden();
     Contexts::CreateContexts();
     Contexts::ActivateContexts();
@@ -1059,7 +1086,6 @@ int main()
         SteamPlatform::Shutdown();
         return 1;
     }
-    windowService->UseWindowForGame(shownTitle, Constants::UserDataDir() + "/display.json");
     // GHOST_MUTED=1: a run nobody listens to, from its first sound on (the
     // splash's), as set_audio_muted mutes one that listens to an agent.
     const char* muted = std::getenv("GHOST_MUTED");
@@ -1069,7 +1095,9 @@ int main()
     }
     // The programs the game came with and those its last run linked,
     // compiled on threads of their own behind the splash, which waits for the
-    // world (GLProgram.h).
+    // world (GLProgram.h). While the window is hidden: each thread's context
+    // is made here, on the main thread, and a driver that is busy takes
+    // seconds over one, in which a window on the screen would answer nobody.
     std::error_code shippedProgramsError;
     GLProgram::BeginWarmUp(Constants::UserDataDir() + "/gl-programs", windowService->GetBridge(),
                            std::filesystem::absolute(Constants::BundledGlProgramsDir, shippedProgramsError).string());
@@ -1160,6 +1188,15 @@ int main()
         g_splash = std::make_unique<PlayerSplash>();
         UseStudioCard(*g_splash, manifest);
         g_splash->Begin();
+    }
+    // Shown only now that what comes next is its first frame: until events
+    // are taken a window is one that does not answer, and a click on it was
+    // met by Windows' "Not Responding" (2026-12-31, a start in which the
+    // contexts above took thirty seconds behind a black window).
+    windowService->UseWindowForGame(shownTitle, Constants::UserDataDir() + "/display.json");
+    bridge->PollEvents();
+    if (isSplashShown)
+    {
         if (!PlaySplashIntro(windowService, bridge))
         {
             // Asked to quit before there was a game: nothing to save.
@@ -1200,6 +1237,7 @@ int main()
         return 1;
     }
     gameHost->Activate(std::move(createdGame), PlayerProjectDirectory(), PlayerSaves(steamAppId));
+    NoteAnswered("the game's Load");
 
     // The host opens in the Scene view because that is what an editor wants.
     // There is no editor here and no toggle to leave it with, so the player says
@@ -1231,12 +1269,15 @@ int main()
     while (isSplashShown && gameHost->IsGameLoading() && !bridge->ShouldClose())
     {
         RenderFrame();
+        NoteAnswered("a piece of the game's load");
         Contexts::Get<AssetService>()->LoadRequestedAssetsFor(kLoadingShareMilliseconds);
+        NoteAnswered("the game's files");
         PaintLoading(bridge);
         bridge->PollEvents();
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     gameHost->StartRun();
+    NoteAnswered("the run's start");
 
     // Behind the splash's last frame, still on screen: frames drawn and not
     // shown ask for the meshes, textures and sky the game's first frames
@@ -1264,6 +1305,7 @@ int main()
         while (!bridge->ShouldClose())
         {
             RenderFrame();
+            NoteAnswered("a frame not shown yet");
             const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
             const bool isWarmingUp = GLProgram::IsWarmingUp();
             if (isWarmingUp)
@@ -1280,6 +1322,7 @@ int main()
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
             }
             assets->LoadRequestedAssetsFor(kLoadingShareMilliseconds);
+            NoteAnswered("the game's files");
             PaintLoading(bridge);
             bridge->PollEvents();
         }
@@ -1287,7 +1330,9 @@ int main()
                         std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(
                                            std::chrono::steady_clock::now() - g_loading.begunAt)
                                            .count()) +
-                        " ms after the opening.");
+                        " ms after the opening; the longest the window did not answer " +
+                        std::to_string(static_cast<int>(g_loading.longestSilenceMilliseconds)) + " ms, at " +
+                        g_loading.silentAt + ".");
         EndLoading();
     }
 

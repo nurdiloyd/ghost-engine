@@ -38,6 +38,10 @@ public:
     WindowPainter(const WindowPainter&) = delete;
     WindowPainter& operator=(const WindowPainter&) = delete;
 
+    // Its program linked now rather than by its first drawing, for a window
+    // whose first frame is to follow at once.
+    void Prepare();
+
     // A drawing over the default framebuffer's whole window, `windowWidth` by
     // `windowHeight` points on `framebufferWidth` by `framebufferHeight`
     // pixels: the viewport set to the whole of it, no scissor, no depth test,

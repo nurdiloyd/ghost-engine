@@ -71,7 +71,9 @@ public:
     // Before Begin: the studio's card, played after the engine's.
     void UseStudioCard(const StudioCard& card);
 
-    // Once, as its first frame is shown: its sounds are loaded.
+    // Once, before the window is shown: its sounds, the engine's card's
+    // pictures and the painter's program are made ready, so that the window
+    // comes with the first frame in it.
     void Begin();
 
     // Once a frame, before Draw: how far the animation moves, and each card's
@@ -117,6 +119,7 @@ private:
     bool ReadNextStudioPicture();
     // What the studio's card shows now: a picture of its movement, or the logo.
     const TextureLoader::Texture& StudioPictureNow();
+    void ReadEngineCardPictures();
     // `pixelsPerPoint` framebuffer pixels to a point: the logo's lines are
     // laid on whole pixels.
     void DrawEngineCard(float windowWidth, float windowHeight, float pixelsPerPoint);
@@ -137,6 +140,8 @@ private:
 
     WindowPainter painter;
     bool hasEngineCardAssets = false;
+    // Whether a frame of it has been drawn: its clock begins there.
+    bool hasDrawn = false;
     TextureLoader::Texture linesImage;
     TextureLoader::Texture nameImage;
     // The face of the line under a long load, the painter's handle; -1 until
