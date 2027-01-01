@@ -261,7 +261,9 @@ struct GroundLayerLook
     // `color` as the two are drawn side by side, and its hue is its own and
     // not what the sky's light leaves of the layer's. The scene's shade tint
     // (E27) multiplies the surface, and a blue light on an orange sand is a
-    // grey brown; this is the colour itself. The shade ends about
+    // grey brown; this is the colour itself, as much darker or paler as the
+    // layer is drawn there than `color`, so a cut's damp sand and a pebble
+    // are seen in it. The shade ends about
     // `shadeEdge` (0 to 1) of level ground's sun, `shadeSoftness` wide: by
     // the share the ground's own shape takes of the sun, its ripples and
     // grains aside, so a narrow edge is a clean line along a dune's brink

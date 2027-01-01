@@ -5467,7 +5467,14 @@ void main()
         float shaded = 1.0 - smoothstep(u_groundLayerShadeEdge - 0.5 * u_groundLayerShadeSoftness,
                                         u_groundLayerShadeEdge + 0.5 * u_groundLayerShadeSoftness, sunShare);
         vec3 levelLight = u_ambient + kSunStrength * max(u_sunDirection.y, 0.0) * u_sunIntensity * u_sunColor;
-        vec3 shadeLit = u_groundLayerShadeColor * dot(levelLight, vec3(0.2126, 0.7152, 0.0722)) * groundRippleFill;
+        // As much darker or paler as the layer is there than its own colour:
+        // what is drawn in its colour, a deep cut's damp sand, a pebble, a
+        // swept strip, is seen in the shade as it is in the sun. Laid on as
+        // one colour, it took them away by its amount, and a pit dug in the
+        // shade was flat.
+        vec3 drawnAgainstOwn = groundSurface / max(u_groundLayerColor, vec3(1.0e-3));
+        vec3 shadeLit = u_groundLayerShadeColor * drawnAgainstOwn * dot(levelLight, vec3(0.2126, 0.7152, 0.0722)) *
+                        groundRippleFill;
         lit = mix(lit, shadeLit, u_groundLayerShadeAmount * shaded * groundWhole);
         // And the shade of its small ripples is a hue of the layer's own
         // (E77), as light as it is: a lee and a trough in the sun were the
