@@ -285,9 +285,9 @@ struct VeilLook
     // fingers and strips, laid on the ground as it is drawn, that slides up over
     // the sand and is one cloth by the brink. 0, it begins at the brink.
     float peelMetres = 0.0f;
-    // How much of its edge is grains and not a soft fading, 0 to 1, each a few
-    // pixels wide and carried down the wind, and what colour they are: sand
-    // and not a cloud.
+    // How much of its edge is grains and not a soft fading, 0 to 1, each a pixel
+    // or two wide, long down the wind and carried by it, and what colour they
+    // are: sand and not a cloud.
     float grain = 0.0f;
     glm::vec3 grainColor = glm::vec3(0.86f, 0.52f, 0.25f);
     // The most steps a ray takes through one stretch of it: what it takes where

@@ -234,10 +234,11 @@ float SkinAt(float across, float on, float gust)
 }
 
 // Grains in a place of the air the wind carries on: one in most of its cells of
-// `cell` metres, seen where its own number is under `share`.
+// `cell` metres, seen where its own number is under `share`. Each is drawn long
+// down the wind, as what goes fast is seen: round, they were beads.
 float GrainsAt(vec3 place, float cell, float share)
 {
-    vec3 at = place / cell;
+    vec3 at = place / (cell * vec3(1.0, 3.2, 1.0));
     vec3 whole = floor(at);
     vec3 mixed = fract(whole * vec3(0.1031, 0.1030, 0.0973));
     mixed += dot(mixed, mixed.yxz + 33.33);
@@ -393,10 +394,10 @@ void main()
     if (u_veilGrain > 0.0)
     {
         // Its edges are grains: where it thins out it is fewer of them and not
-        // a fainter cloth, each about three pixels wide from as far as it is
+        // a fainter cloth, each a pixel or two wide from as far as it is
         // seen, one size giving way to the next with the distance.
         vec3 inAir = placeSum / alpha;
-        float wanted = log2(max(3.6 * u_pixelMetres * metres, 0.016));
+        float wanted = log2(max(2.9 * u_pixelMetres * metres, 0.010));
         float smaller = exp2(floor(wanted));
         float share = 0.9 * smoothstep(0.004, 0.45, alpha);
         float grains = mix(GrainsAt(inAir, smaller, share), GrainsAt(inAir, 2.0 * smaller, share), fract(wanted));
