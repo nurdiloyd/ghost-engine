@@ -382,7 +382,9 @@ struct ParticleSystemComponent {
     // as it comes; a solid one as a face turned to the sun is, by the sun's
     // light whole and the fill's in the scene's shade colour (its light's
     // `shadeColor` and `shadeAmount`, E27) as a surface's share of it is, so
-    // in the shade it is the hue of the ground under it.
+    // in the shade it is the hue of the ground under it: under a ground layer
+    // (GroundLayer), one that is not `flat` is a bit of that layer, and has the
+    // layer's own shade and night.
     bool solid = false;
     // How far in front of a puff what is drawn may stand and the puff still
     // be seen through it (sands-engine.md E60), 0 none: a puff is hidden
@@ -398,7 +400,8 @@ struct ParticleSystemComponent {
     float dustShade = 0.0f;
     // Within this many metres of the camera a puff fades away (E121), gone at
     // a third of it, so a cloud the camera flies through does not close the
-    // picture; 0, only within its own radius.
+    // picture; 0, only within its own radius. A veil fades the same, and not at
+    // all at 0.
     float nearMetres = 0.0f;
     // A puff system's picture (graphics-quality.md M5): a project's image
     // drawn over each puff's square in place of the round soft dot, its
@@ -424,6 +427,16 @@ struct ParticleSystemComponent {
     // its colour the puff's. In place of litAcross; as that, a round puff
     // facing the camera only.
     bool litSixWays = false;
+    // Whether its puffs are dust off the ground they fly over: where the
+    // frame draws a ground layer (GroundLayer), their light has the hue of the
+    // layer's own shade where the sun does not reach them, and of its night,
+    // each as bright as it was, where under a blue sky's fill alone dust off
+    // orange sand is grey. Steam, smoke and rain are not. A solid puff that is
+    // not flat is a bit of the layer already.
+    bool ofGround = false;
+    // How a veil looks (ParticleMode::Veil); its sunGlow, drawDistance and
+    // ofGround are the system's own, as a puff's are.
+    VeilLook veil;
     // How its puffs are born, move and fade where the engine moves them
     // (sands-engine.md E116); none, the game writes them every frame. A puff
     // system in the world's space only.

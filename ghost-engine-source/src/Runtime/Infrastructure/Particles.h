@@ -31,7 +31,13 @@ enum class ParticleMode
     // sprites, whole to their edges and lit by their own light, and a flat
     // one lays them flat instead of facing the camera (E55). A solid one's
     // are bits of the ground, lit as a surface is and not as dust (E56).
-    Puff
+    Puff,
+    // A veil of sand blown off a crest, which no number of puffs is from every
+    // side: a volume along the crest's own line, marched a ray at a time, one
+    // soft cloth with its far end in tongues down the wind (VeilLook). The game
+    // says where the crest runs and how hard each place of it smokes
+    // (VeilStretch).
+    Veil
 };
 
 // Where a system's particles are, as Unity's simulation space: the world's
@@ -44,10 +50,10 @@ enum class ParticleSpace
 };
 
 // The names a scene file gives them. FromName is false, and leaves the value
-// alone, for a name that is neither.
+// alone, for a name that is none of them.
 inline const char* ParticleModeName(ParticleMode mode)
 {
-    return (mode == ParticleMode::Puff) ? "puff" : "mesh";
+    return (mode == ParticleMode::Veil) ? "veil" : (mode == ParticleMode::Puff) ? "puff" : "mesh";
 }
 
 inline bool ParticleModeFromName(const std::string& name, ParticleMode& outMode)
@@ -60,6 +66,11 @@ inline bool ParticleModeFromName(const std::string& name, ParticleMode& outMode)
     if (name == "puff")
     {
         outMode = ParticleMode::Puff;
+        return true;
+    }
+    if (name == "veil")
+    {
+        outMode = ParticleMode::Veil;
         return true;
     }
     return false;
@@ -241,6 +252,69 @@ struct ParticleThrow
     float opacity = 1.0f;
 };
 
+// How a veil of sand looks (ParticleMode::Veil): numbers a scene holds and the
+// Inspector sets, each a line of VeilLookFields.cpp. It is one soft cloth off
+// the whole crest and not a smoke: thin where it leaves the brink, it swells
+// as it goes, in broad folds, and its far end is rounded tongues combed the one
+// way the wind goes, which thin out to nothing. Pale above and deeper under, so
+// it is a shape against the sky and against the sand. It is seen to come off
+// the sand (peelMetres) and to be sand (grain).
+struct VeilLook
+{
+    glm::vec3 color = glm::vec3(1.0f, 0.84f, 0.60f);
+    glm::vec3 underColor = glm::vec3(0.90f, 0.56f, 0.27f);
+    // How much of what is behind it a metre of it takes, and how soft its
+    // outside is, as a share of its thickness.
+    float density = 4.0f;
+    float softness = 0.9f;
+    // How fast its folds go down the wind, in metres a second.
+    float speed = 4.0f;
+    // How far past the brink the longest tongue goes, and how thick it is at
+    // its thickest, its middle to its outside.
+    float reachMetres = 12.0f;
+    float thickMetres = 0.5f;
+    // The way it goes: up so much a metre at the brink, and down by this times
+    // the metres squared; and how far it waves up and down on it.
+    float rise = 0.13f;
+    float fall = 0.0125f;
+    float waveMetres = 1.1f;
+    // How wide a tongue is, and a fold.
+    float tongueMetres = 4.2f;
+    float foldMetres = 1.5f;
+    // How far before the brink it begins to come off the ground: a skin in
+    // fingers and strips, laid on the ground as it is drawn, that slides up over
+    // the sand and is one cloth by the brink. 0, it begins at the brink.
+    float peelMetres = 0.0f;
+    // The skin's colour: close to the ground's own, which it has hardly left.
+    glm::vec3 skinColor = glm::vec3(0.91f, 0.62f, 0.34f);
+    // How much of its edge is grains and not a soft fading, 0 to 1, each a pixel
+    // or two wide, long down the wind and carried by it, and what colour they
+    // are: sand and not a cloud.
+    float grain = 0.0f;
+    glm::vec3 grainColor = glm::vec3(0.86f, 0.52f, 0.25f);
+    // The most steps a ray takes through one stretch of it: what it takes where
+    // it goes along inside the cloth, few where it goes by it.
+    float steps = 80.0f;
+};
+
+// A stretch of a crest a veil comes off, between two points on its brink, each
+// with how hard it smokes there, 0 to 1, and how many times as large the veil
+// is. One after another they are one crest: the end of one is the beginning of
+// the next.
+struct VeilStretch
+{
+    glm::vec3 from = glm::vec3(0.0f);
+    glm::vec3 to = glm::vec3(0.0f);
+    float fromStrength = 0.0f;
+    float toStrength = 0.0f;
+    float fromSize = 1.0f;
+    float toSize = 1.0f;
+    // How the ground goes down before the brink, against the wind: so many
+    // metres lower for each metre back (x), and for each of them squared (y).
+    glm::vec2 fromBack = glm::vec2(0.0f);
+    glm::vec2 toBack = glm::vec2(0.0f);
+};
+
 // What a game writes into a system (SceneService::Particles): as many
 // particles as it wants drawn, in the list its mode draws — the other is not
 // read — whenever they move. The renderer reads them every raster frame. A
@@ -249,6 +323,12 @@ struct ParticleSet
 {
     std::vector<MeshParticle> meshes;
     std::vector<PuffParticle> puffs;
+    // A veil's: its stretches, the way the wind blows it, level and of length
+    // 1, and the seconds it has gone on for, which the game counts,
+    // so a held game holds them.
+    std::vector<VeilStretch> veils;
+    glm::vec3 veilWay = glm::vec3(0.0f, 0.0f, 1.0f);
+    float veilSeconds = 0.0f;
     // A system with a motion's: its puffs as they live, the share of one it
     // still owes of so many a second, and where its random numbers stand.
     std::vector<MovedPuff> moved;
@@ -286,6 +366,14 @@ inline bool ParticleBox(const ParticleSet& particles, ParticleMode mode, glm::ve
             take(puff.position, std::abs(puff.radius) + glm::length(puff.stretch));
         }
     }
+    else if (mode == ParticleMode::Veil)
+    {
+        for (const VeilStretch& stretch : particles.veils)
+        {
+            take(stretch.from, 1.0f);
+            take(stretch.to, 1.0f);
+        }
+    }
     else
     {
         for (const MeshParticle& mesh : particles.meshes)
@@ -300,5 +388,7 @@ inline bool ParticleBox(const ParticleSet& particles, ParticleMode mode, glm::ve
 // How many particles a system of this mode draws.
 inline size_t ParticleCount(const ParticleSet& particles, ParticleMode mode)
 {
-    return (mode == ParticleMode::Puff) ? particles.puffs.size() : particles.meshes.size();
+    return (mode == ParticleMode::Veil)   ? particles.veils.size()
+           : (mode == ParticleMode::Puff) ? particles.puffs.size()
+                                          : particles.meshes.size();
 }

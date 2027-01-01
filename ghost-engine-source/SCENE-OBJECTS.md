@@ -376,8 +376,10 @@ some places, sparse or calm in others, `rippleRelief` the fill light taken from
 their troughs, `rippleHighlight` the share of their turn toward the sun that
 lights them) lit by their slope, its own light (E34: `slopeLight`, how much the
 turn of its shape toward or from the sun counts, softer below 1, and
-`shadeSlopeLight` its turn from the sun apart, E39; `sheen`, the sun's glare
-across it; `glitter*`, its grains' glints), its detail at every distance (E36:
+`shadeSlopeLight` its turn from the sun apart, E39; `diffuseRoughness`, its
+matte light a rough one's, brighter with the sun behind the eye and darker
+toward it; `sheen`, the sun's glare across it; `glitter*`, its grains'
+glints), its detail at every distance (E36:
 `largeRipple*`, a second set of ripples seen farther, `largeRippleCalm` how
 calm it lies, at 1 long even lines and toward 0 winding as the first set (E106),
 and `largeRippleFar*` how far off it is handed to its tone, so a view from
@@ -626,7 +628,8 @@ light by `"glow"`, `"brightness"` times level ground's in the sun, and a
 `"flat"` one's lie flat instead of facing the camera, a streak along the ground
 under its line and a round one level, E55; a `"solid"` one's are bits of the
 ground and not dust in the air, lit by the sun's light whole and the fill's in
-the scene's shade colour, as a surface is, E56; a `"seenThroughMetres"` one's are
+the scene's shade colour, as a surface is, E56, and, when not `"flat"`, in a
+GroundLayer's own shade and night where one is drawn; a `"seenThroughMetres"` one's are
 drawn whole through what stands no farther in front of them than that, a mark on
 the ground a tool lying on it must not hide, E60; a `"dustShade"` one's (0 to
 0.98) take that much of the sun's light, through a whole puff's middle, from the
@@ -641,7 +644,21 @@ is, brighter on the side toward the sun and each lamp;
 a `"litSixWays"` one's picture is twice as wide and holds the light that
 reaches the eye from six ways, which the sun, the sky, the ground and each lamp
 light it by, and each puff may be `turn`ed; every puff is lit by the sky from
-above and the ground's bounce from below, in the scene's shade colour, E115),
+above and the ground's bounce from below, in the scene's shade colour, E115;
+an `"ofGround"` one's are dust off the ground, in the hue of its GroundLayer's
+own shade out of the sun and of its night, as bright as they were) or `"veil"`
+(sand blown off a crest: a volume along the crest's line, marched a ray at a
+time, one soft cloth that leaves the brink thin, swells in broad folds and ends
+in rounded tongues down the wind, paler above than under; `peelMetres` before
+the brink it is a skin in strips that slides up over the ground, `skinColor`,
+close to the ground's own, and `grain` of
+its thin edges are grains, each a pixel or two wide and long down the wind; its
+look a
+`"veil": {...}` in the entry, VeilLookFields' names, with the system's
+`sunGlow`, `ofGround` (by night it is then lit as level ground is, or it stood
+out of the dark sand) and `nearMetres`; where the crest runs, and how hard each place of it
+blows, the game writes every frame as the set's `veils`, `veilWay` and
+`veilSeconds`),
 a `"space"`, `"world"` or
 `"local"` (the object's, moving with it), and a `drawDistance`, saved; and its
 particles, a `ParticleSet` the game writes through

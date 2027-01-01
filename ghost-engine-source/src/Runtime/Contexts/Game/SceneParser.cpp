@@ -2,6 +2,7 @@
 #include "Contexts/Game/DefaultCamera.h"
 #include "Contexts/Game/GroundLayerLookFields.h"
 #include "Contexts/Game/ParticleMotionFields.h"
+#include "Contexts/Game/VeilLookFields.h"
 #include "Contexts/Game/WorldConstants.h"
 #include "Infrastructure/HexColor.h"
 #include "Infrastructure/Particles.h"
@@ -1018,6 +1019,52 @@ namespace
 
     // And as a scene file writes it: only the fields that are not their
     // default.
+    ordered_json WriteVeilLook(const VeilLook& look)
+    {
+        const VeilLook defaults;
+        ordered_json lookJson = ordered_json::object();
+        for (const VeilLookField& field : VeilLookFields::All())
+        {
+            if (VeilLookFields::IsSame(field, look, defaults))
+            {
+                continue;
+            }
+            if (field.number != nullptr)
+            {
+                lookJson[field.name] = look.*(field.number);
+            }
+            else
+            {
+                const glm::vec3 shown = glm::clamp(look.*(field.color), glm::vec3(0.0f), glm::vec3(1.0f));
+                lookJson[field.name] = HexColor::Format(Vector4(shown.r, shown.g, shown.b, 1.0f));
+            }
+        }
+        return lookJson;
+    }
+
+    // A veil's look as the file gives it, onto its defaults, as a motion's is.
+    VeilLook ReadVeilLook(const json& lookJson)
+    {
+        VeilLook look;
+        for (const auto& item : lookJson.items())
+        {
+            const VeilLookField* field = VeilLookFields::Find(item.key());
+            if (field == nullptr)
+            {
+                continue;
+            }
+            if (field->number != nullptr && item.value().is_number())
+            {
+                look.*(field->number) = std::clamp(item.value().get<float>(), field->least, field->most);
+            }
+            else if (field->color != nullptr && item.value().is_string())
+            {
+                GroundLayerLookFields::ParseHex(item.value().get<std::string>(), look.*(field->color));
+            }
+        }
+        return look;
+    }
+
     ordered_json WriteParticleMotion(const ParticleMotion& motion)
     {
         const ParticleMotion defaults;
@@ -1067,6 +1114,11 @@ namespace
         ReadOptionalInt(obj, "imageRows", edit.imageRows);
         ReadOptionalBool(obj, "litAcross", edit.litAcross);
         ReadOptionalBool(obj, "litSixWays", edit.litSixWays);
+        ReadOptionalBool(obj, "ofGround", edit.ofGround);
+        if (obj.contains("veil") && obj["veil"].is_object())
+        {
+            edit.veil = ReadVeilLook(obj["veil"]);
+        }
         if (obj.contains("motion") && obj["motion"].is_object())
         {
             edit.motion = ReadParticleMotion(obj["motion"]);
@@ -1248,6 +1300,8 @@ namespace
         MergeField(particleSystem.imageRows, edit.imageRows);
         MergeField(particleSystem.litAcross, edit.litAcross);
         MergeField(particleSystem.litSixWays, edit.litSixWays);
+        MergeField(particleSystem.ofGround, edit.ofGround);
+        MergeField(particleSystem.veil, edit.veil);
         if (edit.motion.has_value())
         {
             particleSystem.motion = edit.motion;
@@ -1526,7 +1580,7 @@ namespace
                 {
                     Report(outProblems, "The ParticleSystem of \"" + entityName + "\" has the mode \"" +
                                             particleSystem.mode.value() +
-                                            "\", which is neither \"mesh\" nor \"puff\"; it is \"mesh\".");
+                                            "\", which is not \"mesh\", \"puff\" or \"veil\"; it is \"mesh\".");
                     particleSystem.mode.reset();
                 }
                 ParticleSpace space = ParticleSpace::World;
@@ -2260,6 +2314,14 @@ std::string SceneParser::SerializeSpec(const SceneSpec& spec)
                 if (particleSystem.litSixWays)
                 {
                     particleSystemJson["litSixWays"] = true;
+                }
+                if (particleSystem.ofGround)
+                {
+                    particleSystemJson["ofGround"] = true;
+                }
+                if (ordered_json veilJson = WriteVeilLook(particleSystem.veil); !veilJson.empty())
+                {
+                    particleSystemJson["veil"] = std::move(veilJson);
                 }
                 if (particleSystem.motion.has_value())
                 {

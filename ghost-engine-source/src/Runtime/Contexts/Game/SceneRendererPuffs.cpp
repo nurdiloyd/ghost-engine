@@ -25,7 +25,8 @@
 // over about a pixel, and lit by their own light as far as its glow says; a
 // flat system's lie flat instead of facing the camera. A solid system's are
 // bits of the ground and not dust in the air (E56): lit by the sun's light
-// whole and the fill's in the scene's shade, as a surface is. A system seen
+// whole and the fill's in the scene's shade, as a surface is; and, standing up
+// off it, in the colours of a ground layer's own shade and night. A system seen
 // through (E60) is drawn whole through what stands within its seenThroughMetres
 // in front of a puff, and hidden behind what stands farther. A system with a
 // picture draws it over each puff's square, a flipbook's cell a puff, and one
@@ -63,7 +64,8 @@ namespace
     // far it is seen through what stands in front of it (E60), the cell of
     // its system's flipbook it shows and the flipbook's columns and rows
     // (graphics-quality.md M5; picture and lit across are 8 and 16 of the
-    // whole number, a picture lit from six ways 32, a long ball 64); how far
+    // whole number, a picture lit from six ways 32, a long ball 64, dust off
+    // the ground layer 128); how far
     // it is turned and which of the draw's pictures is its own (E115), and how
     // near the camera it fades away and how much of the sun it takes (E121).
     constexpr int kPuffFloats = 24;
@@ -91,6 +93,8 @@ flat out vec4 vColor;
 flat out vec4 vStyle;
 flat out float vBrightness;
 flat out float vSolid;
+flat out float vOffLayer;
+flat out float vLayerDust;
 flat out float vRadius;
 flat out float vVisibility;
 flat out float vHalfLength;
@@ -244,6 +248,10 @@ void main()
     vStyle = vec4(a_style.xy, float(flags & 1), a_style.w);
     vBrightness = a_stretch.w;
     vSolid = float((flags >> 2) & 1);
+    // A solid one that is not flat is a bit of the layer itself; a flat one
+    // is a stain on whatever it lies on, the bare floor too.
+    vOffLayer = ((flags & 4) != 0 && (flags & 2) == 0) ? 1.0 : 0.0;
+    vLayerDust = ((flags & 128) != 0) ? 1.0 - vOffLayer : 0.0;
     vRadius = radius + halfLength;
     vSeenThrough = a_through.x;
     // Its picture's flipbook (M5): whether it has one, its cell, columns and
@@ -277,6 +285,8 @@ flat in vec4 vColor;
 flat in vec4 vStyle;
 flat in float vBrightness;
 flat in float vSolid;
+flat in float vOffLayer;
+flat in float vLayerDust;
 flat in float vRadius;
 flat in float vVisibility;
 flat in float vHalfLength;
@@ -314,6 +324,14 @@ uniform vec3 u_groundSunLight;
 // What the fill's light is multiplied by (E56, E115): 1 where the scene names
 // no shade colour.
 uniform vec3 u_fillShade;
+// The ground layer's colour in the shade over its own, and at a luminance of
+// 1, and how much of it, as
+// of how much of the sun and how softly (GroundLayerLook's shade); and its
+// colour by night at a luminance of 1, its brightness in it, and its share.
+uniform vec3 u_layerShadeTint;
+uniform vec3 u_layerShadeHue;
+uniform vec3 u_layerShade;
+uniform vec4 u_layerNight;
 uniform float u_exposure;
 uniform int u_toneMapping;
 // The haze (Sands E35), as the object program takes it.
@@ -619,9 +637,24 @@ void main()
     vec3 ground = u_groundLight + vGroundSun * u_groundSunLight;
     // Dust deep in a cloud gets less of the sun's light through it (E121), and
     // half as much less of the sky's, which comes from every side.
+    vec3 filled = (u_fillLight * fromAbove + ground * fromBelow) * u_fillShade * (0.5 + 0.5 * vDustSun);
     vec3 light = u_sunLight * (mix(0.6, 1.0, vSolid) * vVisibility * vDustSun * sunAcross *
                                (1.0 + vStyle.y * forward)) +
-                 (u_fillLight * fromAbove + ground * fromBelow) * u_fillShade * (0.5 + 0.5 * vDustSun);
+                 filled;
+    vec3 luminanceOf = vec3(0.2126, 0.7152, 0.0722);
+    // A bit of a ground layer has the layer's own shade, as the object program
+    // lays it on the ground: under the sky's fill alone an orange grain was an
+    // olive one on warm sand. As bright as the fill leaves this side of it.
+    float layerShaded = 0.0;
+    if (vOffLayer + vLayerDust > 0.5 && u_layerShade.x > 0.0)
+    {
+        layerShaded = 1.0 - smoothstep(u_layerShade.y - 0.5 * u_layerShade.z, u_layerShade.y + 0.5 * u_layerShade.z,
+                                        vVisibility * vDustSun);
+        float levelLight = dot(u_sunLight * max(u_sunDirection.y, 0.0) + u_fillLight, luminanceOf);
+        float turned = min(dot(filled, luminanceOf) / max(dot(u_fillLight, luminanceOf), 1.0e-5), 1.0);
+        layerShaded *= u_layerShade.x;
+        light = mix(light, u_layerShadeTint * (levelLight * turned), layerShaded * vOffLayer);
+    }
     // A sprite's own light (E55): its colour as level ground in the sun is
     // lit, unshadowed, its brightness times, by its glow's share.
     if (vStyle.w > 0.0)
@@ -629,20 +662,30 @@ void main()
         vec3 levelLight = u_sunLight * max(u_sunDirection.y, 0.0) + u_fillLight;
         light = mix(light, vBrightness * levelLight, vStyle.w);
     }
-    // The lamps' (M5), as the sun's: 0.6 on fine dust, whole on a solid one.
-    light += PuffLamps(vWorldPosition, normal, vLitAcross) * mix(0.6, 1.0, vSolid);
-    if (u_hasDistanceTint == 1)
-    {
-        float past = max(fromCamera - u_distanceTintStart, 0.0);
-        float tinted = u_distanceTintAmount * (1.0 - exp(-past / u_distanceTintDistance));
-        light = light * mix(vec3(1.0), u_distanceTint, tinted);
-    }
     vec3 albedo = DecodeSrgb(vColor.rgb);
     if (hasImage && vLitSixWays < 0.5)
     {
         albedo *= DecodeSrgb(texel.rgb);
     }
-    vec3 seen = AerialPerspective(albedo * light, vWorldPosition, u_cameraPosition);
+    vec3 lit = albedo * light;
+    // The layer's dust has the hue of its shade, as bright as it is lit: it is
+    // paler than the layer, and by the shade over the layer's own colour, as a
+    // grain has it, was a grey pink.
+    lit = mix(lit, u_layerShadeHue * dot(lit, luminanceOf), layerShaded * vLayerDust);
+    // And the layer's night, before the lamps, as the ground's.
+    if (vOffLayer + vLayerDust > 0.5 && u_layerNight.w > 0.0)
+    {
+        lit = mix(lit, u_layerNight.rgb * dot(lit, luminanceOf), u_layerNight.w);
+    }
+    // The lamps' (M5), as the sun's: 0.6 on fine dust, whole on a solid one.
+    lit += albedo * PuffLamps(vWorldPosition, normal, vLitAcross) * mix(0.6, 1.0, vSolid);
+    if (u_hasDistanceTint == 1)
+    {
+        float past = max(fromCamera - u_distanceTintStart, 0.0);
+        float tinted = u_distanceTintAmount * (1.0 - exp(-past / u_distanceTintDistance));
+        lit = lit * mix(vec3(1.0), u_distanceTint, tinted);
+    }
+    vec3 seen = AerialPerspective(lit, vWorldPosition, u_cameraPosition);
     if (u_hasHaze == 1)
     {
         float past = max(fromCamera - u_hazeStart, 0.0);
@@ -693,6 +736,10 @@ bool SceneRenderer::EnsurePuffProgram()
     puffLocations.groundLight = glGetUniformLocation(puffProgram, "u_groundLight");
     puffLocations.groundSunLight = glGetUniformLocation(puffProgram, "u_groundSunLight");
     puffLocations.fillShade = glGetUniformLocation(puffProgram, "u_fillShade");
+    puffLocations.layerShadeTint = glGetUniformLocation(puffProgram, "u_layerShadeTint");
+    puffLocations.layerShadeHue = glGetUniformLocation(puffProgram, "u_layerShadeHue");
+    puffLocations.layerShade = glGetUniformLocation(puffProgram, "u_layerShade");
+    puffLocations.layerNight = glGetUniformLocation(puffProgram, "u_layerNight");
     puffLocations.exposure = glGetUniformLocation(puffProgram, "u_exposure");
     puffLocations.toneMapping = glGetUniformLocation(puffProgram, "u_toneMapping");
     puffLocations.keepColor = glGetUniformLocation(puffProgram, "u_keepColor");
@@ -816,6 +863,26 @@ bool SceneRenderer::EnsurePuffDepth(int targetWidth, int targetHeight)
     return true;
 }
 
+bool SceneRenderer::CopyPuffDepth(int targetWidth, int targetHeight)
+{
+    GLint drawFramebuffer = 0;
+    GLint readFramebuffer = 0;
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFramebuffer);
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFramebuffer);
+    if (!EnsurePuffDepth(targetWidth, targetHeight))
+    {
+        return false;
+    }
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(drawFramebuffer));
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, puffDepthFramebuffer);
+    GLbitfield copied = (puffDepthFormat == GL_DEPTH24_STENCIL8) ? (GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT)
+                                                                  : GL_DEPTH_BUFFER_BIT;
+    glBlitFramebuffer(0, 0, targetWidth, targetHeight, 0, 0, targetWidth, targetHeight, copied, GL_NEAREST);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(drawFramebuffer));
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(readFramebuffer));
+    return true;
+}
+
 // The puffs that take of the sun's light for what is behind them (E121), where
 // their systems' objects place them.
 void SceneRenderer::GatherDustCasters()
@@ -897,6 +964,7 @@ void SceneRenderer::DrawPuffs(int targetWidth, int targetHeight, const PuffLight
         sorted.litAcross = system.litAcross && !system.litSixWays;
         sorted.turn = turn;
         sorted.litSixWays = system.litSixWays && image != 0;
+        sorted.ofGround = system.ofGround;
         sorted.longBall = system.motion.has_value() && system.motion->longer > 0.0f;
         sorted.nearMetres = system.nearMetres;
         sorted.dustShade = system.dustShade;
@@ -964,21 +1032,10 @@ void SceneRenderer::DrawPuffs(int targetWidth, int targetHeight, const PuffLight
 
     // The depth the frame was drawn with, one sample a pixel, which each
     // puff fades against.
-    GLint drawFramebuffer = 0;
-    GLint readFramebuffer = 0;
-    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFramebuffer);
-    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFramebuffer);
-    if (!EnsurePuffDepth(targetWidth, targetHeight))
+    if (!CopyPuffDepth(targetWidth, targetHeight))
     {
         return;
     }
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(drawFramebuffer));
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, puffDepthFramebuffer);
-    GLbitfield copied = (puffDepthFormat == GL_DEPTH24_STENCIL8) ? (GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT)
-                                                                  : GL_DEPTH_BUFFER_BIT;
-    glBlitFramebuffer(0, 0, targetWidth, targetHeight, 0, 0, targetWidth, targetHeight, copied, GL_NEAREST);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(drawFramebuffer));
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(readFramebuffer));
 
     // In runs of at most kMostPuffImages pictures (E115), back to front as
     // sorted: each run a draw, its pictures bound to the units one after
@@ -1023,7 +1080,7 @@ void SceneRenderer::DrawPuffs(int targetWidth, int targetHeight, const PuffLight
                                            (sorted.crisp ? 1.0f : 0.0f) + (sorted.flat ? 2.0f : 0.0f) +
                                                (sorted.solid ? 4.0f : 0.0f) + (sorted.image != 0 ? 8.0f : 0.0f) +
                                                (sorted.litAcross ? 16.0f : 0.0f) + (sorted.litSixWays ? 32.0f : 0.0f) +
-                                               (sorted.longBall ? 64.0f : 0.0f),
+                                               (sorted.longBall ? 64.0f : 0.0f) + (sorted.ofGround ? 128.0f : 0.0f),
                                            sorted.glow,
                                            sorted.stretch.x,  sorted.stretch.y,  sorted.stretch.z, sorted.brightness,
                                            sorted.seenThroughMetres, sorted.frame,
@@ -1077,6 +1134,10 @@ void SceneRenderer::DrawPuffs(int targetWidth, int targetHeight, const PuffLight
     glUniform3fv(puffLocations.groundLight, 1, glm::value_ptr(light.groundLight));
     glUniform3fv(puffLocations.groundSunLight, 1, glm::value_ptr(light.groundSunLight));
     glUniform3fv(puffLocations.fillShade, 1, glm::value_ptr(light.fillShade));
+    glUniform3fv(puffLocations.layerShadeTint, 1, glm::value_ptr(light.layerShadeTint));
+    glUniform3fv(puffLocations.layerShadeHue, 1, glm::value_ptr(light.layerShadeHue));
+    glUniform3fv(puffLocations.layerShade, 1, glm::value_ptr(light.layerShade));
+    glUniform4fv(puffLocations.layerNight, 1, glm::value_ptr(light.layerNight));
     // The lamps' clusters (M5), as the object program reads them.
     const bool hasPuffLamps = areLampsClustered && clusterProgram != 0 && !frameLamps.empty();
     glUniform1i(glGetUniformLocation(puffProgram, "u_puffLampCount"), hasPuffLamps ? 1 : 0);

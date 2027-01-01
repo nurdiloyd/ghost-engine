@@ -1027,6 +1027,8 @@ uniform vec2 u_groundLayerRippleWind;
 // glints, the spread and the glinting share as cosines of their angles.
 uniform float u_groundLayerSlopeLight;
 uniform float u_groundLayerShadeSlopeLight;
+// How rough its matte light is, 0 to 1 (GroundLayerRoughLight).
+uniform float u_groundLayerDiffuseRoughness;
 uniform float u_groundLayerSheen;
 uniform float u_groundLayerSheenRoughness;
 uniform float u_groundLayerGlitter;
@@ -2918,6 +2920,25 @@ float GroundLayerSunShare(vec3 normal)
     float turn = dot(normal.xz, u_sunDirection.xz);
     float counted = (turn >= 0.0) ? u_groundLayerSlopeLight : u_groundLayerShadeSlopeLight;
     return clamp(level + counted * turn, 0.0, 1.0);
+}
+
+// How many times the sun's light a rough matte layer gives back toward the eye,
+// against Lambert's, which looks the same from every side: Oren and Nayar's, as
+// Fujii wrote it. Its grains shade one another, so with the sun behind the eye
+// the lit side of each is seen and the ground is brighter, and looking toward
+// the sun their shaded sides are, and it is darker. From straight above it is
+// 1, so what is at the player's feet keeps the light it was tuned by.
+// Two things of theirs are left out. The light one grain takes from another is
+// not taken from the whole, so the layer stays as bright as it was on the
+// whole. And the bright side is not divided by the greater of the two cosines:
+// sunlit sand is near the top of the screen already, and a slope that looks at
+// the sun burnt out and was flatter. So it is within the roughness either way.
+// By the ground's own shape, so its ripples and grains keep the contrast they
+// have.
+float GroundLayerRoughLight(vec3 normal, vec3 viewDirection)
+{
+    float turn = dot(viewDirection, u_sunDirection) - dot(normal, viewDirection) * dot(normal, u_sunDirection);
+    return 1.0 + u_groundLayerDiffuseRoughness * turn;
 }
 
 // The layer's sheen, per unit of the sun's light (E34): a highlight as
@@ -4897,6 +4918,10 @@ void main()
     // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
     R"GLSL(    float facingSun = max(dot(normal, u_sunDirection), 0.0);
     float diffuse = facingSun;
+    // How much of it a rough layer gives back this way. Kept apart from the
+    // share itself, which says where the light ends, its edge's colour and the
+    // layer's shade with it: those do not move as the eye does.
+    float groundRoughLight = 1.0;
     // Where a ground layer lies, its own share of the sun (E34): the turn of
     // the ground's shape counted as the layer says, level ground as lit as
     // before, and its ripples' and marks' slopes added whole, so they keep
@@ -4934,6 +4959,10 @@ void main()
             layerShare = clamp(layerShare, (1.0 - lipLoses) * unlippedShare, mix(1.3, lipTakes, fineShare) * unlippedShare);
         }
         diffuse = mix(diffuse, layerShare, groundWhole);
+        if (u_groundLayerDiffuseRoughness > 0.0)
+        {
+            groundRoughLight = mix(1.0, GroundLayerRoughLight(groundShapeNormal, viewDirection), groundWhole);
+        }
     }
     // A face turned away from the sun gets none of it anyway, so only the faces
     // it reaches pay for the lookup. The shadow takes away the sun, never the
@@ -5050,7 +5079,7 @@ void main()
     {
         sunColor = u_sunColor * mix(u_sunEdgeColor, vec3(1.0), smoothstep(0.0, u_sunEdgeWidth, diffuse * visibility));
     }
-    vec3 light = fill + kSunStrength * diffuse * visibility * u_sunIntensity * sunColor;
+    vec3 light = fill + kSunStrength * diffuse * groundRoughLight * visibility * u_sunIntensity * sunColor;
     // Cel (E28): the sun's lit share stepped softly at an edge, so light and
     // shade are bands, as a toon's are, mixed in by its amount. The lit band
     // is as bright as level ground is lit, which is what the camera meters,
@@ -5438,7 +5467,14 @@ void main()
         float shaded = 1.0 - smoothstep(u_groundLayerShadeEdge - 0.5 * u_groundLayerShadeSoftness,
                                         u_groundLayerShadeEdge + 0.5 * u_groundLayerShadeSoftness, sunShare);
         vec3 levelLight = u_ambient + kSunStrength * max(u_sunDirection.y, 0.0) * u_sunIntensity * u_sunColor;
-        vec3 shadeLit = u_groundLayerShadeColor * dot(levelLight, vec3(0.2126, 0.7152, 0.0722)) * groundRippleFill;
+        // As much darker or paler as the layer is there than its own colour:
+        // what is drawn in its colour, a deep cut's damp sand, a pebble, a
+        // swept strip, is seen in the shade as it is in the sun. Laid on as
+        // one colour, it took them away by its amount, and a pit dug in the
+        // shade was flat.
+        vec3 drawnAgainstOwn = groundSurface / max(u_groundLayerColor, vec3(1.0e-3));
+        vec3 shadeLit = u_groundLayerShadeColor * drawnAgainstOwn * dot(levelLight, vec3(0.2126, 0.7152, 0.0722)) *
+                        groundRippleFill;
         lit = mix(lit, shadeLit, u_groundLayerShadeAmount * shaded * groundWhole);
         // And the shade of its small ripples is a hue of the layer's own
         // (E77), as light as it is: a lee and a trough in the sun were the
@@ -8120,6 +8156,7 @@ void SceneRenderer::EnsureResources()
     groundLayerLocations.rippleWind = glGetUniformLocation(shaderProgram, "u_groundLayerRippleWind");
     groundLayerLocations.slopeLight = glGetUniformLocation(shaderProgram, "u_groundLayerSlopeLight");
     groundLayerLocations.shadeSlopeLight = glGetUniformLocation(shaderProgram, "u_groundLayerShadeSlopeLight");
+    groundLayerLocations.diffuseRoughness = glGetUniformLocation(shaderProgram, "u_groundLayerDiffuseRoughness");
     groundLayerLocations.sheen = glGetUniformLocation(shaderProgram, "u_groundLayerSheen");
     groundLayerLocations.sheenRoughness = glGetUniformLocation(shaderProgram, "u_groundLayerSheenRoughness");
     groundLayerLocations.glitter = glGetUniformLocation(shaderProgram, "u_groundLayerGlitter");
@@ -10264,6 +10301,14 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         {
             puffLight.fillShade = glm::mix(glm::vec3(1.0f), style.shadeTint, style.shadeAmount);
         }
+        for (const GroundDraw& draw : groundDraws)
+        {
+            if (draw.layer != nullptr)
+            {
+                UseLayerLight(*draw.layer, puffLight);
+                break;
+            }
+        }
         puffLight.exposure = light.exposure;
         puffLight.toneMapping = toneMapping;
         puffLight.keepColor = keepColor;
@@ -10271,6 +10316,9 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         puffLight.hasAerialPerspective = hasAerialPerspective;
         puffLight.aerialSunDirection = Atmosphere::NormalizedSun(light.sunDirection);
         puffLight.aerialDistanceScale = aerialDistanceScale;
+        // The veils first: what hangs over a crest is farther than the dust a
+        // player raises, as a rule.
+        DrawVeils(targetWidth, targetHeight, puffLight);
         DrawPuffs(targetWidth, targetHeight, puffLight);
     }
     if (heldFrom < seeThrough.size())
@@ -13074,6 +13122,28 @@ void SceneRenderer::ReleaseGroundLayer(CachedGroundLayer& cached)
     }
 }
 
+void SceneRenderer::UseLayerLight(const GroundLayer& layer, PuffLight& outLight)
+{
+    const GroundLayerSpec& spec = layer.Spec();
+    const glm::vec3 luminanceOf(0.2126f, 0.7152f, 0.0722f);
+    const glm::vec3 shade = DecodeSrgb(spec.shadeColor);
+    outLight.layerShadeTint = shade / glm::max(DecodeSrgb(spec.color), glm::vec3(1.0e-3f));
+    outLight.layerShadeHue = shade / std::max(glm::dot(shade, luminanceOf), 1.0e-4f);
+    // Whole where the layer has a shade at all, and not by its amount: what is
+    // left of the ground is lit by the world round it (the sky's cube), red of
+    // an evening, which a puff does not read, and by the sky's fill alone that
+    // share of a grain was yellower than the sand it lies on. And of a dusk, as
+    // a game takes the shade away for the night, whole still under the night's
+    // share, which is laid over it.
+    const float day = 1.0f - layer.NightShare();
+    const float shadeShare = (spec.shadeAmount > 0.0f && day > 0.0f) ? std::min(layer.ShadeShare() / day, 1.0f) : 0.0f;
+    outLight.layerShade = glm::vec3(shadeShare, std::clamp(spec.shadeEdge, 0.0f, 1.0f),
+                                    std::clamp(spec.shadeSoftness, 0.005f, 2.0f));
+    const glm::vec3 night = DecodeSrgb(layer.NightColor());
+    outLight.layerNight = glm::vec4(night * (layer.NightBrightness() / std::max(glm::dot(night, luminanceOf), 1.0e-4f)),
+                                    layer.NightShare());
+}
+
 bool SceneRenderer::UseGroundLayer(const GroundLayer& layer)
 {
     auto found = groundLayerCache.find(layer.Id());
@@ -13119,6 +13189,7 @@ bool SceneRenderer::UseGroundLayer(const GroundLayer& layer)
     // E39: a face's turn from the sun counted as the turn toward it unless the
     // layer says otherwise.
     glUniform1f(groundLayerLocations.shadeSlopeLight, spec.shadeSlopeLight < 0.0f ? spec.slopeLight : spec.shadeSlopeLight);
+    glUniform1f(groundLayerLocations.diffuseRoughness, spec.diffuseRoughness);
     glUniform1f(groundLayerLocations.sheen, spec.sheen);
     glUniform1f(groundLayerLocations.sheenRoughness, spec.sheenRoughness);
     glUniform1f(groundLayerLocations.glitter, detail * spec.glitter);
@@ -15211,6 +15282,7 @@ SceneRenderer::~SceneRenderer()
     }
     cloudVolume.Release();
     ReleasePuffs();
+    ReleaseVeils();
     ReleasePost();
     ReleaseOutlines();
     ReleaseCameraFeeds();

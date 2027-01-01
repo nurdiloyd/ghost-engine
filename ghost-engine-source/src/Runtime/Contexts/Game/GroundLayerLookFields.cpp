@@ -62,6 +62,7 @@ const std::vector<GroundLayerLookField>& GroundLayerLookFields::All()
         Number("rippleMetres", "Basic", &GroundLayerLook::rippleMetres, 0.0f, kNone, true),
         Number("slopeLight", "Light", &GroundLayerLook::slopeLight, 0.0f, 8.0f),
         Number("shadeSlopeLight", "Light", &GroundLayerLook::shadeSlopeLight, -kNone, 8.0f),
+        Number("diffuseRoughness", "Light", &GroundLayerLook::diffuseRoughness, 0.0f, 1.0f),
         Number("sheen", "Light", &GroundLayerLook::sheen, 0.0f, kNone),
         Number("sheenRoughness", "Light", &GroundLayerLook::sheenRoughness, 0.0f, 1.0f),
         Number("glitter", "Light", &GroundLayerLook::glitter, 0.0f, kNone),

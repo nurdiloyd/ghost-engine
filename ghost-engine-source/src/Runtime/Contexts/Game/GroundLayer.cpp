@@ -137,6 +137,10 @@ std::string GroundLayer::Problem(const GroundLayerSpec& spec)
         return "A ground layer's slope light is 0 to 8, its shade's 8 at most (below 0 for the slope light's), its sheen "
                "0 or more and its sheen's roughness 0 to 1.";
     }
+    if (!IsFraction(spec.diffuseRoughness))
+    {
+        return "A ground layer's diffuse roughness is 0 to 1.";
+    }
     if (!std::isfinite(spec.glitter) || spec.glitter < 0.0f || !std::isfinite(spec.glitterMetres) ||
         spec.glitterMetres <= 0.0f || !std::isfinite(spec.glitterSpreadDegrees) || spec.glitterSpreadDegrees <= 0.0f ||
         spec.glitterSpreadDegrees > 80.0f || !std::isfinite(spec.glitterShare) || spec.glitterShare < 0.0f ||

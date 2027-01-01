@@ -518,6 +518,7 @@ private:
         GLint rippleWind = -1;
         GLint slopeLight = -1;
         GLint shadeSlopeLight = -1;
+        GLint diffuseRoughness = -1;
         GLint sheen = -1;
         GLint sheenRoughness = -1;
         GLint glitter = -1;
@@ -1603,6 +1604,16 @@ private:
         // shade's tint, as the object program tints the fill's share of a
         // surface's light; on a solid puff since E56, on every one since E115.
         glm::vec3 fillShade = glm::vec3(1.0f);
+        // The shade and the night of the ground layer the frame draws, which
+        // a solid puff that stands up is a bit of, and its dust (ofGround) off
+        // (UseLayerLight): its shade's colour over its own, and at a luminance
+        // of 1, and its share, edge and softness; its night's
+        // colour at a luminance of its brightness, and its share. None at a
+        // share of 0.
+        glm::vec3 layerShadeTint = glm::vec3(1.0f);
+        glm::vec3 layerShadeHue = glm::vec3(1.0f);
+        glm::vec3 layerShade = glm::vec3(0.0f);
+        glm::vec4 layerNight = glm::vec4(0.0f);
         float exposure = 1.0f;
         int toneMapping = 0;
         float keepColor = 0.0f;
@@ -1611,12 +1622,26 @@ private:
         glm::vec3 aerialSunDirection = glm::vec3(0.0f, 1.0f, 0.0f);
         float aerialDistanceScale = 1.0f;
     };
+    static void UseLayerLight(const GroundLayer& layer, PuffLight& outLight);
     void DrawPuffs(int targetWidth, int targetHeight, const PuffLight& light);
     // The clouds' GLSL (CloudShare and its uniforms), which the object, sky
     // and puff programs share, so a cloud shadows all three alike.
     static const char* CloudGlsl();
     bool EnsurePuffProgram();
     bool EnsurePuffDepth(int targetWidth, int targetHeight);
+    // The frame's depth into the puffs' own, which puffs and veils are faded
+    // and stopped by; false where the target's cannot be copied.
+    bool CopyPuffDepth(int targetWidth, int targetHeight);
+    // The veils of sand off crests (ParticleMode::Veil), in
+    // SceneRendererVeils.cpp: each stretch a box marched a ray at a time.
+    void DrawVeils(int targetWidth, int targetHeight, const PuffLight& light);
+    bool EnsureVeilProgram();
+    void ReleaseVeils();
+    GLuint veilProgram = 0;
+    bool hasVeilProgramFailed = false;
+    GLuint veilVertexArray = 0;
+    GLuint veilBuffer = 0;
+    GLuint veilNoise = 0;
     void ReleasePuffs();
     struct PuffLocations
     {
@@ -1632,6 +1657,10 @@ private:
         GLint groundLight = -1;
         GLint groundSunLight = -1;
         GLint fillShade = -1;
+        GLint layerShadeTint = -1;
+        GLint layerShadeHue = -1;
+        GLint layerShade = -1;
+        GLint layerNight = -1;
         GLint exposure = -1;
         GLint toneMapping = -1;
         GLint keepColor = -1;
@@ -1689,6 +1718,8 @@ private:
         // (E115).
         float turn = 0.0f;
         bool litSixWays = false;
+        // Whether it is dust off the ground layer (ParticleSystemComponent).
+        bool ofGround = false;
         // Whether its stretch makes it a long ball and not a streak, how near
         // the camera it fades away, and how much of the sun's light its
         // system's dust takes (E121).
