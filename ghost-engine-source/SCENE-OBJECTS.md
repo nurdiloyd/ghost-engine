@@ -655,7 +655,8 @@ close to the ground's own, and `grain` of
 its thin edges are grains, each a pixel or two wide and long down the wind; its
 look a
 `"veil": {...}` in the entry, VeilLookFields' names, with the system's
-`sunGlow`, `ofGround` and `nearMetres`; where the crest runs, and how hard each place of it
+`sunGlow`, `ofGround` (by night it is then lit as level ground is, or it stood
+out of the dark sand) and `nearMetres`; where the crest runs, and how hard each place of it
 blows, the game writes every frame as the set's `veils`, `veilWay` and
 `veilSeconds`),
 a `"space"`, `"world"` or

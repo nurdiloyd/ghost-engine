@@ -235,6 +235,18 @@ float SkinAt(float across, float on, float gust)
            (1.0 - smoothstep(0.1, 0.6, on));
 }
 
+// The light on it, `lit` the sun's or the moon's share and `glow` what it is more
+// toward the sun. By day it is dust's, from every side. By night it is level
+// ground's: a moon low over the desert lights the sand slantwise and dust whole,
+// and the veil stood out of the dark sand, a pale thing.
+vec3 VeilLight(float lit, float glow)
+{
+    vec3 dust = u_sunLight * (0.62 * glow * lit) +
+                0.5 * (u_fillLight + u_groundLight + vCloudLight * u_groundSunLight) * u_fillShade;
+    vec3 ground = u_sunLight * (max(u_sunDirection.y, 0.0) * lit) + u_fillLight * u_fillShade;
+    return mix(dust, ground, (u_ofGround > 0.5) ? u_layerNight.w : 0.0);
+}
+
 // Grains in a place of the air the wind carries on: one in most of its cells of
 // `cell` metres, seen where its own number is under `share`. Each is drawn long
 // down the wind, as what goes fast is seen: round, they were beads.
@@ -334,8 +346,7 @@ void main()
             vec3 world = u_cameraPosition + ray * read;
             float lit = TerrainSunVisibility(world) * vCloudLight;
             vec3 color = mix(u_veilUnderColor, u_veilColor, smoothstep(-0.9, 0.7, height));
-            vec3 light = u_sunLight * (0.62 * glow * lit) +
-                         0.5 * (u_fillLight + u_groundLight + vCloudLight * u_groundSunLight) * u_fillShade;
+            vec3 light = VeilLight(lit, glow);
             float taking = 1.0 - exp(-thickness);
             sum += through * taking * color * light;
             lightSum += through * taking * light;
@@ -376,8 +387,7 @@ void main()
             taking *= smoothstep(0.12 * u_nearMetres, 0.40 * u_nearMetres, ground);
         }
         float lit = TerrainSunVisibility(u_cameraPosition + ray * ground) * vCloudLight;
-        vec3 light = u_sunLight * (0.62 * glow * lit) +
-                     0.5 * (u_fillLight + u_groundLight + vCloudLight * u_groundSunLight) * u_fillShade;
+        vec3 light = VeilLight(lit, glow);
         sum += through * taking * u_veilSkinColor * light;
         sunlit += through * taking * lit;
         metres += through * taking * ground;
