@@ -285,6 +285,8 @@ struct VeilLook
     // fingers and strips, laid on the ground as it is drawn, that slides up over
     // the sand and is one cloth by the brink. 0, it begins at the brink.
     float peelMetres = 0.0f;
+    // The skin's colour: close to the ground's own, which it has hardly left.
+    glm::vec3 skinColor = glm::vec3(0.91f, 0.62f, 0.34f);
     // How much of its edge is grains and not a soft fading, 0 to 1, each a pixel
     // or two wide, long down the wind and carried by it, and what colour they
     // are: sand and not a cloud.

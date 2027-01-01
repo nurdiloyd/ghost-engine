@@ -650,7 +650,8 @@ own shade out of the sun and of its night, as bright as they were) or `"veil"`
 (sand blown off a crest: a volume along the crest's line, marched a ray at a
 time, one soft cloth that leaves the brink thin, swells in broad folds and ends
 in rounded tongues down the wind, paler above than under; `peelMetres` before
-the brink it is a skin in strips that slides up over the ground, and `grain` of
+the brink it is a skin in strips that slides up over the ground, `skinColor`,
+close to the ground's own, and `grain` of
 its thin edges are grains, each a pixel or two wide and long down the wind; its
 look a
 `"veil": {...}` in the entry, VeilLookFields' names, with the system's

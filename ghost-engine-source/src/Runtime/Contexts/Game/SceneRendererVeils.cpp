@@ -158,6 +158,8 @@ uniform vec3 u_cameraRight;
 uniform vec3 u_cameraUp;
 uniform vec4 u_pixelWay;
 uniform vec3 u_veilGrainColor;
+// The skin's on the ground, nearer the ground's own.
+uniform vec3 u_veilSkinColor;
 uniform sampler3D u_veilNoise;
 layout(location = 0) out vec4 FragColor;
 layout(location = 1) out vec4 FragDisplay;
@@ -376,7 +378,7 @@ void main()
         float lit = TerrainSunVisibility(u_cameraPosition + ray * ground) * vCloudLight;
         vec3 light = u_sunLight * (0.62 * glow * lit) +
                      0.5 * (u_fillLight + u_groundLight + vCloudLight * u_groundSunLight) * u_fillShade;
-        sum += through * taking * mix(u_veilUnderColor, u_veilColor, 0.45) * light;
+        sum += through * taking * u_veilSkinColor * light;
         sunlit += through * taking * lit;
         metres += through * taking * ground;
         lightSum += through * taking * light;
@@ -700,6 +702,7 @@ void SceneRenderer::DrawVeils(int targetWidth, int targetHeight, const PuffLight
         glUniform1f(at("u_veilPeel"), look.peelMetres);
         glUniform1f(at("u_veilGrain"), look.grain);
         glUniform3fv(at("u_veilGrainColor"), 1, glm::value_ptr(LightOf(look.grainColor)));
+        glUniform3fv(at("u_veilSkinColor"), 1, glm::value_ptr(LightOf(look.skinColor)));
         glUniform1f(at("u_ofGround"), system.ofGround ? 1.0f : 0.0f);
         glUniform1f(at("u_nearMetres"), system.nearMetres);
         glBindBuffer(GL_ARRAY_BUFFER, veilBuffer);
