@@ -1685,6 +1685,7 @@ bool SceneGame::ReadComponents(const std::string& name, std::vector<ObjectCompon
             component.fields.push_back(NumberField("imageRows", static_cast<float>(particleSystem.imageRows)));
             component.fields.push_back(ToggleField("litAcross", particleSystem.litAcross));
             component.fields.push_back(ToggleField("litSixWays", particleSystem.litSixWays));
+            component.fields.push_back(ToggleField("ofGround", particleSystem.ofGround));
             // Whether the engine moves its puffs (E116), and how.
             component.fields.push_back(ToggleField("motion", particleSystem.motion.has_value()));
             if (particleSystem.motion.has_value())
@@ -2145,6 +2146,10 @@ bool SceneGame::WriteComponent(const std::string& name, const ObjectComponent& c
             else if (field.name == "litSixWays")
             {
                 particleSystem.litSixWays = field.toggle;
+            }
+            else if (field.name == "ofGround")
+            {
+                particleSystem.ofGround = field.toggle;
             }
             else if (field.name == "motion")
             {

@@ -644,7 +644,9 @@ is, brighter on the side toward the sun and each lamp;
 a `"litSixWays"` one's picture is twice as wide and holds the light that
 reaches the eye from six ways, which the sun, the sky, the ground and each lamp
 light it by, and each puff may be `turn`ed; every puff is lit by the sky from
-above and the ground's bounce from below, in the scene's shade colour, E115),
+above and the ground's bounce from below, in the scene's shade colour, E115;
+an `"ofGround"` one's are dust off the ground, in the hue of its GroundLayer's
+own shade out of the sun and of its night, as bright as they were),
 a `"space"`, `"world"` or
 `"local"` (the object's, moving with it), and a `drawDistance`, saved; and its
 particles, a `ParticleSet` the game writes through

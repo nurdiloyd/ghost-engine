@@ -426,6 +426,13 @@ struct ParticleSystemComponent {
     // its colour the puff's. In place of litAcross; as that, a round puff
     // facing the camera only.
     bool litSixWays = false;
+    // Whether its puffs are dust off the ground they fly over: where the
+    // frame draws a ground layer (GroundLayer), their light has the hue of the
+    // layer's own shade where the sun does not reach them, and of its night,
+    // each as bright as it was, where under a blue sky's fill alone dust off
+    // orange sand is grey. Steam, smoke and rain are not. A solid puff that is
+    // not flat is a bit of the layer already.
+    bool ofGround = false;
     // How its puffs are born, move and fade where the engine moves them
     // (sands-engine.md E116); none, the game writes them every frame. A puff
     // system in the world's space only.

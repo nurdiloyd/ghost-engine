@@ -685,6 +685,9 @@ struct ParticleSystemSpec
     // Whether that picture is twice as wide and holds the light of six ways,
     // in place of its colour (sands-engine.md E115, ParticleSystemComponent).
     bool litSixWays = false;
+    // Whether its puffs are the ground's own dust, in the colours of its
+    // GroundLayer's shade and night (ParticleSystemComponent).
+    bool ofGround = false;
     // How its puffs are born, move and fade where the engine moves them
     // (sands-engine.md E116): `"motion": {...}` in the entry, each field of
     // ParticleMotion where it is not the default; absent, the game's to write.
@@ -1602,6 +1605,7 @@ struct ParticleSystemEditSpec
     std::optional<int> imageRows;
     std::optional<bool> litAcross;
     std::optional<bool> litSixWays;
+    std::optional<bool> ofGround;
     // A motion as the entry gives it, on the defaults.
     std::optional<ParticleMotion> motion;
 };

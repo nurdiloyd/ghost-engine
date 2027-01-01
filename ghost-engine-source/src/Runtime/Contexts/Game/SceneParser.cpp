@@ -1067,6 +1067,7 @@ namespace
         ReadOptionalInt(obj, "imageRows", edit.imageRows);
         ReadOptionalBool(obj, "litAcross", edit.litAcross);
         ReadOptionalBool(obj, "litSixWays", edit.litSixWays);
+        ReadOptionalBool(obj, "ofGround", edit.ofGround);
         if (obj.contains("motion") && obj["motion"].is_object())
         {
             edit.motion = ReadParticleMotion(obj["motion"]);
@@ -1248,6 +1249,7 @@ namespace
         MergeField(particleSystem.imageRows, edit.imageRows);
         MergeField(particleSystem.litAcross, edit.litAcross);
         MergeField(particleSystem.litSixWays, edit.litSixWays);
+        MergeField(particleSystem.ofGround, edit.ofGround);
         if (edit.motion.has_value())
         {
             particleSystem.motion = edit.motion;
@@ -2260,6 +2262,10 @@ std::string SceneParser::SerializeSpec(const SceneSpec& spec)
                 if (particleSystem.litSixWays)
                 {
                     particleSystemJson["litSixWays"] = true;
+                }
+                if (particleSystem.ofGround)
+                {
+                    particleSystemJson["ofGround"] = true;
                 }
                 if (particleSystem.motion.has_value())
                 {

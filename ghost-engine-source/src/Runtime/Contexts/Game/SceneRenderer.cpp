@@ -13122,7 +13122,10 @@ void SceneRenderer::ReleaseGroundLayer(CachedGroundLayer& cached)
 void SceneRenderer::UseLayerLight(const GroundLayer& layer, PuffLight& outLight)
 {
     const GroundLayerSpec& spec = layer.Spec();
-    outLight.layerShadeTint = DecodeSrgb(spec.shadeColor) / glm::max(DecodeSrgb(spec.color), glm::vec3(1.0e-3f));
+    const glm::vec3 luminanceOf(0.2126f, 0.7152f, 0.0722f);
+    const glm::vec3 shade = DecodeSrgb(spec.shadeColor);
+    outLight.layerShadeTint = shade / glm::max(DecodeSrgb(spec.color), glm::vec3(1.0e-3f));
+    outLight.layerShadeHue = shade / std::max(glm::dot(shade, luminanceOf), 1.0e-4f);
     // Whole where the layer has a shade at all, and not by its amount: what is
     // left of the ground is lit by the world round it (the sky's cube), red of
     // an evening, which a puff does not read, and by the sky's fill alone that
@@ -13134,8 +13137,8 @@ void SceneRenderer::UseLayerLight(const GroundLayer& layer, PuffLight& outLight)
     outLight.layerShade = glm::vec3(shadeShare, std::clamp(spec.shadeEdge, 0.0f, 1.0f),
                                     std::clamp(spec.shadeSoftness, 0.005f, 2.0f));
     const glm::vec3 night = DecodeSrgb(layer.NightColor());
-    const float luminance = std::max(glm::dot(night, glm::vec3(0.2126f, 0.7152f, 0.0722f)), 1.0e-4f);
-    outLight.layerNight = glm::vec4(night * (layer.NightBrightness() / luminance), layer.NightShare());
+    outLight.layerNight = glm::vec4(night * (layer.NightBrightness() / std::max(glm::dot(night, luminanceOf), 1.0e-4f)),
+                                    layer.NightShare());
 }
 
 bool SceneRenderer::UseGroundLayer(const GroundLayer& layer)

@@ -1605,11 +1605,13 @@ private:
         // surface's light; on a solid puff since E56, on every one since E115.
         glm::vec3 fillShade = glm::vec3(1.0f);
         // The shade and the night of the ground layer the frame draws, which
-        // a solid puff that stands up is a bit of (UseLayerLight): its shade's
-        // colour over its own, and its share, edge and softness; its night's
+        // a solid puff that stands up is a bit of, and its dust (ofGround) off
+        // (UseLayerLight): its shade's colour over its own, and at a luminance
+        // of 1, and its share, edge and softness; its night's
         // colour at a luminance of its brightness, and its share. None at a
         // share of 0.
         glm::vec3 layerShadeTint = glm::vec3(1.0f);
+        glm::vec3 layerShadeHue = glm::vec3(1.0f);
         glm::vec3 layerShade = glm::vec3(0.0f);
         glm::vec4 layerNight = glm::vec4(0.0f);
         float exposure = 1.0f;
@@ -1643,6 +1645,7 @@ private:
         GLint groundSunLight = -1;
         GLint fillShade = -1;
         GLint layerShadeTint = -1;
+        GLint layerShadeHue = -1;
         GLint layerShade = -1;
         GLint layerNight = -1;
         GLint exposure = -1;
@@ -1702,6 +1705,8 @@ private:
         // (E115).
         float turn = 0.0f;
         bool litSixWays = false;
+        // Whether it is dust off the ground layer (ParticleSystemComponent).
+        bool ofGround = false;
         // Whether its stretch makes it a long ball and not a streak, how near
         // the camera it fades away, and how much of the sun's light its
         // system's dust takes (E121).

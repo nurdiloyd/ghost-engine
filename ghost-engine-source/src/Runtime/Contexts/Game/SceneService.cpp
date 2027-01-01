@@ -749,6 +749,7 @@ namespace
         particleSystem.imageRows = std::clamp(spec.imageRows, 1, 64);
         particleSystem.litAcross = spec.litAcross;
         particleSystem.litSixWays = spec.litSixWays;
+        particleSystem.ofGround = spec.ofGround;
         particleSystem.motion = spec.motion;
         return particleSystem;
     }
@@ -774,6 +775,7 @@ namespace
         spec.imageRows = particleSystem.imageRows;
         spec.litAcross = particleSystem.litAcross;
         spec.litSixWays = particleSystem.litSixWays;
+        spec.ofGround = particleSystem.ofGround;
         spec.motion = particleSystem.motion;
         return spec;
     }
