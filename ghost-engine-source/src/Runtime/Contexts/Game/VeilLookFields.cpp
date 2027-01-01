@@ -29,25 +29,19 @@ namespace
 const std::vector<VeilLookField>& VeilLookFields::All()
 {
     static const std::vector<VeilLookField> fields = {
-        Color("color", "Curtain", &VeilLook::color),
-        Number("density", "Curtain", &VeilLook::density),
-        Number("speed", "Curtain", &VeilLook::speed, -kNone),
-        Number("reachMetres", "Curtain", &VeilLook::reachMetres, 0.05f),
-        Number("thickMetres", "Curtain", &VeilLook::thickMetres, 0.01f),
-        Number("spread", "Curtain", &VeilLook::spread),
-        Number("rise", "Curtain", &VeilLook::rise, -kNone),
-        Number("fall", "Curtain", &VeilLook::fall, -kNone),
-        Color("hazeColor", "Haze", &VeilLook::hazeColor),
-        Number("hazeDensity", "Haze", &VeilLook::hazeDensity),
-        Number("hazeReachMetres", "Haze", &VeilLook::hazeReachMetres, 0.05f),
-        Number("hazeThickMetres", "Haze", &VeilLook::hazeThickMetres, 0.01f),
-        Number("hazeSpread", "Haze", &VeilLook::hazeSpread),
-        Number("hazeRise", "Haze", &VeilLook::hazeRise, -kNone),
-        Number("hazeFall", "Haze", &VeilLook::hazeFall, -kNone),
-        Number("threadMetres", "Threads", &VeilLook::threadMetres, 0.01f),
-        Number("threadLongMetres", "Threads", &VeilLook::threadLongMetres, 0.01f),
-        Number("threads", "Threads", &VeilLook::threads, 0.0f, 1.0f),
-        Number("steps", "Threads", &VeilLook::steps, 8.0f, 96.0f),
+        Color("color", "Look", &VeilLook::color),
+        Color("underColor", "Look", &VeilLook::underColor),
+        Number("density", "Look", &VeilLook::density),
+        Number("softness", "Look", &VeilLook::softness, 0.05f, 4.0f),
+        Number("reachMetres", "Shape", &VeilLook::reachMetres, 0.1f),
+        Number("thickMetres", "Shape", &VeilLook::thickMetres, 0.01f),
+        Number("tongueMetres", "Shape", &VeilLook::tongueMetres, 0.05f),
+        Number("foldMetres", "Shape", &VeilLook::foldMetres, 0.05f),
+        Number("rise", "Shape", &VeilLook::rise, -kNone),
+        Number("fall", "Shape", &VeilLook::fall, -kNone),
+        Number("speed", "Motion", &VeilLook::speed, -kNone),
+        Number("waveMetres", "Motion", &VeilLook::waveMetres),
+        Number("steps", "Look", &VeilLook::steps, 8.0f, 120.0f),
     };
     return fields;
 }

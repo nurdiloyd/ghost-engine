@@ -18,13 +18,13 @@
 // along their length, a fringe of hairs. So it is a volume. Each stretch of a
 // crest (VeilStretch) is a box round the sand that comes off it, drawn by its
 // far faces, and each pixel's ray is marched through what of the box is before
-// the ground: a curtain that leaves the brink, rises a little and falls over
-// the slip face, and a haze that stays up, both in threads of noise drawn long
-// down the wind and carried by it. The noise is the world's and the clock's,
-// so one stretch goes into the next with no seam, and a ray's steps are short
-// where the curtain is near and long where there is nothing. It is lit as dust
-// is: by the sun where a dune's shadow is not on it, brighter toward the sun,
-// by the sky and the ground, in the ground layer's own shade and night.
+// the ground. What is in it is a shape and not a smoke: a cloth thin at the
+// brink that swells as it goes, its thickness in broad folds and its end in
+// tongues, all of them noise a few metres wide, smooth, drawn long down the
+// wind and carried by it. The noise is the world's and the clock's, so one
+// stretch goes into the next with no seam. Pale above and deeper under, it is
+// lit as dust is: by the sun where a dune's shadow is not on it, by the sky and
+// the ground, in the ground layer's own shade and night.
 namespace
 {
     constexpr int kVeilDepthUnit = 2;
@@ -32,9 +32,9 @@ namespace
     constexpr int kVeilTerrainShadowUnit = 4;
     constexpr int kVeilNoiseUnit = 12;
     constexpr int kVeilFloats = 12;
-    // The noise: so many points a side before it comes round again, two texels
-    // to each.
-    constexpr int kNoisePoints = 32;
+    // The noise: so many points a side before it comes round again, four texels
+    // to each, or a fold metres wide would be seen to be made of straight ones.
+    constexpr int kNoisePoints = 16;
     constexpr int kNoiseTexels = 64;
 
     const char* kVeilVertexShader = R"GLSL(
@@ -53,6 +53,7 @@ flat out vec4 vFrom;
 flat out vec4 vTo;
 flat out vec2 vSizes;
 flat out float vCloudLight;
+const float kOverlap = 0.3;
 
 void main()
 {
@@ -60,7 +61,8 @@ void main()
                                   2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3);
     int corner = corners[gl_VertexID];
     float size = max(a_sizes.x, a_sizes.y);
-    float share = float(corner & 1);
+    // A little over the next stretch at either end, which it is mixed into.
+    float share = ((corner & 1) != 0) ? 1.0 + kOverlap : -kOverlap;
     float along = size * (((corner & 2) != 0) ? u_veilBox.y : u_veilBox.x);
     float over = size * (((corner & 4) != 0) ? u_veilBox.w : u_veilBox.z);
     vec3 world = mix(a_from.xyz, a_to.xyz, share) + u_way * along + vec3(0.0, over, 0.0);
@@ -99,6 +101,8 @@ uniform float u_depthScale;
 uniform float u_depthEmpty;
 uniform sampler2D u_sceneDepth;
 uniform float u_pixelMetres;
+// How near the camera it is gone by, as the puffs of a system are.
+uniform float u_nearMetres;
 uniform vec3 u_sunDirection;
 uniform vec3 u_sunLight;
 uniform vec3 u_fillLight;
@@ -123,17 +127,14 @@ uniform float u_distanceTintStart;
 uniform float u_distanceTintDistance;
 uniform vec3 u_way;
 uniform vec4 u_veilBox;
-// Its look (VeilLook): the curtain's reach, thickness, spread and density; its
-// rise, fall, speed and sun's glow; the haze's own four and its path; the
-// threads' width and length as so many a metre, how much is in them, and the
-// most steps.
-uniform vec4 u_veilCurtain;
+// Its look (VeilLook): its reach, thickness, density and softness; its rise,
+// fall, wave and speed; its tongues and folds as so many a metre, the most
+// steps, and the sun's glow.
+uniform vec4 u_veilShape;
 uniform vec4 u_veilPath;
-uniform vec4 u_veilHaze;
-uniform vec2 u_veilHazePath;
-uniform vec4 u_veilThreads;
+uniform vec4 u_veilFolds;
 uniform vec3 u_veilColor;
-uniform vec3 u_veilHazeColor;
+uniform vec3 u_veilUnderColor;
 uniform float u_veilSeconds;
 uniform sampler3D u_veilNoise;
 layout(location = 0) out vec4 FragColor;
@@ -141,6 +142,12 @@ layout(location = 1) out vec4 FragDisplay;
 )GLSL";
 
     const char* kVeilFragmentShaderMain = R"GLSL(
+// How far a stretch goes over the next at either end, as a share of itself.
+// Two boxes side by side with one face between them left a line there: a ray
+// that runs along that face meets it metres off for a hair's difference. Over
+// each other, each gives way to the next as it goes, the two always making one.
+const float kOverlap = 0.3;
+
 float DepthInMetres(float depth)
 {
     return u_depthTerms.y / (depth * u_depthScale + 1.0 - u_depthScale + u_depthTerms.x);
@@ -148,50 +155,34 @@ float DepthInMetres(float depth)
 
 float VeilNoise(vec3 place)
 {
-    return textureLod(u_veilNoise, place / 32.0, 0.0).r;
+    return textureLod(u_veilNoise, place / 16.0, 0.0).r;
 }
 
-// How much sand there is at a place, a metre of it: the curtain's and the
-// haze's. `across` is along the crest, `on` past the brink down the wind and
-// `over` above it, all over the veil's size; `seen` how much of a thread a
-// pixel can show. `apart` answers how far off the curtain's middle it is, in
-// its thickness, which the steps go by.
-vec2 VeilAt(float across, float on, float over, float seen, out float apart)
+// How much sand there is at a place, a metre of it. `across` is along the
+// crest, `on` past the brink down the wind and `over` above it, all over the
+// veil's size, and `gust` how hard it blows there: a harder one's tongues are
+// longer. Answers how high in the cloth the place is, -1 its underside and 1
+// its top, and how far outside it, in metres.
+float VeilAt(float across, float on, float over, float gust, out float height, out float outside)
 {
-    float reach = u_veilCurtain.x;
     float past = max(on, 0.0);
-    float middle = (on < 0.0) ? 0.1 * on : u_veilPath.x * past - u_veilPath.y * past * past;
-    float thick = u_veilCurtain.y + u_veilCurtain.z * past;
-    apart = abs(over - middle - 0.9 * u_veilCurtain.y) / thick;
-    float curtain = exp(-pow(apart, 1.6)) * exp(-past / reach) * smoothstep(-0.83 * reach, -0.05 * reach, on);
-    float hazeMiddle = u_veilHaze.y + u_veilHazePath.x * past - u_veilHazePath.y * past * past;
-    float hazeThick = u_veilHaze.y + u_veilHaze.z * past;
-    float hazeApart = (over - hazeMiddle) / hazeThick;
-    float haze = exp(-hazeApart * hazeApart) * exp(-past / u_veilHaze.x) * smoothstep(-0.24 * reach, 0.36 * reach, on);
-    // Gone before the box's own faces, which would cut it off.
-    float inside = (1.0 - smoothstep(0.72 * u_veilBox.y, u_veilBox.y, on)) *
-                   (1.0 - smoothstep(0.7 * u_veilBox.w, u_veilBox.w, over));
-    haze *= inside;
-    curtain *= inside * smoothstep(u_veilBox.z, 0.8 * u_veilBox.z, over);
-    if (curtain + 0.1 * haze < 0.004)
-    {
-        return vec2(0.0);
-    }
-    // Carried by the wind, slower low over the sand, and swaying as it goes.
-    float wide = u_veilThreads.x;
-    float drawn = u_veilThreads.y;
-    float speed = u_veilPath.z * (1.0 + 0.2 * clamp((over - middle) / reach * 4.0, -0.5, 1.0));
-    float gone = on - speed * u_veilSeconds;
-    float sway = (VeilNoise(vec3(across * 0.15 * wide, (on - 0.8 * speed * u_veilSeconds) * 0.67 * drawn, over * 0.13 * wide)) - 0.5) *
-                 1.28 / wide * min(past / reach * 1.5, 2.2);
-    vec3 thread = vec3((across + sway) * wide, gone * drawn, (over - middle) * 1.04 * wide);
-    float first = VeilNoise(thread);
-    float second = VeilNoise(thread * vec3(2.3, 1.7, 2.1) + 7.0);
-    float threads = smoothstep(0.30, 0.78, 0.65 * first + 0.35 * second);
-    threads = mix(0.55, threads, u_veilThreads.z * seen);
-    float lumps = VeilNoise(vec3(across * 0.24 * wide + 3.0, gone * 0.84 * drawn, over * 0.215 * wide));
-    return vec2(curtain * (0.10 + 2.2 * threads * threads) * (0.40 + 1.2 * lumps) * u_veilCurtain.w,
-                haze * (0.35 + 1.1 * lumps) * (0.6 + 0.6 * first) * u_veilHaze.w);
+    float gone = u_veilPath.w * u_veilSeconds;
+    float sway = (VeilNoise(vec3(across * 0.05, on * 0.07 - 0.07 * gone, 1.0)) - 0.5) * min(past * 0.30, 2.6);
+    float combed = across + sway;
+    float tongue = smoothstep(0.22, 0.80, VeilNoise(vec3(combed * u_veilFolds.x, (on - 0.8 * gone) * 0.05, 0.025 * gone)));
+    float reach = u_veilShape.x * (0.42 + 0.75 * tongue) * (0.30 + 0.70 * gust);
+    float share = clamp(past / reach, 0.0, 1.0);
+    float fold = smoothstep(0.15, 0.85, VeilNoise(vec3(combed * u_veilFolds.y + 5.0, (on - 1.15 * gone) * 0.17, 0.03 * gone + 2.0)));
+    float swell = mix(0.45, 1.0, smoothstep(0.0, 0.55, share)) * sqrt(max(1.0 - share * share * share, 0.0));
+    float middle = 0.10 + u_veilPath.x * past - u_veilPath.y * past * past +
+                   u_veilPath.z * (VeilNoise(vec3(across * 0.09, (on - 0.9 * gone) * 0.15, 4.0)) - 0.5) * min(past * 0.28, 1.5) +
+                   min(on, 0.0) * 0.10;
+    float thick = u_veilShape.y * swell * (0.45 + 0.75 * fold) * (0.30 + 0.70 * gust) * smoothstep(-2.8, 0.3, on);
+    height = clamp((over - middle) / max(thick, 0.05), -1.0, 1.0);
+    outside = abs(over - middle) - thick;
+    float edge = u_veilShape.w * (0.5 + share) * max(thick, 0.12);
+    return smoothstep(0.5 * edge, -edge, outside) * (1.0 - smoothstep(0.45, 1.0, share)) *
+           mix(1.0, 0.36, smoothstep(0.0, 0.8, share)) * smoothstep(0.02, 0.35, gust) * smoothstep(0.02, 0.10, thick);
 }
 
 void main()
@@ -211,8 +202,8 @@ void main()
     start.yz -= vec2(spanOn, span.y) * start.x;
     each.yz -= vec2(spanOn, span.y) * each.x;
     float size = max(vSizes.x, vSizes.y);
-    vec3 least = vec3(0.0, size * u_veilBox.x, size * u_veilBox.z);
-    vec3 most = vec3(1.0, size * u_veilBox.y, size * u_veilBox.w);
+    vec3 least = vec3(-kOverlap, size * u_veilBox.x, size * u_veilBox.z);
+    vec3 most = vec3(1.0 + kOverlap, size * u_veilBox.y, size * u_veilBox.w);
     vec3 over = 1.0 / mix(each, vec3(1.0e-6), lessThan(abs(each), vec3(1.0e-6)));
     vec3 one = (least - start) * over;
     vec3 other = (most - start) * over;
@@ -232,42 +223,52 @@ void main()
     {
         discard;
     }
-    // Where a pixel is wider than a thread, the threads are their mean.
+    // As few steps as its thickness is pixels: one far off is a line.
     float pixel = max(u_pixelMetres * enters / size, 1.0e-4);
-    float seen = clamp(1.2 / (u_veilThreads.x * pixel) - 0.6, 0.0, 1.0);
-    // And as few steps as its thickness is pixels: one far off is a line.
-    float steps = u_veilThreads.w * clamp(0.2 * u_veilCurtain.y / pixel, 0.3, 1.0);
+    float steps = u_veilFolds.z * clamp(0.25 * u_veilShape.y / pixel, 0.5, 1.0);
     float shortest = (leaves - enters) / steps;
     float spread = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     float toward = dot(ray, u_sunDirection);
-    float glow = 0.75 + u_veilPath.w * pow(max(toward, 0.0), 5.0);
+    float glow = 1.0 + u_veilFolds.w * pow(max(toward, 0.0), 4.0);
     vec3 sum = vec3(0.0);
     float through = 1.0;
     float sunlit = 0.0;
     float metres = 0.0;
-    float at = enters + spread * shortest;
+    float at = enters;
     float acrossFrom = dot(vFrom.xyz, side);
-    for (int taken = 0; taken < 96 && at < leaves; ++taken)
+    for (int taken = 0; taken < 128 && at < leaves; ++taken)
     {
-        vec3 place = start + each * at;
-        float mine = mix(vSizes.x, vSizes.y, place.x);
-        float apart = 9.0;
-        vec2 sand = VeilAt((acrossFrom + place.x * width) / mine, place.y / mine, place.z / mine, seen, apart) *
-                    mix(vFrom.w, vTo.w, clamp(place.x, 0.0, 1.0));
-        float onward = max(shortest, mine * clamp(0.09 + 0.22 * max(apart - 1.5, 0.0) * u_veilCurtain.y * 9.0, 0.09, 1.2));
+        // Read somewhere in the step and not at its beginning, every pixel at
+        // its own place, and the whole of the step counted: what one box left
+        // out at its edge was a line between it and the next.
+        float read = min(at + spread * shortest, leaves);
+        vec3 place = start + each * read;
+        float within = clamp(place.x, 0.0, 1.0);
+        float mine = mix(vSizes.x, vSizes.y, within);
+        float ownShare = clamp((place.x + kOverlap) / (2.0 * kOverlap), 0.0, 1.0) *
+                         clamp((1.0 + kOverlap - place.x) / (2.0 * kOverlap), 0.0, 1.0);
+        float height = 0.0;
+        float outside = 9.0;
+        float sand = u_veilShape.z * ownShare * VeilAt((acrossFrom + place.x * width) / mine, place.y / mine, place.z / mine,
+                                            mix(vFrom.w, vTo.w, within), height, outside);
+        if (u_nearMetres > 0.0)
+        {
+            sand *= smoothstep(0.33 * u_nearMetres, u_nearMetres, read);
+        }
+        float onward = max(shortest, mine * clamp(0.14 + 0.5 * max(outside, 0.0), 0.14, 1.5));
         onward = min(onward, leaves - at + 0.001);
-        float thickness = (sand.x + sand.y) * onward / mine;
+        float thickness = sand * onward / mine;
         if (thickness > 0.0005)
         {
-            vec3 world = u_cameraPosition + ray * at;
+            vec3 world = u_cameraPosition + ray * read;
             float lit = TerrainSunVisibility(world) * vCloudLight;
-            vec3 color = mix(u_veilColor, u_veilHazeColor, sand.y / (sand.x + sand.y));
+            vec3 color = mix(u_veilUnderColor, u_veilColor, smoothstep(-0.9, 0.7, height));
             vec3 light = u_sunLight * (0.62 * glow * lit) +
                          0.5 * (u_fillLight + u_groundLight + vCloudLight * u_groundSunLight) * u_fillShade;
             float taking = 1.0 - exp(-thickness);
             sum += through * taking * color * light;
             sunlit += through * taking * lit;
-            metres += through * taking * at;
+            metres += through * taking * read;
             through *= 1.0 - taking;
             if (through < 0.03)
             {
@@ -309,8 +310,8 @@ void main()
 }
 )GLSL";
 
-    // The noise the threads are made of: a value at every point, smooth
-    // between them, the same every run.
+    // The noise its folds are made of: a value at every point, smooth between
+    // them, the same every run.
     GLuint MakeVeilNoise()
     {
         std::vector<float> points(static_cast<std::size_t>(kNoisePoints * kNoisePoints * kNoisePoints));
@@ -381,14 +382,13 @@ void main()
     // over it.
     glm::vec4 VeilBoxOf(const VeilLook& look)
     {
-        const float past = std::max(3.2f * look.reachMetres, 2.4f * look.hazeReachMetres);
-        const float falls = 2.8f * look.reachMetres;
-        const float under = look.rise * falls - look.fall * falls * falls - 1.6f * (look.thickMetres + look.spread * falls);
-        const float top = 0.7f * past;
-        const float over = look.hazeThickMetres + look.hazeRise * top - look.hazeFall * top * top +
-                           1.7f * (look.hazeThickMetres + look.hazeSpread * top);
-        return glm::vec4(-0.85f * look.reachMetres, past, std::min(under, -0.3f * look.reachMetres),
-                         std::max(over, 0.3f * look.reachMetres));
+        // The longest tongue, and its path's highest and lowest on the way.
+        const float past = 1.17f * look.reachMetres;
+        const float round = 1.2f * look.thickMetres * (1.0f + look.softness) + 0.75f * look.waveMetres;
+        const float top = (look.fall > 0.0f) ? std::clamp(0.5f * look.rise / look.fall, 0.0f, past) : past;
+        const float highest = std::max(look.rise * top - look.fall * top * top, 0.0f);
+        const float lowest = std::min(look.rise * past - look.fall * past * past, 0.0f);
+        return glm::vec4(-2.8f, past, lowest - round, highest + round + 0.1f);
     }
 }
 
@@ -558,15 +558,14 @@ void SceneRenderer::DrawVeils(int targetWidth, int targetHeight, const PuffLight
         }
         glUniform3fv(at("u_way"), 1, glm::value_ptr(system.particles->veilWay));
         glUniform4fv(at("u_veilBox"), 1, glm::value_ptr(box));
-        glUniform4f(at("u_veilCurtain"), look.reachMetres, look.thickMetres, look.spread, look.density);
-        glUniform4f(at("u_veilPath"), look.rise, look.fall, look.speed, system.sunGlow);
-        glUniform4f(at("u_veilHaze"), look.hazeReachMetres, look.hazeThickMetres, look.hazeSpread, look.hazeDensity);
-        glUniform2f(at("u_veilHazePath"), look.hazeRise, look.hazeFall);
-        glUniform4f(at("u_veilThreads"), 1.0f / look.threadMetres, 1.0f / look.threadLongMetres, look.threads, look.steps);
+        glUniform4f(at("u_veilShape"), look.reachMetres, look.thickMetres, look.density, look.softness);
+        glUniform4f(at("u_veilPath"), look.rise, look.fall, look.waveMetres, look.speed);
+        glUniform4f(at("u_veilFolds"), 1.0f / look.tongueMetres, 1.0f / look.foldMetres, look.steps, system.sunGlow);
         glUniform3fv(at("u_veilColor"), 1, glm::value_ptr(LightOf(look.color)));
-        glUniform3fv(at("u_veilHazeColor"), 1, glm::value_ptr(LightOf(look.hazeColor)));
+        glUniform3fv(at("u_veilUnderColor"), 1, glm::value_ptr(LightOf(look.underColor)));
         glUniform1f(at("u_veilSeconds"), system.particles->veilSeconds);
         glUniform1f(at("u_ofGround"), system.ofGround ? 1.0f : 0.0f);
+        glUniform1f(at("u_nearMetres"), system.nearMetres);
         glBindBuffer(GL_ARRAY_BUFFER, veilBuffer);
         glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(upload.size() * sizeof(float)), upload.data(), GL_STREAM_DRAW);
         glBindBuffer(GL_ARRAY_BUFFER, 0);

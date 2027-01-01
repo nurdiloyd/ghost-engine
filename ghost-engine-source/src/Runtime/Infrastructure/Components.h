@@ -400,7 +400,8 @@ struct ParticleSystemComponent {
     float dustShade = 0.0f;
     // Within this many metres of the camera a puff fades away (E121), gone at
     // a third of it, so a cloud the camera flies through does not close the
-    // picture; 0, only within its own radius.
+    // picture; 0, only within its own radius. A veil fades the same, and not at
+    // all at 0.
     float nearMetres = 0.0f;
     // A puff system's picture (graphics-quality.md M5): a project's image
     // drawn over each puff's square in place of the round soft dot, its

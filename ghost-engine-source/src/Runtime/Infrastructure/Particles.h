@@ -33,8 +33,8 @@ enum class ParticleMode
     // are bits of the ground, lit as a surface is and not as dust (E56).
     Puff,
     // A veil of sand blown off a crest, which no number of puffs is from every
-    // side: a volume along the crest's own line, marched a ray at a time, its
-    // threads drawn out down the wind and carried by it (VeilLook). The game
+    // side: a volume along the crest's own line, marched a ray at a time, one
+    // soft cloth with its far end in tongues down the wind (VeilLook). The game
     // says where the crest runs and how hard each place of it smokes
     // (VeilStretch).
     Veil
@@ -253,39 +253,36 @@ struct ParticleThrow
 };
 
 // How a veil of sand looks (ParticleMode::Veil): numbers a scene holds and the
-// Inspector sets, each a line of VeilLookFields.cpp. Two things come off a
-// crest. The curtain is the sand itself: thin and dense, it leaves the brink
-// level, rises a little and falls over the slip face, in threads. The haze is
-// the finest of it, which stays up and goes on.
+// Inspector sets, each a line of VeilLookFields.cpp. It is one soft cloth off
+// the whole crest and not a smoke: thin where it leaves the brink, it swells
+// as it goes, in broad folds, and its far end is rounded tongues combed the one
+// way the wind goes, which thin out to nothing. Pale above and deeper under, so
+// it is a shape against the sky and against the sand.
 struct VeilLook
 {
-    glm::vec3 color = glm::vec3(0.90f, 0.66f, 0.40f);
-    glm::vec3 hazeColor = glm::vec3(0.95f, 0.76f, 0.55f);
-    // How much of what is behind it a metre of each takes.
-    float density = 1.15f;
-    float hazeDensity = 0.10f;
-    // How fast it goes down the wind, in metres a second.
-    float speed = 6.5f;
-    // How far past the brink each is down to a third, and how thick it is there
-    // and how much thicker each metre on.
-    float reachMetres = 4.2f;
-    float hazeReachMetres = 8.5f;
-    float thickMetres = 0.11f;
-    float spread = 0.085f;
-    float hazeThickMetres = 0.22f;
-    float hazeSpread = 0.17f;
-    // The way each goes: up so much a metre at the brink, and down by this
-    // times the metres squared.
-    float rise = 0.10f;
-    float fall = 0.020f;
-    float hazeRise = 0.13f;
-    float hazeFall = 0.0035f;
-    // Its threads: how wide and how long, and how much of it is in them.
-    float threadMetres = 0.43f;
-    float threadLongMetres = 4.2f;
-    float threads = 1.0f;
-    // The most steps a ray takes through one stretch of it.
-    float steps = 40.0f;
+    glm::vec3 color = glm::vec3(1.0f, 0.84f, 0.60f);
+    glm::vec3 underColor = glm::vec3(0.90f, 0.56f, 0.27f);
+    // How much of what is behind it a metre of it takes, and how soft its
+    // outside is, as a share of its thickness.
+    float density = 4.0f;
+    float softness = 0.9f;
+    // How fast its folds go down the wind, in metres a second.
+    float speed = 4.0f;
+    // How far past the brink the longest tongue goes, and how thick it is at
+    // its thickest, its middle to its outside.
+    float reachMetres = 12.0f;
+    float thickMetres = 0.5f;
+    // The way it goes: up so much a metre at the brink, and down by this times
+    // the metres squared; and how far it waves up and down on it.
+    float rise = 0.13f;
+    float fall = 0.0125f;
+    float waveMetres = 1.1f;
+    // How wide a tongue is, and a fold.
+    float tongueMetres = 4.2f;
+    float foldMetres = 1.5f;
+    // The most steps a ray takes through one stretch of it: what it takes where
+    // it goes along inside the cloth, few where it goes by it.
+    float steps = 80.0f;
 };
 
 // A stretch of a crest a veil comes off, between two points on its brink, each
@@ -311,7 +308,7 @@ struct ParticleSet
     std::vector<MeshParticle> meshes;
     std::vector<PuffParticle> puffs;
     // A veil's: its stretches, the way the wind blows it, level and of length
-    // 1, and the seconds its threads have gone on for, which the game counts,
+    // 1, and the seconds it has gone on for, which the game counts,
     // so a held game holds them.
     std::vector<VeilStretch> veils;
     glm::vec3 veilWay = glm::vec3(0.0f, 0.0f, 1.0f);

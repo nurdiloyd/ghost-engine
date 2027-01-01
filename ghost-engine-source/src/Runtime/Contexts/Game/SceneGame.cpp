@@ -1706,6 +1706,7 @@ bool SceneGame::ReadComponents(const std::string& name, std::vector<ObjectCompon
         {
             component.fields.push_back(NumberField("drawDistance", particleSystem.meshRenderer.drawDistance));
             component.fields.push_back(NumberField("sunGlow", particleSystem.sunGlow));
+            component.fields.push_back(NumberField("nearMetres", particleSystem.nearMetres));
             component.fields.push_back(ToggleField("ofGround", particleSystem.ofGround));
             AppendVeilLookFields(particleSystem.veil, component.fields);
         }
