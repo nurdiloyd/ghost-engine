@@ -518,6 +518,7 @@ private:
         GLint rippleWind = -1;
         GLint slopeLight = -1;
         GLint shadeSlopeLight = -1;
+        GLint diffuseRoughness = -1;
         GLint sheen = -1;
         GLint sheenRoughness = -1;
         GLint glitter = -1;

@@ -130,6 +130,11 @@ struct GroundLayerLook
     //   0, as `slopeLight` (the default). A soft picture's sunlit faces with a
     //   slip face's own shade: `slopeLight` under 1 and this 1, so a brink
     //   reads as a line between light and shade.
+    // - `diffuseRoughness`: how rough its matte light is, 0 to 1, as Oren and
+    //   Nayar's: brighter with the sun behind the eye and darker looking toward
+    //   it, as sand is, by this share of the sun's light at most either way;
+    //   the same as without it seen from straight above. 0 looks the same from
+    //   every side (Lambert's).
     // - `sheen`: the sun's highlight off the layer, strongest looking toward
     //   it across the ground: `sheen` times a dielectric's at `sheenRoughness`
     //   (0 to 1), its Fresnel rising whole toward a glancing angle.
@@ -142,6 +147,7 @@ struct GroundLayerLook
     //   would only flicker; none in a shadow.
     float slopeLight = 1.0f;
     float shadeSlopeLight = -1.0f;
+    float diffuseRoughness = 0.0f;
     float sheen = 0.0f;
     float sheenRoughness = 0.3f;
     float glitter = 0.0f;

@@ -1027,6 +1027,8 @@ uniform vec2 u_groundLayerRippleWind;
 // glints, the spread and the glinting share as cosines of their angles.
 uniform float u_groundLayerSlopeLight;
 uniform float u_groundLayerShadeSlopeLight;
+// How rough its matte light is, 0 to 1 (GroundLayerRoughLight).
+uniform float u_groundLayerDiffuseRoughness;
 uniform float u_groundLayerSheen;
 uniform float u_groundLayerSheenRoughness;
 uniform float u_groundLayerGlitter;
@@ -2918,6 +2920,25 @@ float GroundLayerSunShare(vec3 normal)
     float turn = dot(normal.xz, u_sunDirection.xz);
     float counted = (turn >= 0.0) ? u_groundLayerSlopeLight : u_groundLayerShadeSlopeLight;
     return clamp(level + counted * turn, 0.0, 1.0);
+}
+
+// How many times the sun's light a rough matte layer gives back toward the eye,
+// against Lambert's, which looks the same from every side: Oren and Nayar's, as
+// Fujii wrote it. Its grains shade one another, so with the sun behind the eye
+// the lit side of each is seen and the ground is brighter, and looking toward
+// the sun their shaded sides are, and it is darker. From straight above it is
+// 1, so what is at the player's feet keeps the light it was tuned by.
+// Two things of theirs are left out. The light one grain takes from another is
+// not taken from the whole, so the layer stays as bright as it was on the
+// whole. And the bright side is not divided by the greater of the two cosines:
+// sunlit sand is near the top of the screen already, and a slope that looks at
+// the sun burnt out and was flatter. So it is within the roughness either way.
+// By the ground's own shape, so its ripples and grains keep the contrast they
+// have.
+float GroundLayerRoughLight(vec3 normal, vec3 viewDirection)
+{
+    float turn = dot(viewDirection, u_sunDirection) - dot(normal, viewDirection) * dot(normal, u_sunDirection);
+    return 1.0 + u_groundLayerDiffuseRoughness * turn;
 }
 
 // The layer's sheen, per unit of the sun's light (E34): a highlight as
@@ -4897,6 +4918,10 @@ void main()
     // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
     R"GLSL(    float facingSun = max(dot(normal, u_sunDirection), 0.0);
     float diffuse = facingSun;
+    // How much of it a rough layer gives back this way. Kept apart from the
+    // share itself, which says where the light ends, its edge's colour and the
+    // layer's shade with it: those do not move as the eye does.
+    float groundRoughLight = 1.0;
     // Where a ground layer lies, its own share of the sun (E34): the turn of
     // the ground's shape counted as the layer says, level ground as lit as
     // before, and its ripples' and marks' slopes added whole, so they keep
@@ -4934,6 +4959,10 @@ void main()
             layerShare = clamp(layerShare, (1.0 - lipLoses) * unlippedShare, mix(1.3, lipTakes, fineShare) * unlippedShare);
         }
         diffuse = mix(diffuse, layerShare, groundWhole);
+        if (u_groundLayerDiffuseRoughness > 0.0)
+        {
+            groundRoughLight = mix(1.0, GroundLayerRoughLight(groundShapeNormal, viewDirection), groundWhole);
+        }
     }
     // A face turned away from the sun gets none of it anyway, so only the faces
     // it reaches pay for the lookup. The shadow takes away the sun, never the
@@ -5050,7 +5079,7 @@ void main()
     {
         sunColor = u_sunColor * mix(u_sunEdgeColor, vec3(1.0), smoothstep(0.0, u_sunEdgeWidth, diffuse * visibility));
     }
-    vec3 light = fill + kSunStrength * diffuse * visibility * u_sunIntensity * sunColor;
+    vec3 light = fill + kSunStrength * diffuse * groundRoughLight * visibility * u_sunIntensity * sunColor;
     // Cel (E28): the sun's lit share stepped softly at an edge, so light and
     // shade are bands, as a toon's are, mixed in by its amount. The lit band
     // is as bright as level ground is lit, which is what the camera meters,
@@ -8120,6 +8149,7 @@ void SceneRenderer::EnsureResources()
     groundLayerLocations.rippleWind = glGetUniformLocation(shaderProgram, "u_groundLayerRippleWind");
     groundLayerLocations.slopeLight = glGetUniformLocation(shaderProgram, "u_groundLayerSlopeLight");
     groundLayerLocations.shadeSlopeLight = glGetUniformLocation(shaderProgram, "u_groundLayerShadeSlopeLight");
+    groundLayerLocations.diffuseRoughness = glGetUniformLocation(shaderProgram, "u_groundLayerDiffuseRoughness");
     groundLayerLocations.sheen = glGetUniformLocation(shaderProgram, "u_groundLayerSheen");
     groundLayerLocations.sheenRoughness = glGetUniformLocation(shaderProgram, "u_groundLayerSheenRoughness");
     groundLayerLocations.glitter = glGetUniformLocation(shaderProgram, "u_groundLayerGlitter");
@@ -13119,6 +13149,7 @@ bool SceneRenderer::UseGroundLayer(const GroundLayer& layer)
     // E39: a face's turn from the sun counted as the turn toward it unless the
     // layer says otherwise.
     glUniform1f(groundLayerLocations.shadeSlopeLight, spec.shadeSlopeLight < 0.0f ? spec.slopeLight : spec.shadeSlopeLight);
+    glUniform1f(groundLayerLocations.diffuseRoughness, spec.diffuseRoughness);
     glUniform1f(groundLayerLocations.sheen, spec.sheen);
     glUniform1f(groundLayerLocations.sheenRoughness, spec.sheenRoughness);
     glUniform1f(groundLayerLocations.glitter, detail * spec.glitter);
