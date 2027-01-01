@@ -433,6 +433,9 @@ struct ParticleSystemComponent {
     // orange sand is grey. Steam, smoke and rain are not. A solid puff that is
     // not flat is a bit of the layer already.
     bool ofGround = false;
+    // How a veil looks (ParticleMode::Veil); its sunGlow, drawDistance and
+    // ofGround are the system's own, as a puff's are.
+    VeilLook veil;
     // How its puffs are born, move and fade where the engine moves them
     // (sands-engine.md E116); none, the game writes them every frame. A puff
     // system in the world's space only.

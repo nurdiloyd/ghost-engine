@@ -5,6 +5,7 @@
 #include "Contexts/Game/GameHost.h"
 #include "Contexts/Game/GroundLayerLookFields.h"
 #include "Contexts/Game/ParticleMotionFields.h"
+#include "Contexts/Game/VeilLookFields.h"
 #include "Contexts/Game/Heightfield.h"
 #include "Contexts/Game/SceneParser.h"
 #include "Contexts/Game/ScenePicking.h"
@@ -203,6 +204,40 @@ namespace
             field.most = motionField.most;
             outFields.push_back(field);
         }
+    }
+
+    // A veil's rows, as a motion's.
+    void AppendVeilLookFields(const VeilLook& look, std::vector<ComponentField>& outFields)
+    {
+        for (const VeilLookField& lookField : VeilLookFields::All())
+        {
+            ComponentField field = (lookField.number != nullptr)
+                                       ? NumberField(lookField.name, look.*(lookField.number))
+                                       : ColorField(lookField.name, GroundLayerColorText(look.*(lookField.color)));
+            field.group = lookField.group;
+            field.least = lookField.least;
+            field.most = lookField.most;
+            outFields.push_back(field);
+        }
+    }
+
+    bool TakeVeilLookField(const ComponentField& field, VeilLook& look)
+    {
+        const VeilLookField* lookField = VeilLookFields::Find(field.name);
+        if (lookField == nullptr)
+        {
+            return false;
+        }
+        if (lookField->number != nullptr)
+        {
+            if (!std::isfinite(field.number))
+            {
+                return false;
+            }
+            look.*(lookField->number) = std::clamp(field.number, lookField->least, lookField->most);
+            return true;
+        }
+        return GroundLayerLookFields::ParseHex(field.text, look.*(lookField->color));
     }
 
     // A row onto a motion; false for one that is not its own or holds no value.
@@ -1651,7 +1686,7 @@ bool SceneGame::ReadComponents(const std::string& name, std::vector<ObjectCompon
         mode.name = "mode";
         mode.kind = ComponentField::Kind::Choice;
         mode.text = particleSystem.mode;
-        mode.choices = {"mesh", "puff"};
+        mode.choices = {"mesh", "puff", "veil"};
         component.fields.push_back(mode);
         ComponentField space;
         space.name = "space";
@@ -1667,7 +1702,14 @@ bool SceneGame::ReadComponents(const std::string& name, std::vector<ObjectCompon
         ParticleModeFromName(particleSystem.mode, drawn);
         count.text = std::to_string((particles != nullptr) ? ParticleCount(*particles, drawn) : 0);
         component.fields.push_back(count);
-        if (particleSystem.mode == "puff")
+        if (particleSystem.mode == "veil")
+        {
+            component.fields.push_back(NumberField("drawDistance", particleSystem.meshRenderer.drawDistance));
+            component.fields.push_back(NumberField("sunGlow", particleSystem.sunGlow));
+            component.fields.push_back(ToggleField("ofGround", particleSystem.ofGround));
+            AppendVeilLookFields(particleSystem.veil, component.fields);
+        }
+        else if (particleSystem.mode == "puff")
         {
             component.fields.push_back(NumberField("drawDistance", particleSystem.meshRenderer.drawDistance));
             component.fields.push_back(NumberField("softMetres", particleSystem.softMetres));
@@ -2076,6 +2118,10 @@ bool SceneGame::WriteComponent(const std::string& name, const ObjectComponent& c
             if (field.name == "mode" && ParticleModeFromName(field.text, mode))
             {
                 particleSystem.mode = field.text;
+            }
+            else if (particleSystem.mode == "veil" && VeilLookFields::Find(field.name) != nullptr)
+            {
+                TakeVeilLookField(field, particleSystem.veil);
             }
             else if (field.name == "space" && ParticleSpaceFromName(field.text, space))
             {

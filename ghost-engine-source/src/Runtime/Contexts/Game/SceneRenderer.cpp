@@ -10316,6 +10316,9 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         puffLight.hasAerialPerspective = hasAerialPerspective;
         puffLight.aerialSunDirection = Atmosphere::NormalizedSun(light.sunDirection);
         puffLight.aerialDistanceScale = aerialDistanceScale;
+        // The veils first: what hangs over a crest is farther than the dust a
+        // player raises, as a rule.
+        DrawVeils(targetWidth, targetHeight, puffLight);
         DrawPuffs(targetWidth, targetHeight, puffLight);
     }
     if (heldFrom < seeThrough.size())
@@ -15279,6 +15282,7 @@ SceneRenderer::~SceneRenderer()
     }
     cloudVolume.Release();
     ReleasePuffs();
+    ReleaseVeils();
     ReleasePost();
     ReleaseOutlines();
     ReleaseCameraFeeds();

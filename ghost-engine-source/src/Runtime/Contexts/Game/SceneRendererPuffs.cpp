@@ -863,6 +863,26 @@ bool SceneRenderer::EnsurePuffDepth(int targetWidth, int targetHeight)
     return true;
 }
 
+bool SceneRenderer::CopyPuffDepth(int targetWidth, int targetHeight)
+{
+    GLint drawFramebuffer = 0;
+    GLint readFramebuffer = 0;
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFramebuffer);
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFramebuffer);
+    if (!EnsurePuffDepth(targetWidth, targetHeight))
+    {
+        return false;
+    }
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(drawFramebuffer));
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, puffDepthFramebuffer);
+    GLbitfield copied = (puffDepthFormat == GL_DEPTH24_STENCIL8) ? (GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT)
+                                                                  : GL_DEPTH_BUFFER_BIT;
+    glBlitFramebuffer(0, 0, targetWidth, targetHeight, 0, 0, targetWidth, targetHeight, copied, GL_NEAREST);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(drawFramebuffer));
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(readFramebuffer));
+    return true;
+}
+
 // The puffs that take of the sun's light for what is behind them (E121), where
 // their systems' objects place them.
 void SceneRenderer::GatherDustCasters()
@@ -1012,21 +1032,10 @@ void SceneRenderer::DrawPuffs(int targetWidth, int targetHeight, const PuffLight
 
     // The depth the frame was drawn with, one sample a pixel, which each
     // puff fades against.
-    GLint drawFramebuffer = 0;
-    GLint readFramebuffer = 0;
-    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFramebuffer);
-    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFramebuffer);
-    if (!EnsurePuffDepth(targetWidth, targetHeight))
+    if (!CopyPuffDepth(targetWidth, targetHeight))
     {
         return;
     }
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(drawFramebuffer));
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, puffDepthFramebuffer);
-    GLbitfield copied = (puffDepthFormat == GL_DEPTH24_STENCIL8) ? (GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT)
-                                                                  : GL_DEPTH_BUFFER_BIT;
-    glBlitFramebuffer(0, 0, targetWidth, targetHeight, 0, 0, targetWidth, targetHeight, copied, GL_NEAREST);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(drawFramebuffer));
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(readFramebuffer));
 
     // In runs of at most kMostPuffImages pictures (E115), back to front as
     // sorted: each run a draw, its pictures bound to the units one after

@@ -1629,6 +1629,19 @@ private:
     static const char* CloudGlsl();
     bool EnsurePuffProgram();
     bool EnsurePuffDepth(int targetWidth, int targetHeight);
+    // The frame's depth into the puffs' own, which puffs and veils are faded
+    // and stopped by; false where the target's cannot be copied.
+    bool CopyPuffDepth(int targetWidth, int targetHeight);
+    // The veils of sand off crests (ParticleMode::Veil), in
+    // SceneRendererVeils.cpp: each stretch a box marched a ray at a time.
+    void DrawVeils(int targetWidth, int targetHeight, const PuffLight& light);
+    bool EnsureVeilProgram();
+    void ReleaseVeils();
+    GLuint veilProgram = 0;
+    bool hasVeilProgramFailed = false;
+    GLuint veilVertexArray = 0;
+    GLuint veilBuffer = 0;
+    GLuint veilNoise = 0;
     void ReleasePuffs();
     struct PuffLocations
     {

@@ -750,6 +750,7 @@ namespace
         particleSystem.litAcross = spec.litAcross;
         particleSystem.litSixWays = spec.litSixWays;
         particleSystem.ofGround = spec.ofGround;
+        particleSystem.veil = spec.veil;
         particleSystem.motion = spec.motion;
         return particleSystem;
     }
@@ -776,6 +777,7 @@ namespace
         spec.litAcross = particleSystem.litAcross;
         spec.litSixWays = particleSystem.litSixWays;
         spec.ofGround = particleSystem.ofGround;
+        spec.veil = particleSystem.veil;
         spec.motion = particleSystem.motion;
         return spec;
     }
@@ -1951,6 +1953,7 @@ void SceneService::ClearParticles(SceneObjectHandle handle)
     {
         set->meshes.clear();
         set->puffs.clear();
+        set->veils.clear();
         set->moved.clear();
         set->owed = 0.0f;
     }

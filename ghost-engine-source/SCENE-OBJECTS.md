@@ -646,7 +646,14 @@ reaches the eye from six ways, which the sun, the sky, the ground and each lamp
 light it by, and each puff may be `turn`ed; every puff is lit by the sky from
 above and the ground's bounce from below, in the scene's shade colour, E115;
 an `"ofGround"` one's are dust off the ground, in the hue of its GroundLayer's
-own shade out of the sun and of its night, as bright as they were),
+own shade out of the sun and of its night, as bright as they were) or `"veil"`
+(sand blown off a crest: a volume along the crest's line, marched a ray at a
+time, a curtain that leaves the brink and falls over the slip face and a haze
+that stays up, both in threads drawn out down the wind and carried by it; its
+look a `"veil": {...}` in the entry, VeilLookFields' names, with the system's
+`sunGlow` and `ofGround`; where the crest runs, and how hard each place of it
+smokes, the game writes every frame as the set's `veils`, `veilWay` and
+`veilSeconds`),
 a `"space"`, `"world"` or
 `"local"` (the object's, moving with it), and a `drawDistance`, saved; and its
 particles, a `ParticleSet` the game writes through
