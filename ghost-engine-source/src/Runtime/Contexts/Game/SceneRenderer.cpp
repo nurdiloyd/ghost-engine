@@ -10301,6 +10301,14 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         {
             puffLight.fillShade = glm::mix(glm::vec3(1.0f), style.shadeTint, style.shadeAmount);
         }
+        for (const GroundDraw& draw : groundDraws)
+        {
+            if (draw.layer != nullptr)
+            {
+                UseLayerLight(*draw.layer, puffLight);
+                break;
+            }
+        }
         puffLight.exposure = light.exposure;
         puffLight.toneMapping = toneMapping;
         puffLight.keepColor = keepColor;
@@ -13109,6 +13117,25 @@ void SceneRenderer::ReleaseGroundLayer(CachedGroundLayer& cached)
         glDeleteTextures(1, &cached.markArray);
         cached.markArray = 0;
     }
+}
+
+void SceneRenderer::UseLayerLight(const GroundLayer& layer, PuffLight& outLight)
+{
+    const GroundLayerSpec& spec = layer.Spec();
+    outLight.layerShadeTint = DecodeSrgb(spec.shadeColor) / glm::max(DecodeSrgb(spec.color), glm::vec3(1.0e-3f));
+    // Whole where the layer has a shade at all, and not by its amount: what is
+    // left of the ground is lit by the world round it (the sky's cube), red of
+    // an evening, which a puff does not read, and by the sky's fill alone that
+    // share of a grain was yellower than the sand it lies on. And of a dusk, as
+    // a game takes the shade away for the night, whole still under the night's
+    // share, which is laid over it.
+    const float day = 1.0f - layer.NightShare();
+    const float shadeShare = (spec.shadeAmount > 0.0f && day > 0.0f) ? std::min(layer.ShadeShare() / day, 1.0f) : 0.0f;
+    outLight.layerShade = glm::vec3(shadeShare, std::clamp(spec.shadeEdge, 0.0f, 1.0f),
+                                    std::clamp(spec.shadeSoftness, 0.005f, 2.0f));
+    const glm::vec3 night = DecodeSrgb(layer.NightColor());
+    const float luminance = std::max(glm::dot(night, glm::vec3(0.2126f, 0.7152f, 0.0722f)), 1.0e-4f);
+    outLight.layerNight = glm::vec4(night * (layer.NightBrightness() / luminance), layer.NightShare());
 }
 
 bool SceneRenderer::UseGroundLayer(const GroundLayer& layer)

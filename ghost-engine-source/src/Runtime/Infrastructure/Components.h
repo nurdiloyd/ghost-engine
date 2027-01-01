@@ -382,7 +382,9 @@ struct ParticleSystemComponent {
     // as it comes; a solid one as a face turned to the sun is, by the sun's
     // light whole and the fill's in the scene's shade colour (its light's
     // `shadeColor` and `shadeAmount`, E27) as a surface's share of it is, so
-    // in the shade it is the hue of the ground under it.
+    // in the shade it is the hue of the ground under it: under a ground layer
+    // (GroundLayer), one that is not `flat` is a bit of that layer, and has the
+    // layer's own shade and night.
     bool solid = false;
     // How far in front of a puff what is drawn may stand and the puff still
     // be seen through it (sands-engine.md E60), 0 none: a puff is hidden

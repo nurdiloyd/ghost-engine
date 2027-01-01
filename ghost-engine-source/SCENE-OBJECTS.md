@@ -628,7 +628,8 @@ light by `"glow"`, `"brightness"` times level ground's in the sun, and a
 `"flat"` one's lie flat instead of facing the camera, a streak along the ground
 under its line and a round one level, E55; a `"solid"` one's are bits of the
 ground and not dust in the air, lit by the sun's light whole and the fill's in
-the scene's shade colour, as a surface is, E56; a `"seenThroughMetres"` one's are
+the scene's shade colour, as a surface is, E56, and, when not `"flat"`, in a
+GroundLayer's own shade and night where one is drawn; a `"seenThroughMetres"` one's are
 drawn whole through what stands no farther in front of them than that, a mark on
 the ground a tool lying on it must not hide, E60; a `"dustShade"` one's (0 to
 0.98) take that much of the sun's light, through a whole puff's middle, from the
