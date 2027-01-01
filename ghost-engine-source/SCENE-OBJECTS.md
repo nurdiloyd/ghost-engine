@@ -649,7 +649,9 @@ an `"ofGround"` one's are dust off the ground, in the hue of its GroundLayer's
 own shade out of the sun and of its night, as bright as they were) or `"veil"`
 (sand blown off a crest: a volume along the crest's line, marched a ray at a
 time, one soft cloth that leaves the brink thin, swells in broad folds and ends
-in rounded tongues down the wind, paler above than under; its look a
+in rounded tongues down the wind, paler above than under; `peelMetres` before
+the brink it is a skin in strips that slides up over the ground, and `grain` of
+its thin edges are grains, each about three pixels wide; its look a
 `"veil": {...}` in the entry, VeilLookFields' names, with the system's
 `sunGlow`, `ofGround` and `nearMetres`; where the crest runs, and how hard each place of it
 blows, the game writes every frame as the set's `veils`, `veilWay` and

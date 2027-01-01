@@ -257,7 +257,8 @@ struct ParticleThrow
 // the whole crest and not a smoke: thin where it leaves the brink, it swells
 // as it goes, in broad folds, and its far end is rounded tongues combed the one
 // way the wind goes, which thin out to nothing. Pale above and deeper under, so
-// it is a shape against the sky and against the sand.
+// it is a shape against the sky and against the sand. It is seen to come off
+// the sand (peelMetres) and to be sand (grain).
 struct VeilLook
 {
     glm::vec3 color = glm::vec3(1.0f, 0.84f, 0.60f);
@@ -280,6 +281,15 @@ struct VeilLook
     // How wide a tongue is, and a fold.
     float tongueMetres = 4.2f;
     float foldMetres = 1.5f;
+    // How far before the brink it begins to come off the ground: a skin in
+    // fingers and strips, laid on the ground as it is drawn, that slides up over
+    // the sand and is one cloth by the brink. 0, it begins at the brink.
+    float peelMetres = 0.0f;
+    // How much of its edge is grains and not a soft fading, 0 to 1, each a few
+    // pixels wide and carried down the wind, and what colour they are: sand
+    // and not a cloud.
+    float grain = 0.0f;
+    glm::vec3 grainColor = glm::vec3(0.86f, 0.52f, 0.25f);
     // The most steps a ray takes through one stretch of it: what it takes where
     // it goes along inside the cloth, few where it goes by it.
     float steps = 80.0f;
@@ -297,6 +307,10 @@ struct VeilStretch
     float toStrength = 0.0f;
     float fromSize = 1.0f;
     float toSize = 1.0f;
+    // How the ground goes down before the brink, against the wind: so many
+    // metres lower for each metre back (x), and for each of them squared (y).
+    glm::vec2 fromBack = glm::vec2(0.0f);
+    glm::vec2 toBack = glm::vec2(0.0f);
 };
 
 // What a game writes into a system (SceneService::Particles): as many

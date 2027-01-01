@@ -22,7 +22,9 @@
 // brink that swells as it goes, its thickness in broad folds and its end in
 // tongues, all of them noise a few metres wide, smooth, drawn long down the
 // wind and carried by it. The noise is the world's and the clock's, so one
-// stretch goes into the next with no seam. Pale above and deeper under, it is
+// stretch goes into the next with no seam. Before the brink it is a skin on the
+// ground (SkinAt), where the ray ends, and its thin edges are grains (GrainsAt)
+// and not a fading, or it is a cloud. Pale above and deeper under, it is
 // lit as dust is: by the sun where a dune's shadow is not on it, by the sky and
 // the ground, in the ground layer's own shade and night.
 namespace
@@ -31,7 +33,7 @@ namespace
     constexpr int kVeilCloudUnit = 3;
     constexpr int kVeilTerrainShadowUnit = 4;
     constexpr int kVeilNoiseUnit = 12;
-    constexpr int kVeilFloats = 12;
+    constexpr int kVeilFloats = 16;
     // The noise: so many points a side before it comes round again, four texels
     // to each, or a fold metres wide would be seen to be made of straight ones.
     constexpr int kNoisePoints = 16;
@@ -41,6 +43,7 @@ namespace
 layout(location = 0) in vec4 a_from;
 layout(location = 1) in vec4 a_to;
 layout(location = 2) in vec4 a_sizes;
+layout(location = 3) in vec4 a_backs;
 uniform mat4 u_viewProjection;
 uniform vec3 u_sunDirection;
 uniform float u_cloudShadow;
@@ -48,10 +51,13 @@ uniform vec3 u_way;
 // How far before the brink and past it a veil goes, and how far under and over
 // it, in metres at a size of 1.
 uniform vec4 u_veilBox;
+uniform float u_veilPeel;
 out vec3 vWorldPosition;
 flat out vec4 vFrom;
 flat out vec4 vTo;
 flat out vec2 vSizes;
+flat out vec4 vBacks;
+flat out float vLowest;
 flat out float vCloudLight;
 const float kOverlap = 0.3;
 
@@ -64,7 +70,11 @@ void main()
     // A little over the next stretch at either end, which it is mixed into.
     float share = ((corner & 1) != 0) ? 1.0 + kOverlap : -kOverlap;
     float along = size * (((corner & 2) != 0) ? u_veilBox.y : u_veilBox.x);
-    float over = size * (((corner & 4) != 0) ? u_veilBox.w : u_veilBox.z);
+    // As low as the ground it comes off is.
+    float back = u_veilPeel * size;
+    vLowest = min(size * u_veilBox.z, -0.4 - max(dot(a_backs.xy, vec2(back, back * back)), dot(a_backs.zw, vec2(back, back * back))));
+    vBacks = a_backs;
+    float over = ((corner & 4) != 0) ? size * u_veilBox.w : vLowest;
     vec3 world = mix(a_from.xyz, a_to.xyz, share) + u_way * along + vec3(0.0, over, 0.0);
     vWorldPosition = world;
     vFrom = a_from;
@@ -93,6 +103,8 @@ in vec3 vWorldPosition;
 flat in vec4 vFrom;
 flat in vec4 vTo;
 flat in vec2 vSizes;
+flat in vec4 vBacks;
+flat in float vLowest;
 flat in float vCloudLight;
 uniform vec3 u_cameraPosition;
 uniform vec3 u_cameraForward;
@@ -136,6 +148,16 @@ uniform vec4 u_veilFolds;
 uniform vec3 u_veilColor;
 uniform vec3 u_veilUnderColor;
 uniform float u_veilSeconds;
+// How far before the brink it comes off the ground; and its grains: how much
+// of its edge, and their colour.
+uniform float u_veilPeel;
+uniform float u_veilGrain;
+// A pixel's way from the camera, a metre along its forward: the camera's right
+// and up, and how far along each by the pixel's place.
+uniform vec3 u_cameraRight;
+uniform vec3 u_cameraUp;
+uniform vec4 u_pixelWay;
+uniform vec3 u_veilGrainColor;
 uniform sampler3D u_veilNoise;
 layout(location = 0) out vec4 FragColor;
 layout(location = 1) out vec4 FragDisplay;
@@ -160,12 +182,14 @@ float VeilNoise(vec3 place)
 
 // How much sand there is at a place, a metre of it. `across` is along the
 // crest, `on` past the brink down the wind and `over` above it, all over the
-// veil's size, and `gust` how hard it blows there: a harder one's tongues are
-// longer. Answers how high in the cloth the place is, -1 its underside and 1
-// its top, and how far outside it, in metres.
-float VeilAt(float across, float on, float over, float gust, out float height, out float outside)
+// veil's size, `gust` how hard it blows there: a harder one's tongues are
+// longer; and `back` how the ground goes down before the brink. Answers how
+// high in the cloth the place is, -1 its underside and 1 its top, and how far
+// outside it, in metres.
+float VeilAt(float across, float on, float over, float gust, vec2 back, out float height, out float outside)
 {
     float past = max(on, 0.0);
+    float before = max(-on, 0.0);
     float gone = u_veilPath.w * u_veilSeconds;
     float sway = (VeilNoise(vec3(across * 0.05, on * 0.07 - 0.07 * gone, 1.0)) - 0.5) * min(past * 0.30, 2.6);
     float combed = across + sway;
@@ -173,16 +197,54 @@ float VeilAt(float across, float on, float over, float gust, out float height, o
     float reach = u_veilShape.x * (0.42 + 0.75 * tongue) * (0.30 + 0.70 * gust);
     float share = clamp(past / reach, 0.0, 1.0);
     float fold = smoothstep(0.15, 0.85, VeilNoise(vec3(combed * u_veilFolds.y + 5.0, (on - 1.15 * gone) * 0.17, 0.03 * gone + 2.0)));
-    float swell = mix(0.45, 1.0, smoothstep(0.0, 0.55, share)) * sqrt(max(1.0 - share * share * share, 0.0));
-    float middle = 0.10 + u_veilPath.x * past - u_veilPath.y * past * past +
-                   u_veilPath.z * (VeilNoise(vec3(across * 0.09, (on - 0.9 * gone) * 0.15, 4.0)) - 0.5) * min(past * 0.28, 1.5) +
-                   min(on, 0.0) * 0.10;
-    float thick = u_veilShape.y * swell * (0.45 + 0.75 * fold) * (0.30 + 0.70 * gust) * smoothstep(-2.8, 0.3, on);
+    // It begins a little before the brink, low over the skin that is on the
+    // ground there (SkinAt).
+    float loose = (u_veilPeel > 0.0) ? clamp(1.0 - before / 1.6, 0.0, 1.0) : smoothstep(-0.6, 0.0, on);
+    float skin = smoothstep(0.0, 0.8, loose);
+    float swell = mix(0.45, 1.0, smoothstep(0.0, 0.55, share)) * sqrt(max(1.0 - share * share * share, 0.0)) * mix(0.25, 1.0, loose);
+    float thick = u_veilShape.y * swell * (0.45 + 0.75 * fold) * (0.30 + 0.70 * gust);
+    // It lies on the ground to the brink and lifts off it there little by
+    // little, as a sheet does that is drawn up by its far end.
+    float middle = -(back.x * before + back.y * before * before) + 0.6 * min(thick, 0.3) +
+                   u_veilPath.x * past * past / (past + 1.4) - u_veilPath.y * past * past +
+                   u_veilPath.z * (VeilNoise(vec3(across * 0.09, (on - 0.9 * gone) * 0.15, 4.0)) - 0.5) * min(past * 0.28, 1.5);
     height = clamp((over - middle) / max(thick, 0.05), -1.0, 1.0);
     outside = abs(over - middle) - thick;
-    float edge = u_veilShape.w * (0.5 + share) * max(thick, 0.12);
+    float edge = u_veilShape.w * (0.5 + share) * max(thick, mix(0.05, 0.12, loose));
     return smoothstep(0.5 * edge, -edge, outside) * (1.0 - smoothstep(0.45, 1.0, share)) *
-           mix(1.0, 0.36, smoothstep(0.0, 0.8, share)) * smoothstep(0.02, 0.35, gust) * smoothstep(0.02, 0.10, thick);
+           mix(1.0, 0.36, smoothstep(0.0, 0.8, share)) * smoothstep(0.02, 0.35, gust) * skin;
+}
+
+// How much of the ground before the brink is under the sand that slides up over
+// it: begun sooner here and later there, in round-tipped fingers and strips that
+// run up to the brink and are one cloth by there. What is loose comes off the
+// sand so, and it is laid on the ground as it is drawn, whatever its ripples do.
+float SkinAt(float across, float on, float gust)
+{
+    float before = max(-on, 0.0);
+    float gone = u_veilPath.w * u_veilSeconds;
+    float lead = u_veilPeel * (0.25 + 0.75 * smoothstep(0.15, 0.85, VeilNoise(vec3(across * 0.85, 0.10 * gone, 7.0)))) * (0.40 + 0.60 * gust);
+    float loose = clamp(1.0 - before / max(lead, 0.01), 0.0, 1.0);
+    float strip = smoothstep(0.28, 0.62, VeilNoise(vec3(across * 1.5 + 3.0, (on - 1.15 * gone) * 0.30, 0.04 * gone + 9.0)));
+    // Combed by the wind, and thin where it begins.
+    float combed = smoothstep(0.25, 0.75, VeilNoise(vec3(across * 5.5, (on - 1.3 * gone) * 0.45, 11.0)));
+    return smoothstep(0.0, 0.5, loose) * mix(strip, 1.0, smoothstep(0.55, 1.0, loose)) * smoothstep(0.02, 0.35, gust) *
+           mix(mix(0.42, 0.85, loose), 1.0, combed) * mix(0.7, 1.0, loose) *
+           (1.0 - smoothstep(0.1, 0.6, on));
+}
+
+// Grains in a place of the air the wind carries on: one in most of its cells of
+// `cell` metres, seen where its own number is under `share`.
+float GrainsAt(vec3 place, float cell, float share)
+{
+    vec3 at = place / cell;
+    vec3 whole = floor(at);
+    vec3 mixed = fract(whole * vec3(0.1031, 0.1030, 0.0973));
+    mixed += dot(mixed, mixed.yxz + 33.33);
+    vec3 chance = fract((mixed.xxy + mixed.yxx) * mixed.zyx);
+    float wide = 0.20 + 0.16 * chance.y;
+    float away = length(at - whole - mix(vec3(0.34), vec3(0.66), chance));
+    return step(chance.x, share) * (1.0 - smoothstep(0.65 * wide, 1.25 * wide, away));
 }
 
 void main()
@@ -202,7 +264,7 @@ void main()
     start.yz -= vec2(spanOn, span.y) * start.x;
     each.yz -= vec2(spanOn, span.y) * each.x;
     float size = max(vSizes.x, vSizes.y);
-    vec3 least = vec3(-kOverlap, size * u_veilBox.x, size * u_veilBox.z);
+    vec3 least = vec3(-kOverlap, size * u_veilBox.x, vLowest);
     vec3 most = vec3(1.0 + kOverlap, size * u_veilBox.y, size * u_veilBox.w);
     vec3 over = 1.0 / mix(each, vec3(1.0e-6), lessThan(abs(each), vec3(1.0e-6)));
     vec3 one = (least - start) * over;
@@ -218,6 +280,7 @@ void main()
     }
     float ground = DepthInMetres(texelFetch(u_sceneDepth, ivec2(gl_FragCoord.xy), 0).r) / max(dot(ray, u_cameraForward), 0.01);
     enters = max(enters, 0.15);
+    bool isOnGround = ground < leaves;
     leaves = min(leaves, ground);
     if (leaves <= enters)
     {
@@ -234,6 +297,8 @@ void main()
     float through = 1.0;
     float sunlit = 0.0;
     float metres = 0.0;
+    vec3 lightSum = vec3(0.0);
+    vec3 placeSum = vec3(0.0);
     float at = enters;
     float acrossFrom = dot(vFrom.xyz, side);
     for (int taken = 0; taken < 128 && at < leaves; ++taken)
@@ -250,10 +315,13 @@ void main()
         float height = 0.0;
         float outside = 9.0;
         float sand = u_veilShape.z * ownShare * VeilAt((acrossFrom + place.x * width) / mine, place.y / mine, place.z / mine,
-                                            mix(vFrom.w, vTo.w, within), height, outside);
+                                            mix(vFrom.w, vTo.w, within), mix(vBacks.xy, vBacks.zw, within) * vec2(1.0, mine), height, outside);
         if (u_nearMetres > 0.0)
         {
-            sand *= smoothstep(0.33 * u_nearMetres, u_nearMetres, read);
+            // The skin on the ground hides little, and is what is seen to come
+            // off it: that stays nearer.
+            float clear = u_nearMetres * mix(0.35, 1.0, smoothstep(-1.5, 1.0, place.y / mine));
+            sand *= smoothstep(0.33 * clear, clear, read);
         }
         float onward = max(shortest, mine * clamp(0.14 + 0.5 * max(outside, 0.0), 0.14, 1.5));
         onward = min(onward, leaves - at + 0.001);
@@ -267,6 +335,8 @@ void main()
                          0.5 * (u_fillLight + u_groundLight + vCloudLight * u_groundSunLight) * u_fillShade;
             float taking = 1.0 - exp(-thickness);
             sum += through * taking * color * light;
+            lightSum += through * taking * light;
+            placeSum += through * taking * vec3(acrossFrom + place.x * width, place.y - u_veilPath.w * u_veilSeconds * mine, place.z);
             sunlit += through * taking * lit;
             metres += through * taking * read;
             through *= 1.0 - taking;
@@ -277,6 +347,41 @@ void main()
         }
         at += onward;
     }
+    // And the skin on the ground the ray ends at, where that is before the brink.
+    if (isOnGround && u_veilPeel > 0.0 && through > 0.03)
+    {
+        vec3 place = start + each * ground;
+        float within = clamp(place.x, 0.0, 1.0);
+        float mine = mix(vSizes.x, vSizes.y, within);
+        // Each its own ground alone: what lies on a ground has no seam. Which is
+        // whose is asked of the pixel and not of the stretch's box, whose own
+        // ray is a hair off its neighbour's where the world is bent: by that, a
+        // line of pixels between the two was neither's.
+        vec2 aside = gl_FragCoord.xy * u_pixelWay.xy + u_pixelWay.zw;
+        float onSide = dot(u_cameraPosition, side) +
+                       dot(u_cameraForward + aside.x * u_cameraRight + aside.y * u_cameraUp, side) *
+                           DepthInMetres(texelFetch(u_sceneDepth, ivec2(gl_FragCoord.xy), 0).r);
+        float ownShare = (onSide >= dot(vFrom.xyz, side) && onSide < dot(vTo.xyz, side)) ? 1.0 : 0.0;
+        float before = max(-place.y, 0.0);
+        vec2 back = mix(vBacks.xy, vBacks.zw, within);
+        // The ground's, and no thing's that stands there.
+        float off = abs(place.z + back.x * before + back.y * before * before);
+        float taking = 0.82 * ownShare * SkinAt((acrossFrom + place.x * width) / mine, place.y / mine, mix(vFrom.w, vTo.w, within)) *
+                       (1.0 - smoothstep(0.6 * mine, 1.2 * mine, off));
+        if (u_nearMetres > 0.0)
+        {
+            taking *= smoothstep(0.12 * u_nearMetres, 0.40 * u_nearMetres, ground);
+        }
+        float lit = TerrainSunVisibility(u_cameraPosition + ray * ground) * vCloudLight;
+        vec3 light = u_sunLight * (0.62 * glow * lit) +
+                     0.5 * (u_fillLight + u_groundLight + vCloudLight * u_groundSunLight) * u_fillShade;
+        sum += through * taking * mix(u_veilUnderColor, u_veilColor, 0.45) * light;
+        sunlit += through * taking * lit;
+        metres += through * taking * ground;
+        lightSum += through * taking * light;
+        placeSum += through * taking * vec3(acrossFrom + place.x * width, place.y - u_veilPath.w * u_veilSeconds * mine, place.z);
+        through *= 1.0 - taking;
+    }
     float alpha = 1.0 - through;
     if (alpha < 0.002)
     {
@@ -285,6 +390,26 @@ void main()
     vec3 seenColor = sum / alpha;
     sunlit /= alpha;
     metres /= alpha;
+    if (u_veilGrain > 0.0)
+    {
+        // Its edges are grains: where it thins out it is fewer of them and not
+        // a fainter cloth, each about three pixels wide from as far as it is
+        // seen, one size giving way to the next with the distance.
+        vec3 inAir = placeSum / alpha;
+        float wanted = log2(max(3.6 * u_pixelMetres * metres, 0.016));
+        float smaller = exp2(floor(wanted));
+        float share = 0.9 * smoothstep(0.004, 0.45, alpha);
+        float grains = mix(GrainsAt(inAir, smaller, share), GrainsAt(inAir, 2.0 * smaller, share), fract(wanted));
+        float cloth = mix(alpha, alpha * smoothstep(0.15, 0.80, alpha), u_veilGrain);
+        float shown = max(cloth, 0.85 * u_veilGrain * grains);
+        seenColor = mix(seenColor, u_veilGrainColor * lightSum / alpha,
+                        u_veilGrain * grains * mix(1.0, 0.30, smoothstep(0.2, 0.9, cloth)));
+        alpha = shown;
+        if (alpha < 0.002)
+        {
+            discard;
+        }
+    }
     vec3 luminanceOf = vec3(0.2126, 0.7152, 0.0722);
     if (u_ofGround > 0.5)
     {
@@ -388,7 +513,7 @@ void main()
         const float top = (look.fall > 0.0f) ? std::clamp(0.5f * look.rise / look.fall, 0.0f, past) : past;
         const float highest = std::max(look.rise * top - look.fall * top * top, 0.0f);
         const float lowest = std::min(look.rise * past - look.fall * past * past, 0.0f);
-        return glm::vec4(-2.8f, past, lowest - round, highest + round + 0.1f);
+        return glm::vec4(-std::max(look.peelMetres, 0.8f), past, lowest - round, highest + round + 0.1f);
     }
 }
 
@@ -488,7 +613,8 @@ void SceneRenderer::DrawVeils(int targetWidth, int targetHeight, const PuffLight
         {
             const VeilStretch& stretch = *each.stretch;
             upload.insert(upload.end(), {stretch.from.x, stretch.from.y, stretch.from.z, stretch.fromStrength, stretch.to.x,
-                                         stretch.to.y, stretch.to.z, stretch.toStrength, stretch.fromSize, stretch.toSize, 0.0f, 0.0f});
+                                         stretch.to.y, stretch.to.z, stretch.toStrength, stretch.fromSize, stretch.toSize, 0.0f, 0.0f,
+                                         stretch.fromBack.x, stretch.fromBack.y, stretch.toBack.x, stretch.toBack.y});
         }
         if (!isReady)
         {
@@ -511,6 +637,12 @@ void SceneRenderer::DrawVeils(int targetWidth, int targetHeight, const PuffLight
             glUniformMatrix4fv(at("u_viewProjection"), 1, GL_FALSE, glm::value_ptr(light.viewProjection));
             glUniform3fv(at("u_cameraPosition"), 1, glm::value_ptr(light.cameraEye));
             glUniform3fv(at("u_cameraForward"), 1, glm::value_ptr(forward));
+            glUniform3f(at("u_cameraRight"), light.view[0][0], light.view[1][0], light.view[2][0]);
+            glUniform3f(at("u_cameraUp"), light.view[0][1], light.view[1][1], light.view[2][1]);
+            glUniform4f(at("u_pixelWay"), 2.0f / (light.projection[0][0] * static_cast<float>(std::max(targetWidth, 1))),
+                        2.0f / (light.projection[1][1] * static_cast<float>(std::max(targetHeight, 1))),
+                        (light.projection[2][0] - 1.0f) / light.projection[0][0],
+                        (light.projection[2][1] - 1.0f) / light.projection[1][1]);
             glUniform2f(at("u_depthTerms"), light.projection[2][2], light.projection[3][2]);
             glUniform1f(at("u_pixelMetres"), (targetHeight > 0 && light.projection[1][1] > 0.0f)
                                                  ? 2.0f / (light.projection[1][1] * static_cast<float>(targetHeight))
@@ -564,6 +696,9 @@ void SceneRenderer::DrawVeils(int targetWidth, int targetHeight, const PuffLight
         glUniform3fv(at("u_veilColor"), 1, glm::value_ptr(LightOf(look.color)));
         glUniform3fv(at("u_veilUnderColor"), 1, glm::value_ptr(LightOf(look.underColor)));
         glUniform1f(at("u_veilSeconds"), system.particles->veilSeconds);
+        glUniform1f(at("u_veilPeel"), look.peelMetres);
+        glUniform1f(at("u_veilGrain"), look.grain);
+        glUniform3fv(at("u_veilGrainColor"), 1, glm::value_ptr(LightOf(look.grainColor)));
         glUniform1f(at("u_ofGround"), system.ofGround ? 1.0f : 0.0f);
         glUniform1f(at("u_nearMetres"), system.nearMetres);
         glBindBuffer(GL_ARRAY_BUFFER, veilBuffer);

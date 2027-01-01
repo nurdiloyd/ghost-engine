@@ -41,6 +41,9 @@ const std::vector<VeilLookField>& VeilLookFields::All()
         Number("fall", "Shape", &VeilLook::fall, -kNone),
         Number("speed", "Motion", &VeilLook::speed, -kNone),
         Number("waveMetres", "Motion", &VeilLook::waveMetres),
+        Number("grain", "Look", &VeilLook::grain, 0.0f, 1.0f),
+        Color("grainColor", "Look", &VeilLook::grainColor),
+        Number("peelMetres", "Shape", &VeilLook::peelMetres),
         Number("steps", "Look", &VeilLook::steps, 8.0f, 120.0f),
     };
     return fields;
