@@ -2,6 +2,7 @@
 #include "Contexts/Contexts.h"
 #include "Contexts/Game/AerialPerspectiveGlsl.h"
 #include "Contexts/Game/DepthRange.h"
+#include "Contexts/Game/RasterDebug.h"
 #include "Contexts/Game/SceneService.h"
 #include "Contexts/Services/LogService.h"
 #include "Infrastructure/GLProgram.h"
@@ -706,13 +707,16 @@ void SceneRenderer::DrawVeils(int targetWidth, int targetHeight, const PuffLight
         glUniform4f(at("u_veilShape"), look.reachMetres, look.thickMetres, look.density, look.softness);
         glUniform4f(at("u_veilPath"), look.rise, look.fall, look.waveMetres, look.speed);
         glUniform4f(at("u_veilFolds"), 1.0f / look.tongueMetres, 1.0f / look.foldMetres, look.steps, system.sunGlow);
-        glUniform3fv(at("u_veilColor"), 1, glm::value_ptr(LightOf(look.color)));
-        glUniform3fv(at("u_veilUnderColor"), 1, glm::value_ptr(LightOf(look.underColor)));
+        // One grey for all it is made of in the untextured view.
+        const auto lightOf = [](const glm::vec3& encoded)
+        { return LightOf(RasterDebug().IsUntextured() ? glm::vec3(RasterDebugSettings::PlainGrey) : encoded); };
+        glUniform3fv(at("u_veilColor"), 1, glm::value_ptr(lightOf(look.color)));
+        glUniform3fv(at("u_veilUnderColor"), 1, glm::value_ptr(lightOf(look.underColor)));
         glUniform1f(at("u_veilSeconds"), system.particles->veilSeconds);
         glUniform1f(at("u_veilPeel"), look.peelMetres);
         glUniform1f(at("u_veilGrain"), look.grain);
-        glUniform3fv(at("u_veilGrainColor"), 1, glm::value_ptr(LightOf(look.grainColor)));
-        glUniform3fv(at("u_veilSkinColor"), 1, glm::value_ptr(LightOf(look.skinColor)));
+        glUniform3fv(at("u_veilGrainColor"), 1, glm::value_ptr(lightOf(look.grainColor)));
+        glUniform3fv(at("u_veilSkinColor"), 1, glm::value_ptr(lightOf(look.skinColor)));
         glUniform1f(at("u_ofGround"), system.ofGround ? 1.0f : 0.0f);
         glUniform1f(at("u_nearMetres"), system.nearMetres);
         glBindBuffer(GL_ARRAY_BUFFER, veilBuffer);

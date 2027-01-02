@@ -213,6 +213,10 @@ public:
     // shown. Only in the Scene view, where it is drawn, and only in a build
     // with Jolt's debug renderer; returns the X where it starts, or endX.
     float DrawPhysicsDebugToggle(float endX, float buttonY, float buttonWidth, float buttonHeight);
+    // The world drawn with no paint on it (set_untextured), as a button of
+    // the same shape ending at endX, between Gizmos and the bodies, in either
+    // view: lit while it is. Returns the X where it starts, or endX.
+    float DrawUntexturedToggle(float endX, float buttonY, float buttonWidth, float buttonHeight);
     // What the project's code is waiting on, in the top bar: "Building..."
     // while its module is being built, and why a build failed. The question a
     // project asks before code it has not been trusted with is built is never
@@ -1896,6 +1900,7 @@ private:
     bool isAdjustButtonHovered = false;
     bool isViewToggleHovered = false;
     bool isGizmosToggleHovered = false;
+    bool isUntexturedToggleHovered = false;
     bool isPhysicsToggleHovered = false;
     bool isPlayBtnHovered = false;
     bool isPauseBtnHovered = false;
