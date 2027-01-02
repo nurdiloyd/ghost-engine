@@ -36,6 +36,7 @@ struct TransformComponent;
 struct MeshRendererComponent;
 
 class SceneService;
+struct ColorWave;
 class GroundLayer;
 struct GeneratedMeshComponent;
 struct GroundLayerRectangle;
@@ -1815,6 +1816,9 @@ private:
         glm::vec2 groundSize = glm::vec2(1.0f);
         float groundLowest = 0.0f;
         float groundRange = 0.0f;
+        // The waves of colour over the world (SceneService::SetColorWaves),
+        // none at null.
+        const std::vector<ColorWave>* colorWaves = nullptr;
     };
     // The frames the post pass has drawn a grain for, its seed (E66a).
     unsigned int postGrainFrames = 0;
