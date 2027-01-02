@@ -1323,6 +1323,22 @@ struct EnvironmentSpec
     float mirageStart = 150.0f;
     float miragePatchMetres = 300.0f;
     float miragePhase = 0.0f;
+    // The sun's shafts (Sands), raster, in the Game view, none unless named:
+    // "sunShafts": {"amount", "color", "start", "distance"}. The air between
+    // the camera and what it sees is warmed by the sun on the sun's side, and
+    // what stands in the sun's way, an object or a dune, leaves its shade in
+    // it. `amount` (0 to 8) is how strong, 1 a calm evening's; `color` tints
+    // the sun's own light; the air counts from `start` metres before the eye,
+    // so what is near stays clear, and thins out over `distance` metres, three
+    // times which is the farthest it is looked through. Nothing with the sun
+    // well behind the camera, and none with the player's soft shadows off. It
+    // is told the sun alone: a scene whose sun climbs, or is the moon by
+    // night, has its game move the amount.
+    bool hasSunShafts = false;
+    float sunShaftsAmount = 1.0f;
+    std::string sunShaftsColorHex = "#FFFFFF";
+    float sunShaftsStart = 4.0f;
+    float sunShaftsDistance = 50.0f;
 
     // The sea (sands-engine.md E90 b), raster, in the Game view, none unless
     // a game sets it (it is not read from a scene's file): a level water

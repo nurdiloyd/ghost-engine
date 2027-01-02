@@ -3150,6 +3150,41 @@ void EditorUIProjectScene::RegisterCommands()
         reply.Succeed("The heat's mirage is set.", readNamedFields(named));
     });
 
+    CommandSpec setSunShafts;
+    setSunShafts.name = "set_sun_shafts";
+    setSunShafts.description =
+        "Set the sun's shafts, and save them (Sands), drawn raster in the Game view: the air between the camera and "
+        "what it sees warmed by the sun on the sun's side, with the shade of what stands, objects and dunes, left in "
+        "it. `amount` (0 to 8) is how strong, 1 a calm evening's, `color` tints the sun's own light, the air counts "
+        "from `start` metres before the eye and thins out over `distance` metres (15 to 1000). None with the "
+        "player's soft shadows off. Any of them names it, `enabled` false takes it away. During a run it is the "
+        "run's world only. Answers with them as they now are.";
+    setSunShafts.category = "authoring";
+    setSunShafts.inputSchema = {
+        {"type", "object"},
+        {"properties",
+         {{"enabled", Property("boolean", "Draw the sun's shafts.")},
+          {"amount", Property("number", "How strong they are, 0 to 8.")},
+          {"color", Property("string", "What tints the sun's light in them, #RRGGBB.")},
+          {"start", Property("number", "The metres before the eye without any, 0 to 1000.")},
+          {"distance", Property("number", "The metres the air thins out over, 15 to 1000.")}}}};
+    add(setSunShafts, [setNamedFields, readNamedFields](const nlohmann::json& args, CommandReply reply)
+    {
+        const std::vector<NamedField> named = {{"enabled", "sunShafts", ComponentField::Kind::Toggle},
+                                               {"amount", "sunShaftsAmount", ComponentField::Kind::Number},
+                                               {"color", "sunShaftsColor", ComponentField::Kind::Color},
+                                               {"start", "sunShaftsStart", ComponentField::Kind::Number},
+                                               {"distance", "sunShaftsDistance", ComponentField::Kind::Number}};
+        std::vector<ComponentField> fields;
+        if (!setNamedFields(args, named, fields))
+        {
+            reply.Fail("The shafts kept what they had: an amount out of 0 to 8, a start out of 0 to 1000 m, a "
+                       "distance out of 15 to 1000 m, a colour that is not #RRGGBB, or a game with no light to set.");
+            return;
+        }
+        reply.Succeed("The sun's shafts are set.", readNamedFields(named));
+    });
+
     CommandSpec showSkyColorPicker;
     showSkyColorPicker.name = "show_sky_color_picker";
     showSkyColorPicker.description = "Open the colour picker card for the sky, as a click on the Sky color swatch in "

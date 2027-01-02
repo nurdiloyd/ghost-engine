@@ -608,6 +608,25 @@ namespace
                 ReadFloat(mirage, "phase", environment.miragePhase);
             }
         }
+        // The sun's shafts (Sands).
+        if (environmentJson.contains("sunShafts"))
+        {
+            const json& shafts = environmentJson["sunShafts"];
+            if (!shafts.is_object())
+            {
+                outProblems.push_back("The environment's \"sunShafts\" is " + shafts.dump() +
+                                      "; it is {\"amount\": 1, \"color\": \"#FFFFFF\", \"start\": 4, \"distance\": "
+                                      "50} (any of them left out keeps its default), and was read as none.");
+            }
+            else
+            {
+                environment.hasSunShafts = true;
+                ReadFloat(shafts, "amount", environment.sunShaftsAmount);
+                ReadString(shafts, "color", environment.sunShaftsColorHex);
+                ReadFloat(shafts, "start", environment.sunShaftsStart);
+                ReadFloat(shafts, "distance", environment.sunShaftsDistance);
+            }
+        }
 
         if (environmentJson.contains("lighting"))
         {
@@ -3220,6 +3239,13 @@ std::string SceneParser::SerializeSpec(const SceneSpec& spec)
             mirage["phase"] = environment.miragePhase;
         }
         environmentJson["mirage"] = std::move(mirage);
+    }
+    if (environment.hasSunShafts)
+    {
+        environmentJson["sunShafts"] = {{"amount", environment.sunShaftsAmount},
+                                        {"color", environment.sunShaftsColorHex},
+                                        {"start", environment.sunShaftsStart},
+                                        {"distance", environment.sunShaftsDistance}};
     }
     if (environment.lighting != defaults.lighting)
     {

@@ -11071,7 +11071,9 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         air.scattering = frameHazeAndClouds.hazeAmount / std::max(frameHazeAndClouds.hazeDistance, 1.0f);
         air.exposure = light.exposure;
         air.hasLampGlow = debug.lampGlow && !frameLamps.empty();
-        air.hasSunShafts = debug.sunShafts && debug.sunShadows && light.sunDirection.y > 0.0f;
+        // Not where the scene has shafts of its own (below).
+        air.hasSunShafts =
+            debug.sunShafts && debug.sunShadows && light.sunDirection.y > 0.0f && !environment.hasSunShafts;
         air.towardSun = glm::normalize(light.sunDirection);
         air.sunLight = (1.0f - LightingConstants::DefaultAmbient) * light.sunIntensity * light.sunColor;
         air.shadowUnit = kShadowTextureUnit;
@@ -11081,6 +11083,29 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
             RenderTiming::Pass airPass("air light");
             DrawAirLight(targetWidth, targetHeight, projection, viewMatrix, cameraEye, air);
         }
+    }
+    // The sun's shafts (Sands), in the Game view: the air warmed on the sun's
+    // side, with the shade of what stands in it.
+    glm::vec3 encodedShafts(1.0f);
+    if (!isTraced && view == GameView::Game && lightTarget.IsOn() && environment.hasSunShafts && debug.sunShafts &&
+        debug.sunShadows && frameQuality.softShadows && light.sunDirection.y > 0.0f &&
+        std::isfinite(environment.sunShaftsAmount) && environment.sunShaftsAmount > 0.0f &&
+        std::isfinite(environment.sunShaftsStart) && std::isfinite(environment.sunShaftsDistance) &&
+        ParseHexColor(environment.sunShaftsColorHex, encodedShafts))
+    {
+        SunShafts shafts;
+        shafts.amount = std::min(environment.sunShaftsAmount, 8.0f);
+        // What a face of the tint's colour turned to the sun gives back.
+        shafts.light = DecodeSrgb(encodedShafts) * LightingConstants::SunStrength * light.sunIntensity *
+                       light.sunColor * light.exposure;
+        shafts.start = std::clamp(environment.sunShaftsStart, 0.0f, 1000.0f);
+        // No shorter than the metres it comes in over, or it would count for
+        // less than nothing.
+        shafts.distance = std::clamp(environment.sunShaftsDistance, 15.0f, 1000.0f);
+        shafts.towardSun = glm::normalize(light.sunDirection);
+        shafts.shadowUnit = kShadowTextureUnit;
+        RenderTiming::Pass shaftsPass("sun shafts");
+        DrawSunShafts(targetWidth, targetHeight, projection, viewMatrix, cameraEye, shafts);
     }
 
     // A pass over the finished Game view (sands-engine.md E38): the camera's
