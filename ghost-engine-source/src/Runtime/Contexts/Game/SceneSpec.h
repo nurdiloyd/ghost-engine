@@ -1356,8 +1356,8 @@ struct EnvironmentSpec
     // (0 to 90), over the compass direction `toward` (0 north, 90 east, by
     // the sunTime's north), its light falling to a third `degrees` (2 to 45)
     // to either side; `color` its body and `heart` its brightest middle, each
-    // lit as the paint's colours are, laid over `amount` (0 to 1) of the sky
-    // where it is thickest. Large soft shapes, as a painted sky's are, and no
+    // as bright as a level surface of it is lit and never tinted by that
+    // light, laid over `amount` (0 to 1) of the sky where it is thickest. Large soft shapes, as a painted sky's are, and no
     // photograph's grain; the stars' finest gather in it (none where the
     // scene names no stars). Hidden by a sky as bright as hides the stars,
     // faded out by the horizon and round the moon.
@@ -1376,8 +1376,9 @@ struct EnvironmentSpec
     // where the sun would at `hour` of `dayOfYear` by the scene's sunTime (its
     // latitude and north): a full moon is half a day and half a year from
     // the sun. `degrees` (0.1 to 40) across; `color` its face, `shade` its
-    // few soft seas, each lit as a level surface of it is, `brightness` (0 to
-    // 32) times over; round it its own light, `glow` (0 to 1) of its face's
+    // few soft seas, each as bright as a level surface of it is lit and never
+    // tinted by that light, `brightness` (0 to 32) times over; round it the
+    // sky lit by it, mostly the paint's own hue, `glow` (0 to 1) of its face's
     // at its middle, a third of that `glowDegrees` (0.5 to 90) away; `amount`
     // (0 to 1) of it there. It covers the stars and the sun's disk, its foot
     // pales into the sky by the horizon, and the clouds, the haze and the
