@@ -2921,7 +2921,7 @@ void EditorUIProjectScene::RegisterCommands()
         "gradient instead of the atmosphere's sky, `horizon`'s colour (\"#RRGGBB\") at the horizon and below, "
         "`middle`'s `middleDegrees` (0.5 to 89.5) above it and `zenith`'s straight up, eased between them, each "
         "lit as a level surface of that colour is, `brightness` (0 to 8, Sands E108) times over, so it follows the "
-        "sun's light through the day and under the moon; round the sun its own light, `glow` (0 to 1) of what a white face turned to it gives back at the "
+        "sun's light through the day and under the moon; round the sun its own light, `glow` (0 to 4) times what a white face turned to it gives back at the "
         "sun, a third of that `glowDegrees` (0.5 to 90) away; `amount` (0 to 1) of the way from the atmosphere's "
         "sky to the paint. The atmosphere still lights the scene. Any of them names it, `enabled` false takes it "
         "away. `grain` (Sands E66e, 0 to 0.2, its spread in the screen's range) and `grainPixels` (1 to 8, a "
@@ -2937,7 +2937,7 @@ void EditorUIProjectScene::RegisterCommands()
           {"middleDegrees", Property("number", "How high the middle colour is, 0.5 to 89.5 degrees.")},
           {"horizon", Property("string", "The colour at the horizon and below, \"#RRGGBB\".")},
           {"amount", Property("number", "How far from the atmosphere's sky to the paint, 0 to 1.")},
-          {"glow", Property("number", "The sun's own light round it, 0 to 1.")},
+          {"glow", Property("number", "The sun's own light round it, 0 to 4.")},
           {"glowDegrees", Property("number", "How far from the sun the glow falls to a third, 0.5 to 90.")},
           {"brightness", Property("number", "How many times a level surface of each colour's light the paint is, 0 to 8.")},
           {"grain", Property("number", "A grain over the sky and its clouds, 0 to 0.2.")},
