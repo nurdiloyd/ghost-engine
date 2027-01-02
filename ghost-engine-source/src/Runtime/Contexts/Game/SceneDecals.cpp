@@ -17,9 +17,10 @@
 
 namespace
 {
-    // Past the units the object program's other pictures are on.
-    constexpr int kMapUnit = 25;
-    constexpr int kImagesUnit = 26;
+    // Past the units the object program's other pictures are on and the floor
+    // mirror's (kFloorMirrorUnit and SceneRendererFloorMirror.cpp's, 25 on).
+    constexpr int kMapUnit = 30;
+    constexpr int kImagesUnit = 31;
 
     // The map: a texture so many texels wide, its first rows the decals, six
     // texels each, and under them the cells, a texel each of sixteen numbers

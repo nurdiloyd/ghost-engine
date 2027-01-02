@@ -145,6 +145,17 @@ struct GroundLayerLook
     //   a small spot `glitter` times as bright as the sun's light on a face
     //   turned to it. Faded out where a grain is under a pixel, where they
     //   would only flicker; none in a shadow.
+    // - `glow`: the sun through the layer where it is thin, looking toward the
+    //   sun: the top of a face turned from it, under a crest it stands behind
+    //   or the rim of a cut, lit through in `glowColor`, this many times as
+    //   bright as the sun's light on level ground. It is brightest at the very
+    //   crest and goes with the sand that stands between the point and the
+    //   sun, a third of it left at `glowMetres` of it near the eye and deeper
+    //   far off. None with the sun beside or behind the eye, in a shadow,
+    //   where the layer is wet or by night (GroundLayer::NightShare), and
+    //   under half of it with the sun high.
+    //   `glowRipples` (0 to 1), times `glow`, is the same on the edges of the
+    //   large ripples, where more than a little is a line drawn on each.
     float slopeLight = 1.0f;
     float shadeSlopeLight = -1.0f;
     float diffuseRoughness = 0.0f;
@@ -154,6 +165,10 @@ struct GroundLayerLook
     float glitterMetres = 0.02f;
     float glitterSpreadDegrees = 40.0f;
     float glitterShare = 0.02f;
+    float glow = 0.0f;
+    glm::vec3 glowColor = glm::vec3(1.0f);
+    float glowMetres = 0.35f;
+    float glowRipples = 0.0f;
     // Detail at every distance (sands-engine.md E36), raster, each none at its
     // default, so a layer that names none is drawn as before:
     // - `largeRippleHeightMetres`, `largeRippleMetres`: a second set of wind
@@ -493,6 +508,31 @@ struct GroundLayerLook
     float floorLeftLevel = 0.6f;
     float floorLeftMetres = 3.0f;
     float floorLeftDust = 0.0f;
+    // The floor's polish: the bare floor's stones swept clean and smooth, so
+    // each one's top softly reflects the sky and the ground that stands round
+    // (the world's cube), by Fresnel's share, more the flatter it is looked
+    // at. `floorPolish` (0 none, 1 a sealed stone's whole share, up to 3) is
+    // how much;
+    // `floorPolishRoughness` how blurred, 0.05 near a mirror, 1 a wash of the
+    // sky; `floorPolishVariety` (0 to 1) how far the stones differ in both and
+    // lie tilted, so what is reflected breaks from stone to stone and the
+    // floor is no glass. The joints, what the layer left in them and its dust
+    // over the stones are matte. The sun and the lamps shine in it, softly.
+    // `floorMirror` (0 to 1) is how much of what stands on the floor and
+    // round it, as the picture holds it, is seen in it over the sky
+    // (SceneRendererFloorMirror.cpp; the floor is taken level, at
+    // `sidesFromMetres`). `floorSkyTint` (0 to 1) is how much of the sky's
+    // colour the bare floor takes, reflected and as the fill on it, each at
+    // its own brightness: at 1, as the scene has it, a brown floor under a
+    // blue sky goes mauve in the shade and in its polish.
+    // Needs the floor's relief map (its metal-roughness map's blue) and its
+    // `floorStones`; raster only, and none of the polish where the player's
+    // quality has no ground detail.
+    float floorPolish = 0.0f;
+    float floorPolishRoughness = 0.3f;
+    float floorPolishVariety = 0.5f;
+    float floorMirror = 1.0f;
+    float floorSkyTint = 1.0f;
     // Dry (sands-engine.md E54): what keeps a smooth layer from reading as
     // clay or dough, raster, each none at its default:
     // - `grainRelief`: the layer is rough at the size of a pixel wherever it

@@ -174,7 +174,11 @@ what this file says, change it here, in the same commit.
   it over the scene's, and `"standingShadeColor"`/`"standingShadeAmount"`,
   its shade's hue in place of the scene's, on every mesh but the ground, a
   ground layer's floor and the road, so a ground tuned to a picture keeps
-  its light) and `"rim": {"color", "strength", "power"}` (a face's colour lit
+  its light; and `"standingBounce"`, the sunlit ground's light on it, of
+  `"standingBounceColor"`, by how far a face looks down, upright ones
+  `"standingBounceSides"` of it and more within `"standingBounceRise"`
+  metres of the ground, a fifth of it over ground its layer is off and under
+  half over a shadow) and `"rim": {"color", "strength", "power"}` (a face's colour lit
   where it turns from the camera, by the light on the ground), and
   `"lightRamp": {"shade", "turn", "lit", "edge", "softness", "amount",
   "highlight", "grain", "grainPixels"}` (E61b: the light on a face tinted

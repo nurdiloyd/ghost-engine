@@ -134,11 +134,14 @@ namespace
         {"u_groundLayerDiffuseRoughness", 0},
         {"u_groundLayerSheen", 0},
         {"u_groundLayerGlitter", 0},
+        {"u_groundLayerGlow", 0},
+        {"u_groundLayerGlowRipples", 0},
         // Its bare floor.
         {"u_groundLayerFloorRelief", 0},
         {"u_groundLayerFloorStones", 0},
         {"u_groundLayerFloorPatches", 1},
         {"u_groundLayerFloorLeft", 0},
+        {"u_groundLayerFloorPolish", 0},
         // The road on the ground.
         {"u_groundRoadShown", kAlways},
         {"u_groundRoadFarDust", 0},
