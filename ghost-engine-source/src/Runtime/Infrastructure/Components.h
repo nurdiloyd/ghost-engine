@@ -218,6 +218,19 @@ struct LightComponent {
     bool castsShadows = false;
 };
 
+// A picture painted on a surface (SceneSpec.h's DecalSpec, SceneDecals.h), as
+// wide and as high as a sprite of the object's scale would be.
+struct DecalComponent {
+    std::string imageName = "";
+    std::string colorHex = "#FFFFFF";
+    float opacity = 1.0f;
+    float roughness = 0.9f;
+    float wear = 0.0f;
+    float reach = 0.05f;
+    std::string surfaceName = "";
+    int order = 0;
+};
+
 // Which layer a sprite or a text is drawn in (game-ui.md D3). The world's is
 // among what is seen through, farthest first, hidden by what stands in front
 // of it. The UI's is drawn last in the Game view, after the bloom and the

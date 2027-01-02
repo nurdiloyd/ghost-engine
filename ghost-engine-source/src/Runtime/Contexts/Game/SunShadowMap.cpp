@@ -274,6 +274,33 @@ float SunVisibility(vec3 worldPosition, vec3 worldNormal)
     }
     return 1.0;
 }
+
+// The nearest cascade whose map holds all of a disk of ground round `middle`,
+// `reach` metres out, with where its middle lies in that map and what takes a
+// step in the world from there to one in the map; -1 where none does. For a
+// light that comes off many places at a time, each told from a shadow by one
+// comparison: the map is found once for them all.
+int SunCascadeOver(vec3 middle, float reach, out vec3 middleInMap, out mat3 worldToMap)
+{
+    middleInMap = vec3(0.0);
+    worldToMap = mat3(0.0);
+    for (int cascade = 0; cascade < u_shadowCascadeCount; ++cascade)
+    {
+        // By where its map reaches and not by its slice: a place behind the
+        // camera has a shadow on it as one before it does. The sun's rays are
+        // parallel, so its matrix has no perspective.
+        mat4 lightViewProjection = u_lightViewProjection[cascade];
+        worldToMap = 0.5 * mat3(lightViewProjection);
+        middleInMap = 0.5 * (lightViewProjection * vec4(middle, 1.0)).xyz + 0.5;
+        vec2 side = reach * (abs(worldToMap[0].xy) + abs(worldToMap[2].xy)) + 0.002;
+        if (middleInMap.z < 1.0 && all(greaterThan(middleInMap.xy, side)) &&
+            all(lessThan(middleInMap.xy, vec2(1.0) - side)))
+        {
+            return cascade;
+        }
+    }
+    return -1;
+}
 )GLSL";
 
     // The depth pass: position only, into the sun's view. No colour is written,
