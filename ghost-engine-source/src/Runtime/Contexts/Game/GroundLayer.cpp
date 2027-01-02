@@ -141,6 +141,13 @@ std::string GroundLayer::Problem(const GroundLayerSpec& spec)
     {
         return "A ground layer's diffuse roughness is 0 to 1.";
     }
+    if (!std::isfinite(spec.glow) || spec.glow < 0.0f || !std::isfinite(spec.glowMetres) || spec.glowMetres < 0.02f ||
+        spec.glowMetres > 5.0f || !IsFraction(spec.glowColor.r) || !IsFraction(spec.glowColor.g) ||
+        !IsFraction(spec.glowColor.b) || !IsFraction(spec.glowRipples))
+    {
+        return "A ground layer's glow is 0 or more, its depth 0.02 to 5 metres, its colour's channels 0 to 1 and "
+               "its ripples' share of it 0 to 1.";
+    }
     if (!std::isfinite(spec.glitter) || spec.glitter < 0.0f || !std::isfinite(spec.glitterMetres) ||
         spec.glitterMetres <= 0.0f || !std::isfinite(spec.glitterSpreadDegrees) || spec.glitterSpreadDegrees <= 0.0f ||
         spec.glitterSpreadDegrees > 80.0f || !std::isfinite(spec.glitterShare) || spec.glitterShare < 0.0f ||

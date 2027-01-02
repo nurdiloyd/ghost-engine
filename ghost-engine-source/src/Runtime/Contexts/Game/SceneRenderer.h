@@ -530,6 +530,10 @@ private:
         GLint diffuseRoughness = -1;
         GLint sheen = -1;
         GLint sheenRoughness = -1;
+        GLint glow = -1;
+        GLint glowColor = -1;
+        GLint glowMetres = -1;
+        GLint glowRipples = -1;
         GLint glitter = -1;
         GLint glitterMetres = -1;
         GLint glitterSpread = -1;
