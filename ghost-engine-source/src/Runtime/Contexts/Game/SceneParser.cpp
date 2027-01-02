@@ -784,6 +784,7 @@ namespace
             ReadFloat(camera, "exposureCompensation", environment.cameraExposureCompensation);
             ReadFloat(camera, "ev100Min", environment.cameraEv100Min);
             ReadFloat(camera, "bloom", environment.cameraBloom);
+            ReadFloat(camera, "lampBloom", environment.cameraLampBloom);
             ReadFloat(camera, "grain", environment.cameraGrain);
             ReadFloat(camera, "grainSize", environment.cameraGrainSize);
             ReadFloat(camera, "ink", environment.cameraInk);
@@ -3410,6 +3411,10 @@ std::string SceneParser::SerializeSpec(const SceneSpec& spec)
     if (environment.cameraBloom != defaults.cameraBloom)
     {
         camera["bloom"] = environment.cameraBloom;
+    }
+    if (environment.cameraLampBloom != defaults.cameraLampBloom)
+    {
+        camera["lampBloom"] = environment.cameraLampBloom;
     }
     if (environment.cameraGrain != defaults.cameraGrain)
     {
