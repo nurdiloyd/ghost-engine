@@ -962,6 +962,25 @@ struct EnvironmentSpec
     float standingFill = 1.0f;
     std::string standingShadeColorHex = "";
     float standingShadeAmount = 0.0f;
+    // What the sunlit ground throws up onto what stands, raster, none unless
+    // named: "standingBounce" times the sun's light on level ground (1, what
+    // a ground of "standingBounceColor" in the sun all round gives a face
+    // looking straight down; 0, the default, none), by how far a face looks
+    // down: none looking up, "standingBounceSides" (0 to 1) of it upright,
+    // all of it looking down; and an upright face by the ground half of it,
+    // which is the light's own share, going over to its "Sides" as it rises,
+    // 63 % of the way "standingBounceRise" metres up (0, its "Sides" from the
+    // ground on), so what stands is warm at its foot. It is read off the
+    // ground round the point: a fifth of it over ground its GroundLayer has
+    // been taken off, and under half of it where that ground lies in a
+    // shadow. It is beside the fill, which takes its ground from the cube of
+    // the world round the camera, and is not tinted by the shade's hue. The
+    // ground, a ground layer and a road are never lit by it, so their own
+    // colours stay as they are.
+    float standingBounce = 0.0f;
+    std::string standingBounceColorHex = "#FFFFFF";
+    float standingBounceSides = 0.1f;
+    float standingBounceRise = 1.0f;
     // "rim": {"color", "strength", "power"}: light a face gives back where it
     // turns from the camera, its own colour times this colour, `strength`
     // times the light on the ground, by (1 - its facing) to the `power`: the

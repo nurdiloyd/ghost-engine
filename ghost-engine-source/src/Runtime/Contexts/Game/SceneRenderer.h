@@ -1931,6 +1931,12 @@ private:
     // The scene's sea, its numbers held in range, the frame's own (the view,
     // the sun, the haze) left as they are; false for a scene with none.
     static bool ReadSea(const EnvironmentSpec& environment, SeaFrame& outSea);
+    // Hands the object program the sunlit ground's light on what stands
+    // (EnvironmentSpec::standingBounce): `bounce`, black none, the power of a
+    // face's turn down and the metres up it grows over, with the first
+    // heightfield's samples and where its ground layer lies, which the shader
+    // reads the ground round a point off (GroundSentUp).
+    void UseStandingBounce(const glm::vec3& bounce, float turn, float riseMetres, bool isTraced);
     // How much of the ground under the camera the sea is, for the world cube
     // (UpdateWorldCube): all of it over open water; none over a heightfield's
     // land, whose light is as it was tuned with the land alone in the cube;
