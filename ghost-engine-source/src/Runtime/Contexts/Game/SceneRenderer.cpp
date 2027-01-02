@@ -9998,6 +9998,19 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         }
         DrawSea(targetWidth, targetHeight, sea);
     }
+    // The dark edges of what is drawn with one (OutlineComponent's
+    // isInWorld): over all that is opaque, before what is seen through and
+    // the dust, which go over them as they do over the thing.
+    if (!isTraced && view == GameView::Game)
+    {
+        const std::vector<OutlineDraw> outlines = OutlinesOfFrame(true);
+        if (!outlines.empty())
+        {
+            RenderTiming::Pass edgesPass("object edges");
+            const glm::vec3 skyLight = light.exposure * light.ambient * style.fillStrength;
+            DrawOutlines(targetWidth, targetHeight, viewProjection, projection, outlines, &skyLight);
+        }
+    }
 
     RenderTiming::BeginPass("see-through");
     // Every sprite joins what is seen through, opaque or not (ui-objects.md
@@ -10439,11 +10452,11 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
     // the first thing pointed out holds up no frame.
     if (!isTraced && view == GameView::Game && EnsureOutlinePrograms())
     {
-        const std::vector<OutlineDraw> outlines = OutlinesOfFrame();
+        const std::vector<OutlineDraw> outlines = OutlinesOfFrame(false);
         if (!outlines.empty())
         {
             RenderTiming::Pass outlinePass("object outlines");
-            DrawOutlines(targetWidth, targetHeight, viewProjection, projection, outlines);
+            DrawOutlines(targetWidth, targetHeight, viewProjection, projection, outlines, nullptr);
         }
     }
 
@@ -11200,7 +11213,7 @@ void SceneRenderer::DrawScreenAlbedo(const glm::mat4& viewProjection)
     glBindVertexArray(0);
 }
 
-std::vector<SceneRenderer::OutlineDraw> SceneRenderer::OutlinesOfFrame()
+std::vector<SceneRenderer::OutlineDraw> SceneRenderer::OutlinesOfFrame(bool isInWorld)
 {
     std::vector<OutlineDraw> outlines;
     entt::registry& registry = scene.GetRegistry();
@@ -11210,7 +11223,8 @@ std::vector<SceneRenderer::OutlineDraw> SceneRenderer::OutlinesOfFrame()
         const OutlineComponent& outline = outlined.get<OutlineComponent>(entity);
         const MeshRendererComponent& render = outlined.get<MeshRendererComponent>(entity);
         const PlacedObject* placed = PlacedObjectAt(static_cast<unsigned int>(entt::to_entity(entity)));
-        if (outline.opacity <= 0.0f || placed == nullptr || placed->way == PlacedObject::Way::Unplaced ||
+        if (outline.isInWorld != isInWorld || outline.opacity <= 0.0f || placed == nullptr ||
+            placed->way == PlacedObject::Way::Unplaced ||
             placed->way == PlacedObject::Way::Hidden)
         {
             continue;
@@ -11244,8 +11258,12 @@ std::vector<SceneRenderer::OutlineDraw> SceneRenderer::OutlinesOfFrame()
         draw.edgeOpacity = std::clamp(outline.edgeOpacity, 0.0f, 1.0f);
         draw.fillOpacity = std::clamp(outline.fillOpacity, 0.0f, 1.0f);
         draw.inFrontMetres = outline.inFrontMetres;
+        draw.group = outline.group;
+        draw.mostMetres = std::max(outline.mostMetres, 0.0f);
         outlines.push_back(draw);
     }
+    std::stable_sort(outlines.begin(), outlines.end(),
+                     [](const OutlineDraw& first, const OutlineDraw& second) { return first.group < second.group; });
     return outlines;
 }
 

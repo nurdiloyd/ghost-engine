@@ -294,7 +294,7 @@ struct SpriteRendererComponent {
 // finished picture and under its UI layer: what a game points out to whoever
 // plays (the thing their key would take up). A run's own, written by the game
 // (SceneService::WriteOutline) and never the scene's file. The object's own
-// mesh alone, not its children's. Raster only.
+// mesh alone, not its children's, unless a `group` joins them. Raster only.
 struct OutlineComponent {
     // "#RRGGBB", as the screen shows it, whatever lights the object.
     std::string colorHex = "#FFFFFF";
@@ -312,6 +312,21 @@ struct OutlineComponent {
     // What stands in front of the object by about this much hides the line
     // as it hides the object; the ground at its foot, nearer, does not.
     float inFrontMetres = 0.4f;
+    // Objects of one group (0: none) have one line round all of them together
+    // and none where one of them meets another: what is made of parts, a
+    // vehicle, drawn as the one thing it is. The numbers are one of theirs:
+    // write the same on each.
+    unsigned int group = 0;
+    // Drawn into the world instead of over the finished picture: as a dark
+    // edge of the thing itself, which the dust before it, the glow and the
+    // curve go over as they do over the thing. Its colour is then a matt
+    // surface's in the sky's light, so it is as dark by night as what it is
+    // round, and there is no dark edge beyond it.
+    bool isInWorld = false;
+    // The widest the line is in the world, metres; 0, no limit. Far off it is
+    // finer than `linePoints`, and under a pixel it fades, so a small thing
+    // in the distance is not all line.
+    float mostMetres = 0.0f;
 };
 
 // One line of text in the object's own XY plane, facing its own +Z
