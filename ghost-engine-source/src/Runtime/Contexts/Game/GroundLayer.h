@@ -287,6 +287,22 @@ struct GroundLayerLook
     float shadeAmount = 0.0f;
     float shadeEdge = 0.3f;
     float shadeSoftness = 0.6f;
+    // The edge of a shadow that falls on the layer, painted, raster, none at
+    // an amount of 0: where the sun's light gives way to the shadow of what
+    // stands or of a dune, the layer's hue goes up to `shadowEdgeAmount` (0 to
+    // 1) of the way toward `shadowEdgeColor`'s, as a painter's shade goes from
+    // the light to the dark through a deeper, warmer colour of the thing itself
+    // and not through a grey. A hue alone: the layer is as light there as it
+    // was, so a shadow is no darker, no wider and has no line round it.
+    // `shadowEdgeInside` (0 to 1) is how much of it is carried on under the
+    // shadow's middle: 0, the edge alone, a rim round a colder shade; 1, all of
+    // the shadow alike. A dune's own shadow has little of it, and one far off a
+    // quarter of what it has near. The ripples' and the grains' shade have none
+    // of it, nor has a cloud's shadow, and it goes with the layer's shade by
+    // night and under an overcast (GroundLayer::ShadeShare).
+    glm::vec3 shadowEdgeColor = glm::vec3(1.0f);
+    float shadowEdgeAmount = 0.0f;
+    float shadowEdgeInside = 0.5f;
     // Form in that shade, raster, none at 0: the shade is one colour, so a
     // large shaded face is flat. What the sun reaches is not touched.
     // - `shadeSky` (0 to 2): how much lighter the open sky makes it where the

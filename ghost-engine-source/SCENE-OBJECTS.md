@@ -391,7 +391,11 @@ above is not a field of stripes (E110); `smoothSlopeDegrees`, slip
 faces smooth, over `smoothSlopeFadeDegrees`, E48, and only those turned
 down the wind with `smoothLeeDegrees`, E62; `patch*`, `streak*` and
 `floor*`, its colour in patches, in streaks along the wind and on the floor
-between dunes), its small ripples given back what its scarps (E93) take from them
+between dunes), the edge of a shadow that falls on it painted (`shadowEdge*`: its
+hue up to an amount toward a colour's where the light gives way to the shadow of
+what stands or of a dune, and a share of that on under the shadow's middle, no
+ripple's and no cloud's, by day), its small ripples
+given back what its scarps (E93) take from them
 as the game says (E110: `GroundLayer::SetSmallRippleLift`, as a sun goes
 down), wet as the game says (E45: `GroundLayer::SetWetness` each frame,
 its colour toward `wetColor` and matte where it is wet, laid out as drops'
