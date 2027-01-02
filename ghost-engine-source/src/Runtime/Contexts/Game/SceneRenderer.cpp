@@ -16363,6 +16363,13 @@ void SceneRenderer::ResolveHazeAndClouds(const EnvironmentSpec& environment, con
                                        WrappedRepeats(offsetZ, volume.shapeMetres));
         volume.detailOffset = glm::vec2(WrappedRepeats(offsetX, volume.detailMetres),
                                         WrappedRepeats(offsetZ, volume.detailMetres));
+        // Plump heaps, in a square of their own along the world's X and Z,
+        // moved the wind's way with the rest.
+        volume.heaps = std::clamp(finiteOr(environment.cloudHeaps, 0.0f), 0.0f, 1.0f);
+        volume.heapCover = std::clamp(finiteOr(environment.cloudHeapCover, 0.25f), 0.0f, 1.0f);
+        volume.heapMetres = std::clamp(finiteOr(environment.cloudHeapSize, 32000.0f), 1000.0f, 1.0e6f);
+        volume.heapOffset =
+            glm::vec2(WrappedRepeats(offsetX, volume.heapMetres), WrappedRepeats(offsetZ, volume.heapMetres));
         glm::vec3 groundAlbedo(kCloudGroundAlbedo);
         glm::vec3 encodedGround(1.0f);
         if (!environment.bounceColorHex.empty() && ParseHexColor(environment.bounceColorHex, encodedGround))

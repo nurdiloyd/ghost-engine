@@ -2863,7 +2863,11 @@ void EditorUIProjectScene::RegisterCommands()
           {"strokeStretch", Property("number", "How many times longer along the clouds the noise that wears their "
                                                "edges is drawn, 1 to 8: edges as a brush's strokes.")},
           {"paintCrisp", Property("number", "How far a volume's outline is an edge and not a mist, 0 to 1 (Sands "
-                                            "E70).")}}}};
+                                            "E70).")},
+          {"heaps", Property("number", "How much of a volume's clouds are plump heaps, 0 to 1.")},
+          {"heapCover", Property("number", "The share of the heaps that stand, 0 to 1.")},
+          {"heapSize", Property("number", "The metres the heaps' square of eight by eight repeats every, 1000 to "
+                                          "1000000.")}}}};
     add(setClouds, [setNamedFields, readNamedFields](const nlohmann::json& args, CommandReply reply)
     {
         const std::vector<NamedField> named = {{"enabled", "clouds", ComponentField::Kind::Toggle},
@@ -2898,7 +2902,10 @@ void EditorUIProjectScene::RegisterCommands()
                                                {"paintEdge", "cloudPaintEdge", ComponentField::Kind::Number},
                                                {"paintSoftness", "cloudPaintSoftness", ComponentField::Kind::Number},
                                                {"strokeStretch", "cloudStrokeStretch", ComponentField::Kind::Number},
-                                               {"paintCrisp", "cloudPaintCrisp", ComponentField::Kind::Number}};
+                                               {"paintCrisp", "cloudPaintCrisp", ComponentField::Kind::Number},
+                                               {"heaps", "cloudHeaps", ComponentField::Kind::Number},
+                                               {"heapCover", "cloudHeapCover", ComponentField::Kind::Number},
+                                               {"heapSize", "cloudHeapSize", ComponentField::Kind::Number}};
         std::vector<ComponentField> fields;
         if (!setNamedFields(args, named, fields))
         {

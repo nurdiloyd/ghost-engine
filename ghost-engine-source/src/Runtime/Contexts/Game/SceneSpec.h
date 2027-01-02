@@ -1257,6 +1257,17 @@ struct EnvironmentSpec
     // under about a third of what is behind them they are not drawn, and
     // from a little over that they cover it whole, so a cloud is a shape
     // with an edge and not a mist, as far as the number says.
+    // "heaps" (0 to 1) draws plump heaps in place of the noises' clouds: a
+    // few round lobes run together over a flat foot, whole within and melting
+    // at the edge, which `erosion` stirs a little. "heapCover" (0 to 1) is
+    // the share of them that stand, one growing or sinking as it moves, and
+    // "heapSize" the metres their square of eight by eight repeats over, so
+    // each cloud's size with it; `height`, "top", `density` and the light are
+    // the volume's. Between 0 and 1 both are drawn, each by its share, so a
+    // deck can close over them.
+    float cloudHeaps = 0.0f;
+    float cloudHeapCover = 0.25f;
+    float cloudHeapSize = 32000.0f;
     float cloudPaint = 0.0f;
     float cloudPaintEdge = 0.5f;
     float cloudPaintSoftness = 0.15f;

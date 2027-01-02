@@ -498,6 +498,9 @@ namespace
                 ReadFloat(clouds, "paintSoftness", environment.cloudPaintSoftness);
                 ReadFloat(clouds, "strokeStretch", environment.cloudStrokeStretch);
                 ReadFloat(clouds, "paintCrisp", environment.cloudPaintCrisp);
+                ReadFloat(clouds, "heaps", environment.cloudHeaps);
+                ReadFloat(clouds, "heapCover", environment.cloudHeapCover);
+                ReadFloat(clouds, "heapSize", environment.cloudHeapSize);
                 if (clouds.contains("stretchAlong"))
                 {
                     const json& along = clouds["stretchAlong"];
@@ -3164,6 +3167,18 @@ std::string SceneParser::SerializeSpec(const SceneSpec& spec)
         if (environment.cloudPaintCrisp != defaults.cloudPaintCrisp)
         {
             clouds["paintCrisp"] = environment.cloudPaintCrisp;
+        }
+        if (environment.cloudHeaps != defaults.cloudHeaps)
+        {
+            clouds["heaps"] = environment.cloudHeaps;
+        }
+        if (environment.cloudHeapCover != defaults.cloudHeapCover)
+        {
+            clouds["heapCover"] = environment.cloudHeapCover;
+        }
+        if (environment.cloudHeapSize != defaults.cloudHeapSize)
+        {
+            clouds["heapSize"] = environment.cloudHeapSize;
         }
         environmentJson["clouds"] = std::move(clouds);
     }
