@@ -215,6 +215,17 @@ namespace
         return json;
     }
 
+    nlohmann::json SpringJson(const ObjectJointSpring& spring)
+    {
+        return {{"joint", spring.joint},
+                {"swings", spring.swingsPerSecond},
+                {"damping", spring.damping},
+                {"share", spring.share},
+                {"reach", VectorJson(spring.reach)},
+                {"tip", VectorJson(spring.tip)},
+                {"offset", VectorJson(spring.offset)}};
+    }
+
     // Where a reach landed, read back as the next frame poses it: the joint's
     // place in the world, how far it is from its target, and the chain that
     // turned for it — its root and middle, where they are, how far the chain
@@ -608,7 +619,8 @@ void RegisterGameHostCommands(GameHost& gameHost)
         "Read an object's Animator: the clip it plays and whether its mesh has it, the seconds into it and its "
         "length, its speed and looping, whether it ended and whether a fade is under way, every clip and joint "
         "its mesh's rig has, and the joints held on points (`reaches`, each with the middle and root joints its "
-        "chain turns) and written over the clip (`writes`), as reach_joint and write_joint set them. With "
+        "chain turns) and written over the clip (`writes`), as reach_joint and write_joint set them, and those "
+        "hung on springs (`springs`, spring_joint's, each with its `offset` along the joint's own axes now). With "
         "`joints`, also where each of those joints is in the world now (position, a unit quaternion, and its "
         "scale times the object's), the reaches and writes applied: what a prop held in a hand is put at, and "
         "how a reach is checked. Changes nothing.";
@@ -659,8 +671,14 @@ void RegisterGameHostCommands(GameHost& gameHost)
         {
             writes.push_back(WriteJson(write));
         }
+        nlohmann::json springs = nlohmann::json::array();
+        for (const ObjectJointSpring& spring : animator.springs)
+        {
+            springs.push_back(SpringJson(spring));
+        }
         data["reaches"] = reaches;
         data["writes"] = writes;
+        data["springs"] = springs;
         if (args.contains("joints") && args["joints"].is_array())
         {
             nlohmann::json placed = nlohmann::json::object();
@@ -923,6 +941,92 @@ void RegisterGameHostCommands(GameHost& gameHost)
         reply.Succeed("\"" + name + "\" lets go of " + (joints.empty() ? std::string("every joint") : "those joints") +
                           ".",
                       {{"reaches", animator.reaches.size()}, {"writes", animator.writes.size()}});
+    });
+
+    CommandSpec springJoint;
+    springJoint.name = "spring_joint";
+    springJoint.description =
+        "Hang a joint of an object's rigged mesh on a spring, as a game's SpringJoint does, so that what it carries "
+        "comes after the rest (a belly, a moustache, a hose): it rests where the clip has the joint and is swung by "
+        "the joint's own motion in the world. `swings` a second, `damping` (how much of a swing is lost), `share` "
+        "(how much of the motion it feels), `reach` ([x, y, z] metres along the joint's own axes it never passes) "
+        "and `tip` (a point in the joint's space: the joint is turned so the tip swings; left out, it is moved). "
+        "What is left out is as the spring has it. Kept until set again or let go (`off`, which with no joint lets "
+        "go of every one); the run's world only, gone at Stop, and a game that sets its own writes over it. "
+        "read_animator lists them with how far each is out.";
+    springJoint.category = "run";
+    springJoint.inputSchema = {
+        {"type", "object"},
+        {"properties",
+         {{"object", {{"type", "string"}, {"description", "The object's name."}}},
+          {"joint", {{"type", "string"}, {"description", "The joint hung (\"Belly\")."}}},
+          {"swings", {{"type", "number"}, {"description", "Swings a second by itself; 2.5 to begin with."}}},
+          {"damping", {{"type", "number"}, {"minimum", 0}, {"maximum", 1}, {"description", "0.3 to begin with."}}},
+          {"share", {{"type", "number"}, {"minimum", 0}, {"description", "1 to begin with, all of it."}}},
+          {"reach", {{"description", "[x, y, z] metres, or one number for all three."}}},
+          {"tip",
+           {{"type", "array"}, {"items", {{"type", "number"}}}, {"description", "[x, y, z] in the joint's space."}}},
+          {"off", {{"type", "boolean"}, {"description", "Let go of it."}}}}},
+        {"required", {"object"}}};
+    registry->Register(springJoint, [host](const nlohmann::json& args, CommandReply reply)
+    {
+        IGame* activeGame = host->ActiveGame();
+        if (activeGame == nullptr)
+        {
+            reply.Fail("No game is open.");
+            return;
+        }
+        const std::string name = args.value("object", std::string());
+        ObjectJointSpring spring;
+        spring.joint = args.value("joint", std::string());
+        std::string problem;
+        if (args.value("off", false))
+        {
+            if (!activeGame->ClearSprings(name, spring.joint, problem))
+            {
+                reply.Fail(problem);
+                return;
+            }
+            reply.Succeed("\"" + name + "\" lets go of " +
+                          (spring.joint.empty() ? std::string("every spring") : "the spring of \"" + spring.joint + "\"") +
+                          ".");
+            return;
+        }
+        ObjectAnimator animator;
+        activeGame->ReadAnimator(name, animator);
+        for (const ObjectJointSpring& hung : animator.springs)
+        {
+            if (hung.joint == spring.joint)
+            {
+                spring = hung;
+            }
+        }
+        spring.swingsPerSecond = args.value("swings", spring.swingsPerSecond);
+        spring.damping = args.value("damping", spring.damping);
+        spring.share = args.value("share", spring.share);
+        if (args.contains("reach"))
+        {
+            if (args["reach"].is_number())
+            {
+                spring.reach = glm::vec3(args["reach"].get<float>());
+            }
+            else if (!ReadVectorArgument(args, "reach", spring.reach, problem))
+            {
+                reply.Fail("`reach` is three numbers, [x, y, z], or one number.");
+                return;
+            }
+        }
+        if (args.contains("tip") && !ReadVectorArgument(args, "tip", spring.tip, problem))
+        {
+            reply.Fail(problem);
+            return;
+        }
+        if (!activeGame->SpringJoint(name, spring, problem))
+        {
+            reply.Fail(problem);
+            return;
+        }
+        reply.Succeed("\"" + name + "\" hangs \"" + spring.joint + "\" on a spring.", SpringJson(spring));
     });
 
     // --- The game's gizmos (sands-engine.md E53) ---

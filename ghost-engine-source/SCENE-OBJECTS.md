@@ -779,6 +779,19 @@ behaviour's through `entity.animator->reaches` and `->writes`; `reach_joint`,
 `write_joint` and `clear_joints` are their commands, `read_animator` lists them,
 and `game.render.animation` counts them.
 
+A joint hangs on a spring by handle too, so that what it carries comes after the
+rest (a belly, a moustache, a hose): `SceneService::SpringJoint` takes a
+`JointSpring` (`Animation.h`: its swings a second, its damping, how much of the
+motion it feels, how far it ever goes along each of the joint's own axes, and a
+tip when the joint is turned and not moved), `ClearSprings` lets go, which
+`ClearJoints` does not. It rests where the clip, the writes and the reaches have
+the joint and is swung by the joint's own motion in the world, solved whole over
+a frame however long that is; a limp figure's hang still. What hangs off it goes
+with it, but for a joint a reach holds, which stays where it is held, so that a
+hose swings between its two ends. The run's world only;
+`spring_joint` is its command, and `read_animator` lists them with how far each
+is out.
+
 A figure goes limp by handle too (`Ragdoll.h`): `SceneService::StartRagdoll`
 takes a `RagdollSpec`, the figure's limbs by its rig's joints (each a capsule
 along its bone, its weight, and a ball or a hinge on the limb above with how far
