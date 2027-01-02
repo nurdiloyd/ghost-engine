@@ -8,14 +8,100 @@
 
 namespace
 {
-    const char* kHeightfield = R"GLSL(uniform int u_heightfield;
-uniform sampler2D u_heightfieldSamples;
+    // Its samples and what lies past its sides: all a pass reads that asks
+    // only where the ground stands past them (SidesSource).
+    const char* kHeightfieldSides = R"GLSL(uniform sampler2D u_heightfieldSamples;
 uniform vec2 u_heightfieldOrigin;
 uniform float u_heightfieldSampleMetres;
 // Samples across X and Z.
 uniform vec2 u_heightfieldSize;
 uniform float u_heightfieldLowest;
 uniform float u_heightfieldRange;
+
+// The samples' value at a point, 0 to 1: between them, the edge's past them.
+float HeightfieldSampleValue(vec2 ground)
+{
+    vec2 sampleAt = (ground - u_heightfieldOrigin) / u_heightfieldSampleMetres;
+    return texture(u_heightfieldSamples, (sampleAt + 0.5) / u_heightfieldSize).r;
+}
+
+// What lies past its sides (sands-engine.md E90, Heightfield.h's
+// HeightfieldBeyond): drawn (x 1, else 0), the shore's height at the side
+// (y), the face's fall a metre (z) and its crest's width (w); its foot's
+// rounding; and the shore's bends, each its distance out, its change of
+// slope and its half width.
+uniform vec4 u_heightfieldBeyond;
+uniform float u_heightfieldBeyondFoot;
+uniform int u_heightfieldBeyondBendCount;
+uniform vec3 u_heightfieldBeyondBends[8];
+
+// The nearest point of the samples' own square to a point: the point
+// itself on it.
+vec2 HeightfieldSideOf(vec2 ground)
+{
+    vec2 extent = (u_heightfieldSize - 1.0) * u_heightfieldSampleMetres;
+    return clamp(ground, u_heightfieldOrigin, u_heightfieldOrigin + extent);
+}
+
+// Whether a point lies past the sides with ground drawn there.
+bool HeightfieldIsBeyond(vec2 ground)
+{
+    return u_heightfieldBeyond.x > 0.5 && ground != HeightfieldSideOf(ground);
+}
+
+// A bend's share of the shore: none before it, the line after it, a
+// parabola over `halfWidth` either side.
+float HeightfieldBeyondRamp(float at, float halfWidth, out float slope)
+{
+    if (at <= -halfWidth)
+    {
+        slope = 0.0;
+        return 0.0;
+    }
+    if (at >= halfWidth)
+    {
+        slope = 1.0;
+        return at;
+    }
+    slope = (at + halfWidth) / (2.0 * halfWidth);
+    return (at + halfWidth) * (at + halfWidth) / (4.0 * halfWidth);
+}
+
+// The ground `past` metres out from a side whose nearest point stands at
+// `sideHeight`, and its slope out from the side: the higher of the face
+// falling from the side and the shore, rounded where they meet (as
+// Heightfield::BeyondHeight has it).
+float HeightfieldBeyondHeight(float sideHeight, float past, out float slope)
+{
+    float shore = u_heightfieldBeyond.y;
+    float shoreSlope = 0.0;
+    for (int bend = 0; bend < u_heightfieldBeyondBendCount; bend++)
+    {
+        vec3 at = u_heightfieldBeyondBends[bend];
+        float rampSlope;
+        shore += at.y * HeightfieldBeyondRamp(past - at.x, max(at.z, 1.0e-3), rampSlope);
+        shoreSlope += at.y * rampSlope;
+    }
+    float crest = max(u_heightfieldBeyond.w, 1.0e-3);
+    float face = (past < crest) ? sideHeight - u_heightfieldBeyond.z * past * past / (2.0 * crest)
+                                : sideHeight - u_heightfieldBeyond.z * (past - 0.5 * crest);
+    float faceSlope = -u_heightfieldBeyond.z * min(past / crest, 1.0);
+    float foot = max(u_heightfieldBeyondFoot, 1.0e-3);
+    float apart = abs(face - shore);
+    bool isFace = face >= shore;
+    float height = isFace ? face : shore;
+    slope = isFace ? faceSlope : shoreSlope;
+    if (apart < foot)
+    {
+        float share = (foot - apart) / (2.0 * foot);
+        height += (foot - apart) * (foot - apart) / (4.0 * foot);
+        slope = mix(slope, isFace ? shoreSlope : faceSlope, share);
+    }
+    return height;
+}
+)GLSL";
+
+    const char* kHeightfield = R"GLSL(uniform int u_heightfield;
 // The camera the levels were chosen from.
 uniform vec3 u_heightfieldEye;
 // The detail (E19a): each chunk's entry (r: 0 none, its slot plus 1; g: the
@@ -101,82 +187,6 @@ uniform vec3 u_heightfieldRiseShape;
 
 )GLSL"
         // A literal of its own: MSVC takes at most 16 KB in one.
-        R"GLSL(// What lies past its sides (sands-engine.md E90, Heightfield.h's
-// HeightfieldBeyond): drawn (x 1, else 0), the shore's height at the side
-// (y), the face's fall a metre (z) and its crest's width (w); its foot's
-// rounding; and the shore's bends, each its distance out, its change of
-// slope and its half width.
-uniform vec4 u_heightfieldBeyond;
-uniform float u_heightfieldBeyondFoot;
-uniform int u_heightfieldBeyondBendCount;
-uniform vec3 u_heightfieldBeyondBends[8];
-
-// The nearest point of the samples' own square to a point: the point
-// itself on it.
-vec2 HeightfieldSideOf(vec2 ground)
-{
-    vec2 extent = (u_heightfieldSize - 1.0) * u_heightfieldSampleMetres;
-    return clamp(ground, u_heightfieldOrigin, u_heightfieldOrigin + extent);
-}
-
-// Whether a point lies past the sides with ground drawn there.
-bool HeightfieldIsBeyond(vec2 ground)
-{
-    return u_heightfieldBeyond.x > 0.5 && ground != HeightfieldSideOf(ground);
-}
-
-// A bend's share of the shore: none before it, the line after it, a
-// parabola over `halfWidth` either side.
-float HeightfieldBeyondRamp(float at, float halfWidth, out float slope)
-{
-    if (at <= -halfWidth)
-    {
-        slope = 0.0;
-        return 0.0;
-    }
-    if (at >= halfWidth)
-    {
-        slope = 1.0;
-        return at;
-    }
-    slope = (at + halfWidth) / (2.0 * halfWidth);
-    return (at + halfWidth) * (at + halfWidth) / (4.0 * halfWidth);
-}
-
-// The ground `past` metres out from a side whose nearest point stands at
-// `sideHeight`, and its slope out from the side: the higher of the face
-// falling from the side and the shore, rounded where they meet (as
-// Heightfield::BeyondHeight has it).
-float HeightfieldBeyondHeight(float sideHeight, float past, out float slope)
-{
-    float shore = u_heightfieldBeyond.y;
-    float shoreSlope = 0.0;
-    for (int bend = 0; bend < u_heightfieldBeyondBendCount; bend++)
-    {
-        vec3 at = u_heightfieldBeyondBends[bend];
-        float rampSlope;
-        shore += at.y * HeightfieldBeyondRamp(past - at.x, max(at.z, 1.0e-3), rampSlope);
-        shoreSlope += at.y * rampSlope;
-    }
-    float crest = max(u_heightfieldBeyond.w, 1.0e-3);
-    float face = (past < crest) ? sideHeight - u_heightfieldBeyond.z * past * past / (2.0 * crest)
-                                : sideHeight - u_heightfieldBeyond.z * (past - 0.5 * crest);
-    float faceSlope = -u_heightfieldBeyond.z * min(past / crest, 1.0);
-    float foot = max(u_heightfieldBeyondFoot, 1.0e-3);
-    float apart = abs(face - shore);
-    bool isFace = face >= shore;
-    float height = isFace ? face : shore;
-    slope = isFace ? faceSlope : shoreSlope;
-    if (apart < foot)
-    {
-        float share = (foot - apart) / (2.0 * foot);
-        height += (foot - apart) * (foot - apart) / (4.0 * foot);
-        slope = mix(slope, isFace ? shoreSlope : faceSlope, share);
-    }
-    return height;
-}
-)GLSL"
-        // A literal of its own: MSVC takes at most 16 KB in one.
         R"GLSL(
 
 // How high the rise stands at a point. It is in the samples' heights already
@@ -197,13 +207,6 @@ float HeightfieldRise(vec2 ground, float inset)
     float across = abs(dot(fromPoint, vec2(u_heightfieldRise.w, -u_heightfieldRise.z)));
     float fromEdge = u_heightfieldRiseShape.x - inset - across;
     return u_heightfieldRiseShape.y * clamp(fromEdge / max(u_heightfieldRiseShape.z, 1.0e-4), 0.0, 1.0);
-}
-
-// The samples' value at a point, 0 to 1: between them, the edge's past them.
-float HeightfieldSampleValue(vec2 ground)
-{
-    vec2 sampleAt = (ground - u_heightfieldOrigin) / u_heightfieldSampleMetres;
-    return texture(u_heightfieldSamples, (sampleAt + 0.5) / u_heightfieldSize).r;
 }
 
 // How much ground lies on the rise, or on the lowest where none is, at the
@@ -850,7 +853,12 @@ namespace HeightfieldGlsl
         // A ground layer's grid first: a heightfield's finest points are
         // drawn to its round edge (GroundLayerRoundedHeight, E57).
         return GroundLayerGlsl::GridSource() + "const float kHeightfieldPatchQuads = " + std::to_string(PatchQuads) +
-               ".0;\n" + kHeightfield;
+               ".0;\n" + kHeightfieldSides + kHeightfield;
+    }
+
+    std::string SidesSource()
+    {
+        return kHeightfieldSides;
     }
 
     void Locations::Find(GLuint program)

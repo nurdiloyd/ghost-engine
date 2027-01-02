@@ -1279,6 +1279,14 @@ struct EnvironmentSpec
     // `seaReflection` how much of what Fresnel says is reflected. Under a
     // physical sky it counts as ground where it lies under the camera, in
     // either view: what stands is lit from below by it and mirrors it.
+    // `seaBedShare` is how much of its own colour what lies under the
+    // shallows keeps, the rest being `seaShallowColor`. Along the shore of a
+    // heightfield whose ground goes on past its sides down into the sea
+    // (HeightfieldBeyond), waves wash up to about `seaSurfMetres` up the sand
+    // and draw back, one every `seaSurfSeconds`: foam in uneven tongues, whole
+    // at its lip and opening behind it, in place of the foam above; 0 for
+    // none. `seaGlints` is how bright the few soft glints are that wander the
+    // water while the sun is up, times the sky's light, 0 for none.
     bool hasSea = false;
     float seaLevel = 0.0f;
     glm::vec3 seaDeepColor = glm::vec3(0.03f, 0.14f, 0.24f);
@@ -1289,6 +1297,10 @@ struct EnvironmentSpec
     float seaPhase = 0.0f;
     float seaGlitter = 2.5f;
     float seaReflection = 0.8f;
+    float seaBedShare = 0.55f;
+    float seaSurfMetres = 0.0f;
+    float seaSurfSeconds = 9.0f;
+    float seaGlints = 0.0f;
 
     // Whether the scene asks to be path traced: by rays, a bounce and an
     // escaped bounce bringing back the fill light above as the sky's, rather
