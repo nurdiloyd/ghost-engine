@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Contexts/Editor/Services/LocalDataService.h"
+#include "Contexts/Editor/Tabs/ProcessUsage.h"
 #include "Contexts/Editor/Tabs/ShellView.h"
 #include "Contexts/Editor/Tabs/TabFrame.h"
 #include "Contexts/Editor/Tabs/TabWindow.h"
@@ -137,8 +138,17 @@ public:
         // Its project's map summed up (project-flow.md M3 b): "ring" (failed,
         // waiting or ""), "summary", "waiting", "failed"; empty on Home.
         nlohmann::json flow = nlohmann::json::object();
+        // What its process takes of the machine; unknown for a tab on Home,
+        // which is the shell's process, and for an ended one.
+        ProcessUsage::Usage usage;
     };
     const std::vector<StripTab>& StripTabs() const { return stripTabs; }
+
+    // What this whole window takes of the machine, the shell's process and
+    // every tab's together (ProcessUsage): measured by the shell once a
+    // second, and read from its record by a tab. This editor's own alone when
+    // it has no tabs.
+    ProcessUsage::Usage WindowUsage() const { return usage.Total(); }
 
     // THE MAP ELSEWHERE (project-flow.md M3 b). The project scene tells, each
     // frame it works its map out, what that map sums up to, for this tab's
@@ -263,6 +273,8 @@ private:
         long long heartbeat = 0;
         bool isShown = false;
         nlohmann::json marks;
+        // The shell's record alone: what it measured (ProcessUsage::ToJson).
+        nlohmann::json usage;
     };
     struct WindowRecord
     {
@@ -312,6 +324,9 @@ private:
     // picture it shows (`outShown`). False when none is there to read.
     std::string ShellPath() const;
     bool ReadShell(Record& outRecord, long& outShown) const;
+    // The shell's, and an editor's without tabs: what the window's processes
+    // take, measured again once a second (WindowUsage).
+    void MeasureUsage();
     void WriteShellRecord();
     WindowRecord ReadWindow() const;
     void WriteWindow(const WindowRecord& window) const;
@@ -442,6 +457,8 @@ private:
     bool wasAgentHere = false;
     std::map<std::string, long long> framesByPace;
     std::chrono::steady_clock::time_point stripReadAt;
+    ProcessUsage usage;
+    std::chrono::steady_clock::time_point usageMeasuredAt;
     int framesSinceBind = 0;
     bool isOpenRequestRun = false;
     std::string openProjectDirectory;
