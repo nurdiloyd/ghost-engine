@@ -133,6 +133,8 @@ namespace
         {"u_groundLayerDiffuseRoughness", 0},
         {"u_groundLayerSheen", 0},
         {"u_groundLayerGlitter", 0},
+        {"u_groundLayerGlow", 0},
+        {"u_groundLayerGlowRipples", 0},
         // Its bare floor.
         {"u_groundLayerFloorRelief", 0},
         {"u_groundLayerFloorStones", 0},

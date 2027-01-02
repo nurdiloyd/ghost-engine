@@ -1029,6 +1029,13 @@ uniform float u_groundLayerSlopeLight;
 uniform float u_groundLayerShadeSlopeLight;
 // How rough its matte light is, 0 to 1 (GroundLayerRoughLight).
 uniform float u_groundLayerDiffuseRoughness;
+// The sun through its crests (GroundLayerGlowAt): how many times the sun's
+// light on level ground, its colour, how far either way along the sun's line
+// the ground is looked at, and the large ripples' share of it.
+uniform float u_groundLayerGlow;
+uniform vec3 u_groundLayerGlowColor;
+uniform float u_groundLayerGlowMetres;
+uniform float u_groundLayerGlowRipples;
 uniform float u_groundLayerSheen;
 uniform float u_groundLayerSheenRoughness;
 uniform float u_groundLayerGlitter;
@@ -3714,6 +3721,68 @@ float HeightfieldFineSunlit(vec2 ground, float drawn, vec2 slope, vec3 sunDirect
 }
 )GLSL";
 
+    // The sun through a ground layer's crests (GroundLayerLook's `glow`).
+    const char* kFragmentShaderGroundGlow = R"GLSL(
+// A heightfield's height at a point off its samples by a cubic B-spline, in
+// metres over the lowest: four reads of the sampler's own filter, set between
+// the spline's pairs. It is smooth where the ground between the samples is
+// flat facets, so a crest told by it is a line and not a row of steps.
+float HeightfieldSoftHeight(vec2 ground)
+{
+    vec2 position = (ground - u_heightfieldOrigin) / u_heightfieldSampleMetres;
+    vec2 cornerFloor = floor(position);
+    vec2 within = position - cornerFloor;
+    vec4 weightsX = GroundLayerSplineWeights(within.x);
+    vec4 weightsZ = GroundLayerSplineWeights(within.y);
+    vec2 lower = vec2(weightsX.x + weightsX.y, weightsZ.x + weightsZ.y);
+    vec2 upper = 1.0 - lower;
+    vec2 lowerAt = (cornerFloor - 0.5 + vec2(weightsX.y, weightsZ.y) / lower) / u_heightfieldSize;
+    vec2 upperAt = (cornerFloor + 1.5 + vec2(weightsX.w, weightsZ.w) / upper) / u_heightfieldSize;
+    float first = textureLod(u_heightfieldSamples, lowerAt, 0.0).r;
+    float plusX = textureLod(u_heightfieldSamples, vec2(upperAt.x, lowerAt.y), 0.0).r;
+    float plusZ = textureLod(u_heightfieldSamples, vec2(lowerAt.x, upperAt.y), 0.0).r;
+    float plusBoth = textureLod(u_heightfieldSamples, upperAt, 0.0).r;
+    return u_heightfieldRange * (lower.y * (lower.x * first + upper.x * plusX) +
+                                 upper.y * (lower.x * plusZ + upper.x * plusBoth));
+}
+
+// How much sand the sun's light has to come through to a heightfield's point,
+// in metres: how high the ground before it stands over a line from the point
+// toward the sun, none where the line is clear, summed over places along it, so
+// it grows smoothly down a face from its crest. Near, off the samples; past
+// that, off the heightfield's far shadow, which knows every ridge but the
+// nearest metres. The line near the point is almost level, whatever the sun's
+// height: along the sun's own, a gentle face that a low sun just misses was
+// clear of it from crest to foot and lit all over, and a slip face that a high
+// one just lights with it. Near the eye (`near`, 1 to 0) from the height the
+// point is drawn at where it is the lower, so a cut's face, too narrow for the
+// samples, darkens as it goes down from its rim; far off, where the ground is
+// drawn in coarse pieces, from the samples alone, or those would show.
+const float kGroundGlowLineFall = 0.05;
+float GroundLayerSandBefore(vec3 place, vec2 toward, float near)
+{
+    const float kAhead[4] = float[4](0.5, 1.2, 2.4, 4.5);
+    float here = HeightfieldSoftHeight(place.xz);
+    here -= near * max(here - (place.y - u_heightfieldLowest), 0.0);
+    float over = 0.0;
+    for (int step = 0; step < 4; step++)
+    {
+        float ahead = HeightfieldSoftHeight(place.xz + toward * kAhead[step]);
+        over += 0.7 * max(ahead - here - kGroundGlowLineFall * kAhead[step], 0.0);
+    }
+    if (u_hasTerrainShadow == 1)
+    {
+        vec2 uv = (place.xz - u_terrainShadowField.xy) * u_terrainShadowField.zw;
+        if (all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0))))
+        {
+            vec2 line = textureLod(u_terrainShadow, uv, 0.0).rg;
+            over += max(0.5 * (line.r + line.g) - u_heightfieldLowest - here, 0.0);
+        }
+    }
+    return over;
+}
+)GLSL";
+
     const char* kFragmentShaderAfterToneMap = R"GLSL(
 // The normal map's normal, in a frame built from the screen derivatives of the
 // position and the UV (Schueler, "Normal Mapping Without Precomputed
@@ -5500,6 +5569,62 @@ void main()
             vec3 hue = mix(u_groundLayerColor, u_groundLayerShadeColor, 0.75);
             vec3 hued = hue * (dot(lit, luminanceOf) / max(dot(hue, luminanceOf), 1.0e-4));
             lit = mix(lit, hued, u_groundLayerShadeAmount * detailShade * (1.0 - shaded) * groundWhole);
+        }
+    }
+)GLSL"
+    // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
+    R"GLSL(    // The sun through a ground layer where it is thin (GroundLayerLook's
+    // `glow`): looking toward the sun, the face turned from it, brightest where
+    // the last of the sun goes over the crest and gone as the sand over the
+    // point grows; and the edge of a large ripple's lee. Added after the shade,
+    // which is what it shines in, and as a share of the light level ground has
+    // of the sun, so it is as strong at any hour the camera meters. What the
+    // sun lights itself has none: a face turned no further from it than level
+    // ground is, and the colour of the sun's own edge (u_sunEdgeColor) is that
+    // light's, not this one's.
+    if (u_hasGroundLayer == 1 && u_groundLayerGlow > 0.0 && groundWhole > 0.0 && u_sunDirection.y > 0.0)
+    {
+        float againstSun = smoothstep(0.35, 0.95, -dot(viewDirection, u_sunDirection));
+        float towardLength = length(u_sunDirection.xz);
+        // A third of it once the sun is over 23 degrees up: it comes down on
+        // the crest then and not through it, and the sunlit sand beside it is
+        // near the top of the screen, where a rim lit whole was a bright line.
+        float open = againstSun * cloudLight * (1.0 - groundWet) * (1.0 - u_groundLayerNightShare) *
+                     mix(1.0, 0.33, smoothstep(0.12, 0.4, u_sunDirection.y));
+        if (open > 0.0 && towardLength > 0.01)
+        {
+            vec2 toward = u_sunDirection.xz / towardLength;
+            float through = 0.0;
+            float turnedAway = smoothstep(0.45, 1.0,
+                                          1.0 - dot(groundShapeNormal, u_sunDirection) / max(u_sunDirection.y, 0.05));
+            if (u_heightfield == 1 && turnedAway > 0.0 && !HeightfieldIsBeyond(vWorldPosition.xz))
+            {
+                // A crest far off is let through deeper, so it is still a
+                // soft edge and not a thread of it.
+                float fromCamera = length(vWorldPosition - u_cameraPosition);
+                float deep = u_groundLayerGlowMetres * (1.0 + 0.015 * fromCamera);
+                float over = GroundLayerSandBefore(groundPlace, toward, 1.0 - smoothstep(20.0, 40.0, fromCamera));
+                through = turnedAway * exp(-over / deep);
+                // Only what the sun reaches: not through the shadow of what
+                // stands, looked up where the sun's line passes over the point.
+                vec3 clear = vWorldPosition + vec3(0.0, over + 0.1, 0.0);
+                through = (through > 0.01) ? through * SunVisibility(clear, vec3(0.0, 1.0, 0.0)) : 0.0;
+            }
+            // A large ripple's lee, from its crest half way down, where the
+            // ground it lies on has the sun.
+            if (u_groundLayerGlowRipples > 0.0)
+            {
+                float leeTurn = smoothstep(0.02, 0.2, dot(groundLargeSlope, toward));
+                float edge = smoothstep(0.5, 1.0, groundRippleCrest.x) * groundRippleCrest.y;
+                through = max(through, u_groundLayerGlowRipples * leeTurn * edge * visibility);
+            }
+            if (through > 0.0)
+            {
+                vec3 levelSun = (kSunStrength * max(u_sunDirection.y, 0.1) * u_sunIntensity) * u_sunColor;
+                vec3 drawnAgainstOwn = groundSurface / max(u_groundLayerColor, vec3(1.0e-3));
+                lit = lit + (u_groundLayerGlow * open * through * groundWhole) * u_groundLayerGlowColor *
+                                drawnAgainstOwn * levelSun;
+            }
         }
     }
     // A ground layer's colour by night (E71): its hue the night's at the
@@ -7960,7 +8085,8 @@ void SceneRenderer::EnsureResources()
                                        AerialPerspectiveGlsl::Source() + kFragmentShaderLaidOn +
                                        kFragmentShaderGroundLayer + kFragmentShaderGroundLines +
                                        kFragmentShaderGroundOutline +
-                                       kFragmentShaderGroundRoad + kFragmentShaderHeightfieldFine + kFragmentShaderAfterToneMap;
+                                       kFragmentShaderGroundRoad + kFragmentShaderHeightfieldFine + kFragmentShaderGroundGlow +
+                                       kFragmentShaderAfterToneMap;
     const char* const objectProgramLabel = "SceneRenderer/object";
     shaderProgram =
         GLProgram::LinkProgram(objectVertexShader.c_str(), objectFragmentShader.c_str(), objectProgramLabel);
@@ -8157,6 +8283,10 @@ void SceneRenderer::EnsureResources()
     groundLayerLocations.slopeLight = glGetUniformLocation(shaderProgram, "u_groundLayerSlopeLight");
     groundLayerLocations.shadeSlopeLight = glGetUniformLocation(shaderProgram, "u_groundLayerShadeSlopeLight");
     groundLayerLocations.diffuseRoughness = glGetUniformLocation(shaderProgram, "u_groundLayerDiffuseRoughness");
+    groundLayerLocations.glow = glGetUniformLocation(shaderProgram, "u_groundLayerGlow");
+    groundLayerLocations.glowColor = glGetUniformLocation(shaderProgram, "u_groundLayerGlowColor");
+    groundLayerLocations.glowMetres = glGetUniformLocation(shaderProgram, "u_groundLayerGlowMetres");
+    groundLayerLocations.glowRipples = glGetUniformLocation(shaderProgram, "u_groundLayerGlowRipples");
     groundLayerLocations.sheen = glGetUniformLocation(shaderProgram, "u_groundLayerSheen");
     groundLayerLocations.sheenRoughness = glGetUniformLocation(shaderProgram, "u_groundLayerSheenRoughness");
     groundLayerLocations.glitter = glGetUniformLocation(shaderProgram, "u_groundLayerGlitter");
@@ -13208,6 +13338,11 @@ bool SceneRenderer::UseGroundLayer(const GroundLayer& layer)
     // layer says otherwise.
     glUniform1f(groundLayerLocations.shadeSlopeLight, spec.shadeSlopeLight < 0.0f ? spec.slopeLight : spec.shadeSlopeLight);
     glUniform1f(groundLayerLocations.diffuseRoughness, spec.diffuseRoughness);
+    const glm::vec3 glowColor = DecodeSrgb(spec.glowColor);
+    glUniform1f(groundLayerLocations.glow, spec.glow);
+    glUniform3fv(groundLayerLocations.glowColor, 1, glm::value_ptr(glowColor));
+    glUniform1f(groundLayerLocations.glowMetres, spec.glowMetres);
+    glUniform1f(groundLayerLocations.glowRipples, spec.glow > 0.0f ? spec.glowRipples : 0.0f);
     glUniform1f(groundLayerLocations.sheen, spec.sheen);
     glUniform1f(groundLayerLocations.sheenRoughness, spec.sheenRoughness);
     glUniform1f(groundLayerLocations.glitter, detail * spec.glitter);

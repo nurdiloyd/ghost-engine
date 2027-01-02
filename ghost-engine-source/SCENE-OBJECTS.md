@@ -379,7 +379,8 @@ turn of its shape toward or from the sun counts, softer below 1, and
 `shadeSlopeLight` its turn from the sun apart, E39; `diffuseRoughness`, its
 matte light a rough one's, brighter with the sun behind the eye and darker
 toward it; `sheen`, the sun's glare across it; `glitter*`, its grains'
-glints), its detail at every distance (E36:
+glints; `glow*`, the sun through its crests, a cut's rim and, by `glowRipples`,
+its large ripples' edges, seen looking toward the sun and by day), its detail at every distance (E36:
 `largeRipple*`, a second set of ripples seen farther, `largeRippleCalm` how
 calm it lies, at 1 long even lines and toward 0 winding as the first set (E106),
 and `largeRippleFar*` how far off it is handed to its tone, so a view from
