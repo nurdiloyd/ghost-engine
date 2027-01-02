@@ -1623,6 +1623,11 @@ void main()
     // Near the horizon the sea goes over to the sky's colour there, so the
     // two meet in a line of haze and not an edge.
     float graze = 1.0 - smoothstep(0.0, 0.012, -ray.y);
+    // The low mist lies over the water as over the beach beside it.
+    if (u_hasMist == 1)
+    {
+        water = ThroughMist(water, MistTaken(eye, surface));
+    }
     // One air (E89), where the scene names it, in place of the haze: as far
     // as the water is through it, eased in Oklab as the ground is, so the
     // sea and the beach before it pale alike toward the sky's horizon.
