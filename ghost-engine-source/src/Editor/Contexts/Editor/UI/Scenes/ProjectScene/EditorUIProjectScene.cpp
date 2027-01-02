@@ -101,6 +101,12 @@ void EditorUIProjectScene::DrawScene(int win_w, int win_h)
         sidePanelWidth = std::min(320, win_w / 3);
     }
 
+    // The side panel's cards reach the window's bottom-right corner; a map
+    // has none there, and the Modelling workspace its step's card at times,
+    // asked below once it is laid out.
+    bool isSidePanelDrawn = sidePanelWidth > 0 && !modelling.isOpen && !IsMapDrawn() && !IsGameMapDrawn();
+    cornerCardsWidth = isSidePanelDrawn ? (float)sidePanelWidth : 0.0f;
+
     int gamePanelWidth = GamePanelWidth(win_w);
 
     // Taken once, because the Adjust button below can open the popup halfway
@@ -192,6 +198,14 @@ void EditorUIProjectScene::DrawScene(int win_w, int win_h)
         // maps of nodes and the step's card (project-flow.md M6 a to c).
         FrameTiming::Section modellingSection("project: modelling");
         DrawModellingWorkspace(win_w, win_h, (int)TopBarCardBottom());
+        const glm::vec4& stepCard = modelling.stepCardRect;
+        bool isStepCardInCorner = stepCard.z > 0.0f &&
+                                  stepCard.y + stepCard.w > (float)win_h - EditorUI::AgentStatusSize() &&
+                                  stepCard.x + stepCard.z > CornerRight((float)win_w) - EditorUI::UsageTextWidth();
+        if (isStepCardInCorner)
+        {
+            cornerCardsWidth = (float)win_w - stepCard.x + Theme::PanelGap;
+        }
     }
     else if (sidePanelWidth > 0)
     {
@@ -354,14 +368,18 @@ ViewportShape EditorUIProjectScene::ActiveViewportShape() const
     return (activeGame != nullptr) ? activeGame->Shape(activeView) : DefaultViewportShape(activeView);
 }
 
+float EditorUIProjectScene::CornerRight(float windowWidth) const
+{
+    return windowWidth - std::max(cornerCardsWidth, Theme::WindowPadding());
+}
+
 float EditorUIProjectScene::FrameBottomMargin()
 {
     // The dot's square stands where it does on every screen, so it does not
     // move as the views are switched; the frame ends where the square begins.
-    if (Contexts::Get<AgentServer>()->GetListenState() == AgentServer::ListenState::NotBuilt)
-    {
-        return Theme::WindowPadding();
-    }
+    // In a build without an agent server too, which has no dot: what the
+    // editor takes of the machine and the frame rate stand there in any build
+    // (EditorUI::DrawUsage, DrawGameFramesPerSecond).
     return std::max(Theme::WindowPadding(), EditorUI::AgentStatusSize());
 }
 
@@ -690,12 +708,11 @@ void EditorUIProjectScene::DrawGameFramesPerSecond()
     // How fast the game's picture is drawn: the last second of frames
     // (RenderTiming::FramesPerSecond), written again four times a second so
     // the number can be read rather than flicker. Outside the picture, in the
-    // strip under the Game view's frame, as the agent status dot stands in
-    // its bottom-left corner (EditorUI::AgentStatusDotCentre): the mirror of
-    // it, its right edge as far from the window's right edge as the dot's
-    // left edge is from the left, centred on the dot's height, in the branch
-    // label's size and colour beside it. The editor's, so it is in no Game
-    // view capture (/screenshot?view=game).
+    // strip under the Game view's frame, left of what the editor takes of the
+    // machine in the window's bottom-right corner (EditorUI::DrawUsage) and
+    // as that is written: centred on the agent status dot's height
+    // (EditorUI::AgentStatusDotCentre), in its label's size and colour. The
+    // editor's, so it is in no Game view capture (/screenshot?view=game).
     // A still picture shown again is no frame of the game's, and says nothing
     // of how fast it is drawn: the number stays the last one of a picture
     // that moved.
@@ -722,9 +739,9 @@ void EditorUIProjectScene::DrawGameFramesPerSecond()
         return;
     }
 
-    constexpr float kTextScale = 0.36f;
+    constexpr float kTextScale = EditorUI::kCornerTextScale;
     float textWidth = BendGUI::GetTextWidth(framesPerSecondText, kTextScale);
-    float textX = static_cast<float>(windowWidth) - Theme::WindowPadding() - textWidth;
+    float textX = CornerRight(static_cast<float>(windowWidth)) - EditorUI::UsageTextWidth() - textWidth;
     float centreY = static_cast<float>(windowHeight) - EditorUI::AgentStatusDotCentre();
     // Drawn with the scene, so a popup's dim falls over it as over the rest
     // of the window (the dot, drawn over everything, dims itself).
