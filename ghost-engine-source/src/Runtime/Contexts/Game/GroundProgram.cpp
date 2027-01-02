@@ -138,6 +138,8 @@ namespace
         {"u_groundLayerGlitter", 0},
         {"u_groundLayerGlow", 0},
         {"u_groundLayerGlowRipples", 0},
+        {"u_groundLayerShadeSky", 0},
+        {"u_groundLayerShadeRipples", 0},
         // Its bare floor.
         {"u_groundLayerFloorRelief", 0},
         {"u_groundLayerFloorStones", 0},

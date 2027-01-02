@@ -1835,6 +1835,35 @@ bool SceneService::ClearJoints(SceneObjectHandle handle, const std::vector<std::
     return true;
 }
 
+bool SceneService::SpringJoint(SceneObjectHandle handle, const std::string& joint, const JointSpring& spring,
+                               std::string* outProblem)
+{
+    std::string problem;
+    AnimatorComponent* animator = RiggedAnimatorOf(handle, problem);
+    if (animator == nullptr || !animator->state->Spring(joint, spring, problem))
+    {
+        if (outProblem != nullptr)
+        {
+            *outProblem = problem;
+        }
+        return false;
+    }
+    return true;
+}
+
+bool SceneService::ClearSprings(SceneObjectHandle handle, const std::string& joint)
+{
+    entt::entity entity = EntityOf(handle);
+    AnimatorComponent* animator = (entity != entt::null) ? registry.try_get<AnimatorComponent>(entity) : nullptr;
+    if (animator == nullptr)
+    {
+        return false;
+    }
+    RefreshAnimator(entity, *animator);
+    animator->state->ClearSpring(joint);
+    return true;
+}
+
 bool SceneService::StartRagdoll(SceneObjectHandle handle, const RagdollSpec& spec, const RagdollThrow& thrown,
                                 std::string* outProblem)
 {
@@ -2090,6 +2119,7 @@ bool SceneService::ReadAnimator(SceneObjectHandle handle, AnimatorReading& outRe
     // turns as the rig names them.
     outReading.writes = state.Writes();
     outReading.reaches = state.Reaches();
+    outReading.springs = state.Springs();
     for (size_t index = 0; index < outReading.reaches.size(); ++index)
     {
         std::string root;

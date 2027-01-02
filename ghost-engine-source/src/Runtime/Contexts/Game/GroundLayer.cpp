@@ -196,6 +196,12 @@ std::string GroundLayer::Problem(const GroundLayerSpec& spec)
     {
         return "A ground layer's shadow edge has a colour of channels 0 to 1, an amount and a share inside 0 to 1.";
     }
+    if (!std::isfinite(spec.shadeSky) || spec.shadeSky < 0.0f || spec.shadeSky > 2.0f ||
+        !std::isfinite(spec.shadeSkyMetres) || spec.shadeSkyMetres < 2.0f || spec.shadeSkyMetres > 100.0f ||
+        !std::isfinite(spec.shadeRipples) || spec.shadeRipples < 0.0f || spec.shadeRipples > 2.0f)
+    {
+        return "A ground layer's sky light and ripples in the shade are 0 to 2, the light read over 2 to 100 metres.";
+    }
     if (!std::isfinite(spec.scarpMetres) || spec.scarpMetres < 0.0f || !std::isfinite(spec.scarpWarp) ||
         spec.scarpWarp < 0.0f || !std::isfinite(spec.scarpLevels) || spec.scarpLevels <= 0.0f ||
         !std::isfinite(spec.scarpHeightMetres) || spec.scarpHeightMetres < 0.0f || !std::isfinite(spec.scarpSharpness) ||
