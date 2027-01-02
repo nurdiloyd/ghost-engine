@@ -650,7 +650,8 @@ namespace
 #endif
     }
 
-    // A title cut to fit `width` at `scale`, an ellipsis at its end.
+    // A title cut to fit `width` at `scale`, three dots at its end: the font's
+    // atlas has no ellipsis of its own, which was drawn as nothing.
     std::string FittedTitle(const std::string& title, float width, float scale)
     {
         if (BendGUI::GetTextWidth(title, scale) <= width)
@@ -658,7 +659,7 @@ namespace
             return title;
         }
         std::string cut = title;
-        while (!cut.empty() && BendGUI::GetTextWidth(cut + "\xE2\x80\xA6", scale) > width)
+        while (!cut.empty() && BendGUI::GetTextWidth(cut + "...", scale) > width)
         {
             // Back to the start of the last character, never inside one.
             do
@@ -670,7 +671,7 @@ namespace
                 cut.pop_back();
             }
         }
-        return cut + "\xE2\x80\xA6";
+        return cut + "...";
     }
 }
 
@@ -890,6 +891,14 @@ void EditorUI::DrawTabStrip(int windowWidth)
     // and right end. Any smaller and its cross is cut to an ellipsis.
     const float closeInset = Theme::PanelGap;
     const float closeSize = tabHeight - closeInset * 2.0f;
+    // What each tab's process takes of the machine, at the tab's right end
+    // before its close: a column as wide as the longest it can say, so a title
+    // beside it stands still while the numbers change. Left out of every tab
+    // once they are too narrow to leave a title beside it.
+    const float usageScale = EditorUI::kCornerTextScale;
+    const float usageWidth = BendGUI::GetTextWidth("100% \xC2\xB7 0000 MB", usageScale);
+    const float narrowestTabWithUsage = 190.0f;
+    const bool hasUsageColumn = tabWidth >= narrowestTabWithUsage;
     long pressedTab = 0;
     for (int index = 0; index < count; ++index)
     {
@@ -950,7 +959,15 @@ void EditorUI::DrawTabStrip(int windowWidth)
             title += " \xC2\xB7 " + tab.agent;
         }
         float closeX = tabX + tabWidth - closeSize - closeInset;
-        float titleWidth = closeX - contentX - 4.0f;
+        float titleRight = closeX - 4.0f;
+        if (hasUsageColumn && tab.usage.isKnown)
+        {
+            std::string usageText = ProcessUsage::DescribeShortly(tab.usage);
+            BendGUI::DrawText(usageText, titleRight - BendGUI::GetTextWidth(usageText, usageScale),
+                              BendGUI::GetCenteredTextBaseline(centreY, usageScale), usageScale, Theme::TextGray);
+            titleRight -= usageWidth + 8.0f;
+        }
+        float titleWidth = titleRight - contentX;
         glm::vec4 textColor = (tab.isFront || isHovered) ? glm::vec4(Theme::TextLightGray) : glm::vec4(Theme::TextGray);
         BendGUI::DrawText(FittedTitle(title, titleWidth, textScale), contentX,
                           BendGUI::GetCenteredTextBaseline(centreY, textScale), textScale, textColor);
@@ -1470,8 +1487,54 @@ void EditorUI::DrawOverlay()
     agentOverlay.DrawGlow();
     BendGUI::BeginOverlay();
     DrawAgentStatus(windowWidth, windowHeight);
+    DrawUsage(windowWidth, windowHeight);
     BendGUI::EndOverlay();
     agentOverlay.DrawCursor();
+}
+
+float EditorUI::UsageTextWidth()
+{
+    ProcessUsage::Usage usage = Contexts::Get<TabService>()->WindowUsage();
+    if (!usage.isKnown)
+    {
+        return 0.0f;
+    }
+    std::string widest = ProcessUsage::Describe(usage);
+    for (char& character : widest)
+    {
+        if (character >= '0' && character <= '9')
+        {
+            character = '0';
+        }
+    }
+    const float gapToTheNext = 16.0f;
+    return BendGUI::GetTextWidth(widest, kCornerTextScale) + gapToTheNext;
+}
+
+void EditorUI::DrawUsage(int windowWidth, int windowHeight)
+{
+    ProcessUsage::Usage usage = Contexts::Get<TabService>()->WindowUsage();
+    if (!usage.isKnown)
+    {
+        return;
+    }
+    // In the corner, its right edge as far in as the dot's left edge is, or
+    // beside the cards a project's screen has there.
+    float right = (float)windowWidth - Theme::WindowPadding();
+    if (activeSceneType == EditorScene::Project)
+    {
+        right = projectScene.CornerRight((float)windowWidth);
+    }
+    glm::vec4 textColor = Theme::TextGray;
+    // Under a popup it is dimmed as the dot is (DrawAgentStatus).
+    if (activeScene->IsModalOpen())
+    {
+        textColor = glm::vec4(glm::vec3(textColor) * (1.0f - Theme::Dim.a), textColor.a);
+    }
+    std::string text = ProcessUsage::Describe(usage);
+    float centreY = (float)windowHeight - AgentStatusDotCentre();
+    BendGUI::DrawText(text, right - BendGUI::GetTextWidth(text, kCornerTextScale),
+                      BendGUI::GetCenteredTextBaseline(centreY, kCornerTextScale), kCornerTextScale, textColor);
 }
 
 void EditorUI::DrawAgentStatusButton(int windowWidth, int windowHeight, bool wasModalOpen)
@@ -1623,7 +1686,7 @@ void EditorUI::DrawAgentStatus(int windowWidth, int windowHeight)
     static const std::string buildBranch = Constants::BuildBranch();
     if (!buildBranch.empty())
     {
-        const float labelScale = 0.36f;
+        const float labelScale = kCornerTextScale;
         std::string buildLabel = buildBranch;
         std::string activeChat = activeAgent.chat.empty() ? activeAgent.name : activeAgent.chat;
         if (!activeChat.empty())
