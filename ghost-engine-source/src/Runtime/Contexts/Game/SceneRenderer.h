@@ -40,6 +40,7 @@ struct ColorWave;
 class GroundLayer;
 struct GeneratedMeshComponent;
 struct GroundLayerRectangle;
+struct ScreenWeather;
 struct TextRendererComponent;
 
 namespace GhostText
@@ -1991,6 +1992,16 @@ private:
     // as the camera leaves the shore.
     float SeaShareUnder(const SeaFrame& sea, const glm::vec3& cameraEye) const;
     bool EnsurePostResources(int targetWidth, int targetHeight);
+    // The weather on the screen itself (ScreenWeather), in
+    // SceneRendererScreenWeather.cpp: over the finished Game view, under the
+    // UI layer, in the bands along the edges alone.
+    static bool HasScreenWeather(const ScreenWeather& weather);
+    bool EnsureScreenWeatherProgram();
+    void DrawScreenWeather(int targetWidth, int targetHeight, const ScreenWeather& weather);
+    void ReleaseScreenWeather();
+    GLuint screenWeatherProgram = 0;
+    GLuint screenGrainProgram = 0;
+    bool hasScreenWeatherProgramFailed = false;
     void ReleasePostTargets();
     // The light's alpha set back to nothing wherever the frame has drawn
     // nothing (its depth still as it was cleared), after a pass that left
