@@ -252,6 +252,11 @@ namespace
         ReadFloat(environmentJson, "standingFill", environment.standingFill);
         ReadString(environmentJson, "standingShadeColor", environment.standingShadeColorHex);
         ReadFloat(environmentJson, "standingShadeAmount", environment.standingShadeAmount);
+        // The sunlit ground's light on what stands.
+        ReadFloat(environmentJson, "standingBounce", environment.standingBounce);
+        ReadString(environmentJson, "standingBounceColor", environment.standingBounceColorHex);
+        ReadFloat(environmentJson, "standingBounceSides", environment.standingBounceSides);
+        ReadFloat(environmentJson, "standingBounceRise", environment.standingBounceRise);
         if (environmentJson.contains("rim"))
         {
             const json& rim = environmentJson["rim"];
@@ -2901,6 +2906,22 @@ std::string SceneParser::SerializeSpec(const SceneSpec& spec)
     if (environment.standingShadeAmount != defaults.standingShadeAmount)
     {
         environmentJson["standingShadeAmount"] = environment.standingShadeAmount;
+    }
+    if (environment.standingBounce != defaults.standingBounce)
+    {
+        environmentJson["standingBounce"] = environment.standingBounce;
+    }
+    if (environment.standingBounceColorHex != defaults.standingBounceColorHex)
+    {
+        environmentJson["standingBounceColor"] = environment.standingBounceColorHex;
+    }
+    if (environment.standingBounceSides != defaults.standingBounceSides)
+    {
+        environmentJson["standingBounceSides"] = environment.standingBounceSides;
+    }
+    if (environment.standingBounceRise != defaults.standingBounceRise)
+    {
+        environmentJson["standingBounceRise"] = environment.standingBounceRise;
     }
     if (environment.hasRim)
     {

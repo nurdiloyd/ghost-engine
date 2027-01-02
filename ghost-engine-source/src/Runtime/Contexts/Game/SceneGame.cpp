@@ -3142,6 +3142,11 @@ bool SceneGame::ReadEnvironment(std::vector<ComponentField>& outFields) const
     outFields.push_back(NumberField("standingFill", environment.standingFill));
     outFields.push_back(ColorField("standingShadeColor", environment.standingShadeColorHex));
     outFields.push_back(NumberField("standingShadeAmount", environment.standingShadeAmount));
+    // The sunlit ground's light on what stands.
+    outFields.push_back(NumberField("standingBounce", environment.standingBounce));
+    outFields.push_back(ColorField("standingBounceColor", environment.standingBounceColorHex));
+    outFields.push_back(NumberField("standingBounceSides", environment.standingBounceSides));
+    outFields.push_back(NumberField("standingBounceRise", environment.standingBounceRise));
     outFields.push_back(ToggleField("rim", environment.hasRim));
     outFields.push_back(ColorField("rimColor", environment.rimColorHex));
     outFields.push_back(NumberField("rimStrength", environment.rimStrength));
@@ -3754,6 +3759,9 @@ bool SceneGame::WriteEnvironment(const std::vector<ComponentField>& fields)
               LookNumber{"fillStrength", 0.0f, 10.0f, &environment.fillStrength},
               LookNumber{"standingFill", 0.0f, 10.0f, &environment.standingFill},
               LookNumber{"standingShadeAmount", 0.0f, 1.0f, &environment.standingShadeAmount},
+              LookNumber{"standingBounce", 0.0f, 10.0f, &environment.standingBounce},
+              LookNumber{"standingBounceSides", 0.0f, 1.0f, &environment.standingBounceSides},
+              LookNumber{"standingBounceRise", 0.0f, 100.0f, &environment.standingBounceRise},
               LookNumber{"rimStrength", 0.0f, 10.0f, &environment.rimStrength},
               LookNumber{"rimPower", 0.5f, 16.0f, &environment.rimPower},
               // Ambient occlusion's (E29): a radius from a hand's width to a
@@ -3779,6 +3787,7 @@ bool SceneGame::WriteEnvironment(const std::vector<ComponentField>& fields)
                                        LookColor{"bounceColor", &environment.bounceColorHex},
                                        LookColor{"shadeColor", &environment.shadeColorHex},
                                        LookColor{"standingShadeColor", &environment.standingShadeColorHex},
+                                       LookColor{"standingBounceColor", &environment.standingBounceColorHex},
                                        LookColor{"sunEdgeColor", &environment.sunEdgeColorHex},
                                        LookColor{"rimColor", &environment.rimColorHex},
                                        LookColor{"weatheringColor", &environment.weatheringColorHex},

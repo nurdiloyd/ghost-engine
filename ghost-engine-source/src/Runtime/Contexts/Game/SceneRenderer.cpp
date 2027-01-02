@@ -209,6 +209,18 @@ uniform float u_standingFill;
 uniform int u_hasStandingShade;
 uniform vec3 u_standingShadeTint;
 uniform float u_standingShadeAmount;
+// The sunlit ground's light on what stands: what it sends a face looking
+// straight down, black none; the power of a face's turn down that lights it,
+// by which an upright one has its share; whether the ground round a point is
+// read, off the heightfield's samples; the height over its lowest its layer
+// lies from; and the share of the light ground with no layer on it sends.
+uniform vec3 u_standingBounce;
+uniform float u_standingBounceTurn;
+// And the metres up over which that power grows from 1, 0 none.
+uniform float u_standingBounceRise;
+uniform int u_standingBounceGround;
+uniform float u_standingBounceFloor;
+uniform float u_standingBounceBare;
 uniform int u_hasSunEdge;
 uniform vec3 u_sunEdgeColor;
 uniform float u_sunEdgeWidth;
@@ -302,6 +314,60 @@ uniform float u_meshPaintStrokes;
 // colour of the dust that settles, decoded.
 uniform float u_weathering;
 uniform vec3 u_weatherDustColor;
+// What the sunlit ground sends up at a face, 0 to 1: by how far the face
+// looks down, an upright one more the nearer the ground it is; and by the
+// ground itself, eight places over it before the face, as far out as the
+// face is high and no nearer than a metre and a half, each by what lies there
+// and by whether the sun reaches it. One in a shadow still sends a share: it
+// has the sky's light, and there is ground in the sun past it. The places are
+// the same at every pixel: turned from one to the next, as a shadow's taps
+// are, they were a dotting over every pale thing the light fell on.
+float GroundSentUp(vec3 place, vec3 normal)
+{
+    float down = clamp(0.5 - 0.5 * normal.y, 0.0, 1.0);
+    if (u_standingBounceGround == 0)
+    {
+        return pow(down, u_standingBounceTurn);
+    }
+    const float kInShadow = 0.45;
+    const int kPlaces = 8;
+    float under = u_heightfieldRange * HeightfieldSampleValue(place.xz);
+    float high = max(place.y - u_heightfieldLowest - under, 0.0);
+    float byGround = (u_standingBounceRise > 0.0) ? exp(-high / u_standingBounceRise) : 0.0;
+    float turned = pow(down, mix(u_standingBounceTurn, min(u_standingBounceTurn, 1.0), byGround));
+    // A share too small to be seen is none, so a tall wall reads no ground.
+    turned = max(turned - 0.03, 0.0) / 0.97;
+    if (turned <= 0.0)
+    {
+        return 0.0;
+    }
+    float reach = clamp(1.5 * high, 1.5, 6.0);
+    vec2 middle = place.xz + reach * normal.xz;
+    vec3 middleInMap;
+    mat3 worldToMap;
+    // Over the ground at the face's own height, each place then as much higher
+    // or lower as its ground is, and a hand's breadth clear of its shadow.
+    vec3 overGround = vec3(middle.x, u_heightfieldLowest + under + 0.15, middle.y);
+    int cascade = SunCascadeOver(overGround, reach, middleInMap, worldToMap);
+    float sent = 0.0;
+    for (int tap = 0; tap < kPlaces; ++tap)
+    {
+        vec2 aside = reach * DiskPoint(tap, kPlaces);
+        vec2 ground = middle + aside;
+        float over = u_heightfieldRange * HeightfieldSampleValue(ground);
+        // A finger's breadth of the layer sends all of its light: the ground
+        // is its colour from there on.
+        float layer = smoothstep(0.0, 0.015, HeightfieldHeldBySamples(ground, over) - u_standingBounceFloor);
+        float sun = 1.0;
+        if (cascade >= 0)
+        {
+            vec3 inMap = middleInMap + worldToMap * vec3(aside.x, over - under, aside.y);
+            sun = texture(u_shadowMap, vec4(inMap.xy, float(cascade), inMap.z));
+        }
+        sent += mix(u_standingBounceBare, 1.0, layer) * mix(kInShadow, 1.0, sun);
+    }
+    return turned * sent / float(kPlaces);
+}
 // The scene's gloss coat (realistic-look.md M1b): how much, 0 none, and how
 // rough.
 uniform float u_coat;
@@ -5048,6 +5114,13 @@ void main()
     {
         fill = fill * u_standingFill;
     }
+    // The sunlit ground's light on it, by how far the face looks down, and as
+    // the far shadow and the clouds over the place leave the ground its sun.
+    vec3 bounced = vec3(0.0);
+    if (standing && u_standingBounce.r + u_standingBounce.g + u_standingBounce.b > 0.0)
+    {
+        bounced = u_standingBounce * (g_groundSun * GroundSentUp(vWorldPosition, normal));
+    }
     // A ground layer's ripples (E48): less of it down their troughs, so they
     // stand up in a shadow as well as in the sun.
     fill = fill * groundRippleFill;
@@ -5063,8 +5136,11 @@ void main()
     // A file's occlusion map (M5): its red takes the fill in its creases.
     if (u_hasOcclusionMap == 1)
     {
-        fill = fill * mix(1.0, texture(u_occlusionMap, st).r, u_occlusionStrength);
+        float creased = mix(1.0, texture(u_occlusionMap, st).r, u_occlusionStrength);
+        fill = fill * creased;
+        bounced = bounced * creased;
     }
+    fill = fill + bounced;
     // A road (E81 g): the fill at its own brightness with a share of its
     // colour, so grey asphalt is not the sky's blue under a low sun.
     // Only where the road is seen: under a layer's sand it is the sand's
@@ -5429,7 +5505,8 @@ void main()
     {
         vec3 shadeTint = standingShade ? u_standingShadeTint : u_shadeTint;
         float shadeAmount = standingShade ? u_standingShadeAmount : u_shadeAmount;
-        vec3 filled = surface * (1.0 - metallic) * fill;
+        // The ground's light on it has its own colour already.
+        vec3 filled = surface * (1.0 - metallic) * (fill - bounced);
         lit = lit + shadeAmount * (1.0 - roadUntinted) * filled * (shadeTint - vec3(1.0));
     }
     // A material's soft light (E113): a share of what the scene's light made
@@ -7465,6 +7542,13 @@ void main()
         bool hasStandingShade = false;
         glm::vec3 standingShadeTint = glm::vec3(1.0f);
         float standingShadeAmount = 0.0f;
+        // The sunlit ground's light on what stands: what a face looking
+        // straight down has of it, black none, and the power of a face's
+        // turn down that gives an upright one its share.
+        glm::vec3 standingBounce = glm::vec3(0.0f);
+        float standingBounceTurn = 1.0f;
+        // And the metres up from the ground an upright one has more.
+        float standingBounceRise = 0.0f;
         // A stylised light (E28): the fill's strength (1: as it was), the
         // cel step, and the rim's light (its colour times its strength times
         // the light on the ground) and power.
@@ -7572,6 +7656,22 @@ void main()
                 style.standingShadeTint = shade / luminance;
                 style.standingShadeAmount = standingShadeAmount;
             }
+        }
+        // The sunlit ground's light on what stands.
+        if (std::isfinite(environment.standingBounce) && environment.standingBounce > 0.0f &&
+            ParseHexColor(environment.standingBounceColorHex, encoded))
+        {
+            style.standingBounce = DecodeSrgb(encoded) * std::min(environment.standingBounce, 10.0f) *
+                                   LightingConstants::SunStrength * std::max(sunDirection.y, 0.0f) * sunIntensity *
+                                   sunColor;
+            // An upright face is turned half way down: the power a half is
+            // raised to for its share.
+            const float sides = std::isfinite(environment.standingBounceSides)
+                                    ? std::clamp(environment.standingBounceSides, 0.001f, 1.0f)
+                                    : 0.1f;
+            style.standingBounceTurn = std::max(-std::log2(sides), 0.01f);
+            style.standingBounceRise =
+                std::isfinite(environment.standingBounceRise) ? std::max(environment.standingBounceRise, 0.0f) : 0.0f;
         }
         if (environment.hasCel && std::isfinite(environment.celEdge) && std::isfinite(environment.celWidth) &&
             std::isfinite(environment.celAmount))
@@ -9326,6 +9426,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
     glUniform1i(locHasStandingShade, style.hasStandingShade ? 1 : 0);
     glUniform3fv(locStandingShadeTint, 1, glm::value_ptr(style.standingShadeTint));
     glUniform1f(locStandingShadeAmount, style.standingShadeAmount);
+    UseStandingBounce(style.standingBounce, style.standingBounceTurn, style.standingBounceRise, isTraced);
     glUniform1i(locHasSunEdge, style.hasSunEdge ? 1 : 0);
     glUniform3fv(locSunEdgeColor, 1, glm::value_ptr(style.sunEdgeColor));
     glUniform1f(locSunEdgeWidth, style.sunEdgeWidth);
@@ -16097,6 +16198,47 @@ void SceneRenderer::UpdateSkyCube(const glm::vec3& sunDirection, int toneMapping
     {
         DepthRange::UsePicture();
     }
+}
+
+void SceneRenderer::UseStandingBounce(const glm::vec3& bounce, float turn, float riseMetres, bool isTraced)
+{
+    glUniform3fv(glGetUniformLocation(shaderProgram, "u_standingBounce"), 1, glm::value_ptr(bounce));
+    glUniform1f(glGetUniformLocation(shaderProgram, "u_standingBounceTurn"), turn);
+    glUniform1f(glGetUniformLocation(shaderProgram, "u_standingBounceRise"), riseMetres);
+    // The ground it comes off, read from the first heightfield's samples,
+    // whose numbers stay with the program once the ground is no longer drawn.
+    const bool isGroundRead = !isTraced && !placedHeightfields.empty() && glm::dot(bounce, bounce) > 0.0f;
+    glUniform1i(glGetUniformLocation(shaderProgram, "u_standingBounceGround"), isGroundRead ? 1 : 0);
+    if (!isGroundRead)
+    {
+        return;
+    }
+    const PlacedHeightfield& ground = placedHeightfields.front();
+    const HeightfieldSpec& spec = ground.heightfield->Spec();
+    heightfieldLocations.Use(spec, heightfieldEye, false, false, false, false, HeightfieldGlsl::FineUse());
+    heightfieldLocations.Stop();
+    glActiveTexture(GL_TEXTURE0 + HeightfieldGlsl::SamplesUnit);
+    glBindTexture(GL_TEXTURE_2D, ground.samples);
+    glActiveTexture(GL_TEXTURE0);
+    // Where a layer stands on level ground it is all that is higher; on any
+    // other ground, and with no layer, the ground is the same everywhere.
+    constexpr float kBareShare = 0.2f;
+    float floorOverLowest = 0.0f;
+    bool isLayerRead = false;
+    auto carriers = scene.GetRegistry().view<HeightfieldComponent, GroundLayerComponent>();
+    for (entt::entity entity : carriers)
+    {
+        const GroundLayerComponent& layered = carriers.get<GroundLayerComponent>(entity);
+        if (carriers.get<HeightfieldComponent>(entity).heightfield.get() != ground.heightfield || layered.layer == nullptr)
+        {
+            continue;
+        }
+        const GroundLayerSpec& layer = layered.layer->Spec();
+        isLayerRead = layer.coversSides && layer.standsOnLevelGround;
+        floorOverLowest = layer.sidesFromMetres - spec.lowest;
+    }
+    glUniform1f(glGetUniformLocation(shaderProgram, "u_standingBounceFloor"), floorOverLowest);
+    glUniform1f(glGetUniformLocation(shaderProgram, "u_standingBounceBare"), isLayerRead ? kBareShare : 1.0f);
 }
 
 float SceneRenderer::SeaShareUnder(const SeaFrame& sea, const glm::vec3& cameraEye) const
