@@ -2216,6 +2216,7 @@ void EditorUIProjectScene::RegisterCommands()
           {"toneMapping", {{"type", "string"}, {"enum", {"rollOff", "agx"}}, {"description", "The tone curve."}}},
           {"keepColor", Property("number", "With agx, 0 to 1: how much of the light's own colour is kept.")},
           {"bloom", Property("number", "0 to 1: how much of the light spreads.")},
+          {"lampBloom", Property("number", "0 to 1: how much of the lamps' light blooms by itself, wide and in its own hue.")},
           {"grain", Property("number", "0 to 0.2: a fine grain's spread over a raster picture.")},
           {"grainSize", Property("number", "0.5 to 8: a grain's size in the pixels of a picture 1080 high.")},
           {"ink", Property("number", "0 to 1: how dark an ink line round what stands is.")},
@@ -2247,7 +2248,7 @@ void EditorUIProjectScene::RegisterCommands()
                 fields.push_back(field);
             }
         }
-        for (const char* name : {"exposureCompensation", "ev100Min", "bloom", "keepColor", "grain", "grainSize",
+        for (const char* name : {"exposureCompensation", "ev100Min", "bloom", "lampBloom", "keepColor", "grain", "grainSize",
                                  "ink", "inkPixels", "inkReach", "inkCrease"})
         {
             if (args.contains(name))
@@ -2319,7 +2320,7 @@ void EditorUIProjectScene::RegisterCommands()
         }
         nlohmann::json camera = nlohmann::json::object();
         for (const char* name : {"autoExposure", "ev100Min", "exposureCompensation", "toneMapping", "keepColor",
-                                 "bloom", "grain", "grainSize", "ink", "inkPixels", "inkReach", "inkCrease", "ev100",
+                                 "bloom", "lampBloom", "grain", "grainSize", "ink", "inkPixels", "inkReach", "inkCrease", "ev100",
                                  "frameInterpolation"})
         {
             ComponentField field;

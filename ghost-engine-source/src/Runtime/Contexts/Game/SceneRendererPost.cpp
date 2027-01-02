@@ -26,7 +26,10 @@
 // levels and back up, each level added to the one above, and is added to
 // the light before the curve, so what is bright blooms by how bright it is
 // and not by where the screen clipped it; a pixel the heat shimmers is read
-// from that resolved light a little off its place.
+// from that resolved light a little off its place. The lamps' light may bloom
+// by itself (EnvironmentSpec's cameraLampBloom): taken out of the rest, held
+// to the same most by its brightest channel, so in its own hue, spread down
+// more levels, each wider one counting for more, and added to the rest's.
 //
 // And a UI part's backdrop (game-ui.md M8), as CSS's backdrop-filter blurs
 // what is behind an element: the target as it stands when the part is drawn
@@ -89,7 +92,43 @@ uniform int u_toneMapping;
 // The most light a pixel brings into the bloom: a lamp or the sun's disk
 // would otherwise spread over the whole picture.
 const float kMostBloomLight = 8.0;
+// The lamps' light taken apart (cameraLampBloom): how much of it, and whether
+// this pass writes it or the rest. A lamp is what is brighter, in its
+// brightest channel, than a lit surface is, from the first of these, all of
+// it from the second, and has a colour: how far its least channel is under
+// its most, from the third of these, all of it from the fourth. A white light
+// blooms as ever, having no hue to lose, or a room of them would be veiled;
+// and so do the sky's sun and moon.
+uniform float u_lampBloom;
+uniform int u_writesLamps;
+uniform sampler2D u_depth;
+uniform float u_depthEmpty;
+const float kLampFrom = 3.0;
+const float kLampWhole = 6.0;
+const float kHueFrom = 0.10;
+const float kHueWhole = 0.35;
 out vec4 FragColor;
+
+// Whether there is only sky about a place: nine texels round it, so that a
+// lamp's edge against the sky is the lamp's.
+bool IsOnlySky(vec2 uv)
+{
+    ivec2 size = textureSize(u_depth, 0);
+    ivec2 middle = ivec2(uv * vec2(size));
+    for (int down = -1; down <= 1; ++down)
+    {
+        for (int across = -1; across <= 1; ++across)
+        {
+            float depth = texelFetch(u_depth, clamp(middle + 2 * ivec2(across, down), ivec2(0), size - 1), 0).r;
+            if ((depth - u_depthEmpty) * (u_depthEmpty * 2.0 - 1.0) < 0.0)
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 void main()
 {
     vec2 uv = gl_FragCoord.xy / u_outputSize;
@@ -104,7 +143,20 @@ void main()
         // as before; what it brings is its light.
         vec3 shown = EncodeSrgb(clamp(ToneMapWith(color, u_toneMapping), 0.0, 1.0));
         float luminance = dot(shown, vec3(0.2126, 0.7152, 0.0722));
-        color = min(color, vec3(kMostBloomLight)) * smoothstep(u_bloomFrom, 1.0, luminance);
+        vec3 rest = min(color, vec3(kMostBloomLight)) * smoothstep(u_bloomFrom, 1.0, luminance);
+        if (u_lampBloom > 0.0)
+        {
+            float most = max(color.r, max(color.g, color.b));
+            float hue = 1.0 - min(color.r, min(color.g, color.b)) / max(most, 1.0e-4);
+            float lamp = u_lampBloom * smoothstep(kLampFrom, kLampWhole, most) * smoothstep(kHueFrom, kHueWhole, hue);
+            if (lamp > 0.0 && IsOnlySky(uv))
+            {
+                lamp = 0.0;
+            }
+            rest = (u_writesLamps == 1) ? color * (min(1.0, kMostBloomLight / max(most, 1.0e-4)) * lamp)
+                                        : rest * (1.0 - lamp);
+        }
+        color = rest;
     }
     FragColor = vec4(color, 1.0);
 }
@@ -116,6 +168,8 @@ void main()
 uniform sampler2D u_source;
 uniform vec2 u_sourceTexel;
 uniform vec2 u_outputSize;
+// How much the level spread counts for.
+uniform float u_weight;
 out vec4 FragColor;
 void main()
 {
@@ -127,7 +181,7 @@ void main()
                   texture(u_source, uv + y).rgb + texture(u_source, uv - y).rgb);
     sum += texture(u_source, uv + x + y).rgb + texture(u_source, uv + x - y).rgb +
            texture(u_source, uv - x + y).rgb + texture(u_source, uv - x - y).rgb;
-    FragColor = vec4(sum / 16.0, 1.0);
+    FragColor = vec4(sum / 16.0 * u_weight, 1.0);
 }
 )GLSL";
 
@@ -1741,7 +1795,8 @@ void SceneRenderer::DrawPost(int targetWidth, int targetHeight, const PostFrame&
         return;
     }
     // The shimmer and the ink read the frame's depth, as the puffs do.
-    bool hasDepth = (frame.hasShimmer || frame.ink > 0.0f) && EnsurePuffDepth(targetWidth, targetHeight);
+    bool hasDepth = (frame.hasShimmer || frame.ink > 0.0f || frame.lampBloom > 0.0f) &&
+                    EnsurePuffDepth(targetWidth, targetHeight);
     bool hasShimmer = frame.hasShimmer && hasDepth;
     bool hasInk = frame.ink > 0.0f && hasDepth;
 
@@ -1795,6 +1850,16 @@ void SceneRenderer::DrawPost(int targetWidth, int targetHeight, const PostFrame&
         glUniform1i(glGetUniformLocation(postDownProgram, "u_toneMapping"), frame.toneMapping);
         glUniform1f(glGetUniformLocation(postDownProgram, "u_keepColor"), frame.keepColor);
         CameraLooks::Upload(CameraLooks::Find(postDownProgram), frame.look);
+        const bool hasLampBloom = frame.lampBloom > 0.0f && hasDepth;
+        glUniform1f(glGetUniformLocation(postDownProgram, "u_lampBloom"), hasLampBloom ? frame.lampBloom : 0.0f);
+        glUniform1i(glGetUniformLocation(postDownProgram, "u_writesLamps"), 0);
+        glUniform1i(glGetUniformLocation(postDownProgram, "u_depth"), kPostDepthUnit);
+        DepthRange::SetUniforms(postDownProgram);
+        if (hasLampBloom)
+        {
+            glActiveTexture(GL_TEXTURE0 + kPostDepthUnit);
+            glBindTexture(GL_TEXTURE_2D, puffDepthTexture);
+        }
         glActiveTexture(GL_TEXTURE0);
         for (int level = 0; level < PostBloomLevels; ++level)
         {
@@ -1815,6 +1880,7 @@ void SceneRenderer::DrawPost(int targetWidth, int targetHeight, const PostFrame&
         glBlendFunc(GL_ONE, GL_ONE);
         glUseProgram(postUpProgram);
         glUniform1i(glGetUniformLocation(postUpProgram, "u_source"), 0);
+        glUniform1f(glGetUniformLocation(postUpProgram, "u_weight"), 1.0f);
         for (int level = PostBloomLevels - 1; level > 0; --level)
         {
             glBindFramebuffer(GL_FRAMEBUFFER, postBloomFramebuffers[level - 1]);
@@ -1827,6 +1893,10 @@ void SceneRenderer::DrawPost(int targetWidth, int targetHeight, const PostFrame&
             glDrawArrays(GL_TRIANGLES, 0, 3);
         }
         glDisable(GL_BLEND);
+        if (hasLampBloom)
+        {
+            SpreadLampLight(frame, targetWidth, targetHeight);
+        }
     }
 
     // The picture written into the host's target, every sample of a pixel
@@ -2468,6 +2538,71 @@ GLuint SceneRenderer::BlurBackdropFrom(GLuint sourceFramebuffer, int targetWidth
     return postBloomTextures[level];
 }
 
+void SceneRenderer::SpreadLampLight(const PostFrame& frame, int targetWidth, int targetHeight)
+{
+    // As many levels as take the widest down to some seventeen rows, so a
+    // glow is as wide a share of the picture at any size: six at 1080.
+    const int levels = std::clamp(
+        static_cast<int>(std::lround(std::log2(static_cast<float>(std::max(targetHeight, 1)) / 17.0f))), 2,
+        LampBloomLevels);
+    for (int level = 0; level < LampBloomLevels; ++level)
+    {
+        if (lampBloomTextures[level] == 0)
+        {
+            lampBloomSizes[level] = glm::ivec2(std::max(targetWidth >> (level + 1), 1),
+                                               std::max(targetHeight >> (level + 1), 1));
+            lampBloomTextures[level] = MakeLevel(GL_RGBA16F, lampBloomSizes[level].x, lampBloomSizes[level].y,
+                                                 lampBloomFramebuffers[level]);
+        }
+    }
+    // What each counts for: the widest the most, for a soft round fall with
+    // no edge, a lamp's own close glow the least.
+    const auto weightOf = [levels](int level)
+    {
+        const float wide = static_cast<float>(level) / static_cast<float>(levels - 1);
+        return 0.40f + 0.75f * wide;
+    };
+    // Down, from the frame's light, the lamps' alone.
+    glUseProgram(postDownProgram);
+    glUniform1i(glGetUniformLocation(postDownProgram, "u_writesLamps"), 1);
+    for (int level = 0; level < levels; ++level)
+    {
+        const glm::ivec2 sourceSize = (level == 0) ? glm::ivec2(targetWidth, targetHeight) : lampBloomSizes[level - 1];
+        glBindFramebuffer(GL_FRAMEBUFFER, lampBloomFramebuffers[level]);
+        glViewport(0, 0, lampBloomSizes[level].x, lampBloomSizes[level].y);
+        glBindTexture(GL_TEXTURE_2D, (level == 0) ? postColorTexture : lampBloomTextures[level - 1]);
+        glUniform2f(glGetUniformLocation(postDownProgram, "u_sourceTexel"), 1.0f / sourceSize.x, 1.0f / sourceSize.y);
+        glUniform2f(glGetUniformLocation(postDownProgram, "u_outputSize"), static_cast<float>(lampBloomSizes[level].x),
+                    static_cast<float>(lampBloomSizes[level].y));
+        glUniform1i(glGetUniformLocation(postDownProgram, "u_isFirst"), (level == 0) ? 1 : 0);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
+    // Up: each spread onto the one above, which counts for its own weight
+    // there, and the last onto the rest's bloom.
+    glEnable(GL_BLEND);
+    glUseProgram(postUpProgram);
+    for (int level = levels - 1; level >= 0; --level)
+    {
+        const bool isLast = level == 0;
+        const glm::ivec2 size = isLast ? postBloomSizes[0] : lampBloomSizes[level - 1];
+        const float above = isLast ? 1.0f : weightOf(level - 1);
+        glBlendColor(above, above, above, above);
+        glBlendFunc(GL_ONE, GL_CONSTANT_COLOR);
+        glUniform1f(glGetUniformLocation(postUpProgram, "u_weight"), (level == levels - 1) ? weightOf(level) : 1.0f);
+        glBindFramebuffer(GL_FRAMEBUFFER, isLast ? postBloomFramebuffers[0] : lampBloomFramebuffers[level - 1]);
+        glViewport(0, 0, size.x, size.y);
+        glBindTexture(GL_TEXTURE_2D, lampBloomTextures[level]);
+        glUniform2f(glGetUniformLocation(postUpProgram, "u_sourceTexel"), 1.0f / lampBloomSizes[level].x,
+                    1.0f / lampBloomSizes[level].y);
+        glUniform2f(glGetUniformLocation(postUpProgram, "u_outputSize"), static_cast<float>(size.x),
+                    static_cast<float>(size.y));
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
+    glBlendColor(0.0f, 0.0f, 0.0f, 0.0f);
+    glBlendFunc(GL_ONE, GL_ONE);
+    glDisable(GL_BLEND);
+}
+
 void SceneRenderer::ReleasePostTargets()
 {
     if (postColorFramebuffer != 0)
@@ -2491,6 +2626,19 @@ void SceneRenderer::ReleasePostTargets()
         {
             glDeleteTextures(1, &postBloomTextures[level]);
             postBloomTextures[level] = 0;
+        }
+    }
+    for (int level = 0; level < LampBloomLevels; ++level)
+    {
+        if (lampBloomFramebuffers[level] != 0)
+        {
+            glDeleteFramebuffers(1, &lampBloomFramebuffers[level]);
+            lampBloomFramebuffers[level] = 0;
+        }
+        if (lampBloomTextures[level] != 0)
+        {
+            glDeleteTextures(1, &lampBloomTextures[level]);
+            lampBloomTextures[level] = 0;
         }
     }
     for (int level = 0; level < BackdropLevels; ++level)

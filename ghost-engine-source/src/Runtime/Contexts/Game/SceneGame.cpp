@@ -3087,6 +3087,7 @@ bool SceneGame::ReadEnvironment(std::vector<ComponentField>& outFields) const
     // AgX's brightness in the light's own colour (Sands E31).
     outFields.push_back(NumberField("keepColor", environment.cameraKeepColor));
     outFields.push_back(NumberField("bloom", environment.cameraBloom));
+    outFields.push_back(NumberField("lampBloom", environment.cameraLampBloom));
     // A fine grain over the picture (Sands E66a).
     outFields.push_back(NumberField("grain", environment.cameraGrain));
     outFields.push_back(NumberField("grainSize", environment.cameraGrainSize));
@@ -3380,6 +3381,12 @@ bool SceneGame::WriteEnvironment(const std::vector<ComponentField>& fields)
             field.number != environment.cameraBloom)
         {
             environment.cameraBloom = field.number;
+            changed = true;
+        }
+        if (field.name == "lampBloom" && std::isfinite(field.number) && field.number >= 0.0f &&
+            field.number <= 1.0f && field.number != environment.cameraLampBloom)
+        {
+            environment.cameraLampBloom = field.number;
             changed = true;
         }
         if (field.name == "grain" && std::isfinite(field.number) && field.number >= 0.0f && field.number <= 0.2f &&

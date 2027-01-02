@@ -10860,6 +10860,9 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         post.bloom = (debug.bloom && std::isfinite(environment.cameraBloom))
                          ? std::clamp(environment.cameraBloom, 0.0f, 1.0f)
                          : 0.0f;
+        post.lampBloom = (post.bloom > 0.0f && std::isfinite(environment.cameraLampBloom))
+                             ? std::clamp(environment.cameraLampBloom, 0.0f, 1.0f)
+                             : 0.0f;
         post.hasShimmer = environment.hasHeatShimmer && debug.heatShimmer &&
                           std::isfinite(environment.heatShimmerAmount) && environment.heatShimmerAmount > 0.0f &&
                           std::isfinite(environment.heatShimmerStart) && std::isfinite(environment.heatShimmerDegrees) &&
@@ -10920,6 +10923,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         if (view != GameView::Game)
         {
             post.bloom = 0.0f;
+            post.lampBloom = 0.0f;
             post.hasShimmer = false;
             post.grain = 0.0f;
             post.ink = 0.0f;
