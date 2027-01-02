@@ -26,6 +26,8 @@ struct RasterDebugSettings
     // (graphics-quality.md M3).
     bool contactShadows = true;
     bool floorMirror = true;
+    // The weather on the screen itself (ScreenWeather).
+    bool screenWeather = true;
     // The sky all round as what is reflected (graphics-quality.md M3); off,
     // the fill's one colour, as before.
     bool skyCube = true;

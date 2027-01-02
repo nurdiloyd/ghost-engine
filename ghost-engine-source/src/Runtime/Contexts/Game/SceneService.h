@@ -140,6 +140,27 @@ struct GroundTileWrite
     HeightfieldRectangle rectangle;
 };
 
+// The weather on the screen itself (SceneService::SetScreenWeather), as if the
+// game were seen through a pane: drawn along the edges of the finished Game
+// view and under the game's UI, never over its middle
+// (SceneRendererScreenWeather.cpp). Each share is 0 to 1, and the colours are
+// the screen's own, so the game darkens them with its hours.
+struct ScreenWeather
+{
+    // A mist at the sides that running drops wipe clear in streaks: 0.3 a
+    // light one, 1 one that hides what is behind it.
+    float mist = 0.0f;
+    glm::vec3 mistColor = glm::vec3(0.82f, 0.81f, 0.89f);
+    // A veil of blown sand at the sides and the bottom, and how much of it
+    // flies at the eye and strikes the screen, in gusts.
+    float sand = 0.0f;
+    float strikes = 0.0f;
+    glm::vec3 sandColor = glm::vec3(0.90f, 0.57f, 0.33f);
+    // Its clock, the game's to move on, so it stands still with the game: up
+    // to an hour, begun again while there is none of either.
+    float seconds = 0.0f;
+};
+
 // Where a body is and how it moves, as the physics world has it after its
 // last step (SceneService::ReadBody): not the pose a frame is drawn at between
 // two steps, which is what the object's Transform holds while one is shown.
@@ -458,6 +479,11 @@ public:
     int EmitParticles(SceneObjectHandle handle, const ParticleThrow& thrown);
     // Takes every particle of a system away, the game's or a motion's.
     void ClearParticles(SceneObjectHandle handle);
+    // The weather on the screen from the next frame on (ScreenWeather), in
+    // place of what it was: a game hands it each frame, and none when it is
+    // over. Gone with the world (ApplyScene).
+    void SetScreenWeather(const ScreenWeather& weather) { screenWeather = weather; }
+    const ScreenWeather& CurrentScreenWeather() const { return screenWeather; }
     // The wind every motion's puffs drift on, in metres a second.
     void SetParticleWind(const glm::vec3& metresPerSecond) { particleWind = metresPerSecond; }
     // A stopped world's system with a motion shown moving (IGame::PreviewObject):
@@ -935,6 +961,7 @@ private:
     void MoveSystem(entt::entity entity, float perSecond, float deltaTime);
     // The system a stopped world shows moving, by name, empty for none.
     std::string previewedParticles;
+    ScreenWeather screenWeather;
     glm::vec3 particleWind = glm::vec3(0.0f);
     float particleSeconds = 0.0f;
     // The Animator of a live handle's object, made to match its mesh, whose

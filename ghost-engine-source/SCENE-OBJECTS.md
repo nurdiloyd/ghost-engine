@@ -603,6 +603,19 @@ for 2.5 cm samples), as much of the sun as the bank's `shadow` takes, and
 taken with the cascades' by the lesser and dimmed by a cloud's shadow as the
 rest is; a face turned from the sun is left as its layer holds it.
 
+## Weather on the screen
+
+A game lays weather on the screen itself, as if it were seen through a pane, by
+handing the world a `ScreenWeather` each frame (`SceneService::SetScreenWeather`):
+a run's own, never the scene's file, and gone with the world. `mist` is a light
+mist at the sides that running drops wipe clear in streaks; `sand` a veil of
+blown sand at the sides and the bottom, `strikes` how much of it flies at the
+eye and strikes the screen. It is drawn over the finished Game view and under
+the UI layer (`SceneRendererScreenWeather.cpp`, the "screen weather" pass), in
+the bands along the edges alone, so the middle stays clear; a frame with none of
+it does nothing. Its colours are the screen's own and its clock the game's.
+Raster only; `set_raster_debug`'s `screenWeather` leaves it out.
+
 ## A line round an object
 
 A game points out an object (the thing a key would take up) by writing an

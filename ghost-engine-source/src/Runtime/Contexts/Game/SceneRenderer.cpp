@@ -11045,6 +11045,15 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         }
     }
 
+    // The weather on the screen itself (ScreenWeather), over all of that and
+    // under the UI. Its program is linked with the frame's first too.
+    if (!isTraced && view == GameView::Game && lightTarget.IsOn() && EnsureScreenWeatherProgram() &&
+        debug.screenWeather && HasScreenWeather(scene.CurrentScreenWeather()))
+    {
+        RenderTiming::Pass screenWeatherPass("screen weather");
+        DrawScreenWeather(targetWidth, targetHeight, scene.CurrentScreenWeather());
+    }
+
     // The UI layer (game-ui.md D3), last of the Game view, raster or traced:
     // after the puffs, the bloom and the shimmer, so none of them touches it,
     // with no depth test, so nothing in the world hides it, each part in its

@@ -3432,6 +3432,7 @@ void SceneService::ApplyScene(const SceneSpec& spec)
     begunTouches.clear();
     touchesBegun.clear();
     areTouchesFound = false;
+    screenWeather = ScreenWeather();
     SceneBodies::UseSettings(*physicsWorld, spec.physics);
     entitiesByName.clear();
     childrenByParent.clear();

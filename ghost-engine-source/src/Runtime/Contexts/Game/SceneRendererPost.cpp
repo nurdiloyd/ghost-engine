@@ -2514,6 +2514,7 @@ void SceneRenderer::ReleasePost()
 {
     ReleasePostTargets();
     ReleaseFloorMirror();
+    ReleaseScreenWeather();
     lightTarget.Release();
     terrainShadow.Release();
     dustShadow.Release();
