@@ -6570,6 +6570,9 @@ void main()
     // is: a light of its own, so it stands out white on a dark sky, as the
     // lit sand at a white surface's light would not.
     constexpr float kStarBrightest = 6.0f;
+    // The cells a side of the finer cube is cut into that holds the stars
+    // gathered in a Milky Way.
+    constexpr float kMilkyWayStarCells = 150.0f;
     constexpr float kCloudLitShare = 0.8f;
     constexpr float kCloudShadeShare = 0.25f;
     // A volume of clouds' ground (Sands E51) where the scene names no bounce
@@ -6699,7 +6702,30 @@ uniform float u_cloudCrisp;
 uniform vec3 u_starLight;
 uniform float u_starCells;
 uniform float u_starShare;
+uniform float u_starSize;
 uniform float u_pixelAngle;
+// A Milky Way: how far the sky is taken toward it where it is thickest (0,
+// none, unless the scene names one), its body's and its heart's colour, lit
+// as the paint's are, the pole of the circle it follows, the way it rises
+// highest, and the angle its light falls to a third by to either side; and
+// the cells the cube of its own fine stars is cut into.
+uniform float u_milkyWayAmount;
+uniform vec3 u_milkyWayColor;
+uniform vec3 u_milkyWayHeart;
+uniform vec3 u_milkyWayPole;
+uniform vec3 u_milkyWayTop;
+uniform float u_milkyWayWidth;
+uniform float u_milkyWayStarCells;
+// A moon: how much of it is there (0, none, unless the scene names one),
+// where it stands, its half-width's angle, its face's and its seas' light,
+// and its own light round it with the angle that falls to a third by.
+uniform float u_moonAmount;
+uniform vec3 u_moonDirection;
+uniform float u_moonRadius;
+uniform vec3 u_moonColor;
+uniform vec3 u_moonShade;
+uniform vec3 u_moonGlow;
+uniform float u_moonGlowRadians;
 // A grain in the sky (Sands E66e): its spread in the screen's range (0,
 // none), and the angle a grain spans.
 uniform float u_skyGrain;
@@ -6812,21 +6838,22 @@ vec3 FromCubeFace(vec2 place, float face)
 // The stars' light toward a direction (E46): the one star of the cell it
 // falls in, if that cell holds one, at a place of its own kept off the
 // cell's edges, as a soft dot a pixel or two across; most faint, a few
-// bright and a little larger, from a cool blue to a warm white.
-vec3 StarLight(vec3 direction)
+// bright and a little larger, from a cool blue to a warm white. The cube is
+// cut into `cells` a side, and `share` of them hold one.
+vec3 StarLight(vec3 direction, float cells, float share)
 {
     vec3 onFace = OnCubeFace(direction);
-    vec2 cell = floor((onFace.xy * 0.5 + 0.5) * u_starCells);
+    vec2 cell = floor((onFace.xy * 0.5 + 0.5) * cells);
     vec3 first = StarHash(vec3(cell, onFace.z));
-    if (first.x >= u_starShare)
+    if (first.x >= share)
     {
         return vec3(0.0);
     }
     vec3 second = StarHash(vec3(cell + vec2(4099.0, 8191.0), onFace.z));
-    vec2 place = (cell + 0.2 + 0.6 * second.xy) / u_starCells * 2.0 - 1.0;
+    vec2 place = (cell + 0.2 + 0.6 * second.xy) / cells * 2.0 - 1.0;
     float apart = length(direction - FromCubeFace(place, onFace.z));
     float brightness = pow(first.y, 5.0);
-    float radius = u_pixelAngle * (0.55 + 0.6 * brightness);
+    float radius = u_pixelAngle * (0.55 + 0.6 * brightness) * mix(1.0, u_starSize, brightness);
     float shape = exp(-(apart * apart) / (radius * radius));
     vec3 tint = mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.9, 0.75), first.z);
     return tint * ((0.08 + 0.92 * brightness) * shape);
@@ -6859,6 +6886,73 @@ float SkyGrain(vec3 direction, float angle)
     float grain = mix(SkyGrainHash(ivec3(floor(direction / finer))),
                       SkyGrainHash(ivec3(floor(direction / (2.0 * finer))) + ivec3(7919, 104729, 1299709)), blend);
     return 1.7320508 * grain / max(length(vec2(1.0 - blend, blend)), 0.5);
+}
+
+// A smooth number between 0 and 1 over space: the eight corners' of a cell
+// eased into each other, so nothing of it has an edge.
+float SkyNoise(vec3 place)
+{
+    vec3 cell = floor(place);
+    vec3 part = place - cell;
+    part = part * part * part * (part * (part * 6.0 - 15.0) + 10.0);
+    ivec3 corner = ivec3(cell);
+    float low = mix(mix(SkyGrainHash(corner), SkyGrainHash(corner + ivec3(1, 0, 0)), part.x),
+                    mix(SkyGrainHash(corner + ivec3(0, 1, 0)), SkyGrainHash(corner + ivec3(1, 1, 0)), part.x), part.y);
+    float high = mix(mix(SkyGrainHash(corner + ivec3(0, 0, 1)), SkyGrainHash(corner + ivec3(1, 0, 1)), part.x),
+                     mix(SkyGrainHash(corner + ivec3(0, 1, 1)), SkyGrainHash(corner + ivec3(1, 1, 1)), part.x), part.y);
+    return 0.5 + 0.5 * mix(low, high, part.z);
+}
+
+// The Milky Way toward a direction: how much of the sky it covers, and how
+// much of that is its heart's colour (0 to 1 each). A band round the sky
+// whose course winds and whose width swells and thins, soft to both sides,
+// its light gathered into a few long billows that lie along it, with a dark
+// lane where it is broken: large soft shapes alone, as the painted sky's own
+// are, none of a photograph's fine grain. Its noise is read along the band
+// and across it, so its shapes are drawn out the way it runs, on a turned
+// lattice, so none of them has a side.
+vec2 MilkyWay(vec3 direction)
+{
+    float across = asin(clamp(dot(direction, u_milkyWayPole), -1.0, 1.0)) / u_milkyWayWidth;
+    if (abs(across) > 3.0)
+    {
+        return vec2(0.0);
+    }
+    const mat3 kTurned = mat3(0.36, 0.48, -0.80, -0.80, 0.60, 0.00, 0.48, 0.64, 0.60);
+    vec2 along = normalize(vec2(dot(direction, u_milkyWayTop), dot(direction, cross(u_milkyWayPole, u_milkyWayTop))));
+    across += 0.85 * (SkyNoise(kTurned * vec3(along * 1.9, 4.0)) - 0.5);
+    float broad = mix(0.7, 1.2, SkyNoise(kTurned * vec3(along * 1.6, 9.0)));
+    vec3 place = kTurned * vec3(along * 3.1, across * 0.95);
+    place += 0.55 * (vec3(SkyNoise(place + 21.0), SkyNoise(place + 37.0), SkyNoise(place + 51.0)) - 0.5);
+    float billow = 0.6 * SkyNoise(place) + 0.28 * SkyNoise(kTurned * place * 2.2 + 13.0) +
+                   0.12 * SkyNoise(kTurned * place * 4.7 + 29.0);
+    float from = across / broad;
+    float body = exp(-from * from);
+    float cover = body * mix(0.4, 1.0, smoothstep(0.25, 0.7, billow));
+    float lane = (from - 0.9 * (SkyNoise(kTurned * vec3(along * 2.6, 17.0)) - 0.5)) / 0.26;
+    cover *= 1.0 - 0.55 * exp(-lane * lane) * smoothstep(0.3, 0.65, SkyNoise(kTurned * vec3(along * 2.2, 23.0)));
+    float heart = body * body * smoothstep(0.3, 0.8, billow);
+    return vec2(cover, heart);
+}
+
+// The moon's disk at a place on it (its middle 0, its edge 1 away), as light
+// as it is there: its colour, its few seas a soft shade of it, and a ball's
+// gentle fall of light toward the edge.
+vec3 MoonFace(vec2 place)
+{
+    // Its seas: a few round pools run into each other.
+    const vec3 kSeas[7] = vec3[7](vec3(-0.34, 0.42, 0.34), vec3(0.16, 0.34, 0.22), vec3(0.46, 0.10, 0.24),
+                                  vec3(-0.58, -0.10, 0.28), vec3(0.30, -0.30, 0.13), vec3(-0.24, -0.46, 0.20),
+                                  vec3(-0.12, 0.02, 0.16));
+    float pool = 0.0;
+    for (int index = 0; index < 7; ++index)
+    {
+        vec2 apart = (place - kSeas[index].xy) / kSeas[index].z;
+        pool += exp(-dot(apart, apart) * 1.2);
+    }
+    float sea = smoothstep(0.2, 0.95, pool);
+    float facing = sqrt(max(1.0 - dot(place, place), 0.0));
+    return mix(u_moonColor, u_moonShade, sea) * mix(0.72, 1.0, smoothstep(0.0, 0.75, facing));
 }
 )GLSL";
 
@@ -6894,14 +6988,47 @@ void main()
     // The stars (E46), over the sky, faded out over its lowest 15 degrees,
     // under the sun's disk, the clouds and the haze; and hidden by a sky bright
     // as it is shown (E85), as a day's is, so a scene that names stars has
-    // none by day whatever writes its sky.
-    if (u_starLight != vec3(0.0) && direction.y > 0.0)
+    // none by day whatever writes its sky. A Milky Way under them, hidden as
+    // they are, its own finest among them; it pales toward the moon, whose
+    // light drowns it.
+    float fromMoon = (u_moonAmount > 0.0) ? 2.0 * asin(min(0.5 * length(direction - u_moonDirection), 1.0)) : kPi;
+    if ((u_starLight != vec3(0.0) || u_milkyWayAmount > 0.0) && direction.y > 0.0)
     {
         float shown = dot(radiance, vec3(0.2126, 0.7152, 0.0722)) * u_exposure;
-        float dark = 1.0 - smoothstep(kStarsGoneFrom, kStarsGoneBy, shown);
-        radiance += u_starLight * StarLight(direction) * smoothstep(0.0, 0.26, direction.y) * dark;
+        float dark = (1.0 - smoothstep(kStarsGoneFrom, kStarsGoneBy, shown)) * smoothstep(0.0, 0.26, direction.y);
+        vec3 starLight = vec3(0.0);
+        if (u_milkyWayAmount > 0.0 && dark > 0.0)
+        {
+            vec2 band = MilkyWay(direction);
+            band.x *= dark * (1.0 - 0.75 * u_moonAmount * exp(-fromMoon / (2.0 * u_moonGlowRadians)));
+            if (band.x > 0.002)
+            {
+                radiance = PaintMix(radiance, mix(u_milkyWayColor, u_milkyWayHeart, band.y), u_milkyWayAmount * band.x);
+                starLight = 0.45 * u_milkyWayAmount * band.x * StarLight(direction, u_milkyWayStarCells, 0.5);
+            }
+        }
+        radiance += u_starLight * (starLight + StarLight(direction, u_starCells, u_starShare) * dark);
     }
-    vec3 disk = (dot(direction, u_sunDirection) > u_sunDiskCosine) ? u_sunDisk : vec3(0.0);
+    // The moon, over them all and over the sun's disk, which is the moon's own
+    // light where a game's one sun has become it; its foot pales into the sky
+    // by the horizon, as the air before it has it.
+    float moonCover = 0.0;
+    if (u_moonAmount > 0.0)
+    {
+        radiance += u_moonAmount * u_moonGlow * exp(-fromMoon / u_moonGlowRadians);
+        float edge = 0.75 * u_pixelAngle;
+        moonCover = u_moonAmount * (1.0 - smoothstep(u_moonRadius - edge, u_moonRadius + edge, fromMoon));
+        if (moonCover > 0.0)
+        {
+            vec3 right = cross(u_moonDirection, vec3(0.0, 1.0, 0.0));
+            right = (dot(right, right) > 1e-8) ? normalize(right) : vec3(1.0, 0.0, 0.0);
+            vec3 upward = cross(right, u_moonDirection);
+            vec2 place = vec2(dot(direction, right), dot(direction, upward)) / sin(u_moonRadius);
+            vec3 face = mix(MoonFace(place), radiance, 0.45 * (1.0 - smoothstep(0.0, 0.2, direction.y)));
+            radiance = mix(radiance, face, moonCover);
+        }
+    }
+    vec3 disk = (dot(direction, u_sunDirection) > u_sunDiskCosine) ? u_sunDisk * (1.0 - moonCover) : vec3(0.0);
     if (u_cloudVolume != 1)
     {
         radiance += disk;
@@ -8037,6 +8164,20 @@ void SceneRenderer::EnsureResources()
     locSkyStarLight = glGetUniformLocation(skyProgram, "u_starLight");
     locSkyStarCells = glGetUniformLocation(skyProgram, "u_starCells");
     locSkyStarShare = glGetUniformLocation(skyProgram, "u_starShare");
+    locSkyStarSize = glGetUniformLocation(skyProgram, "u_starSize");
+    locSkyMilkyWayAmount = glGetUniformLocation(skyProgram, "u_milkyWayAmount");
+    locSkyMilkyWayColor = glGetUniformLocation(skyProgram, "u_milkyWayColor");
+    locSkyMilkyWayHeart = glGetUniformLocation(skyProgram, "u_milkyWayHeart");
+    locSkyMilkyWayPole = glGetUniformLocation(skyProgram, "u_milkyWayPole");
+    locSkyMilkyWayTop = glGetUniformLocation(skyProgram, "u_milkyWayTop");
+    locSkyMilkyWayWidth = glGetUniformLocation(skyProgram, "u_milkyWayWidth");
+    locSkyMoonAmount = glGetUniformLocation(skyProgram, "u_moonAmount");
+    locSkyMoonDirection = glGetUniformLocation(skyProgram, "u_moonDirection");
+    locSkyMoonRadius = glGetUniformLocation(skyProgram, "u_moonRadius");
+    locSkyMoonColor = glGetUniformLocation(skyProgram, "u_moonColor");
+    locSkyMoonShade = glGetUniformLocation(skyProgram, "u_moonShade");
+    locSkyMoonGlow = glGetUniformLocation(skyProgram, "u_moonGlow");
+    locSkyMoonGlowRadians = glGetUniformLocation(skyProgram, "u_moonGlowRadians");
     locSkyPixelAngle = glGetUniformLocation(skyProgram, "u_pixelAngle");
     locSkyGrain = glGetUniformLocation(skyProgram, "u_skyGrain");
     locSkyGrainAngle = glGetUniformLocation(skyProgram, "u_skyGrainAngle");
@@ -8048,6 +8189,7 @@ void SceneRenderer::EnsureResources()
     glUniform1i(skyHazeAndClouds.cloudPattern, kSkyCloudPatternUnit);
     glUniform1i(skyHazeAndClouds.cloudPicture, kSkyCloudPatternUnit);
     glUniform1i(glGetUniformLocation(skyProgram, "u_cloudThrough"), kSkyCloudThroughUnit);
+    glUniform1f(glGetUniformLocation(skyProgram, "u_milkyWayStarCells"), kMilkyWayStarCells);
     // A core context draws nothing without a vertex array bound, even one
     // that holds nothing: the triangle's corners are the shader's own.
     glGenVertexArrays(1, &skyVertexArray);
@@ -15864,7 +16006,10 @@ void SceneRenderer::ResolveSkyPaint(const EnvironmentSpec& environment, const gl
         frameSkyPaint.starLight = std::clamp(environment.skyStarsAmount, 0.0f, 1.0f) * kStarBrightest * level;
         frameSkyPaint.starCells = kStarCellsPerSide;
         frameSkyPaint.starShare = std::clamp(kStarShare * environment.skyStarsDensity, 0.0f, 1.0f);
+        frameSkyPaint.starSize =
+            std::isfinite(environment.skyStarsSize) ? std::clamp(environment.skyStarsSize, 0.5f, 4.0f) : 1.0f;
     }
+    ResolveNightSky(environment, level);
     glm::vec3 encodedZenith(1.0f);
     glm::vec3 encodedMiddle(1.0f);
     glm::vec3 encodedHorizon(1.0f);
@@ -15892,6 +16037,56 @@ void SceneRenderer::ResolveSkyPaint(const EnvironmentSpec& environment, const gl
     // turned to it gives back.
     frameSkyPaint.glow = std::clamp(environment.skyPaintGlow, 0.0f, 1.0f) * sunLight;
     frameSkyPaint.glowRadians = glm::radians(std::clamp(environment.skyPaintGlowDegrees, 0.5f, 90.0f));
+}
+
+void SceneRenderer::ResolveNightSky(const EnvironmentSpec& environment, const glm::vec3& level)
+{
+    if (!environment.hasPhysicalSky || !RasterDebug().nightSky)
+    {
+        return;
+    }
+    // A Milky Way, its colours lit as the paint's are, `brightness` and all,
+    // so the two stay beside each other whatever lights them.
+    glm::vec3 encodedColor(1.0f);
+    glm::vec3 encodedHeart(1.0f);
+    if (environment.hasSkyMilkyWay && std::isfinite(environment.skyMilkyWayAmount) &&
+        std::isfinite(environment.skyMilkyWayDegrees) && std::isfinite(environment.skyMilkyWayHeight) &&
+        std::isfinite(environment.skyMilkyWayToward) && ParseHexColor(environment.skyMilkyWayColorHex, encodedColor) &&
+        ParseHexColor(environment.skyMilkyWayHeartHex, encodedHeart))
+    {
+        float brightness = (environment.hasSkyPaint && std::isfinite(environment.skyPaintBrightness))
+                               ? std::clamp(environment.skyPaintBrightness, 0.0f, 8.0f)
+                               : 1.0f;
+        frameSkyPaint.milkyWayAmount = std::clamp(environment.skyMilkyWayAmount, 0.0f, 1.0f);
+        frameSkyPaint.milkyWayColor = DecodeSrgb(encodedColor) * level * brightness;
+        frameSkyPaint.milkyWayHeart = DecodeSrgb(encodedHeart) * level * brightness;
+        frameSkyPaint.milkyWayWidth = glm::radians(std::clamp(environment.skyMilkyWayDegrees, 2.0f, 45.0f));
+        // The circle that rises `height` over `toward`, a compass direction
+        // (SunPosition's: north the world's -Z, turned by the scene's).
+        float height = glm::radians(std::clamp(environment.skyMilkyWayHeight, 0.0f, 90.0f));
+        float north = std::isfinite(environment.sunNorth) ? environment.sunNorth : 0.0f;
+        float toward = glm::radians(environment.skyMilkyWayToward + north);
+        glm::vec3 compass(std::sin(toward), 0.0f, -std::cos(toward));
+        frameSkyPaint.milkyWayTop = compass * std::cos(height) + glm::vec3(0.0f, std::sin(height), 0.0f);
+        frameSkyPaint.milkyWayPole = -compass * std::sin(height) + glm::vec3(0.0f, std::cos(height), 0.0f);
+    }
+    // A moon, where the sun would stand at its hour.
+    if (environment.hasSkyMoon && std::isfinite(environment.skyMoonAmount) && std::isfinite(environment.skyMoonHour) &&
+        std::isfinite(environment.skyMoonDayOfYear) && std::isfinite(environment.skyMoonDegrees) &&
+        std::isfinite(environment.skyMoonBrightness) && std::isfinite(environment.skyMoonGlow) &&
+        std::isfinite(environment.skyMoonGlowDegrees) && ParseHexColor(environment.skyMoonColorHex, encodedColor) &&
+        ParseHexColor(environment.skyMoonShadeHex, encodedHeart))
+    {
+        glm::vec3 light = level * std::clamp(environment.skyMoonBrightness, 0.0f, 32.0f);
+        frameSkyPaint.moonAmount = std::clamp(environment.skyMoonAmount, 0.0f, 1.0f);
+        frameSkyPaint.moonDirection = SunPosition::DirectionAt(environment.skyMoonHour, environment.sunLatitude,
+                                                               environment.skyMoonDayOfYear, environment.sunNorth);
+        frameSkyPaint.moonRadius = glm::radians(0.5f * std::clamp(environment.skyMoonDegrees, 0.1f, 40.0f));
+        frameSkyPaint.moonColor = DecodeSrgb(encodedColor) * light;
+        frameSkyPaint.moonShade = DecodeSrgb(encodedHeart) * light;
+        frameSkyPaint.moonGlow = frameSkyPaint.moonColor * std::clamp(environment.skyMoonGlow, 0.0f, 1.0f);
+        frameSkyPaint.moonGlowRadians = glm::radians(std::clamp(environment.skyMoonGlowDegrees, 0.5f, 90.0f));
+    }
 }
 
 void SceneRenderer::ResolveAir(const EnvironmentSpec& environment, const glm::vec3& sunDirection,
@@ -16047,9 +16242,11 @@ void SceneRenderer::UpdateSkyCube(const glm::vec3& sunDirection, int toneMapping
     frameHazeAndClouds.hasCloudVolume = false;
     frameHazeAndClouds.hasCloudPicture = false;
     // Nor its stars: each is a share of a pixel wide, and a face's pixel is
-    // a degree and a half.
-    glm::vec3 keptStarLight = frameSkyPaint.starLight;
+    // a degree and a half. Nor a Milky Way or a moon, which light nothing.
+    SkyPaint keptSkyPaint = frameSkyPaint;
     frameSkyPaint.starLight = glm::vec3(0.0f);
+    frameSkyPaint.milkyWayAmount = 0.0f;
+    frameSkyPaint.moonAmount = 0.0f;
 
     // Each face looks along its axis, turned as OpenGL lays a cube's faces.
     const glm::vec3 kToward[6] = {glm::vec3(1.0f, 0.0f, 0.0f),  glm::vec3(-1.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f),
@@ -16076,7 +16273,7 @@ void SceneRenderer::UpdateSkyCube(const glm::vec3& sunDirection, int toneMapping
                 keepColor, look, glm::radians(90.0f) / static_cast<float>(kSkyCubeSide));
     }
     frameHazeAndClouds = kept;
-    frameSkyPaint.starLight = keptStarLight;
+    frameSkyPaint = keptSkyPaint;
     glBindTexture(GL_TEXTURE_CUBE_MAP, skyCubeTexture);
     glGenerateMipmap(GL_TEXTURE_CUBE_MAP);
     glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
@@ -18172,6 +18369,21 @@ void SceneRenderer::DrawSky(const glm::mat4& viewProjection, int targetWidth, in
     glUniform3fv(locSkyStarLight, 1, glm::value_ptr(frameSkyPaint.starLight));
     glUniform1f(locSkyStarCells, frameSkyPaint.starCells);
     glUniform1f(locSkyStarShare, frameSkyPaint.starShare);
+    glUniform1f(locSkyStarSize, frameSkyPaint.starSize);
+    // A Milky Way and a moon, none (amount 0) unless the scene names them.
+    glUniform1f(locSkyMilkyWayAmount, frameSkyPaint.milkyWayAmount);
+    glUniform3fv(locSkyMilkyWayColor, 1, glm::value_ptr(frameSkyPaint.milkyWayColor));
+    glUniform3fv(locSkyMilkyWayHeart, 1, glm::value_ptr(frameSkyPaint.milkyWayHeart));
+    glUniform3fv(locSkyMilkyWayPole, 1, glm::value_ptr(frameSkyPaint.milkyWayPole));
+    glUniform3fv(locSkyMilkyWayTop, 1, glm::value_ptr(frameSkyPaint.milkyWayTop));
+    glUniform1f(locSkyMilkyWayWidth, frameSkyPaint.milkyWayWidth);
+    glUniform1f(locSkyMoonAmount, frameSkyPaint.moonAmount);
+    glUniform3fv(locSkyMoonDirection, 1, glm::value_ptr(frameSkyPaint.moonDirection));
+    glUniform1f(locSkyMoonRadius, frameSkyPaint.moonRadius);
+    glUniform3fv(locSkyMoonColor, 1, glm::value_ptr(frameSkyPaint.moonColor));
+    glUniform3fv(locSkyMoonShade, 1, glm::value_ptr(frameSkyPaint.moonShade));
+    glUniform3fv(locSkyMoonGlow, 1, glm::value_ptr(frameSkyPaint.moonGlow));
+    glUniform1f(locSkyMoonGlowRadians, frameSkyPaint.moonGlowRadians);
     glUniform1f(locSkyPixelAngle, std::max(pixelAngle, 1e-6f));
     // Its grain (Sands E66e), none unless the scene names one: a size in the
     // pixels of a picture 1080 high, a pixel at least, as an angle.

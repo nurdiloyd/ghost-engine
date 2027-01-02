@@ -253,9 +253,17 @@ what this file says, change it here, in the same commit.
   atmosphere's sky, each colour lit as a level surface of it,
   `brightness` times over (E108), with the
   sun's own light round the sun, the atmosphere still lighting the
-  scene, and its `"stars": {"amount", "density"}` (`set_sky_stars`, E46)
+  scene, and its `"stars": {"amount", "density", "size"}` (`set_sky_stars`, E46)
   points of light fixed to the sky's directions, a pixel or two each, the
   brightest six times a white level surface's light, under the clouds,
+  its `"milkyWay": {"amount", "color", "heart", "degrees", "height",
+  "toward"}` (`set_sky_milky_way`) a soft band of light across the sky in
+  the paint's own way, hidden by a bright sky as the stars are, and its
+  `"moon": {"amount", "hour", "dayOfYear", "degrees", "color", "shade",
+  "brightness", "glow", "glowDegrees"}` (`set_sky_moon`) a disk of its own
+  that lights nothing, where the sun would stand at that hour, so it can
+  rise behind the hills while the sun still lights the scene
+  (`set_raster_debug`'s `nightSky` off draws neither),
   and its `"grain"` and `"grainPixels"` (`set_sky_paint`, E66e) a grain
   over the sky and its clouds, fixed to the sky's directions, least on
   white and none on a night's black,

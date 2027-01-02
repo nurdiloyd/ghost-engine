@@ -115,6 +115,9 @@ struct RasterDebugSettings
     bool air = true;
     // A sky's stars (Sands E46). Off, none, whatever the scene asks.
     bool stars = true;
+    // A sky's Milky Way and its moon. Off, neither, whatever the scene asks:
+    // the sun's own disk again where it is the moon.
+    bool nightSky = true;
     // The camera's bloom in a raster frame and the heat's shimmer (Sands
     // E38). Off, neither, whatever the scene asks.
     bool bloom = true;

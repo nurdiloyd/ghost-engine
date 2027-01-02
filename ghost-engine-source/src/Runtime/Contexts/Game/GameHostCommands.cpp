@@ -1615,7 +1615,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
         "distance and its clouds, in the sky and their shadows), `skyPaint` and `distanceTint` (a scene's painted "
         "sky and its tint over distance; off, the atmosphere's sky and the far world in its own colours), `air` "
         "(a scene's one air between the eye and what it sees, Sands E89; off, its haze and tint as before), `stars` "
-        "(a sky's stars; off, none), `bloom`, `heatShimmer` and `mirage` (the camera's bloom in a raster frame, the "
+        "(a sky's stars; off, none), `nightSky` (its Milky Way and its moon; off, neither), `bloom`, `heatShimmer` and `mirage` (the camera's bloom in a raster frame, the "
         "heat's shimmer and its mirage), `grain` (the camera's grain over the picture), `ink` (the camera's ink line round what stands), `shadeGrain` (the grain in a light ramp's shade), `skyGrain` (the grain in the sky) or `meshImages` (every material's "
         "texture, normal map and metal-roughness map; off, its colours alone), or what is drawn into the sun's "
         "cascades: `objectsCast`, `instancesCast`, `heightfieldsCast`, `shadowMeshes` (an object's shadow mesh in "
@@ -1693,6 +1693,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
           {"distanceTint", {{"type", "boolean"}}},
           {"air", {{"type", "boolean"}}},
           {"stars", {{"type", "boolean"}}},
+          {"nightSky", {{"type", "boolean"}}},
           {"bloom", {{"type", "boolean"}}},
           {"heatShimmer", {{"type", "boolean"}}},
           {"grain", {{"type", "boolean"}}},
@@ -1773,6 +1774,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
         debug.distanceTint = args.value("distanceTint", debug.distanceTint);
         debug.air = args.value("air", debug.air);
         debug.stars = args.value("stars", debug.stars);
+        debug.nightSky = args.value("nightSky", debug.nightSky);
         debug.bloom = args.value("bloom", debug.bloom);
         debug.heatShimmer = args.value("heatShimmer", debug.heatShimmer);
         debug.grain = args.value("grain", debug.grain);
@@ -1868,6 +1870,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
                                                         {"distanceTint", debug.distanceTint},
                                                         {"air", debug.air},
                                                         {"stars", debug.stars},
+                                                        {"nightSky", debug.nightSky},
                                                         {"bloom", debug.bloom},
                                                         {"heatShimmer", debug.heatShimmer},
                                                         {"grain", debug.grain},
