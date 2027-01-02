@@ -11,7 +11,10 @@
 // "Nubis: Authoring Real-Time Volumetric Cloudscapes", 2017): a weather map
 // says where cloud may be and what kind, a Perlin-Worley noise shapes it
 // within the profile its kind rises to, and a finer Worley noise wears its
-// edges, wispy at its foot and billowed at its top. Lit as Frostbite lights
+// edges, wispy at its foot and billowed at its top. Or plump heaps (Sands,
+// 2027-01-02), each a few round lobes run together over a flat foot, their
+// heights drawn once into a square and the density read off them, so a
+// cloud has a shape and not a noise's rags. Lit as Frostbite lights
 // its own (Hillaire, "Physically Based Sky, Atmosphere and Cloud Rendering
 // in Frostbite", 2016): each step's light integrated over its length, so a
 // coarse step keeps its energy; the sun's light through the cloud toward it
@@ -96,6 +99,14 @@ public:
         float paintSoftness = 0.15f;
         float strokeStretch = 1.0f;
         glm::vec2 strokeAlong = glm::vec2(1.0f, 0.0f);
+        // Plump heaps in place of the noises' clouds: how much of the clouds
+        // they are (0 none of them, 1 all), the share of them that stand, the
+        // metres their square of eight by eight repeats over, along the
+        // world's X and Z, and where the wind has moved it, in its repeats.
+        float heaps = 0.0f;
+        float heapCover = 0.25f;
+        float heapMetres = 32000.0f;
+        glm::vec2 heapOffset = glm::vec2(0.0f);
     };
 
     // The light the clouds are lit by, each times the frame's exposure.
@@ -154,6 +165,9 @@ public:
 private:
     bool EnsurePrograms();
     bool EnsureNoises();
+    // The heaps' square, made the first time a scene asks for heaps; without
+    // it the clouds are the noises'.
+    void EnsureHeaps(const Settings& settings);
     bool EnsurePictureTargets(int width, int height);
     bool EnsureShadowTarget();
     void ReleasePictureTargets();
@@ -182,6 +196,11 @@ private:
         GLint density = -1;
         GLint strokeStretch = -1;
         GLint strokeAlong = -1;
+        GLint heapMap = -1;
+        GLint heaps = -1;
+        GLint heapCover = -1;
+        GLint heapScale = -1;
+        GLint heapOffset = -1;
     };
     static DensityLocations FindDensity(GLuint program);
     void UseDensity(const DensityLocations& locations, const Settings& settings) const;
@@ -226,6 +245,7 @@ private:
     GLint locShadowCorner = -1;
     GLint locShadowSpan = -1;
     GLint locShadowMapSize = -1;
+    GLint locShadowHeapShadow = -1;
 
     // The noises: the shape's (Perlin-Worley in R, three octaves of Worley
     // in GBA), the erosion's (three octaves of Worley), and the weather's
@@ -235,6 +255,10 @@ private:
     GLuint shapeTexture = 0;
     GLuint detailTexture = 0;
     GLuint weatherTexture = 0;
+    // The heaps' (a cloud's height in R, its turn to stand in G), 0 until a
+    // scene has heaps.
+    bool heapsTried = false;
+    GLuint heapsTexture = 0;
 
     // The picture: this frame's march, and the two the frames are laid into
     // by turns, the last written the one shown; each with its transmittance

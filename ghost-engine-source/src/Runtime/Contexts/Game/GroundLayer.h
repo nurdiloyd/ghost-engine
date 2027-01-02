@@ -465,7 +465,12 @@ struct GroundLayerLook
     // of that shadow (0 to 1); and the fill taken by how deep it met it,
     // `floorReliefOcclusion` of it at a joint's bottom (0 to 1). Out to
     // `floorReliefReachMetres` from the camera, fading from three fifths of
-    // that; past it the floor's normal map alone. None at 0. Raster only.
+    // that; past it the floor's normal map alone. Sooner where a pixel spans
+    // more of the floor than a joint is wide, some six metres off at a
+    // walker's eye: there a ray that stops at one of a joint's edges is in
+    // one frame and gone in the next, so the joint is as dark as its mean
+    // over the pixel, and the polish leaves it by its share (set_raster_debug's
+    // floorHeldToPixel). None at 0. Raster only.
     float floorReliefMetres = 0.0f;
     float floorReliefReachMetres = 20.0f;
     float floorReliefShadow = 1.0f;

@@ -264,6 +264,20 @@ namespace
             {
                 converted.hasOwnCoat = true;
             }
+            if (extras.is_object() && extras.contains("shine") && extras["shine"].is_object())
+            {
+                const nlohmann::json& shine = extras["shine"];
+                auto readShine = [&shine](const char* name, float least, float most, float& outNumber)
+                {
+                    if (shine.contains(name) && shine[name].is_number())
+                    {
+                        outNumber = std::clamp(shine[name].get<float>(), least, most);
+                    }
+                };
+                readShine("strength", 0.0f, 4.0f, converted.shine.x);
+                readShine("across", -16.0f, 16.0f, converted.shine.y);
+                readShine("up", -16.0f, 16.0f, converted.shine.z);
+            }
             if (extras.is_object() && extras.contains("detail") && extras["detail"].is_object())
             {
                 const nlohmann::json& detail = extras["detail"];
