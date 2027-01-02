@@ -3653,7 +3653,7 @@ bool SceneGame::WriteEnvironment(const std::vector<ComponentField>& fields)
               NamingNumber{"skyPaintMiddleDegrees", 0.5f, 89.5f, &environment.skyPaintMiddleDegrees,
                            &environment.hasSkyPaint},
               NamingNumber{"skyPaintAmount", 0.0f, 1.0f, &environment.skyPaintAmount, &environment.hasSkyPaint},
-              NamingNumber{"skyPaintGlow", 0.0f, 1.0f, &environment.skyPaintGlow, &environment.hasSkyPaint},
+              NamingNumber{"skyPaintGlow", 0.0f, 4.0f, &environment.skyPaintGlow, &environment.hasSkyPaint},
               NamingNumber{"skyStarsAmount", 0.0f, 1.0f, &environment.skyStarsAmount, &environment.hasSkyStars},
               NamingNumber{"skyStarsDensity", 0.0f, 4.0f, &environment.skyStarsDensity, &environment.hasSkyStars},
               NamingNumber{"skyPaintGlowDegrees", 0.5f, 90.0f, &environment.skyPaintGlowDegrees,
