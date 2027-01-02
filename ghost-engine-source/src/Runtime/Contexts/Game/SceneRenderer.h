@@ -640,6 +640,8 @@ private:
         GLint floorSpecial = -1;
         GLint floorLeftColor = -1;
         GLint floorLeft = -1;
+        GLint floorPolish = -1;
+        GLint floorSkyTint = -1;
         // Dry to the eye (E54), and flowing (E56).
         GLint speckle = -1;
         GLint specklePixels = -1;
@@ -1804,6 +1806,53 @@ private:
         bool isShownAlone = false;
     };
     void DrawMirage(int targetWidth, int targetHeight, const MirageFrame& frame);
+    // What a polished floor mirrors of what stands round it (GroundLayerLook's
+    // floorMirror), in SceneRendererFloorMirror.cpp: once all that is opaque
+    // but the ground is drawn, into a picture of half the target's size, which
+    // the ground's own shader reads. Nothing is made until a floor asks.
+    struct FloorMirrorFrame
+    {
+        glm::mat4 view = glm::mat4(1.0f);
+        glm::mat4 projection = glm::mat4(1.0f);
+        glm::vec3 eye = glm::vec3(0.0f);
+        glm::vec3 sunDirection = glm::vec3(0.0f, 1.0f, 0.0f);
+        glm::vec3 sunLight = glm::vec3(0.0f);
+        glm::vec3 ambient = glm::vec3(0.0f);
+        float exposure = 1.0f;
+        bool hasTerrainShadow = false;
+        // How high the floor lies, and its layer's look with its colours as
+        // light: its own, its shade's and its night's.
+        float level = 0.0f;
+        const GroundLayerLook* look = nullptr;
+        glm::vec3 layerColor = glm::vec3(1.0f);
+        glm::vec3 shadeColor = glm::vec3(1.0f);
+        glm::vec3 nightColor = glm::vec3(1.0f);
+        float nightShare = 0.0f;
+        float nightBrightness = 1.0f;
+    };
+    // Makes what it draws with and into; false where it cannot be. Asked
+    // before the object program's textures are bound, whose units it takes.
+    bool EnsureFloorMirror(int targetWidth, int targetHeight);
+    void DrawFloorMirror(int targetWidth, int targetHeight, const FloorMirrorFrame& frame);
+    void ReleaseFloorMirrorTargets();
+    void ReleaseFloorMirror();
+    GLuint floorMirrorTakeProgram = 0;
+    GLuint floorMirrorGroundProgram = 0;
+    GLuint floorMirrorTraceProgram = 0;
+    GLuint floorMirrorMeanProgram = 0;
+    bool hasFloorMirrorFailed = false;
+    // What stands with the ground round it, its depth, what is mirrored of it
+    // ray by ray, and the mean of that.
+    GLuint floorMirrorSceneTexture = 0;
+    GLuint floorMirrorDepthTexture = 0;
+    GLuint floorMirrorSceneFramebuffer = 0;
+    GLuint floorMirrorTracedTexture = 0;
+    GLuint floorMirrorTracedFramebuffer = 0;
+    GLuint floorMirrorTexture = 0;
+    GLuint floorMirrorFramebuffer = 0;
+    glm::ivec2 floorMirrorSize = glm::ivec2(0);
+    // Whether this frame has it drawn.
+    bool isFloorMirrorDrawn = false;
     // The sea (sands-engine.md E90 b), in SceneRendererPost.cpp, in the Game
     // view once what is opaque is drawn and the mirage over it: wherever a
     // pixel's ray meets the sea's level before the ground the frame's depth

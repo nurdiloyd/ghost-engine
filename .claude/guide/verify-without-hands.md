@@ -118,7 +118,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   asks for a debug context and writes the driver's messages to the log),
   and `game.render.passes`, the last frame pass by pass in the order
   drawn (cloud volume, sky, ground layers, sun shadows and each cascade,
-  opaque, instanced, ground, ambient occlusion, mirage, see-through,
+  opaque, instanced, floor mirror, ground, ambient occlusion, mirage, see-through,
   puffs, held see-through, post, ui layer, gizmos and overlay, resolve and
   present), each
   with its draw calls and vertices in that frame and its GPU time over
