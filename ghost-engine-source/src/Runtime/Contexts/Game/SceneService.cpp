@@ -1651,7 +1651,7 @@ bool SceneService::WriteOutline(SceneObjectHandle handle, const OutlineComponent
         return false;
     }
     for (float value : {outline.opacity, outline.linePoints, outline.edgePoints, outline.edgeOpacity,
-                        outline.fillOpacity, outline.inFrontMetres})
+                        outline.fillOpacity, outline.inFrontMetres, outline.mostMetres})
     {
         if (!std::isfinite(value))
         {

@@ -1881,9 +1881,10 @@ private:
     };
     void DrawAirLight(int targetWidth, int targetHeight, const glm::mat4& projection, const glm::mat4& view,
                       const glm::vec3& cameraEye, const AirLight& air);
-    // The lines round the objects a game points out (OutlineComponent), in
-    // SceneRendererOutlines.cpp, over the finished picture: each object as
-    // the frame drew it, its box in its own space, and its line's numbers.
+    // The lines round objects (OutlineComponent), in
+    // SceneRendererOutlines.cpp, over the finished picture or into the world:
+    // each object as the frame drew it, its box in its own space, and its
+    // line's numbers. Those of one group follow one another.
     struct OutlineDraw
     {
         const Mesh* mesh = nullptr;
@@ -1899,10 +1900,14 @@ private:
         float edgeOpacity = 0.5f;
         float fillOpacity = 0.0f;
         float inFrontMetres = 0.4f;
+        unsigned int group = 0;
+        float mostMetres = 0.0f;
     };
-    std::vector<OutlineDraw> OutlinesOfFrame();
+    std::vector<OutlineDraw> OutlinesOfFrame(bool isInWorld);
+    // `worldLight` is what a line drawn into the world is lit by, pre-exposed
+    // (isInWorld), into the light's target; null, over the finished picture.
     void DrawOutlines(int targetWidth, int targetHeight, const glm::mat4& viewProjection, const glm::mat4& projection,
-                      const std::vector<OutlineDraw>& outlines);
+                      const std::vector<OutlineDraw>& outlines, const glm::vec3* worldLight);
     bool EnsureOutlinePrograms();
     // The mask's targets, at least this many pixels: made larger as an
     // object takes more of the picture, and kept.

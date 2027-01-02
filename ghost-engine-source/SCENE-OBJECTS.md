@@ -604,6 +604,12 @@ a soft dark edge beyond it, widths in points of a view 1,080 high. The ground
 at its foot does not hide the line; what stands in front of it by more than
 `inFrontMetres` does. Its own mesh alone, not its children's; raster only.
 
+Objects written with the same `group` have one line round all of them together
+and none where their parts meet. `isInWorld` draws the line into the world, as
+a dark edge of the thing itself: before what is seen through, the dust, the
+glow and the curve, its colour a matt surface's in the sky's light.
+`mostMetres` is the widest it is in the world, so far off it thins and fades.
+
 ## Particles
 
 Nothing is drawn that is not an object's component (decided
