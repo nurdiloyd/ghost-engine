@@ -147,12 +147,12 @@ struct GroundTileWrite
 // the screen's own, so the game darkens them with its hours.
 struct ScreenWeather
 {
-    // A mist at the sides that running drops wipe clear in streaks: 0.3 a
-    // light one, 1 one that hides what is behind it.
+    // A mist all round the frame that running drops wipe clear in streaks: 0.3
+    // a light one, 1 one that hides what is behind it.
     float mist = 0.0f;
     glm::vec3 mistColor = glm::vec3(0.82f, 0.81f, 0.89f);
-    // A veil of blown sand at the sides and the bottom, and how much of it
-    // flies at the eye and strikes the screen, in gusts.
+    // A veil of blown sand at the sides and the bottom, and how many of its
+    // grains fly at the screen, strike it and bounce off, in gusts.
     float sand = 0.0f;
     float strikes = 0.0f;
     glm::vec3 sandColor = glm::vec3(0.90f, 0.57f, 0.33f);

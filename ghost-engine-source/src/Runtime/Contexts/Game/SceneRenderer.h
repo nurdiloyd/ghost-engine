@@ -1918,6 +1918,7 @@ private:
     void DrawScreenWeather(int targetWidth, int targetHeight, const ScreenWeather& weather);
     void ReleaseScreenWeather();
     GLuint screenWeatherProgram = 0;
+    GLuint screenGrainProgram = 0;
     bool hasScreenWeatherProgramFailed = false;
     void ReleasePostTargets();
     // The light's alpha set back to nothing wherever the frame has drawn

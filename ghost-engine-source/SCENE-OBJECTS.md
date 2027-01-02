@@ -608,9 +608,9 @@ rest is; a face turned from the sun is left as its layer holds it.
 A game lays weather on the screen itself, as if it were seen through a pane, by
 handing the world a `ScreenWeather` each frame (`SceneService::SetScreenWeather`):
 a run's own, never the scene's file, and gone with the world. `mist` is a light
-mist at the sides that running drops wipe clear in streaks; `sand` a veil of
-blown sand at the sides and the bottom, `strikes` how much of it flies at the
-eye and strikes the screen. It is drawn over the finished Game view and under
+mist all round the frame that running drops wipe clear in streaks; `sand` a veil
+of blown sand at the sides and the bottom, `strikes` how many of its grains fly
+at the screen, strike it and bounce off. It is drawn over the finished Game view and under
 the UI layer (`SceneRendererScreenWeather.cpp`, the "screen weather" pass), in
 the bands along the edges alone, so the middle stays clear; a frame with none of
 it does nothing. Its colours are the screen's own and its clock the game's.
