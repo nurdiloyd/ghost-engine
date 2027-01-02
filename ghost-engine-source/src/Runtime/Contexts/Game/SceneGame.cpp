@@ -3193,6 +3193,15 @@ bool SceneGame::ReadEnvironment(std::vector<ComponentField>& outFields) const
     outFields.push_back(NumberField("airAmount", environment.airAmount));
     outFields.push_back(ColorField("airColor", environment.airColorHex));
     outFields.push_back(NumberField("airSky", environment.airSky));
+    // A thin mist lying low (Sands, 2027-01-02).
+    outFields.push_back(ToggleField("mist", environment.hasMist));
+    outFields.push_back(NumberField("mistDensity", environment.mistDensity));
+    outFields.push_back(NumberField("mistHeightMetres", environment.mistHeightMetres));
+    outFields.push_back(NumberField("mistStart", environment.mistStart));
+    outFields.push_back(NumberField("mistEnd", environment.mistEnd));
+    outFields.push_back(NumberField("mistAmount", environment.mistAmount));
+    outFields.push_back(ColorField("mistColor", environment.mistColorHex));
+    outFields.push_back(NumberField("mistWisps", environment.mistWisps));
     outFields.push_back(ToggleField("clouds", environment.hasClouds));
     outFields.push_back(NumberField("cloudCover", environment.cloudCover));
     outFields.push_back(NumberField("cloudHeight", environment.cloudHeight));
@@ -3520,6 +3529,19 @@ bool SceneGame::WriteEnvironment(const std::vector<ComponentField>& fields)
             environment.hasAir = true;
             changed = true;
         }
+        // The low mist, named as the air is.
+        if (field.name == "mist" && field.kind == ComponentField::Kind::Toggle && field.toggle != environment.hasMist)
+        {
+            environment.hasMist = field.toggle;
+            changed = true;
+        }
+        if (field.name == "mistColor" && IsReadableColor(field.text) &&
+            (field.text != environment.mistColorHex || !environment.hasMist))
+        {
+            environment.mistColorHex = field.text;
+            environment.hasMist = true;
+            changed = true;
+        }
         if (field.name == "clouds" && field.kind == ComponentField::Kind::Toggle &&
             field.toggle != environment.hasClouds)
         {
@@ -3644,6 +3666,12 @@ bool SceneGame::WriteEnvironment(const std::vector<ComponentField>& fields)
               NamingNumber{"airStart", 0.0f, 100000.0f, &environment.airStart, &environment.hasAir},
               NamingNumber{"airAmount", 0.0f, 1.0f, &environment.airAmount, &environment.hasAir},
               NamingNumber{"airSky", 0.0f, 1.0f, &environment.airSky, &environment.hasAir},
+              NamingNumber{"mistDensity", 0.0f, 1.0f, &environment.mistDensity, &environment.hasMist},
+              NamingNumber{"mistHeightMetres", 0.1f, 1000.0f, &environment.mistHeightMetres, &environment.hasMist},
+              NamingNumber{"mistStart", 0.0f, 100000.0f, &environment.mistStart, &environment.hasMist},
+              NamingNumber{"mistEnd", 1.0f, 100000.0f, &environment.mistEnd, &environment.hasMist},
+              NamingNumber{"mistAmount", 0.0f, 1.0f, &environment.mistAmount, &environment.hasMist},
+              NamingNumber{"mistWisps", 0.0f, 1.0f, &environment.mistWisps, &environment.hasMist},
               NamingNumber{"skyPaintMiddleDegrees", 0.5f, 89.5f, &environment.skyPaintMiddleDegrees,
                            &environment.hasSkyPaint},
               NamingNumber{"skyPaintAmount", 0.0f, 1.0f, &environment.skyPaintAmount, &environment.hasSkyPaint},

@@ -114,6 +114,8 @@ struct RasterDebugSettings
     // A scene's one air (Sands E89). Off, the haze and the tint over distance
     // the scene names in its place, as before it.
     bool air = true;
+    // A scene's low mist (Sands, 2027-01-02). Off, none, whatever the scene asks.
+    bool mist = true;
     // A sky's stars (Sands E46). Off, none, whatever the scene asks.
     bool stars = true;
     // The camera's bloom in a raster frame and the heat's shimmer (Sands
