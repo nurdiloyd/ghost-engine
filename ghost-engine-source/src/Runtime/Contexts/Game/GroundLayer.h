@@ -1222,10 +1222,12 @@ public:
     // from the light or lies low, a foot; each up to `amount` (0 to 1) of the
     // way from the night's own colour, which level ground keeps. A hue alone;
     // `lighter` and `darker` (0 to 1) are how much of each the two are, so
-    // the light need be no stronger to tell a dune's shape. A face turned to
-    // the light counts `byLight`, whole at `steepness` (its slope's sine),
-    // its large ripples' faces with it, and how far a point stands out over
-    // what is `skyMetres` round it `bySky`, on a heightfield only. A game
+    // the light need be no stronger to tell a dune's shape; but where the
+    // light reaches it the first is `lit` lighter instead (-1 to 1, less than
+    // none darker), since it is lit there already. A face turned to
+    // the light counts `byLight`, whole at `steepness` (its slope's sine), by
+    // the dune's shape and not its ripples', and how far a point stands out
+    // over what is `skyMetres` round it `bySky`, on a heightfield only. A game
     // whose sun is the moon by night brings the amount in as the moon rises:
     // the light comes from another side then. Drawn from the next frame on.
     struct NightForm
@@ -1234,6 +1236,7 @@ public:
         glm::vec3 away = glm::vec3(1.0f);
         float amount = 0.0f;
         float lighter = 0.0f;
+        float lit = 0.0f;
         float darker = 0.0f;
         float byLight = 1.0f;
         float steepness = 0.5f;

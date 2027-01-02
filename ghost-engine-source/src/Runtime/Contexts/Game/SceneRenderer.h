@@ -625,6 +625,7 @@ private:
         GLint nightToward = -1;
         GLint nightAway = -1;
         GLint nightForm = -1;
+        GLint nightLit = -1;
         GLint nightColor = -1;
         GLint nightShare = -1;
         GLint nightBrightness = -1;
