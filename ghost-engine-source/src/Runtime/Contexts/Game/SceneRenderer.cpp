@@ -391,6 +391,9 @@ uniform vec3 u_cameraPosition;
 // every entity as it was before it could say.
 uniform float u_roughness;
 uniform vec3 u_emissive;
+// How much a lamp's glass is drawn in its light's colour (EnvironmentSpec's
+// cameraLampBloom, which its glow goes by too), 0 as its material has it.
+uniform float u_lampGlass;
 // A soft white light from above in place of the scene's own (E113): its share,
 // and how bright it is on a face turned down and on one turned up.
 uniform vec3 u_softLight;
@@ -703,6 +706,30 @@ float Highlight(vec3 normal, vec3 viewDirection, vec3 toward, float roughness)
 float SunHighlight(vec3 normal, vec3 viewDirection, float roughness)
 {
     return Highlight(normal, viewDirection, u_sunDirection, roughness);
+}
+
+// A lamp's glass by night: thousands of candelas a square metre of a pale
+// warm light are far over what the curve keeps a hue at, so the glass was
+// white over an orange ground. It is held to kGlassMost, and a warm one the
+// paler its colour the deeper it is made, one that is deep already as it was;
+// a cool one's hue may say something (a robot's lamp) and stays. A white
+// light, a warm white too, keeps its own (the same hues as the bloom's, in
+// SceneRendererPost.cpp), and so does what only glows, a
+// screen or a window, under kGlassFrom.
+const float kGlassFrom = 300.0;
+const float kGlassMost = 900.0;
+vec3 LampGlass(vec3 emissive)
+{
+    float most = max(emissive.r, max(emissive.g, emissive.b));
+    if (most <= kGlassFrom)
+    {
+        return emissive;
+    }
+    vec3 color = max(emissive, vec3(0.0)) / most;
+    float hue = 1.0 - min(color.r, min(color.g, color.b));
+    float deeper = (color.r >= color.b) ? mix(5.0, 1.0, smoothstep(0.1, 0.9, hue)) : 1.0;
+    vec3 glass = pow(color, vec3(deeper)) * min(most, kGlassMost);
+    return mix(emissive, glass, u_lampGlass * smoothstep(0.20, 0.27, hue) * smoothstep(kGlassFrom, kGlassMost, most));
 }
 
 // A lamp's light at a point (E71, graphics-quality.md M4): by the square of
@@ -5915,6 +5942,10 @@ void main()
     {
         emissive = emissive * DecodeSrgb(texture(u_emissiveMap, st).rgb);
     }
+    if (u_lampGlass > 0.0)
+    {
+        emissive = LampGlass(emissive);
+    }
     // The outline on the ground (E114), a glow of its own like the one above:
     // no shade, tint or occlusion takes from it.
     // A road laid on the ground as a mesh is the ground there.
@@ -8427,6 +8458,7 @@ void SceneRenderer::EnsureResources()
     locSunColor = glGetUniformLocation(shaderProgram, "u_sunColor");
     locSunIntensity = glGetUniformLocation(shaderProgram, "u_sunIntensity");
     locExposure = glGetUniformLocation(shaderProgram, "u_exposure");
+    locLampGlass = glGetUniformLocation(shaderProgram, "u_lampGlass");
     locToneMapping = glGetUniformLocation(shaderProgram, "u_toneMapping");
     locKeepColor = glGetUniformLocation(shaderProgram, "u_keepColor");
     locAmbient = glGetUniformLocation(shaderProgram, "u_ambient");
@@ -9727,6 +9759,12 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
     glUniform3fv(locSunColor, 1, glm::value_ptr(light.sunColor));
     glUniform1f(locSunIntensity, light.sunIntensity);
     glUniform1f(locExposure, light.exposure);
+    // As its glow is (the post pass's lampBloom): in the Game view, with the
+    // camera's bloom.
+    const bool hasLampGlass = view == GameView::Game && RasterDebug().bloom &&
+                              std::isfinite(environment.cameraBloom) && environment.cameraBloom > 0.0f &&
+                              std::isfinite(environment.cameraLampBloom);
+    glUniform1f(locLampGlass, hasLampGlass ? std::clamp(environment.cameraLampBloom, 0.0f, 1.0f) : 0.0f);
     glUniform1i(locToneMapping, toneMapping);
     glUniform1f(locKeepColor, keepColor);
     UseGroundOutline(targetHeight);

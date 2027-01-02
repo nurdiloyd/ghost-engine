@@ -1390,9 +1390,11 @@ struct EnvironmentSpec
     // "lampBloom", 0 to 1, raster, in the Game view and only with "bloom":
     // how much of the lamps' light (what is far brighter than a lit surface
     // and has a colour, the sky aside) blooms by itself, kept in its own hue
-    // and spread wide and round; a white light's blooms as ever. Without it each channel is held to the same most, so a
-    // lamp's glow is white whatever its colour. 0, the default, draws the
-    // bloom as it was, to the bit: a game gives it by the hour, none by day.
+    // and spread wide and round, and how much a lamp's glass is drawn in its
+    // colour; a white light's are as ever. Without it each channel is held to
+    // the same most, so a lamp's glow is white whatever its colour. 0, the
+    // default, draws both as they were, to the bit: a game gives it by the
+    // hour, none by day.
     float cameraLampBloom = 0.0f;
     // "grain" and "grainSize" (Sands E66a): a fine grain over the Game view's
     // raster picture, before its UI, of one tone for the three channels and

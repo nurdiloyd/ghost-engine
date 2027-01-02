@@ -105,8 +105,8 @@ uniform sampler2D u_depth;
 uniform float u_depthEmpty;
 const float kLampFrom = 3.0;
 const float kLampWhole = 6.0;
-const float kHueFrom = 0.10;
-const float kHueWhole = 0.35;
+const float kHueFrom = 0.20;
+const float kHueWhole = 0.27;
 out vec4 FragColor;
 
 // Whether there is only sky about a place: nine texels round it, so that a

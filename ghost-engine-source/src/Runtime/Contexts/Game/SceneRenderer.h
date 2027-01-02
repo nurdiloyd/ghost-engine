@@ -945,6 +945,7 @@ private:
     GLint locSunColor = -1;
     GLint locSunIntensity = -1;
     GLint locExposure = -1;
+    GLint locLampGlass = -1;
     GLint locAmbient = -1;
     // The light's colours (Sands E27): the fill from below, the shade's hue
     // and the sun's edge, each with whether the scene names it.
