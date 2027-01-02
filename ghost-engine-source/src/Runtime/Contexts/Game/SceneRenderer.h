@@ -1913,6 +1913,10 @@ private:
     // object takes more of the picture, and kept.
     bool EnsureOutlineTargets(int width, int height);
     void ReleaseOutlineTargets();
+    // Which of the world's groups each pixel of the picture shows, for where
+    // one meets another.
+    bool EnsureOutlineOwners(int width, int height);
+    void ReleaseOutlineOwners();
     void ReleaseOutlines();
     GLuint outlineMaskProgram = 0;
     GLuint outlineNearestProgram = 0;
@@ -1927,6 +1931,10 @@ private:
     GLuint outlineNearestFramebuffer = 0;
     int outlineWidth = 0;
     int outlineHeight = 0;
+    GLuint outlineOwnerTexture = 0;
+    GLuint outlineOwnerFramebuffer = 0;
+    int outlineOwnerWidth = 0;
+    int outlineOwnerHeight = 0;
     GLuint airProgram = 0;
     bool hasAirProgramFailed = false;
     void ReleasePost();

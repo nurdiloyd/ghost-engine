@@ -33,12 +33,19 @@
 // A line of the world's (OutlineComponent::isInWorld) is the same, drawn into
 // the frame's light once all that is opaque is in and before what is seen
 // through: an edge of the thing itself, under the dust, the glow and the
-// curve.
+// curve. Where two of the world's groups meet there is one line and not two:
+// whose each pixel is is drawn first (the later group's, where two lie at one
+// place, so a shape that is never drawn may take a part of another's mesh for
+// its group), and a group's line is laid on another's pixel only where that is
+// behind it, or as near and of an earlier group.
 namespace
 {
     constexpr int kOutlineMaskUnit = 0;
     constexpr int kOutlineNearestUnit = 1;
     constexpr int kOutlineDepthUnit = 2;
+    constexpr int kOutlineOwnerUnit = 3;
+    // The most groups of the world's told from one another in a frame.
+    constexpr int kMostOwners = 255;
     // The samples of a pixel the mask is drawn in.
     constexpr GLsizei kMaskSamples = 4;
     // The widest a line and its edge are together, in pixels.
@@ -77,6 +84,8 @@ uniform ivec2 u_origin;
 // How far before it a thing may be and not hide it: in metres, and a share
 // of how far off it is.
 uniform vec2 u_apart;
+// Whose it is, where that is what is drawn; 0 for the mask.
+uniform int u_owner;
 // Covered, and seen.
 out vec4 Seen;
 
@@ -106,7 +115,17 @@ void main()
     }
     float climb = min(min(climbs[0], climbs[1]) + min(climbs[2], climbs[3]), fwidth(own));
     float apart = u_apart.x + u_apart.y * own + 0.75 * climb;
-    Seen = vec4(1.0, own > there + apart ? 0.0 : 1.0, 0.0, 1.0);
+    bool isHidden = own > there + apart;
+    if (u_owner > 0)
+    {
+        if (isHidden)
+        {
+            discard;
+        }
+        Seen = vec4(float(u_owner) / 255.0);
+        return;
+    }
+    Seen = vec4(1.0, isHidden ? 0.0 : 1.0, 0.0, 1.0);
 }
 )GLSL";
 
@@ -123,6 +142,9 @@ void main()
     // covers; nothing covered where there is none.
     const char* kNearestFragmentShader = R"GLSL(#version 330 core
 uniform sampler2D u_mask;
+uniform sampler2D u_owners;
+uniform int u_owner;
+uniform ivec2 u_origin;
 uniform ivec2 u_size;
 uniform int u_radius;
 out vec4 Nearest;
@@ -140,6 +162,11 @@ void main()
         }
         vec2 mask = texelFetch(u_mask, ivec2(column, pixel.y), 0).rg;
         float covered = mask.g > 0.0 ? mask.r : 0.0;
+        if (u_owner > 0 && covered > 0.0)
+        {
+            int owner = int(round(texelFetch(u_owners, ivec2(column, pixel.y) + u_origin, 0).r * 255.0));
+            covered = (owner == 0 || owner == u_owner) ? covered : 0.0;
+        }
         float away = abs(float(aside)) - covered;
         if (covered > 0.0 && away < nearest)
         {
@@ -155,6 +182,8 @@ void main()
 uniform sampler2D u_mask;
 uniform sampler2D u_nearest;
 uniform sampler2D u_depth;
+uniform sampler2D u_owners;
+uniform int u_owner;
 uniform vec2 u_depthTerms;
 uniform float u_depthScale;
 uniform ivec2 u_origin;
@@ -245,6 +274,16 @@ void main()
         // in the line's few pixels, which is the more the farther off; up
         // close, what is held a hand before it is no ground.
         inFrontMetres = min(inFrontMetres, 0.02 + 0.012 * objectMetres);
+        if (u_owner > 0)
+        {
+            int owner = int(round(texelFetch(u_owners, ivec2(gl_FragCoord.xy), 0).r * 255.0));
+            float about = 0.01 + 0.004 * objectMetres;
+            if (owner != 0 && owner != u_owner &&
+                (there < objectMetres - about || (there < objectMetres + about && owner > u_owner)))
+            {
+                discard;
+            }
+        }
     }
     float shown = u_opacity * (1.0 - smoothstep(0.7, 1.3, (objectMetres - there) / inFrontMetres));
     float cover = 1.0 - pow(1.0 - min(alpha * shown, 1.0), u_screenGamma);
@@ -416,9 +455,9 @@ void SceneRenderer::DrawOutlines(int targetWidth, int targetHeight, const glm::m
     glGetIntegerv(GL_BLEND_DST_RGB, &blendDestination);
     // Lines drawn into the world come in the middle of the frame, which may
     // read what these units hold.
-    GLint boundTextures[3] = {0, 0, 0};
-    const int usedUnits[3] = {kOutlineMaskUnit, kOutlineNearestUnit, kOutlineDepthUnit};
-    for (int index = 0; index < 3; ++index)
+    GLint boundTextures[4] = {0, 0, 0, 0};
+    const int usedUnits[4] = {kOutlineMaskUnit, kOutlineNearestUnit, kOutlineDepthUnit, kOutlineOwnerUnit};
+    for (int index = 0; index < 4; ++index)
     {
         glActiveTexture(GL_TEXTURE0 + usedUnits[index]);
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &boundTextures[index]);
@@ -441,9 +480,66 @@ void SceneRenderer::DrawOutlines(int targetWidth, int targetHeight, const glm::m
     const glm::vec2 depthTerms(projection[2][2], projection[3][2]);
     const float pointPixels = static_cast<float>(targetHeight) / 1080.0f;
 
+    // An object's shape by the mask's program, which is in use.
+    auto drawShape = [&](const OutlineDraw& part)
+    {
+        const glm::mat4 modelViewProjection = viewProjection * part.model;
+        glUniformMatrix4fv(glGetUniformLocation(outlineMaskProgram, "u_mvp"), 1, GL_FALSE,
+                           glm::value_ptr(modelViewProjection));
+        glUniformMatrix4fv(glGetUniformLocation(outlineMaskProgram, "u_model"), 1, GL_FALSE,
+                           glm::value_ptr(part.model));
+        if (part.generated != nullptr)
+        {
+            GeneratedMeshFor(*part.generated).Draw();
+        }
+        else
+        {
+            glBindVertexArray(part.mesh->vao);
+            DrawMeshIndices(0, part.mesh->indexCount);
+        }
+    };
+    auto useMaskProgram = [&](const glm::ivec2& origin, const glm::vec2& apart, int owner)
+    {
+        glUseProgram(outlineMaskProgram);
+        glUniform1i(glGetUniformLocation(outlineMaskProgram, "u_depth"), kOutlineDepthUnit);
+        glUniform2fv(glGetUniformLocation(outlineMaskProgram, "u_depthTerms"), 1, glm::value_ptr(depthTerms));
+        glUniform2i(glGetUniformLocation(outlineMaskProgram, "u_origin"), origin.x, origin.y);
+        glUniform2fv(glGetUniformLocation(outlineMaskProgram, "u_apart"), 1, glm::value_ptr(apart));
+        glUniform1i(glGetUniformLocation(outlineMaskProgram, "u_owner"), owner);
+        UseBend(outlineMaskProgram, true);
+        DepthRange::SetUniforms(outlineMaskProgram);
+    };
+
+    // Whose each pixel is, of the world's groups, by their order.
+    const bool hasOwners = worldLight != nullptr && EnsureOutlineOwners(targetWidth, targetHeight);
+    if (hasOwners)
+    {
+        glBindFramebuffer(GL_FRAMEBUFFER, outlineOwnerFramebuffer);
+        glDisable(GL_BLEND);
+        glViewport(0, 0, targetWidth, targetHeight);
+        glClear(GL_COLOR_BUFFER_BIT);
+        int owner = 0;
+        for (size_t index = 0; index < outlines.size(); ++index)
+        {
+            const bool isNext = index == 0 || outlines[index].group == 0 || outlines[index].group != outlines[index - 1].group;
+            owner += isNext ? 1 : 0;
+            if (owner > kMostOwners)
+            {
+                break;
+            }
+            useMaskProgram(glm::ivec2(0), kApartInGroup, owner);
+            drawShape(outlines[index]);
+        }
+        glActiveTexture(GL_TEXTURE0 + kOutlineOwnerUnit);
+        glBindTexture(GL_TEXTURE_2D, outlineOwnerTexture);
+    }
+
     size_t endOfGroup = 0;
+    int ownerOfGroup = 0;
     for (size_t first = 0; first < outlines.size(); first = endOfGroup)
     {
+        ++ownerOfGroup;
+        const int owner = (hasOwners && ownerOfGroup <= kMostOwners) ? ownerOfGroup : 0;
         // Those of its group, which follow it, in the one mask with it.
         const OutlineDraw& outline = outlines[first];
         endOfGroup = first + 1;
@@ -504,31 +600,10 @@ void SceneRenderer::DrawOutlines(int targetWidth, int targetHeight, const glm::m
         // The whole picture's viewport, slid so that the object's part of it
         // begins at the mask's corner.
         glViewport(-origin.x, -origin.y, targetWidth, targetHeight);
-        glUseProgram(outlineMaskProgram);
-        glUniform1i(glGetUniformLocation(outlineMaskProgram, "u_depth"), kOutlineDepthUnit);
-        glUniform2fv(glGetUniformLocation(outlineMaskProgram, "u_depthTerms"), 1, glm::value_ptr(depthTerms));
-        glUniform2i(glGetUniformLocation(outlineMaskProgram, "u_origin"), origin.x, origin.y);
-        glUniform2fv(glGetUniformLocation(outlineMaskProgram, "u_apart"), 1,
-                     glm::value_ptr(outline.group != 0 ? kApartInGroup : kApartAlone));
-        UseBend(outlineMaskProgram, true);
-        DepthRange::SetUniforms(outlineMaskProgram);
+        useMaskProgram(origin, outline.group != 0 ? kApartInGroup : kApartAlone, 0);
         for (size_t member = first; member < endOfGroup; ++member)
         {
-            const OutlineDraw& part = outlines[member];
-            const glm::mat4 modelViewProjection = viewProjection * part.model;
-            glUniformMatrix4fv(glGetUniformLocation(outlineMaskProgram, "u_mvp"), 1, GL_FALSE,
-                               glm::value_ptr(modelViewProjection));
-            glUniformMatrix4fv(glGetUniformLocation(outlineMaskProgram, "u_model"), 1, GL_FALSE,
-                               glm::value_ptr(part.model));
-            if (part.generated != nullptr)
-            {
-                GeneratedMeshFor(*part.generated).Draw();
-            }
-            else
-            {
-                glBindVertexArray(part.mesh->vao);
-                DrawMeshIndices(0, part.mesh->indexCount);
-            }
+            drawShape(outlines[member]);
         }
         glBlendEquation(GL_FUNC_ADD);
         glDisable(GL_BLEND);
@@ -545,6 +620,9 @@ void SceneRenderer::DrawOutlines(int targetWidth, int targetHeight, const glm::m
         glActiveTexture(GL_TEXTURE0 + kOutlineMaskUnit);
         glBindTexture(GL_TEXTURE_2D, outlineMaskTexture);
         glUniform1i(glGetUniformLocation(outlineNearestProgram, "u_mask"), kOutlineMaskUnit);
+        glUniform1i(glGetUniformLocation(outlineNearestProgram, "u_owners"), kOutlineOwnerUnit);
+        glUniform1i(glGetUniformLocation(outlineNearestProgram, "u_owner"), owner);
+        glUniform2i(glGetUniformLocation(outlineNearestProgram, "u_origin"), origin.x, origin.y);
         glUniform2i(glGetUniformLocation(outlineNearestProgram, "u_size"), size.x, size.y);
         glUniform1i(glGetUniformLocation(outlineNearestProgram, "u_radius"), radius);
         glDrawArrays(GL_TRIANGLES, 0, 3);
@@ -582,6 +660,8 @@ void SceneRenderer::DrawOutlines(int targetWidth, int targetHeight, const glm::m
         glUniform1i(glGetUniformLocation(outlineLineProgram, "u_mask"), kOutlineMaskUnit);
         glUniform1i(glGetUniformLocation(outlineLineProgram, "u_nearest"), kOutlineNearestUnit);
         glUniform1i(glGetUniformLocation(outlineLineProgram, "u_depth"), kOutlineDepthUnit);
+        glUniform1i(glGetUniformLocation(outlineLineProgram, "u_owners"), kOutlineOwnerUnit);
+        glUniform1i(glGetUniformLocation(outlineLineProgram, "u_owner"), owner);
         glUniform2fv(glGetUniformLocation(outlineLineProgram, "u_depthTerms"), 1, glm::value_ptr(depthTerms));
         DepthRange::SetUniforms(outlineLineProgram);
         glUniform2i(glGetUniformLocation(outlineLineProgram, "u_origin"), origin.x, origin.y);
@@ -603,7 +683,7 @@ void SceneRenderer::DrawOutlines(int targetWidth, int targetHeight, const glm::m
         glDrawArrays(GL_TRIANGLES, 0, 3);
     }
 
-    for (int index = 2; index >= 0; --index)
+    for (int index = 3; index >= 0; --index)
     {
         glActiveTexture(GL_TEXTURE0 + usedUnits[index]);
         glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(boundTextures[index]));
@@ -671,9 +751,57 @@ void SceneRenderer::ReleaseOutlineTargets()
     outlineHeight = 0;
 }
 
+bool SceneRenderer::EnsureOutlineOwners(int width, int height)
+{
+    if (outlineOwnerTexture != 0 && outlineOwnerWidth == width && outlineOwnerHeight == height)
+    {
+        return true;
+    }
+    ReleaseOutlineOwners();
+    GLint boundTexture = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &boundTexture);
+    glGenTextures(1, &outlineOwnerTexture);
+    glBindTexture(GL_TEXTURE_2D, outlineOwnerTexture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, width, height, 0, GL_RED, GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glGenFramebuffers(1, &outlineOwnerFramebuffer);
+    glBindFramebuffer(GL_FRAMEBUFFER, outlineOwnerFramebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, outlineOwnerTexture, 0);
+    const bool isComplete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(boundTexture));
+    if (!isComplete)
+    {
+        ReleaseOutlineOwners();
+        return false;
+    }
+    outlineOwnerWidth = width;
+    outlineOwnerHeight = height;
+    return true;
+}
+
+void SceneRenderer::ReleaseOutlineOwners()
+{
+    if (outlineOwnerFramebuffer != 0)
+    {
+        glDeleteFramebuffers(1, &outlineOwnerFramebuffer);
+        outlineOwnerFramebuffer = 0;
+    }
+    if (outlineOwnerTexture != 0)
+    {
+        glDeleteTextures(1, &outlineOwnerTexture);
+        outlineOwnerTexture = 0;
+    }
+    outlineOwnerWidth = 0;
+    outlineOwnerHeight = 0;
+}
+
 void SceneRenderer::ReleaseOutlines()
 {
     ReleaseOutlineTargets();
+    ReleaseOutlineOwners();
     for (GLuint* program : {&outlineMaskProgram, &outlineNearestProgram, &outlineLineProgram})
     {
         if (*program != 0)
