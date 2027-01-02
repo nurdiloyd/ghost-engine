@@ -568,6 +568,33 @@ struct LightSpec
     bool castsShadows = false;
 };
 
+// A picture painted on a surface: a stamp on a floor, an arrow, a number on a
+// wall (SceneDecals.h). It lies in the object's own XY plane as a sprite does,
+// spanning 2·scaleX by 2·scaleY and seen from its own +Z, and becomes the
+// colour of the surface that runs through it there: so it is lit, shaded and
+// worn as the surface is, and a ground layer over the surface hides it. Raster
+// alone; it casts nothing and no body touches it.
+struct DecalSpec
+{
+    // An image file in the project's assets folder, painted where its alpha
+    // says; empty paints the whole rectangle.
+    std::string image = "";
+    // Multiplies the image; white leaves it as it was drawn.
+    std::string colorHex = "#FFFFFF";
+    float opacity = 1.0f;
+    // The paint's own, in place of the surface's: 0 a mirror to 1 chalk.
+    float roughness = 0.9f;
+    // How much of it is worn off, 0 new to 1 mostly gone, in spots of its own.
+    float wear = 0.0f;
+    // How far before and behind its plane a surface is painted, in metres.
+    float reach = 0.05f;
+    // The one surface it is on: an object by its name, or, empty, the ground
+    // (every Heightfield). Nothing else near it is painted.
+    std::string surface = "";
+    // Where two lie over each other the higher order is on top.
+    int order = 0;
+};
+
 // A flat shape or image in the object's own XY plane, facing its own +Z
 // (ui-objects.md D2): unlit, seen from both sides, blended over what is behind
 // it, casting and receiving no shadow. The quad spans 2·scaleX by 2·scaleY.
@@ -740,6 +767,7 @@ struct EntitySpec
     std::optional<WheelSpec> wheel;
     std::optional<CameraSpec> camera;
     std::optional<LightSpec> light;
+    std::optional<DecalSpec> decal;
     std::optional<SpriteRendererSpec> spriteRenderer;
     std::optional<TextRendererSpec> textRenderer;
     std::optional<ParticleSystemSpec> particleSystem;
@@ -1640,6 +1668,8 @@ struct EntityEditSpec
     std::optional<WheelSpec> wheel;
     std::optional<CameraEditSpec> camera;
     std::optional<LightEditSpec> light;
+    // Read whole, onto its defaults, as a Joint is.
+    std::optional<DecalSpec> decal;
     std::optional<SpriteRendererEditSpec> spriteRenderer;
     std::optional<TextRendererEditSpec> textRenderer;
     std::optional<ParticleSystemEditSpec> particleSystem;

@@ -105,6 +105,8 @@ struct RasterDebugSettings
     // shadows (Sands E35). Off, none, whatever the scene asks.
     bool haze = true;
     bool clouds = true;
+    // The pictures painted on surfaces (SceneDecals.h). Off, none.
+    bool decals = true;
     // A scene's painted sky and its tint over distance (Sands E44). Off,
     // neither, whatever the scene asks: the atmosphere's sky, the far world
     // in its own colours.
@@ -361,6 +363,10 @@ struct RasterObjectCounts
     int groundDraws = 0;
     int groundDrawsByOwnProgram = 0;
     int groundPrograms = 0;
+    // The pictures painted on surfaces that were in reach of the camera, and
+    // how many images they are of (SceneDecals.h).
+    int decals = 0;
+    int decalImages = 0;
 };
 
 RasterObjectCounts& LastRasterObjects();

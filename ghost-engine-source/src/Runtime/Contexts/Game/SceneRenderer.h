@@ -13,6 +13,7 @@
 #include "Contexts/Game/LightTarget.h"
 #include "Contexts/Game/MeshLibrary.h"
 #include "Contexts/Game/PathTracer.h"
+#include "Contexts/Game/SceneDecals.h"
 #include "Contexts/Game/SceneViewMatrices.h"
 #include "Contexts/Game/SkinningPass.h"
 #include "Contexts/Game/SunShadowMap.h"
@@ -907,6 +908,8 @@ private:
     HeightfieldGlsl::Locations heightfieldLocations;
     // The ground's own variant of the object program.
     GroundProgram groundProgram;
+    // The pictures painted on surfaces.
+    SceneDecals decals;
     // The fine window's uploads (E58): a rectangle's texels as baked, kept,
     // so a frame's uploads allocate nothing; a square of none; the tiles
     // chosen this frame, a byte a tile of the square of tiles in reach, for

@@ -51,6 +51,7 @@ namespace
         {"u_hasMetallicRoughnessMap", kAlways},
         {"u_hasEmissiveMap", kAlways},
         {"u_hasOcclusionMap", kAlways},
+        {"u_decals", kAlways},
         {"u_ownCoat", kAlways},
         {"u_detailKind", kAlways},
         {"u_metallic", 0},
