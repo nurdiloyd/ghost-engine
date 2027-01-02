@@ -618,6 +618,9 @@ private:
         GLint shadeAmount = -1;
         GLint shadeEdge = -1;
         GLint shadeSoftness = -1;
+        GLint shadowEdgeColor = -1;
+        GLint shadowEdgeAmount = -1;
+        GLint shadowEdgeInside = -1;
         GLint nightColor = -1;
         GLint nightShare = -1;
         GLint nightBrightness = -1;

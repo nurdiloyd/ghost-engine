@@ -191,6 +191,11 @@ std::string GroundLayer::Problem(const GroundLayerSpec& spec)
         return "A ground layer's shade has a colour of channels 0 to 1, an amount and an edge 0 to 1 and a softness "
                "over 0 up to 2.";
     }
+    if (!IsFraction(spec.shadowEdgeColor.r) || !IsFraction(spec.shadowEdgeColor.g) ||
+        !IsFraction(spec.shadowEdgeColor.b) || !IsFraction(spec.shadowEdgeAmount) || !IsFraction(spec.shadowEdgeInside))
+    {
+        return "A ground layer's shadow edge has a colour of channels 0 to 1, an amount and a share inside 0 to 1.";
+    }
     if (!std::isfinite(spec.scarpMetres) || spec.scarpMetres < 0.0f || !std::isfinite(spec.scarpWarp) ||
         spec.scarpWarp < 0.0f || !std::isfinite(spec.scarpLevels) || spec.scarpLevels <= 0.0f ||
         !std::isfinite(spec.scarpHeightMetres) || spec.scarpHeightMetres < 0.0f || !std::isfinite(spec.scarpSharpness) ||

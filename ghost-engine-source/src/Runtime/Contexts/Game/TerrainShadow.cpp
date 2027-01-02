@@ -96,6 +96,10 @@ uniform int u_hasTerrainShadow;
 // Where the field's first sample stands, and one over its whole side in
 // metres along X and Z.
 uniform vec4 u_terrainShadowField;
+// How far over that first height the last point looked up is, in metres: small
+// or less than nothing at the edge of the ground's own shadow, and on ground
+// the sun only grazes.
+float g_terrainClear = 1000.0;
 float TerrainSunVisibility(vec3 worldPosition)
 {
     if (u_hasTerrainShadow == 0)
@@ -108,6 +112,7 @@ float TerrainSunVisibility(vec3 worldPosition)
         return 1.0;
     }
     vec2 lit = texture(u_terrainShadow, uv).rg;
+    g_terrainClear = worldPosition.y - lit.r;
     // A hand's breadth of the point's own height forgiven: the map is a
     // sample a metre, and the ground between its samples is not flat.
     float above = worldPosition.y + 0.15 - lit.g;

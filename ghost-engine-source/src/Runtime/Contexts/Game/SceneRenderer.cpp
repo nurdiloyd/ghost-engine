@@ -1095,6 +1095,11 @@ uniform vec3 u_groundLayerShadeColor;
 uniform float u_groundLayerShadeAmount;
 uniform float u_groundLayerShadeEdge;
 uniform float u_groundLayerShadeSoftness;
+// The painted edge of a shadow that falls on it (GroundLayerLook's
+// `shadowEdge...`).
+uniform vec3 u_groundLayerShadowEdgeColor;
+uniform float u_groundLayerShadowEdgeAmount;
+uniform float u_groundLayerShadowEdgeInside;
 // The layer's colour by night (E71), how far it is drawn in it, and how
 // bright against the light it has (E108).
 uniform vec3 u_groundLayerNightColor;
@@ -5063,6 +5068,12 @@ void main()
     float visibility = (diffuse > 0.0)
                            ? min(min(SunVisibility(vWorldPosition, normal), terrainSun), fineSun) * cloudLight
                            : fineSun;
+    // How near a shadow's edge the point is, for a ground layer's painted one:
+    // what stands or a dune blocks of the disk about it.
+    float groundShadowAbout = (diffuse > 0.0) ? max(g_shadowAbout, 1.0 - terrainSun) : 0.0;
+    // And how far that is the ground's own shadow, a dune's, and not what
+    // stands: within half a metre's fall of the sun's line over it.
+    float groundShadowOwn = 1.0 - smoothstep(0.0, 0.5 * max(u_sunDirection.y, 0.05), g_terrainClear);
     // The bare ground in a ground layer's lip's shadow (E57).
     visibility *= 1.0 - groundLipShadow * (1.0 - min(groundCover + groundSide, 1.0));
     // A pebble's shadow on the layer beside it (E64b).
@@ -5559,6 +5570,31 @@ void main()
         vec3 shadeLit = u_groundLayerShadeColor * drawnAgainstOwn * dot(levelLight, vec3(0.2126, 0.7152, 0.0722)) *
                         groundRippleFill;
         lit = mix(lit, shadeLit, u_groundLayerShadeAmount * shaded * groundWhole);
+        // And the edge of a shadow that falls on it, painted (GroundLayerLook's
+        // `shadowEdge...`): a hue alone, as light as the layer is there, so the
+        // shadow goes from the light to the dark by the one ramp it had.
+        // Lighter or darker than that, or begun outside the shadow, it was a
+        // band of its own between the sand and the shade. It grows as the sun
+        // goes, whole half way in, and is carried on into the dark down to
+        // `shadowEdgeInside` of it under the middle, so the shade is the same
+        // colour's deep end. By what stands and by the dunes' far shadow alone,
+        // so no ripple, grain or cloud has it. A dune's own shadow has little
+        // of it, and one far off less and less: whole, every patch of shade on
+        // the dunes had an outline, metres wide. None on a face turned from
+        // the sun.
+        if (u_groundLayerShadowEdgeAmount > 0.0 && groundShadowAbout > 0.0)
+        {
+            float gone = 1.0 - clamp(visibility / max(cloudLight, 0.05), 0.0, 1.0);
+            float within = smoothstep(0.0, 0.6, gone) *
+                           mix(1.0, u_groundLayerShadowEdgeInside, smoothstep(0.35, 1.0, groundShadowAbout * gone));
+            float whose = mix(1.0, 0.15, groundShadowOwn) *
+                          mix(1.0, 0.25, smoothstep(25.0, 140.0, length(vWorldPosition - u_cameraPosition)));
+            float ownSun = smoothstep(0.35, 0.85, dot(groundShapeNormal, u_sunDirection) / max(u_sunDirection.y, 0.05));
+            vec3 luminanceOf = vec3(0.2126, 0.7152, 0.0722);
+            vec3 edgeLit = u_groundLayerShadowEdgeColor * drawnAgainstOwn;
+            edgeLit *= dot(lit, luminanceOf) / max(dot(edgeLit, luminanceOf), 1.0e-6);
+            lit = mix(lit, edgeLit, u_groundLayerShadowEdgeAmount * within * whose * ownSun * cloudLight * groundWhole);
+        }
         // And the shade of its small ripples is a hue of the layer's own
         // (E77), as light as it is: a lee and a trough in the sun were the
         // layer's colour under less light and the sky's fill, a dull dark
@@ -8204,6 +8240,7 @@ void main()
         plain.floorAmount = 0.0f;
         plain.crestAmount = 0.0f;
         plain.footAmount = 0.0f;
+        plain.shadowEdgeAmount = 0.0f;
         plain.grain = 0.0f;
         plain.speckle = 0.0f;
         plain.worldGrainVariety = 0.0f;
@@ -8620,6 +8657,9 @@ void SceneRenderer::EnsureResources()
     groundLayerLocations.shadeAmount = glGetUniformLocation(shaderProgram, "u_groundLayerShadeAmount");
     groundLayerLocations.shadeEdge = glGetUniformLocation(shaderProgram, "u_groundLayerShadeEdge");
     groundLayerLocations.shadeSoftness = glGetUniformLocation(shaderProgram, "u_groundLayerShadeSoftness");
+    groundLayerLocations.shadowEdgeColor = glGetUniformLocation(shaderProgram, "u_groundLayerShadowEdgeColor");
+    groundLayerLocations.shadowEdgeAmount = glGetUniformLocation(shaderProgram, "u_groundLayerShadowEdgeAmount");
+    groundLayerLocations.shadowEdgeInside = glGetUniformLocation(shaderProgram, "u_groundLayerShadowEdgeInside");
     groundLayerLocations.nightColor = glGetUniformLocation(shaderProgram, "u_groundLayerNightColor");
     groundLayerLocations.nightShare = glGetUniformLocation(shaderProgram, "u_groundLayerNightShare");
     groundLayerLocations.nightBrightness = glGetUniformLocation(shaderProgram, "u_groundLayerNightBrightness");
@@ -13803,6 +13843,10 @@ bool SceneRenderer::UseGroundLayer(const GroundLayer& layer, const UntexturedLig
     glUniform1f(groundLayerLocations.shadeAmount, spec.shadeAmount * layer.ShadeShare());
     glUniform1f(groundLayerLocations.shadeEdge, std::clamp(spec.shadeEdge, 0.0f, 1.0f));
     glUniform1f(groundLayerLocations.shadeSoftness, std::clamp(spec.shadeSoftness, 0.005f, 2.0f));
+    glm::vec3 shadowEdgeLinear = DecodeSrgb(spec.shadowEdgeColor);
+    glUniform3fv(groundLayerLocations.shadowEdgeColor, 1, glm::value_ptr(shadowEdgeLinear));
+    glUniform1f(groundLayerLocations.shadowEdgeAmount, spec.shadowEdgeAmount * layer.ShadeShare());
+    glUniform1f(groundLayerLocations.shadowEdgeInside, spec.shadowEdgeInside);
     glm::vec3 nightLinear = (untextured != nullptr) ? untextured->level : DecodeSrgb(layer.NightColor());
     glUniform3fv(groundLayerLocations.nightColor, 1, glm::value_ptr(nightLinear));
     glUniform1f(groundLayerLocations.nightShare, layer.NightShare());

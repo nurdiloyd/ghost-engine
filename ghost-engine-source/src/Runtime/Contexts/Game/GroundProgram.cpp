@@ -130,6 +130,7 @@ namespace
         {"u_groundLayerFloorAmount", 0},
         {"u_groundLayerCrestAmount", 0},
         {"u_groundLayerFootAmount", 0},
+        {"u_groundLayerShadowEdgeAmount", 0},
         {"u_groundLayerDiffuseRoughness", 0},
         {"u_groundLayerSheen", 0},
         {"u_groundLayerGlitter", 0},
