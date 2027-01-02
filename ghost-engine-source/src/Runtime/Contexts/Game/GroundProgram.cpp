@@ -25,10 +25,10 @@ namespace
     // Left out on purpose, since they change as a game is played and each
     // change would ask for another variant, which holds a frame for a quarter
     // of a second the first time a machine compiles it: what goes by the hour
-    // (the shade's hues, the sun's edge, the night's share), how wet the
-    // layer is, where it flows, the lamps, the lines (and their look, given
-    // only once a game draws some) and the outline, the dust's and the
-    // terrain's shadows, the sky cube. The log names the switches a second
+    // (the shade's hues, the sun's edge, the night's share, a morning's low
+    // mist), how wet the layer is, where it flows, the lamps, the lines (and
+    // their look, given only once a game draws some) and the outline, the
+    // dust's and the terrain's shadows, the sky cube. The log names the switches a second
     // variant was made for.
     struct Switch
     {
@@ -51,10 +51,12 @@ namespace
         {"u_hasMetallicRoughnessMap", kAlways},
         {"u_hasEmissiveMap", kAlways},
         {"u_hasOcclusionMap", kAlways},
+        {"u_decals", kAlways},
         {"u_ownCoat", kAlways},
         {"u_detailKind", kAlways},
         {"u_metallic", 0},
         {"u_transmission", 0},
+        {"u_shine", 0},
         {"u_behindBlur", 0},
         {"u_alphaCutoff", 0},
         {"u_softLight", 0},
@@ -130,17 +132,21 @@ namespace
         {"u_groundLayerFloorAmount", 0},
         {"u_groundLayerCrestAmount", 0},
         {"u_groundLayerFootAmount", 0},
+        {"u_groundLayerShadowEdgeAmount", 0},
         {"u_groundLayerDiffuseRoughness", 0},
         {"u_groundLayerSheen", 0},
         {"u_groundLayerGlitter", 0},
         {"u_groundLayerGlow", 0},
         {"u_groundLayerGlowRipples", 0},
+        {"u_groundLayerShadeSky", 0},
+        {"u_groundLayerShadeRipples", 0},
         // Its bare floor.
         {"u_groundLayerFloorRelief", 0},
         {"u_groundLayerFloorStones", 0},
         {"u_groundLayerFloorPatches", 1},
         {"u_groundLayerFloorLeft", 0},
         {"u_groundLayerFloorPolish", 0},
+        {"u_floorHeldToPixel", kAlways},
         // The road on the ground.
         {"u_groundRoadShown", kAlways},
         {"u_groundRoadFarDust", 0},

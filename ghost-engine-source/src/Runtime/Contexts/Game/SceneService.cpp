@@ -643,6 +643,34 @@ namespace
         return spec;
     }
 
+    DecalComponent DecalOf(const DecalSpec& spec)
+    {
+        DecalComponent decal;
+        decal.imageName = spec.image;
+        decal.colorHex = spec.colorHex;
+        decal.opacity = spec.opacity;
+        decal.roughness = spec.roughness;
+        decal.wear = spec.wear;
+        decal.reach = spec.reach;
+        decal.surfaceName = spec.surface;
+        decal.order = spec.order;
+        return decal;
+    }
+
+    DecalSpec DecalSpecOf(const DecalComponent& decal)
+    {
+        DecalSpec spec;
+        spec.image = decal.imageName;
+        spec.colorHex = decal.colorHex;
+        spec.opacity = decal.opacity;
+        spec.roughness = decal.roughness;
+        spec.wear = decal.wear;
+        spec.reach = decal.reach;
+        spec.surface = decal.surfaceName;
+        spec.order = decal.order;
+        return spec;
+    }
+
     // A layer named as the scene names it; any other name is the world's, as
     // an unknown sprite is the square.
     RenderLayer RenderLayerOf(const std::string& name)
@@ -1575,6 +1603,18 @@ bool SceneService::WriteSpriteRenderer(SceneObjectHandle handle, const SpriteRen
     return true;
 }
 
+bool SceneService::WriteDecal(SceneObjectHandle handle, const DecalSpec& decal)
+{
+    entt::entity entity = EntityOf(handle);
+    DecalComponent* component = (entity == entt::null) ? nullptr : registry.try_get<DecalComponent>(entity);
+    if (component == nullptr || !IsReadableColor(decal.colorHex))
+    {
+        return false;
+    }
+    *component = DecalOf(decal);
+    return true;
+}
+
 bool SceneService::WriteTextRenderer(SceneObjectHandle handle, const TextRendererSpec& textRenderer)
 {
     entt::entity entity = EntityOf(handle);
@@ -1792,6 +1832,35 @@ bool SceneService::ClearJoints(SceneObjectHandle handle, const std::vector<std::
             animator->state->Clear(joint);
         }
     }
+    return true;
+}
+
+bool SceneService::SpringJoint(SceneObjectHandle handle, const std::string& joint, const JointSpring& spring,
+                               std::string* outProblem)
+{
+    std::string problem;
+    AnimatorComponent* animator = RiggedAnimatorOf(handle, problem);
+    if (animator == nullptr || !animator->state->Spring(joint, spring, problem))
+    {
+        if (outProblem != nullptr)
+        {
+            *outProblem = problem;
+        }
+        return false;
+    }
+    return true;
+}
+
+bool SceneService::ClearSprings(SceneObjectHandle handle, const std::string& joint)
+{
+    entt::entity entity = EntityOf(handle);
+    AnimatorComponent* animator = (entity != entt::null) ? registry.try_get<AnimatorComponent>(entity) : nullptr;
+    if (animator == nullptr)
+    {
+        return false;
+    }
+    RefreshAnimator(entity, *animator);
+    animator->state->ClearSpring(joint);
     return true;
 }
 
@@ -2050,6 +2119,7 @@ bool SceneService::ReadAnimator(SceneObjectHandle handle, AnimatorReading& outRe
     // turns as the rig names them.
     outReading.writes = state.Writes();
     outReading.reaches = state.Reaches();
+    outReading.springs = state.Springs();
     for (size_t index = 0; index < outReading.reaches.size(); ++index)
     {
         std::string root;
@@ -2481,6 +2551,7 @@ bool SceneService::ReadEntityComponents(const std::string& name, EntitySpec& out
         const VehicleComponent* vehicle = registry.try_get<VehicleComponent>(entity);
         const WheelComponent* wheel = registry.try_get<WheelComponent>(entity);
         const LightComponent* light = registry.try_get<LightComponent>(entity);
+        const DecalComponent* decal = registry.try_get<DecalComponent>(entity);
         const SpriteRendererComponent* spriteRenderer = registry.try_get<SpriteRendererComponent>(entity);
         const TextRendererComponent* textRenderer = registry.try_get<TextRendererComponent>(entity);
         const ParticleSystemComponent* particleSystem = registry.try_get<ParticleSystemComponent>(entity);
@@ -2495,6 +2566,7 @@ bool SceneService::ReadEntityComponents(const std::string& name, EntitySpec& out
         outEntity.vehicle.reset();
         outEntity.wheel.reset();
         outEntity.light.reset();
+        outEntity.decal.reset();
         outEntity.spriteRenderer.reset();
         outEntity.textRenderer.reset();
         outEntity.particleSystem.reset();
@@ -2534,6 +2606,10 @@ bool SceneService::ReadEntityComponents(const std::string& name, EntitySpec& out
         if (light != nullptr)
         {
             outEntity.light = LightSpecOf(*light);
+        }
+        if (decal != nullptr)
+        {
+            outEntity.decal = DecalSpecOf(*decal);
         }
         if (spriteRenderer != nullptr)
         {
@@ -2693,6 +2769,15 @@ void SceneService::WriteAuthoredComponents(const std::string& name, const Entity
             registry.remove<LightComponent>(entity);
         }
 
+        if (entitySpec.decal.has_value())
+        {
+            registry.emplace_or_replace<DecalComponent>(entity, DecalOf(entitySpec.decal.value()));
+        }
+        else
+        {
+            registry.remove<DecalComponent>(entity);
+        }
+
         if (entitySpec.spriteRenderer.has_value())
         {
             registry.emplace_or_replace<SpriteRendererComponent>(entity,
@@ -2798,6 +2883,7 @@ void SceneService::WriteAuthoredComponents(const std::string& name, const Entity
         authored.vehicle = entitySpec.vehicle;
         authored.wheel = entitySpec.wheel;
         authored.light = entitySpec.light;
+        authored.decal = entitySpec.decal;
         authored.spriteRenderer = entitySpec.spriteRenderer;
         authored.textRenderer = entitySpec.textRenderer;
         authored.particleSystem = entitySpec.particleSystem;
@@ -3095,6 +3181,11 @@ entt::entity SceneService::CreateEntity(const EntitySpec& entitySpec)
     if (entitySpec.light.has_value())
     {
         registry.emplace<LightComponent>(entity, LightOf(entitySpec.light.value()));
+    }
+
+    if (entitySpec.decal.has_value())
+    {
+        registry.emplace<DecalComponent>(entity, DecalOf(entitySpec.decal.value()));
     }
 
     if (entitySpec.spriteRenderer.has_value())
@@ -3419,6 +3510,7 @@ void SceneService::ApplyScene(const SceneSpec& spec)
     // physics world with it: no body, contact, sleep or id of the old world
     // is remembered, so the same scene applied again steps the same way.
     isWorldGoing = true;
+    colorWaves.clear();
     registry.clear();
     physicsWorld.reset();
     physicsWorld = std::make_unique<PhysicsWorld>();

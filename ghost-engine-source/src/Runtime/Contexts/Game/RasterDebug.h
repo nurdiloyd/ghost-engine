@@ -39,6 +39,8 @@ struct RasterDebugSettings
     // (graphics-quality.md M5's list); off, the scene's one fill or its
     // sky-and-ground two, as with the world not in the cube.
     bool cubeFill = true;
+    // The shine painted on glass (MeshMaterial::shine), times this: 0 none.
+    float glassShine = 1.0f;
     // The light of the haze (graphics-quality.md M4): the lamps' glow along
     // the view, and the sun's shafts, its light scattered forward where the
     // cascades say it reaches.
@@ -108,6 +110,8 @@ struct RasterDebugSettings
     // shadows (Sands E35). Off, none, whatever the scene asks.
     bool haze = true;
     bool clouds = true;
+    // The pictures painted on surfaces (SceneDecals.h). Off, none.
+    bool decals = true;
     // A scene's painted sky and its tint over distance (Sands E44). Off,
     // neither, whatever the scene asks: the atmosphere's sky, the far world
     // in its own colours.
@@ -116,8 +120,13 @@ struct RasterDebugSettings
     // A scene's one air (Sands E89). Off, the haze and the tint over distance
     // the scene names in its place, as before it.
     bool air = true;
+    // A scene's low mist (Sands, 2027-01-02). Off, none, whatever the scene asks.
+    bool mist = true;
     // A sky's stars (Sands E46). Off, none, whatever the scene asks.
     bool stars = true;
+    // A sky's Milky Way and its moon. Off, neither, whatever the scene asks:
+    // the sun's own disk again where it is the moon.
+    bool nightSky = true;
     // The camera's bloom in a raster frame and the heat's shimmer (Sands
     // E38). Off, neither, whatever the scene asks.
     bool bloom = true;
@@ -202,6 +211,12 @@ struct RasterDebugSettings
     // spline's slope has no step in it, and the shade's edge draws the
     // brink's line itself. Off, half a sample, as E40 lit it.
     bool heightfieldSmoothNormals = true;
+    // A ground layer's floor's relief and polish held to what a pixel can
+    // draw of a joint: past a few metres the joint's depth is its mean over
+    // the pixel and not where one ray stops, and the polish leaves it by its
+    // share. Off, each cut at a pixel's one reading, which flickers as the
+    // view moves.
+    bool floorHeldToPixel = true;
     // Every opaque mesh drawn as its triangles' edges (E79), to see what a
     // surface is drawn in. Off, the picture a game ships.
     bool wireframe = false;
@@ -364,6 +379,10 @@ struct RasterObjectCounts
     int groundDraws = 0;
     int groundDrawsByOwnProgram = 0;
     int groundPrograms = 0;
+    // The pictures painted on surfaces that were in reach of the camera, and
+    // how many images they are of (SceneDecals.h).
+    int decals = 0;
+    int decalImages = 0;
 };
 
 RasterObjectCounts& LastRasterObjects();

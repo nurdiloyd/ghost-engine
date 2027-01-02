@@ -74,7 +74,8 @@ struct ClipPlay
 // rig's nodes, parents first) its mesh has, by name; and the joints a game
 // holds and writes over the clip (inverse-kinematics.md), in the order they
 // were set, each reach with the middle and root joints its chain turns as the
-// rig names them (both empty while the rig has no such chain).
+// rig names them (both empty while the rig has no such chain); and the joints
+// hung on springs.
 struct AnimatorReading
 {
     std::string clip;
@@ -89,6 +90,7 @@ struct AnimatorReading
     std::vector<std::string> joints;
     std::vector<HeldJointReach> reaches;
     std::vector<HeldJointWrite> writes;
+    std::vector<HeldJointSpring> springs;
 };
 
 // A ground a game hands over to the physics world (SceneService::
@@ -266,6 +268,31 @@ struct BodyTouch
     glm::vec3 normal = glm::vec3(0.0f, 1.0f, 0.0f);
     float speed = 0.0f;
     bool isTrigger = false;
+};
+
+// A wave of colour over the world (SceneService::SetColorWaves): whatever
+// stands on a square of the ground is more richly coloured where the wave has
+// just gone by, and as it was again behind it. Only how rich a colour is
+// changes, never how light it is, so a wave is no flash; and it is the world's:
+// it lies on what is drawn there by where that stands, and never on a sprite,
+// a text or the game's UI.
+struct ColorWave
+{
+    // The square's middle, level (x and z), and half its side, in metres.
+    glm::vec2 middle = glm::vec2(0.0f);
+    float half = 1.0f;
+    // How far out from the middle it has come, in metres, where the colour is
+    // richest, and how far its end has, where it is as it was: below 0 while
+    // the middle itself is still coloured.
+    float front = 0.0f;
+    float back = -1.0f;
+    // How much richer: 0.5 half as far again from grey, but no richer than an
+    // orange sand in the sun, and a cold grey hardly.
+    float amount = 0.0f;
+    // How softly it begins and the square ends, and how near the camera it is
+    // not drawn, in metres: what is in the player's hand is not in the wave.
+    float soft = 0.2f;
+    float nearMetres = 1.5f;
 };
 
 // The engine's world, as a game owns it: the live entity store (an
@@ -454,6 +481,9 @@ public:
     // without that renderer, or a colour that is not "#RRGGBB".
     bool WriteSpriteRenderer(SceneObjectHandle handle, const SpriteRendererSpec& spriteRenderer);
     bool WriteTextRenderer(SceneObjectHandle handle, const TextRendererSpec& textRenderer);
+    // A Decal written whole, as it fades in or its picture changes; the same
+    // answers.
+    bool WriteDecal(SceneObjectHandle handle, const DecalSpec& decal);
 
     // A line of text measured as a TextRenderer in `font` lays it out
     // (game-ui.md D5): a .ttf or .otf of the project's, empty for the
@@ -486,6 +516,13 @@ public:
     const ScreenWeather& CurrentScreenWeather() const { return screenWeather; }
     // The wind every motion's puffs drift on, in metres a second.
     void SetParticleWind(const glm::vec3& metresPerSecond) { particleWind = metresPerSecond; }
+    // The waves of colour over the world from the next frame on (ColorWave),
+    // in place of those before, the first MostColorWaves of them: a game moves
+    // them on itself, each frame, and hands none when they are over. Gone with
+    // the world (ApplyScene).
+    static constexpr int MostColorWaves = 4;
+    void SetColorWaves(std::vector<ColorWave> waves) { colorWaves = std::move(waves); }
+    const std::vector<ColorWave>& ColorWaves() const { return colorWaves; }
     // A stopped world's system with a motion shown moving (IGame::PreviewObject):
     // as many a second as it throws itself, or enough to have some thirty about
     // where only the game throws them, the way its object looks. The one shown
@@ -539,6 +576,15 @@ public:
     // of every one when none is named: the clip's pose again. False for a
     // dead handle or an object with no Animator.
     bool ClearJoints(SceneObjectHandle handle, const std::vector<std::string>& joints = std::vector<std::string>());
+    // A joint hung on a spring (JointSpring, Animation.h), so that what it
+    // carries comes after the rest of it: a belly as he runs, a moustache as he
+    // lands. Kept, refused and gone as a write is, but no part of the pose: it
+    // is ClearSprings that lets go of it, the joint named or every one, and
+    // never ClearJoints. What swings it is read off the poses drawn, so every
+    // machine works it out for itself and nothing of it is a game's to keep.
+    bool SpringJoint(SceneObjectHandle handle, const std::string& joint, const JointSpring& spring,
+                     std::string* outProblem = nullptr);
+    bool ClearSprings(SceneObjectHandle handle, const std::string& joint = std::string());
     // A rigged figure let go limp (Ragdoll.h): from the pose it is drawn in,
     // each limb of `spec` becomes a body of the physics world's, the whole of
     // it setting out as `thrown` says, and the figure is drawn as they lie,
@@ -963,6 +1009,7 @@ private:
     std::string previewedParticles;
     ScreenWeather screenWeather;
     glm::vec3 particleWind = glm::vec3(0.0f);
+    std::vector<ColorWave> colorWaves;
     float particleSeconds = 0.0f;
     // The Animator of a live handle's object, made to match its mesh, whose
     // rig a game may hold and write the joints of; null, with why, for a dead

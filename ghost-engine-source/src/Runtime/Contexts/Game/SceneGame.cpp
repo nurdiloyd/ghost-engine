@@ -43,6 +43,7 @@ namespace
     const std::string kWheelType = "Wheel";
     const std::string kCameraType = "Camera";
     const std::string kLightType = "Light";
+    const std::string kDecalType = "Decal";
     const std::string kSpriteRendererType = "SpriteRenderer";
     const std::string kTextRendererType = "TextRenderer";
     const std::string kParticleSystemType = "ParticleSystem";
@@ -728,7 +729,7 @@ SceneFraming SceneGame::Framing() const
     glm::vec3 maximum(0.0f);
     for (entt::entity entity : named)
     {
-        if (!registry.any_of<MeshRendererComponent, SpriteRendererComponent, TextRendererComponent>(entity))
+        if (!registry.any_of<MeshRendererComponent, SpriteRendererComponent, TextRendererComponent, DecalComponent>(entity))
         {
             continue;
         }
@@ -922,6 +923,18 @@ bool SceneGame::ReadAnimator(const std::string& name, ObjectAnimator& outAnimato
         write.weight = held.write.weight;
         outAnimator.writes.push_back(write);
     }
+    for (const HeldJointSpring& held : reading.springs)
+    {
+        ObjectJointSpring spring;
+        spring.joint = held.joint;
+        spring.swingsPerSecond = held.spring.swingsPerSecond;
+        spring.damping = held.spring.damping;
+        spring.share = held.spring.share;
+        spring.reach = held.spring.reach;
+        spring.tip = held.spring.tip;
+        spring.offset = held.offset;
+        outAnimator.springs.push_back(spring);
+    }
     return true;
 }
 
@@ -999,6 +1012,45 @@ bool SceneGame::ClearJoints(const std::string& name, const std::vector<std::stri
         return false;
     }
     if (!scene->ClearJoints(handle, joints))
+    {
+        outProblem = "\"" + name + "\" has no Animator.";
+        return false;
+    }
+    return true;
+}
+
+bool SceneGame::SpringJoint(const std::string& name, const ObjectJointSpring& spring, std::string& outProblem)
+{
+    SceneObjectHandle handle = scene->FindObject(name);
+    if (handle.IsNull())
+    {
+        outProblem = "There is no object \"" + name + "\".";
+        return false;
+    }
+    JointSpring hung;
+    hung.swingsPerSecond = spring.swingsPerSecond;
+    hung.damping = spring.damping;
+    hung.share = spring.share;
+    hung.reach = spring.reach;
+    hung.tip = spring.tip;
+    std::string problem;
+    if (!scene->SpringJoint(handle, spring.joint, hung, &problem))
+    {
+        outProblem = "\"" + name + "\" cannot hang \"" + spring.joint + "\" on a spring: " + problem + ".";
+        return false;
+    }
+    return true;
+}
+
+bool SceneGame::ClearSprings(const std::string& name, const std::string& joint, std::string& outProblem)
+{
+    SceneObjectHandle handle = scene->FindObject(name);
+    if (handle.IsNull())
+    {
+        outProblem = "There is no object \"" + name + "\".";
+        return false;
+    }
+    if (!scene->ClearSprings(handle, joint))
     {
         outProblem = "\"" + name + "\" has no Animator.";
         return false;
@@ -1972,6 +2024,22 @@ bool SceneGame::ReadComponents(const std::string& name, std::vector<ObjectCompon
         outComponents.push_back(component);
     }
 
+    if (entity.decal.has_value())
+    {
+        const DecalSpec& decal = entity.decal.value();
+        ObjectComponent component;
+        component.type = kDecalType;
+        component.fields.push_back(TextField("image", decal.image));
+        component.fields.push_back(ColorField("color", decal.colorHex));
+        component.fields.push_back(NumberField("opacity", decal.opacity));
+        component.fields.push_back(NumberField("roughness", decal.roughness));
+        component.fields.push_back(NumberField("wear", decal.wear));
+        component.fields.push_back(NumberField("reach", decal.reach));
+        component.fields.push_back(TextField("surface", decal.surface));
+        component.fields.push_back(NumberField("order", static_cast<float>(decal.order)));
+        outComponents.push_back(component);
+    }
+
     // The name its code is registered under in the project, shown and not
     // edited: the code is a file of the project's, and the name is what finds
     // it. Then its fields, which are the scene's data and edited like any
@@ -2058,6 +2126,10 @@ std::vector<std::string> SceneGame::AddableComponents(const std::string& name) c
     if (!entity.light.has_value())
     {
         addable.push_back(kLightType);
+    }
+    if (!entity.decal.has_value())
+    {
+        addable.push_back(kDecalType);
     }
     return addable;
 }
@@ -2741,6 +2813,45 @@ bool SceneGame::WriteComponent(const std::string& name, const ObjectComponent& c
             }
         }
     }
+    else if (component.type == kDecalType && entity.decal.has_value())
+    {
+        DecalSpec& decal = entity.decal.value();
+        for (const ComponentField& field : component.fields)
+        {
+            if (field.name == "image")
+            {
+                decal.image = field.text;
+            }
+            else if (field.name == "color" && IsReadableColor(field.text) && !field.text.empty())
+            {
+                decal.colorHex = field.text;
+            }
+            else if (field.name == "opacity")
+            {
+                TakeNumber(field, 0.0f, 1.0f, decal.opacity);
+            }
+            else if (field.name == "roughness")
+            {
+                TakeNumber(field, 0.0f, 1.0f, decal.roughness);
+            }
+            else if (field.name == "wear")
+            {
+                TakeNumber(field, 0.0f, 1.0f, decal.wear);
+            }
+            else if (field.name == "reach")
+            {
+                TakeNumber(field, 0.001f, 100.0f, decal.reach);
+            }
+            else if (field.name == "surface")
+            {
+                decal.surface = field.text;
+            }
+            else if (field.name == "order")
+            {
+                TakeWholeNumber(field, decal.order);
+            }
+        }
+    }
     else if (component.type == kBehaviourType)
     {
         // Its name only to put a removed behaviour back: the code is the
@@ -2876,6 +2987,10 @@ bool SceneGame::AddComponent(const std::string& name, const std::string& type)
     {
         entity.light = LightSpec();
     }
+    else if (type == kDecalType && !entity.decal.has_value())
+    {
+        entity.decal = DecalSpec();
+    }
     else if (type == kBehaviourType && entity.behaviourName.empty())
     {
         // A behaviour is nothing until it has a name, which a write gives it:
@@ -2973,6 +3088,11 @@ bool SceneGame::RemoveComponent(const std::string& name, const std::string& type
         hadIt = entity.light.has_value();
         entity.light.reset();
     }
+    else if (type == kDecalType)
+    {
+        hadIt = entity.decal.has_value();
+        entity.decal.reset();
+    }
     else if (type == kBehaviourType)
     {
         hadIt = !entity.behaviourName.empty();
@@ -3063,6 +3183,25 @@ bool SceneGame::ReadEnvironment(std::vector<ComponentField>& outFields) const
     outFields.push_back(ToggleField("skyStars", environment.hasSkyStars));
     outFields.push_back(NumberField("skyStarsAmount", environment.skyStarsAmount));
     outFields.push_back(NumberField("skyStarsDensity", environment.skyStarsDensity));
+    outFields.push_back(NumberField("skyStarsSize", environment.skyStarsSize));
+    // A Milky Way and a moon, each with what it keeps while the sky has none.
+    outFields.push_back(ToggleField("skyMilkyWay", environment.hasSkyMilkyWay));
+    outFields.push_back(NumberField("skyMilkyWayAmount", environment.skyMilkyWayAmount));
+    outFields.push_back(ColorField("skyMilkyWayColor", environment.skyMilkyWayColorHex));
+    outFields.push_back(ColorField("skyMilkyWayHeart", environment.skyMilkyWayHeartHex));
+    outFields.push_back(NumberField("skyMilkyWayDegrees", environment.skyMilkyWayDegrees));
+    outFields.push_back(NumberField("skyMilkyWayHeight", environment.skyMilkyWayHeight));
+    outFields.push_back(NumberField("skyMilkyWayToward", environment.skyMilkyWayToward));
+    outFields.push_back(ToggleField("skyMoon", environment.hasSkyMoon));
+    outFields.push_back(NumberField("skyMoonAmount", environment.skyMoonAmount));
+    outFields.push_back(NumberField("skyMoonHour", environment.skyMoonHour));
+    outFields.push_back(NumberField("skyMoonDayOfYear", environment.skyMoonDayOfYear));
+    outFields.push_back(NumberField("skyMoonDegrees", environment.skyMoonDegrees));
+    outFields.push_back(ColorField("skyMoonColor", environment.skyMoonColorHex));
+    outFields.push_back(ColorField("skyMoonShade", environment.skyMoonShadeHex));
+    outFields.push_back(NumberField("skyMoonBrightness", environment.skyMoonBrightness));
+    outFields.push_back(NumberField("skyMoonGlow", environment.skyMoonGlow));
+    outFields.push_back(NumberField("skyMoonGlowDegrees", environment.skyMoonGlowDegrees));
     // A grain in the sky (Sands E66e).
     outFields.push_back(NumberField("skyGrain", environment.skyGrain));
     outFields.push_back(NumberField("skyGrainPixels", environment.skyGrainPixels));
@@ -3087,6 +3226,7 @@ bool SceneGame::ReadEnvironment(std::vector<ComponentField>& outFields) const
     // AgX's brightness in the light's own colour (Sands E31).
     outFields.push_back(NumberField("keepColor", environment.cameraKeepColor));
     outFields.push_back(NumberField("bloom", environment.cameraBloom));
+    outFields.push_back(NumberField("lampBloom", environment.cameraLampBloom));
     // A fine grain over the picture (Sands E66a).
     outFields.push_back(NumberField("grain", environment.cameraGrain));
     outFields.push_back(NumberField("grainSize", environment.cameraGrainSize));
@@ -3193,6 +3333,15 @@ bool SceneGame::ReadEnvironment(std::vector<ComponentField>& outFields) const
     outFields.push_back(NumberField("airAmount", environment.airAmount));
     outFields.push_back(ColorField("airColor", environment.airColorHex));
     outFields.push_back(NumberField("airSky", environment.airSky));
+    // A thin mist lying low (Sands, 2027-01-02).
+    outFields.push_back(ToggleField("mist", environment.hasMist));
+    outFields.push_back(NumberField("mistDensity", environment.mistDensity));
+    outFields.push_back(NumberField("mistHeightMetres", environment.mistHeightMetres));
+    outFields.push_back(NumberField("mistStart", environment.mistStart));
+    outFields.push_back(NumberField("mistEnd", environment.mistEnd));
+    outFields.push_back(NumberField("mistAmount", environment.mistAmount));
+    outFields.push_back(ColorField("mistColor", environment.mistColorHex));
+    outFields.push_back(NumberField("mistWisps", environment.mistWisps));
     outFields.push_back(ToggleField("clouds", environment.hasClouds));
     outFields.push_back(NumberField("cloudCover", environment.cloudCover));
     outFields.push_back(NumberField("cloudHeight", environment.cloudHeight));
@@ -3230,6 +3379,9 @@ bool SceneGame::ReadEnvironment(std::vector<ComponentField>& outFields) const
     outFields.push_back(NumberField("cloudPaintSoftness", environment.cloudPaintSoftness));
     outFields.push_back(NumberField("cloudStrokeStretch", environment.cloudStrokeStretch));
     outFields.push_back(NumberField("cloudPaintCrisp", environment.cloudPaintCrisp));
+    outFields.push_back(NumberField("cloudHeaps", environment.cloudHeaps));
+    outFields.push_back(NumberField("cloudHeapCover", environment.cloudHeapCover));
+    outFields.push_back(NumberField("cloudHeapSize", environment.cloudHeapSize));
     // The world bent into a dome (WorldBend.h).
     outFields.push_back(ToggleField("worldBend", environment.hasWorldBend));
     outFields.push_back(NumberField("worldBendDegrees", environment.worldBendDegrees));
@@ -3247,6 +3399,12 @@ bool SceneGame::ReadEnvironment(std::vector<ComponentField>& outFields) const
     outFields.push_back(NumberField("mirageStart", environment.mirageStart));
     outFields.push_back(NumberField("miragePatchMetres", environment.miragePatchMetres));
     outFields.push_back(NumberField("miragePhase", environment.miragePhase));
+    // The sun's shafts (Sands).
+    outFields.push_back(ToggleField("sunShafts", environment.hasSunShafts));
+    outFields.push_back(NumberField("sunShaftsAmount", environment.sunShaftsAmount));
+    outFields.push_back(ColorField("sunShaftsColor", environment.sunShaftsColorHex));
+    outFields.push_back(NumberField("sunShaftsStart", environment.sunShaftsStart));
+    outFields.push_back(NumberField("sunShaftsDistance", environment.sunShaftsDistance));
     return true;
 }
 
@@ -3387,6 +3545,12 @@ bool SceneGame::WriteEnvironment(const std::vector<ComponentField>& fields)
             environment.cameraBloom = field.number;
             changed = true;
         }
+        if (field.name == "lampBloom" && std::isfinite(field.number) && field.number >= 0.0f &&
+            field.number <= 1.0f && field.number != environment.cameraLampBloom)
+        {
+            environment.cameraLampBloom = field.number;
+            changed = true;
+        }
         if (field.name == "grain" && std::isfinite(field.number) && field.number >= 0.0f && field.number <= 0.2f &&
             field.number != environment.cameraGrain)
         {
@@ -3475,6 +3639,40 @@ bool SceneGame::WriteEnvironment(const std::vector<ComponentField>& fields)
             environment.hasSkyStars = field.toggle;
             changed = true;
         }
+        // A Milky Way and a moon: their toggles, or any of their own written,
+        // which names them.
+        if (field.name == "skyMilkyWay" && field.kind == ComponentField::Kind::Toggle &&
+            field.toggle != environment.hasSkyMilkyWay)
+        {
+            environment.hasSkyMilkyWay = field.toggle;
+            changed = true;
+        }
+        if (field.name == "skyMoon" && field.kind == ComponentField::Kind::Toggle &&
+            field.toggle != environment.hasSkyMoon)
+        {
+            environment.hasSkyMoon = field.toggle;
+            changed = true;
+        }
+        struct NightSkyColor
+        {
+            const char* name;
+            std::string* value;
+            bool* names;
+        };
+        for (const NightSkyColor& color :
+             {NightSkyColor{"skyMilkyWayColor", &environment.skyMilkyWayColorHex, &environment.hasSkyMilkyWay},
+              NightSkyColor{"skyMilkyWayHeart", &environment.skyMilkyWayHeartHex, &environment.hasSkyMilkyWay},
+              NightSkyColor{"skyMoonColor", &environment.skyMoonColorHex, &environment.hasSkyMoon},
+              NightSkyColor{"skyMoonShade", &environment.skyMoonShadeHex, &environment.hasSkyMoon}})
+        {
+            if (field.name == color.name && IsReadableColor(field.text) &&
+                (field.text != *color.value || !*color.names))
+            {
+                *color.value = field.text;
+                *color.names = true;
+                changed = true;
+            }
+        }
         struct PaintColor
         {
             const char* name;
@@ -3518,6 +3716,19 @@ bool SceneGame::WriteEnvironment(const std::vector<ComponentField>& fields)
         {
             environment.airColorHex = field.text;
             environment.hasAir = true;
+            changed = true;
+        }
+        // The low mist, named as the air is.
+        if (field.name == "mist" && field.kind == ComponentField::Kind::Toggle && field.toggle != environment.hasMist)
+        {
+            environment.hasMist = field.toggle;
+            changed = true;
+        }
+        if (field.name == "mistColor" && IsReadableColor(field.text) &&
+            (field.text != environment.mistColorHex || !environment.hasMist))
+        {
+            environment.mistColorHex = field.text;
+            environment.hasMist = true;
             changed = true;
         }
         if (field.name == "clouds" && field.kind == ComponentField::Kind::Toggle &&
@@ -3583,6 +3794,19 @@ bool SceneGame::WriteEnvironment(const std::vector<ComponentField>& fields)
             environment.hasMirage = field.toggle;
             changed = true;
         }
+        if (field.name == "sunShafts" && field.kind == ComponentField::Kind::Toggle &&
+            field.toggle != environment.hasSunShafts)
+        {
+            environment.hasSunShafts = field.toggle;
+            changed = true;
+        }
+        if (field.name == "sunShaftsColor" && IsReadableColor(field.text) &&
+            (field.text != environment.sunShaftsColorHex || !environment.hasSunShafts))
+        {
+            environment.sunShaftsColorHex = field.text;
+            environment.hasSunShafts = true;
+            changed = true;
+        }
         struct NamingNumber
         {
             const char* name;
@@ -3631,6 +3855,9 @@ bool SceneGame::WriteEnvironment(const std::vector<ComponentField>& fields)
               NamingNumber{"cloudStrokeStretch", 1.0f, 8.0f, &environment.cloudStrokeStretch,
                            &environment.hasClouds},
               NamingNumber{"cloudPaintCrisp", 0.0f, 1.0f, &environment.cloudPaintCrisp, &environment.hasClouds},
+              NamingNumber{"cloudHeaps", 0.0f, 1.0f, &environment.cloudHeaps, &environment.hasClouds},
+              NamingNumber{"cloudHeapCover", 0.0f, 1.0f, &environment.cloudHeapCover, &environment.hasClouds},
+              NamingNumber{"cloudHeapSize", 1000.0f, 1.0e6f, &environment.cloudHeapSize, &environment.hasClouds},
               NamingNumber{"distanceTintAmount", 0.0f, 1.0f, &environment.distanceTintAmount,
                            &environment.hasDistanceTint},
               NamingNumber{"distanceTintStart", 0.0f, 100000.0f, &environment.distanceTintStart,
@@ -3644,12 +3871,35 @@ bool SceneGame::WriteEnvironment(const std::vector<ComponentField>& fields)
               NamingNumber{"airStart", 0.0f, 100000.0f, &environment.airStart, &environment.hasAir},
               NamingNumber{"airAmount", 0.0f, 1.0f, &environment.airAmount, &environment.hasAir},
               NamingNumber{"airSky", 0.0f, 1.0f, &environment.airSky, &environment.hasAir},
+              NamingNumber{"mistDensity", 0.0f, 1.0f, &environment.mistDensity, &environment.hasMist},
+              NamingNumber{"mistHeightMetres", 0.1f, 1000.0f, &environment.mistHeightMetres, &environment.hasMist},
+              NamingNumber{"mistStart", 0.0f, 100000.0f, &environment.mistStart, &environment.hasMist},
+              NamingNumber{"mistEnd", 1.0f, 100000.0f, &environment.mistEnd, &environment.hasMist},
+              NamingNumber{"mistAmount", 0.0f, 1.0f, &environment.mistAmount, &environment.hasMist},
+              NamingNumber{"mistWisps", 0.0f, 1.0f, &environment.mistWisps, &environment.hasMist},
               NamingNumber{"skyPaintMiddleDegrees", 0.5f, 89.5f, &environment.skyPaintMiddleDegrees,
                            &environment.hasSkyPaint},
               NamingNumber{"skyPaintAmount", 0.0f, 1.0f, &environment.skyPaintAmount, &environment.hasSkyPaint},
               NamingNumber{"skyPaintGlow", 0.0f, 4.0f, &environment.skyPaintGlow, &environment.hasSkyPaint},
               NamingNumber{"skyStarsAmount", 0.0f, 1.0f, &environment.skyStarsAmount, &environment.hasSkyStars},
               NamingNumber{"skyStarsDensity", 0.0f, 4.0f, &environment.skyStarsDensity, &environment.hasSkyStars},
+              NamingNumber{"skyStarsSize", 0.5f, 4.0f, &environment.skyStarsSize, &environment.hasSkyStars},
+              NamingNumber{"skyMilkyWayAmount", 0.0f, 1.0f, &environment.skyMilkyWayAmount,
+                           &environment.hasSkyMilkyWay},
+              NamingNumber{"skyMilkyWayDegrees", 2.0f, 45.0f, &environment.skyMilkyWayDegrees,
+                           &environment.hasSkyMilkyWay},
+              NamingNumber{"skyMilkyWayHeight", 0.0f, 90.0f, &environment.skyMilkyWayHeight,
+                           &environment.hasSkyMilkyWay},
+              NamingNumber{"skyMilkyWayToward", -360.0f, 360.0f, &environment.skyMilkyWayToward,
+                           &environment.hasSkyMilkyWay},
+              NamingNumber{"skyMoonAmount", 0.0f, 1.0f, &environment.skyMoonAmount, &environment.hasSkyMoon},
+              NamingNumber{"skyMoonHour", 0.0f, 24.0f, &environment.skyMoonHour, &environment.hasSkyMoon},
+              NamingNumber{"skyMoonDayOfYear", 1.0f, 366.0f, &environment.skyMoonDayOfYear, &environment.hasSkyMoon},
+              NamingNumber{"skyMoonDegrees", 0.1f, 40.0f, &environment.skyMoonDegrees, &environment.hasSkyMoon},
+              NamingNumber{"skyMoonBrightness", 0.0f, 32.0f, &environment.skyMoonBrightness, &environment.hasSkyMoon},
+              NamingNumber{"skyMoonGlow", 0.0f, 1.0f, &environment.skyMoonGlow, &environment.hasSkyMoon},
+              NamingNumber{"skyMoonGlowDegrees", 0.5f, 90.0f, &environment.skyMoonGlowDegrees,
+                           &environment.hasSkyMoon},
               NamingNumber{"skyPaintGlowDegrees", 0.5f, 90.0f, &environment.skyPaintGlowDegrees,
                            &environment.hasSkyPaint},
               NamingNumber{"skyPaintBrightness", 0.0f, 8.0f, &environment.skyPaintBrightness,
@@ -3671,7 +3921,11 @@ bool SceneGame::WriteEnvironment(const std::vector<ComponentField>& fields)
               NamingNumber{"mirageStart", 0.0f, 100000.0f, &environment.mirageStart, &environment.hasMirage},
               NamingNumber{"miragePatchMetres", 0.0f, 100000.0f, &environment.miragePatchMetres,
                            &environment.hasMirage},
-              NamingNumber{"miragePhase", -1.0e7f, 1.0e7f, &environment.miragePhase, &environment.hasMirage}})
+              NamingNumber{"miragePhase", -1.0e7f, 1.0e7f, &environment.miragePhase, &environment.hasMirage},
+              NamingNumber{"sunShaftsAmount", 0.0f, 8.0f, &environment.sunShaftsAmount, &environment.hasSunShafts},
+              NamingNumber{"sunShaftsStart", 0.0f, 1000.0f, &environment.sunShaftsStart, &environment.hasSunShafts},
+              NamingNumber{"sunShaftsDistance", 15.0f, 1000.0f, &environment.sunShaftsDistance,
+                           &environment.hasSunShafts}})
         {
             if (field.name == number.name && std::isfinite(field.number) && field.number >= number.least &&
                 field.number <= number.most && (field.number != *number.value || !*number.names))

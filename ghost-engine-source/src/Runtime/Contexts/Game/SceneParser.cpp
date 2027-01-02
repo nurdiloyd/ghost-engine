@@ -404,6 +404,29 @@ namespace
                 ReadFloat(air, "sky", environment.airSky);
             }
         }
+        // A thin mist lying low (Sands, 2027-01-02).
+        if (environmentJson.contains("mist"))
+        {
+            const json& mist = environmentJson["mist"];
+            if (!mist.is_object())
+            {
+                outProblems.push_back("The environment's \"mist\" is " + mist.dump() +
+                                      "; it is {\"density\": 0.03, \"heightMetres\": 2.5, \"start\": 12, "
+                                      "\"end\": 600, \"amount\": 0.6, \"color\": \"#FFB592\", \"wisps\": 0.5} "
+                                      "(any of them left out keeps its default), and was read as none.");
+            }
+            else
+            {
+                environment.hasMist = true;
+                ReadFloat(mist, "density", environment.mistDensity);
+                ReadFloat(mist, "heightMetres", environment.mistHeightMetres);
+                ReadFloat(mist, "start", environment.mistStart);
+                ReadFloat(mist, "end", environment.mistEnd);
+                ReadFloat(mist, "amount", environment.mistAmount);
+                ReadString(mist, "color", environment.mistColorHex);
+                ReadFloat(mist, "wisps", environment.mistWisps);
+            }
+        }
         if (environmentJson.contains("clouds"))
         {
             const json& clouds = environmentJson["clouds"];
@@ -475,6 +498,9 @@ namespace
                 ReadFloat(clouds, "paintSoftness", environment.cloudPaintSoftness);
                 ReadFloat(clouds, "strokeStretch", environment.cloudStrokeStretch);
                 ReadFloat(clouds, "paintCrisp", environment.cloudPaintCrisp);
+                ReadFloat(clouds, "heaps", environment.cloudHeaps);
+                ReadFloat(clouds, "heapCover", environment.cloudHeapCover);
+                ReadFloat(clouds, "heapSize", environment.cloudHeapSize);
                 if (clouds.contains("stretchAlong"))
                 {
                     const json& along = clouds["stretchAlong"];
@@ -582,6 +608,25 @@ namespace
                 ReadFloat(mirage, "phase", environment.miragePhase);
             }
         }
+        // The sun's shafts (Sands).
+        if (environmentJson.contains("sunShafts"))
+        {
+            const json& shafts = environmentJson["sunShafts"];
+            if (!shafts.is_object())
+            {
+                outProblems.push_back("The environment's \"sunShafts\" is " + shafts.dump() +
+                                      "; it is {\"amount\": 1, \"color\": \"#FFFFFF\", \"start\": 4, \"distance\": "
+                                      "50} (any of them left out keeps its default), and was read as none.");
+            }
+            else
+            {
+                environment.hasSunShafts = true;
+                ReadFloat(shafts, "amount", environment.sunShaftsAmount);
+                ReadString(shafts, "color", environment.sunShaftsColorHex);
+                ReadFloat(shafts, "start", environment.sunShaftsStart);
+                ReadFloat(shafts, "distance", environment.sunShaftsDistance);
+            }
+        }
 
         if (environmentJson.contains("lighting"))
         {
@@ -662,14 +707,62 @@ namespace
                     if (!stars.is_object())
                     {
                         outProblems.push_back("The sky's \"stars\" is " + stars.dump() +
-                                              "; it is {\"amount\": 1, \"density\": 1} (either left out keeps its "
-                                              "default), and was read as none.");
+                                              "; it is {\"amount\": 1, \"density\": 1, \"size\": 1} (any of them left out "
+                                              "keeps its default), and was read as none.");
                     }
                     else
                     {
                         environment.hasSkyStars = true;
                         ReadFloat(stars, "amount", environment.skyStarsAmount);
                         ReadFloat(stars, "density", environment.skyStarsDensity);
+                        ReadFloat(stars, "size", environment.skyStarsSize);
+                    }
+                }
+                // A Milky Way and a moon.
+                if (sky.contains("milkyWay"))
+                {
+                    const json& milkyWay = sky["milkyWay"];
+                    if (!milkyWay.is_object())
+                    {
+                        outProblems.push_back("The sky's \"milkyWay\" is " + milkyWay.dump() +
+                                              "; it is {\"amount\": 1, \"color\": \"#5A619C\", \"heart\": "
+                                              "\"#A08CB8\", \"degrees\": 13, \"height\": 50, \"toward\": 180} (any of "
+                                              "them left out keeps its default), and was read as none.");
+                    }
+                    else
+                    {
+                        environment.hasSkyMilkyWay = true;
+                        ReadFloat(milkyWay, "amount", environment.skyMilkyWayAmount);
+                        ReadString(milkyWay, "color", environment.skyMilkyWayColorHex);
+                        ReadString(milkyWay, "heart", environment.skyMilkyWayHeartHex);
+                        ReadFloat(milkyWay, "degrees", environment.skyMilkyWayDegrees);
+                        ReadFloat(milkyWay, "height", environment.skyMilkyWayHeight);
+                        ReadFloat(milkyWay, "toward", environment.skyMilkyWayToward);
+                    }
+                }
+                if (sky.contains("moon"))
+                {
+                    const json& moon = sky["moon"];
+                    if (!moon.is_object())
+                    {
+                        outProblems.push_back("The sky's \"moon\" is " + moon.dump() +
+                                              "; it is {\"amount\": 1, \"hour\": 0, \"dayOfYear\": 355, \"degrees\": 6, "
+                                              "\"color\": \"#F0E4D4\", \"shade\": \"#D2C4C4\", \"brightness\": 1, "
+                                              "\"glow\": 0.1, \"glowDegrees\": 9} (any of them left out keeps its "
+                                              "default), and was read as none.");
+                    }
+                    else
+                    {
+                        environment.hasSkyMoon = true;
+                        ReadFloat(moon, "amount", environment.skyMoonAmount);
+                        ReadFloat(moon, "hour", environment.skyMoonHour);
+                        ReadFloat(moon, "dayOfYear", environment.skyMoonDayOfYear);
+                        ReadFloat(moon, "degrees", environment.skyMoonDegrees);
+                        ReadString(moon, "color", environment.skyMoonColorHex);
+                        ReadString(moon, "shade", environment.skyMoonShadeHex);
+                        ReadFloat(moon, "brightness", environment.skyMoonBrightness);
+                        ReadFloat(moon, "glow", environment.skyMoonGlow);
+                        ReadFloat(moon, "glowDegrees", environment.skyMoonGlowDegrees);
                     }
                 }
             }
@@ -691,6 +784,7 @@ namespace
             ReadFloat(camera, "exposureCompensation", environment.cameraExposureCompensation);
             ReadFloat(camera, "ev100Min", environment.cameraEv100Min);
             ReadFloat(camera, "bloom", environment.cameraBloom);
+            ReadFloat(camera, "lampBloom", environment.cameraLampBloom);
             ReadFloat(camera, "grain", environment.cameraGrain);
             ReadFloat(camera, "grainSize", environment.cameraGrainSize);
             ReadFloat(camera, "ink", environment.cameraInk);
@@ -752,6 +846,7 @@ namespace
     const std::string kWheelType = "Wheel";
     const std::string kCameraType = "Camera";
     const std::string kLightType = "Light";
+    const std::string kDecalType = "Decal";
     const std::string kSpriteRendererType = "SpriteRenderer";
     const std::string kTextRendererType = "TextRenderer";
     const std::string kParticleSystemType = "ParticleSystem";
@@ -956,6 +1051,20 @@ namespace
         ReadOptionalFloat(obj, "spotAngle", edit.spotAngle);
         ReadOptionalFloat(obj, "innerSpotAngle", edit.innerSpotAngle);
         ReadOptionalBool(obj, "castsShadows", edit.castsShadows);
+    }
+
+    void ReadDecal(const json& obj, DecalSpec& decal)
+    {
+        ReadString(obj, "image", decal.image);
+        ReadString(obj, "color", decal.colorHex);
+        ReadFloat(obj, "opacity", decal.opacity);
+        ReadFloat(obj, "roughness", decal.roughness);
+        ReadFloat(obj, "wear", decal.wear);
+        ReadFloat(obj, "reach", decal.reach);
+        ReadString(obj, "surface", decal.surface);
+        std::optional<int> order;
+        ReadOptionalInt(obj, "order", order);
+        decal.order = order.value_or(decal.order);
     }
 
     void ReadSpriteRendererEdit(const json& obj, SpriteRendererEditSpec& edit)
@@ -1564,6 +1673,11 @@ namespace
                     outEdit.light->kind = std::string("point");
                 }
             }
+            else if (type == kDecalType)
+            {
+                outEdit.decal = DecalSpec();
+                ReadDecal(entry, outEdit.decal.value());
+            }
             else if (type == kSpriteRendererType)
             {
                 outEdit.spriteRenderer = SpriteRendererEditSpec();
@@ -1635,7 +1749,7 @@ namespace
                 Report(outProblems, "\"" + entityName + "\" has a component of type \"" + type +
                                         "\", which is not one the engine knows (Transform, MeshRenderer, "
                                         "SpriteRenderer, TextRenderer, ParticleSystem, Animator, GroundLayer, Collider, Rigidbody, Joint, CharacterController, Vehicle, Wheel, "
-                                        "Camera, Light, Behaviour); it was skipped.");
+                                        "Camera, Light, Decal, Behaviour); it was skipped.");
             }
         }
     }
@@ -1675,6 +1789,7 @@ namespace
 
         entity.joint = edit.joint;
         entity.groundLayer = edit.groundLayer;
+        entity.decal = edit.decal;
         entity.characterController = edit.characterController;
         entity.vehicle = edit.vehicle;
         entity.wheel = edit.wheel;
@@ -2706,6 +2821,43 @@ std::string SceneParser::SerializeSpec(const SceneSpec& spec)
             components.push_back(std::move(lightJson));
         }
 
+        // Its picture and its colour always, every other field only where it
+        // is not the default.
+        if (entity.decal.has_value())
+        {
+            const DecalSpec& decal = entity.decal.value();
+            const DecalSpec defaults;
+            ordered_json decalJson;
+            decalJson["type"] = kDecalType;
+            decalJson["image"] = decal.image;
+            decalJson["color"] = decal.colorHex;
+            if (decal.opacity != defaults.opacity)
+            {
+                decalJson["opacity"] = decal.opacity;
+            }
+            if (decal.roughness != defaults.roughness)
+            {
+                decalJson["roughness"] = decal.roughness;
+            }
+            if (decal.wear != defaults.wear)
+            {
+                decalJson["wear"] = decal.wear;
+            }
+            if (decal.reach != defaults.reach)
+            {
+                decalJson["reach"] = decal.reach;
+            }
+            if (!decal.surface.empty())
+            {
+                decalJson["surface"] = decal.surface;
+            }
+            if (decal.order != defaults.order)
+            {
+                decalJson["order"] = decal.order;
+            }
+            components.push_back(std::move(decalJson));
+        }
+
         // No entry when there is no behaviour, so the round-trip through
         // TryParseJson reproduces the same empty value.
         if (!entity.behaviourName.empty())
@@ -2981,6 +3133,16 @@ std::string SceneParser::SerializeSpec(const SceneSpec& spec)
                                   {"color", environment.airColorHex},
                                   {"sky", environment.airSky}};
     }
+    if (environment.hasMist)
+    {
+        environmentJson["mist"] = {{"density", environment.mistDensity},
+                                   {"heightMetres", environment.mistHeightMetres},
+                                   {"start", environment.mistStart},
+                                   {"end", environment.mistEnd},
+                                   {"amount", environment.mistAmount},
+                                   {"color", environment.mistColorHex},
+                                   {"wisps", environment.mistWisps}};
+    }
     if (environment.hasClouds)
     {
         ordered_json clouds = {{"cover", environment.cloudCover},
@@ -3074,6 +3236,18 @@ std::string SceneParser::SerializeSpec(const SceneSpec& spec)
         {
             clouds["paintCrisp"] = environment.cloudPaintCrisp;
         }
+        if (environment.cloudHeaps != defaults.cloudHeaps)
+        {
+            clouds["heaps"] = environment.cloudHeaps;
+        }
+        if (environment.cloudHeapCover != defaults.cloudHeapCover)
+        {
+            clouds["heapCover"] = environment.cloudHeapCover;
+        }
+        if (environment.cloudHeapSize != defaults.cloudHeapSize)
+        {
+            clouds["heapSize"] = environment.cloudHeapSize;
+        }
         environmentJson["clouds"] = std::move(clouds);
     }
     if (!environment.lights.empty())
@@ -3114,6 +3288,13 @@ std::string SceneParser::SerializeSpec(const SceneSpec& spec)
             mirage["phase"] = environment.miragePhase;
         }
         environmentJson["mirage"] = std::move(mirage);
+    }
+    if (environment.hasSunShafts)
+    {
+        environmentJson["sunShafts"] = {{"amount", environment.sunShaftsAmount},
+                                        {"color", environment.sunShaftsColorHex},
+                                        {"start", environment.sunShaftsStart},
+                                        {"distance", environment.sunShaftsDistance}};
     }
     if (environment.lighting != defaults.lighting)
     {
@@ -3162,6 +3343,31 @@ std::string SceneParser::SerializeSpec(const SceneSpec& spec)
         if (environment.hasSkyStars)
         {
             sky["stars"] = {{"amount", environment.skyStarsAmount}, {"density", environment.skyStarsDensity}};
+            if (environment.skyStarsSize != defaults.skyStarsSize)
+            {
+                sky["stars"]["size"] = environment.skyStarsSize;
+            }
+        }
+        if (environment.hasSkyMilkyWay)
+        {
+            sky["milkyWay"] = {{"amount", environment.skyMilkyWayAmount},
+                               {"color", environment.skyMilkyWayColorHex},
+                               {"heart", environment.skyMilkyWayHeartHex},
+                               {"degrees", environment.skyMilkyWayDegrees},
+                               {"height", environment.skyMilkyWayHeight},
+                               {"toward", environment.skyMilkyWayToward}};
+        }
+        if (environment.hasSkyMoon)
+        {
+            sky["moon"] = {{"amount", environment.skyMoonAmount},
+                           {"hour", environment.skyMoonHour},
+                           {"dayOfYear", environment.skyMoonDayOfYear},
+                           {"degrees", environment.skyMoonDegrees},
+                           {"color", environment.skyMoonColorHex},
+                           {"shade", environment.skyMoonShadeHex},
+                           {"brightness", environment.skyMoonBrightness},
+                           {"glow", environment.skyMoonGlow},
+                           {"glowDegrees", environment.skyMoonGlowDegrees}};
         }
         environmentJson["sky"] = std::move(sky);
     }
@@ -3205,6 +3411,10 @@ std::string SceneParser::SerializeSpec(const SceneSpec& spec)
     if (environment.cameraBloom != defaults.cameraBloom)
     {
         camera["bloom"] = environment.cameraBloom;
+    }
+    if (environment.cameraLampBloom != defaults.cameraLampBloom)
+    {
+        camera["lampBloom"] = environment.cameraLampBloom;
     }
     if (environment.cameraGrain != defaults.cameraGrain)
     {

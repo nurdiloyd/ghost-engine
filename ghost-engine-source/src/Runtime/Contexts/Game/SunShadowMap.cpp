@@ -116,6 +116,11 @@ vec3 ShadowTap(ShadowDisk disk, vec3 mapCoordinate, vec2 unit, float radius)
                 mapCoordinate.z - max(-dot(disk.plane, unit), disk.clear * radius));
 }
 
+// How much of the widest penumbra's disk about the last point looked up has
+// something standing between it and the sun, 0 to 1: the search's own count. So
+// it begins outside a shadow, where the point itself is still lit whole.
+float g_shadowAbout = 0.0;
+
 // A disk's shadow, percentage-closer soft shadows (Fernando, 2005): the depth
 // of what stands between the point and the sun gives how far the shadow has
 // spread (the distance from blocker to receiver times the tangent), and the
@@ -151,6 +156,7 @@ float SunVisibilitySoft(int cascade, vec3 mapCoordinate, vec2 depthPerMapUnit)
         blockerSum += depth * blocks;
         blockers += blocks;
     }
+    g_shadowAbout = blockers / 12.0;
     if (blockers == 0.0)
     {
         return 1.0;
@@ -259,7 +265,9 @@ float SunVisibility(vec3 worldPosition, vec3 worldNormal)
             float visibility = SunVisibilityIn(cascade, mapCoordinate, worldNormal);
             if (cascade == u_shadowCascadeCount - 1 && sliceDepth.y < 1e29)
             {
-                visibility = mix(visibility, 1.0, smoothstep(0.9 * sliceDepth.y, sliceDepth.y, viewDepth));
+                float faded = smoothstep(0.9 * sliceDepth.y, sliceDepth.y, viewDepth);
+                visibility = mix(visibility, 1.0, faded);
+                g_shadowAbout *= 1.0 - faded;
             }
             return visibility;
         }

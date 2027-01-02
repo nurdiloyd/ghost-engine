@@ -287,6 +287,39 @@ struct GroundLayerLook
     float shadeAmount = 0.0f;
     float shadeEdge = 0.3f;
     float shadeSoftness = 0.6f;
+    // The edge of a shadow that falls on the layer, painted, raster, none at
+    // an amount of 0: where the sun's light gives way to the shadow of what
+    // stands or of a dune, the layer's hue goes up to `shadowEdgeAmount` (0 to
+    // 1) of the way toward `shadowEdgeColor`'s, as a painter's shade goes from
+    // the light to the dark through a deeper, warmer colour of the thing itself
+    // and not through a grey. A hue alone: the layer is as light there as it
+    // was, so a shadow is no darker, no wider and has no line round it.
+    // `shadowEdgeInside` (0 to 1) is how much of it is carried on under the
+    // shadow's middle: 0, the edge alone, a rim round a colder shade; 1, all of
+    // the shadow alike. A dune's own shadow has little of it, and one far off a
+    // quarter of what it has near. The ripples' and the grains' shade have none
+    // of it, nor has a cloud's shadow, and it goes with the layer's shade by
+    // night and under an overcast (GroundLayer::ShadeShare).
+    glm::vec3 shadowEdgeColor = glm::vec3(1.0f);
+    float shadowEdgeAmount = 0.0f;
+    float shadowEdgeInside = 0.5f;
+    // Form in that shade, raster, none at 0: the shade is one colour, so a
+    // large shaded face is flat. What the sun reaches is not touched.
+    // - `shadeSky` (0 to 2): how much lighter the open sky makes it where the
+    //   ground stands out over what is round it, whole on a sharp crest and
+    //   gone some metres down from it; and, two fifths as much, lighter on a
+    //   face that looks aside from the sun than on one turned right from it.
+    //   Level ground keeps its shade. On a heightfield only.
+    // - `shadeSkyMetres` (2 to 100): how far round a point that is read: the
+    //   light reaches as far down from a crest.
+    // - `shadeRipples` (0 to 2): how much the large ripples' faces differ in
+    //   it, lit from the sun's side as they are in the sun, so a crest goes
+    //   on from the light into the shade. Half as much on a slip face, which
+    //   has none in the sun (`smoothSlopeDegrees`), and none where the layer
+    //   was cut.
+    float shadeSky = 0.0f;
+    float shadeSkyMetres = 14.0f;
+    float shadeRipples = 0.0f;
     // The ripples from place to place (sands-engine.md E48), raster, each
     // none at its default:
     // - `rippleVariety` (0 to 1): how far the ripples differ from place to
@@ -448,7 +481,12 @@ struct GroundLayerLook
     // of that shadow (0 to 1); and the fill taken by how deep it met it,
     // `floorReliefOcclusion` of it at a joint's bottom (0 to 1). Out to
     // `floorReliefReachMetres` from the camera, fading from three fifths of
-    // that; past it the floor's normal map alone. None at 0. Raster only.
+    // that; past it the floor's normal map alone. Sooner where a pixel spans
+    // more of the floor than a joint is wide, some six metres off at a
+    // walker's eye: there a ray that stops at one of a joint's edges is in
+    // one frame and gone in the next, so the joint is as dark as its mean
+    // over the pixel, and the polish leaves it by its share (set_raster_debug's
+    // floorHeldToPixel). None at 0. Raster only.
     float floorReliefMetres = 0.0f;
     float floorReliefReachMetres = 20.0f;
     float floorReliefShadow = 1.0f;
@@ -1199,6 +1237,35 @@ public:
         nightShare = std::isfinite(share) ? std::clamp(share, 0.0f, 1.0f) : 0.0f;
         nightBrightness = std::isfinite(brightness) ? std::clamp(brightness, 0.0f, 4.0f) : 1.0f;
     }
+    // The night's colour by a dune's form (none until this is called):
+    // `toward` for what is turned to the night's light, the scene's sun then,
+    // or stands out under the open sky, a crest; `away` for what is turned
+    // from the light or lies low, a foot; each up to `amount` (0 to 1) of the
+    // way from the night's own colour, which level ground keeps. A hue alone;
+    // `lighter` and `darker` (0 to 1) are how much of each the two are, so
+    // the light need be no stronger to tell a dune's shape; but where the
+    // light reaches it the first is `lit` lighter instead (-1 to 1, less than
+    // none darker), since it is lit there already. A face turned to
+    // the light counts `byLight`, whole at `steepness` (its slope's sine), by
+    // the dune's shape and not its ripples', and how far a point stands out
+    // over what is `skyMetres` round it `bySky`, on a heightfield only. A game
+    // whose sun is the moon by night brings the amount in as the moon rises:
+    // the light comes from another side then. Drawn from the next frame on.
+    struct NightForm
+    {
+        glm::vec3 toward = glm::vec3(1.0f);
+        glm::vec3 away = glm::vec3(1.0f);
+        float amount = 0.0f;
+        float lighter = 0.0f;
+        float lit = 0.0f;
+        float darker = 0.0f;
+        float byLight = 1.0f;
+        float steepness = 0.5f;
+        float bySky = 0.0f;
+        float skyMetres = 30.0f;
+    };
+    void SetNightForm(const NightForm& form) { nightForm = form; }
+    const NightForm& GetNightForm() const { return nightForm; }
     const glm::vec3& NightColor() const { return nightColor; }
     float NightShare() const { return nightShare; }
     float NightBrightness() const { return nightBrightness; }
@@ -1339,6 +1406,8 @@ private:
     glm::vec3 nightColor = glm::vec3(1.0f);
     float nightShare = 0.0f;
     float nightBrightness = 1.0f;
+    // And by a dune's form.
+    NightForm nightForm;
 
     // Where it flows, and its grain's clock (E56).
     std::vector<GroundLayerFlowSpot> flowSpots;

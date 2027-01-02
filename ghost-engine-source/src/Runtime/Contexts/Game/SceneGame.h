@@ -75,6 +75,8 @@ public:
     bool ReachJoint(const std::string& name, const ObjectJointReach& reach, std::string& outProblem) override;
     bool WriteJoint(const std::string& name, const ObjectJointWrite& write, std::string& outProblem) override;
     bool ClearJoints(const std::string& name, const std::vector<std::string>& joints, std::string& outProblem) override;
+    bool SpringJoint(const std::string& name, const ObjectJointSpring& spring, std::string& outProblem) override;
+    bool ClearSprings(const std::string& name, const std::string& joint, std::string& outProblem) override;
     bool ReadColliderBounds(const std::string& name, ObjectBounds& outBounds) const override;
     bool ReadTransform(const std::string& name, ObjectTransform& outTransform) const override;
     void WriteTransform(const std::string& name, const ObjectTransform& transform) override;

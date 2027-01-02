@@ -13,6 +13,7 @@
 #include "Contexts/Game/LightTarget.h"
 #include "Contexts/Game/MeshLibrary.h"
 #include "Contexts/Game/PathTracer.h"
+#include "Contexts/Game/SceneDecals.h"
 #include "Contexts/Game/SceneViewMatrices.h"
 #include "Contexts/Game/SkinningPass.h"
 #include "Contexts/Game/SunShadowMap.h"
@@ -35,6 +36,7 @@ struct TransformComponent;
 struct MeshRendererComponent;
 
 class SceneService;
+struct ColorWave;
 class GroundLayer;
 struct GeneratedMeshComponent;
 struct GroundLayerRectangle;
@@ -619,6 +621,17 @@ private:
         GLint shadeAmount = -1;
         GLint shadeEdge = -1;
         GLint shadeSoftness = -1;
+        GLint shadowEdgeColor = -1;
+        GLint shadowEdgeAmount = -1;
+        GLint shadowEdgeInside = -1;
+        GLint shadeSky = -1;
+        GLint shadeSkyMetres = -1;
+        GLint shadeRipples = -1;
+        GLint shadeShare = -1;
+        GLint nightToward = -1;
+        GLint nightAway = -1;
+        GLint nightForm = -1;
+        GLint nightLit = -1;
         GLint nightColor = -1;
         GLint nightShare = -1;
         GLint nightBrightness = -1;
@@ -655,6 +668,7 @@ private:
         GLint floorLeftColor = -1;
         GLint floorLeft = -1;
         GLint floorPolish = -1;
+        GLint floorHeldToPixel = -1;
         GLint floorSkyTint = -1;
         // Dry to the eye (E54), and flowing (E56).
         GLint speckle = -1;
@@ -914,6 +928,8 @@ private:
     HeightfieldGlsl::Locations heightfieldLocations;
     // The ground's own variant of the object program.
     GroundProgram groundProgram;
+    // The pictures painted on surfaces.
+    SceneDecals decals;
     // The fine window's uploads (E58): a rectangle's texels as baked, kept,
     // so a frame's uploads allocate nothing; a square of none; the tiles
     // chosen this frame, a byte a tile of the square of tiles in reach, for
@@ -946,6 +962,7 @@ private:
     GLint locSunColor = -1;
     GLint locSunIntensity = -1;
     GLint locExposure = -1;
+    GLint locLampGlass = -1;
     GLint locAmbient = -1;
     // The light's colours (Sands E27): the fill from below, the shade's hue
     // and the sun's edge, each with whether the scene names it.
@@ -1103,6 +1120,7 @@ private:
     GLint locRoughness = -1;
     GLint locEmissive = -1;
     GLint locSoftLight = -1;
+    GLint locShine = -1;
     GLint locMetallic = -1;
     GLint locHasNormalMap = -1;
     GLint locNormalMap = -1;
@@ -1463,6 +1481,14 @@ private:
         float airStart = 0.0f;
         float airAmount = 0.0f;
         float airFar = 0.0f;
+        // A thin mist lying low (Sands, 2027-01-02), in the Game view where
+        // the scene names one: its light, then its density a metre at y = 0,
+        // its falloff a metre of height, where it starts and where it has
+        // faded out, and the most it takes and its wisps.
+        bool hasMist = false;
+        glm::vec3 mistLight = glm::vec3(0.0f);
+        glm::vec4 mistShape = glm::vec4(0.0f);
+        glm::vec2 mistLook = glm::vec2(0.0f);
     };
     struct HazeAndCloudLocations
     {
@@ -1510,6 +1536,10 @@ private:
         GLint airStart = -1;
         GLint airAmount = -1;
         GLint airFar = -1;
+        GLint hasMist = -1;
+        GLint mistLight = -1;
+        GLint mistShape = -1;
+        GLint mistLook = -1;
     };
     static HazeAndCloudLocations FindHazeAndClouds(GLuint program);
     // This frame's haze and clouds, into frameHazeAndClouds: the sun's light
@@ -1564,15 +1594,41 @@ private:
         glm::vec3 starLight = glm::vec3(0.0f);
         float starCells = 64.0f;
         float starShare = 0.0f;
+        float starSize = 1.0f;
+        // A Milky Way, none (amount 0) unless the scene names one: its two
+        // colours lit as the paint's are, the pole of its circle, the way
+        // it rises highest, and its width's angle.
+        float milkyWayAmount = 0.0f;
+        glm::vec3 milkyWayColor = glm::vec3(0.0f);
+        glm::vec3 milkyWayHeart = glm::vec3(0.0f);
+        glm::vec3 milkyWayPole = glm::vec3(0.0f, 0.0f, 1.0f);
+        glm::vec3 milkyWayTop = glm::vec3(0.0f, 1.0f, 0.0f);
+        float milkyWayWidth = 0.2f;
+        // A moon, none (amount 0) unless the scene names one: where it
+        // stands, its half-width's angle, its face's and its seas' light, and
+        // its own light round it.
+        float moonAmount = 0.0f;
+        glm::vec3 moonDirection = glm::vec3(0.0f, 1.0f, 0.0f);
+        float moonRadius = 0.05f;
+        glm::vec3 moonColor = glm::vec3(0.0f);
+        glm::vec3 moonShade = glm::vec3(0.0f);
+        glm::vec3 moonGlow = glm::vec3(0.0f);
+        float moonGlowRadians = 0.15f;
     };
     void ResolveSkyPaint(const EnvironmentSpec& environment, const glm::vec3& sunDirection,
                          const glm::vec3& sunLight, const glm::vec3& fillLight);
+    // Its Milky Way and its moon, by the light a level surface is given.
+    void ResolveNightSky(const EnvironmentSpec& environment, const glm::vec3& level);
     SkyPaint frameSkyPaint;
     // One air (Sands E89): what the frame makes of the scene's, after its
     // haze and its paint, whose sky its light is; the haze and the tint off
     // while it is on.
     void ResolveAir(const EnvironmentSpec& environment, const glm::vec3& sunDirection, const glm::vec3& sunLight,
                     const glm::vec3& fillLight, bool isGameView);
+    // The scene's low mist (Sands, 2027-01-02), after its air, whose
+    // brightness it takes.
+    void ResolveMist(const EnvironmentSpec& environment, const glm::vec3& sunDirection, const glm::vec3& sunLight,
+                     const glm::vec3& fillLight, bool isGameView);
     // Its uniforms in a program that declares AirGlsl's, found by name.
     void UseAirIn(GLuint program) const;
     // AirGlsl: the uniforms and the sums, spliced after a program's own.
@@ -1593,6 +1649,20 @@ private:
     GLint locSkyGrain = -1;
     GLint locSkyGrainAngle = -1;
     GLint locSkyStarShare = -1;
+    GLint locSkyStarSize = -1;
+    GLint locSkyMilkyWayAmount = -1;
+    GLint locSkyMilkyWayColor = -1;
+    GLint locSkyMilkyWayHeart = -1;
+    GLint locSkyMilkyWayPole = -1;
+    GLint locSkyMilkyWayTop = -1;
+    GLint locSkyMilkyWayWidth = -1;
+    GLint locSkyMoonAmount = -1;
+    GLint locSkyMoonDirection = -1;
+    GLint locSkyMoonRadius = -1;
+    GLint locSkyMoonColor = -1;
+    GLint locSkyMoonShade = -1;
+    GLint locSkyMoonGlow = -1;
+    GLint locSkyMoonGlowRadians = -1;
     GLint locSkyPixelAngle = -1;
 
     // Soft particles (sands-engine.md E37), in SceneRendererPuffs.cpp: the
@@ -1766,6 +1836,8 @@ private:
         // look: the material view's (RasterDebug's materialView).
         bool isShownAsIs = false;
         float bloom = 0.0f;
+        // How much of the lamps' light blooms by itself, in its own hue.
+        float lampBloom = 0.0f;
         bool hasShimmer = false;
         // As a share of the target's height; in metres; the sine of the
         // height over the horizon; in seconds.
@@ -1797,6 +1869,9 @@ private:
         glm::vec2 groundSize = glm::vec2(1.0f);
         float groundLowest = 0.0f;
         float groundRange = 0.0f;
+        // The waves of colour over the world (SceneService::SetColorWaves),
+        // none at null.
+        const std::vector<ColorWave>* colorWaves = nullptr;
     };
     // The frames the post pass has drawn a grain for, its seed (E66a).
     unsigned int postGrainFrames = 0;
@@ -1878,6 +1953,9 @@ private:
         glm::vec3 sunDirection = glm::vec3(0.0f, 1.0f, 0.0f);
         // What the picture takes of the light, the sky cube's too.
         float exposure = 1.0f;
+        // What a white, level surface gives back of the sun and the fill: its
+        // foam's light, which is lit as the sand beside it is.
+        glm::vec3 levelLight = glm::vec3(1.0f);
         float level = 0.0f;
         glm::vec3 deepColor = glm::vec3(0.0f);
         glm::vec3 shallowColor = glm::vec3(0.0f);
@@ -1887,6 +1965,10 @@ private:
         float phase = 0.0f;
         float glitter = 2.5f;
         float reflection = 0.8f;
+        float bedShare = 0.55f;
+        float surfMetres = 0.0f;
+        float surfSeconds = 9.0f;
+        float glints = 0.0f;
         // The air's haze (EnvironmentSpec's haze...), none at an amount of 0.
         float hazeAmount = 0.0f;
         float hazeStart = 0.0f;
@@ -1960,6 +2042,35 @@ private:
     };
     void DrawAirLight(int targetWidth, int targetHeight, const glm::mat4& projection, const glm::mat4& view,
                       const glm::vec3& cameraEye, const AirLight& air);
+    // The sun's shafts (EnvironmentSpec::hasSunShafts), in
+    // SceneRendererSunShafts.cpp, laid over the light before the post pass:
+    // how strong, the light the fullest air gives as the picture is exposed,
+    // the metres before the eye without any and those it thins out over, the
+    // sun's way, and the unit its cascades are read on. In half the picture's
+    // size, the share of each ray's air that is lit, as walked and as
+    // gathered.
+    struct SunShafts
+    {
+        float amount = 1.0f;
+        glm::vec3 light = glm::vec3(0.0f);
+        float start = 4.0f;
+        float distance = 50.0f;
+        glm::vec3 towardSun = glm::vec3(0.0f, 1.0f, 0.0f);
+        int shadowUnit = 1;
+    };
+    void DrawSunShafts(int targetWidth, int targetHeight, const glm::mat4& projection, const glm::mat4& view,
+                       const glm::vec3& cameraEye, const SunShafts& shafts);
+    bool EnsureSunShafts(int targetWidth, int targetHeight);
+    void ReleaseSunShaftTargets();
+    void ReleaseSunShafts();
+    GLuint sunShaftWalkProgram = 0;
+    GLuint sunShaftGatherProgram = 0;
+    GLuint sunShaftLayProgram = 0;
+    bool hasSunShaftProgramsFailed = false;
+    GLuint sunShaftTextures[2] = {};
+    GLuint sunShaftFramebuffers[2] = {};
+    int sunShaftWidth = 0;
+    int sunShaftHeight = 0;
     // The lines round objects (OutlineComponent), in
     // SceneRendererOutlines.cpp, over the finished picture or into the world:
     // each object as the frame drew it, its box in its own space, and its
@@ -2049,6 +2160,9 @@ private:
     GLint locSpriteBackdropOrigin = -1;
     // The bloom's levels below the picture, each half the one above.
     static constexpr int PostBloomLevels = 4;
+    // And the lamps' own (EnvironmentSpec's cameraLampBloom), more of them,
+    // as many as make a glow as wide a share of a picture of any height.
+    static constexpr int LampBloomLevels = 7;
     // The levels a backdrop is blurred at: half the picture and a quarter.
     static constexpr int BackdropLevels = 2;
     GLuint postDownProgram = 0;
@@ -2059,6 +2173,8 @@ private:
     GLuint mirageProgram = 0;
     bool hasMirageProgramFailed = false;
     GLuint seaProgram = 0;
+    // The shore its surf is laid along (SeaSurfGlsl.h).
+    HeightfieldGlsl::Locations seaHeightfieldLocations;
     bool hasSeaProgramFailed = false;
     // The sky's light the sea takes, a pixel for each place it is read at.
     GLuint seaSkyProgram = 0;
@@ -2070,6 +2186,11 @@ private:
     GLuint postBloomTextures[PostBloomLevels] = {};
     GLuint postBloomFramebuffers[PostBloomLevels] = {};
     glm::ivec2 postBloomSizes[PostBloomLevels] = {};
+    // The lamps' levels, made by the first frame that spreads them.
+    GLuint lampBloomTextures[LampBloomLevels] = {};
+    GLuint lampBloomFramebuffers[LampBloomLevels] = {};
+    glm::ivec2 lampBloomSizes[LampBloomLevels] = {};
+    void SpreadLampLight(const PostFrame& frame, int targetWidth, int targetHeight);
     // A backdrop's blur across, before it is blurred down into its level.
     GLuint backdropScratchTextures[BackdropLevels] = {};
     GLuint backdropScratchFramebuffers[BackdropLevels] = {};

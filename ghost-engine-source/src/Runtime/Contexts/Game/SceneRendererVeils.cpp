@@ -442,6 +442,14 @@ void main()
         float past = max(metres - u_hazeStart, 0.0);
         seenColor = mix(seenColor, u_hazeRadiance, u_hazeAmount * (1.0 - exp(-past / u_hazeDistance)));
     }
+    // And the one air the ground is seen through (E89), by night: the sand under
+    // it goes the air's violet with the distance, and a cloth that kept its own
+    // hue was a red mark on a far dune. By day it stands out of that air, as its
+    // look was picked.
+    if (u_hasAir == 1 && u_ofGround > 0.5 && u_layerNight.w > 0.0)
+    {
+        seenColor = ThroughAir(seenColor, ray, AirTaken(u_cameraPosition, u_cameraPosition + ray * metres) * u_layerNight.w);
+    }
     // One that comes to the eye thins out before it.
     alpha *= smoothstep(0.15, 1.6, metres);
     FragColor = vec4(min(max(seenColor * u_exposure, vec3(0.0)), vec3(60000.0)), alpha);
@@ -544,7 +552,7 @@ bool SceneRenderer::EnsureVeilProgram()
     const std::string version = "#version 330 core\n";
     const std::string vertexShader = version + WorldBendGlsl::Source() + CloudGlsl() + kVeilVertexShader;
     const std::string fragmentShader = version + kVeilFragmentShaderHead + TerrainShadow::ReceiverGlsl() +
-                                       AerialPerspectiveGlsl::Source() + kVeilFragmentShaderMain;
+                                       AerialPerspectiveGlsl::Source() + AirGlsl() + kVeilFragmentShaderMain;
     veilProgram = GLProgram::LinkProgramOrNone(vertexShader.c_str(), fragmentShader.c_str(), "SceneRenderer/veils");
     if (veilProgram == 0)
     {

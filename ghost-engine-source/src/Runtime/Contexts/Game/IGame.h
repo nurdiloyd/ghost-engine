@@ -209,11 +209,26 @@ struct ObjectJointWrite
     float weight = 1.0f;
 };
 
+// A joint hung on a spring, as the spring_joint command asks for it and
+// read_animator lists it: SceneService's JointSpring with the joint's name, and
+// how far along the joint's own axes it is from where the pose has it.
+struct ObjectJointSpring
+{
+    std::string joint;
+    float swingsPerSecond = 2.5f;
+    float damping = 0.3f;
+    float share = 1.0f;
+    glm::vec3 reach = glm::vec3(0.03f);
+    glm::vec3 tip = glm::vec3(0.0f);
+    glm::vec3 offset = glm::vec3(0.0f);
+};
+
 // What an object's Animator plays (skeletal-animation.md M5): the clip as
 // last asked and whether its mesh's rig has it, the seconds into it and its
 // length, its speed and looping, whether it ended and whether a fade is under
 // way; every clip and joint (the rig's nodes) its mesh has, by name; and the
-// joints held and written over the clip, in the order they were set.
+// joints held, written over the clip and hung on springs, in the order they
+// were set.
 struct ObjectAnimator
 {
     std::string clip;
@@ -228,6 +243,7 @@ struct ObjectAnimator
     std::vector<std::string> joints;
     std::vector<ObjectJointReach> reaches;
     std::vector<ObjectJointWrite> writes;
+    std::vector<ObjectJointSpring> springs;
 };
 
 // The box around an object, for the editor to outline: its centre, its
@@ -447,6 +463,18 @@ public:
     virtual bool ClearJoints(const std::string& name, const std::vector<std::string>& joints, std::string& outProblem)
     {
         outProblem = "This game holds no joints.";
+        return false;
+    }
+    // A joint of it hung on a spring, and let go again (every one for an empty
+    // name), for the spring_joint command.
+    virtual bool SpringJoint(const std::string& name, const ObjectJointSpring& spring, std::string& outProblem)
+    {
+        outProblem = "This game hangs no joints on springs.";
+        return false;
+    }
+    virtual bool ClearSprings(const std::string& name, const std::string& joint, std::string& outProblem)
+    {
+        outProblem = "This game hangs no joints on springs.";
         return false;
     }
 
