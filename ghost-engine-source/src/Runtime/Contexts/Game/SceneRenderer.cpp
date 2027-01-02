@@ -1332,6 +1332,9 @@ uniform vec4 u_groundLayerFloorLeft;
 // mirrored there).
 uniform vec4 u_groundLayerFloorPolish;
 uniform sampler2D u_floorMirror;
+// Whether the floor's relief and its polish are held to what a pixel can
+// draw of a joint: 0, each cut at a pixel's one reading however far off.
+uniform int u_floorHeldToPixel;
 // How much of the sky's colour the bare floor takes, 1 the scene's own.
 uniform float u_groundLayerFloorSkyTint;
 
@@ -4041,6 +4044,17 @@ vec2 GroundLayerFloorRead(vec2 st)
     return st + (read - within) / count;
 }
 
+// How much of a joint a pixel has lost, 0 none to 1 all but its share, by the
+// longer side of what the pixel spans of the floor (metres). Seen low across
+// the floor that side is many times the other: a joint two or three
+// centimetres wide is under a pixel from some six metres, where a ray that
+// stops at one of its edges, or a step between its bottom and its stone's
+// top, is there in one frame and gone in the next.
+float GroundLayerFloorCoarse(float metresPerPixel)
+{
+    return (u_floorHeldToPixel == 1) ? smoothstep(0.015, 0.045, metresPerPixel) : 0.0;
+}
+
 // The floor's height at a point of its image, 0 a joint's bottom to 1 a
 // stone's top (E123): a stone lower by its own share, most of them hardly and
 // a few plainly, and its joints no lower than what the layer left in them
@@ -4588,12 +4602,19 @@ void main()
     float floorReliefDepth = 0.0;
     float floorReliefShare = 0.0;
     float floorReliefMost = 0.0;
+    // How far down a joint the eye meets the floor, 0 on a stone's top to 1;
+    // and how much of that is read off the height as the pixel has it whole,
+    // and not off a ray.
+    float floorSunk = 0.0;
+    float floorCoarse = 0.0;
     mat2 floorStPerMetre = mat2(0.0);
     if (!isUnderLayer && u_hasGroundLayer == 1 && u_heightfield == 1 && u_groundLayerFloorRelief.x > 0.0 &&
         u_hasMetallicRoughnessMap == 1)
     {
         float fromCamera = length(vWorldPosition - u_cameraPosition);
-        floorReliefShare = 1.0 - smoothstep(0.6 * u_groundLayerFloorRelief.y, u_groundLayerFloorRelief.y, fromCamera);
+        float floorReach = 1.0 - smoothstep(0.6 * u_groundLayerFloorRelief.y, u_groundLayerFloorRelief.y, fromCamera);
+        floorCoarse = GroundLayerFloorCoarse(max(length(positionPerPixelX.xz), length(positionPerPixelY.xz)));
+        floorReliefShare = floorReach * (1.0 - floorCoarse);
         // How the images' coordinates move a metre across the floor, from
         // the two derivatives: the floor is level, so its x and z are enough.
         mat2 metresPerPixel = mat2(positionPerPixelX.xz, positionPerPixelY.xz);
@@ -4660,7 +4681,19 @@ void main()
                 }
             }
             floorReliefDepth = metDepth;
+            floorSunk = floorReliefDepth / floorReliefMost;
             st = st + shiftPerDepth * floorReliefDepth;
+        }
+        // Where the ray gives way, the joint keeps its shade: the mean of the
+        // height over the pixel, which the images' own filter has, and of
+        // that as much as is seen, since a joint seen low across the floor
+        // shows the top of its far side and not its bottom.
+        if (floorReach > 0.0 && floorCoarse > 0.0)
+        {
+            vec3 toFloor = vWorldPosition - u_cameraPosition;
+            float seen = clamp(-2.5 * toFloor.y / max(length(toFloor.xz), 0.01), 0.0, 1.0);
+            float sunk = seen * (1.0 - GroundLayerFloorHeight(st, stPerPixelX, stPerPixelY, floorLeftLevel));
+            floorSunk = mix(floorSunk, sunk, floorCoarse);
         }
     }
     // Where the floor's images are read here, its special stones' among them
@@ -4673,7 +4706,9 @@ void main()
         (floorLeftLevel > 0.0 || u_groundLayerFloorLeft.w > 0.0 || u_groundLayerFloorPolish.x > 0.0))
     {
         floorStoneHeight = GroundLayerFloorHeight(st, stPerPixelX, stPerPixelY, 0.0);
-        floorLeft = (floorLeftLevel > 0.0) ? smoothstep(-0.03, 0.05, floorLeftLevel - floorStoneHeight) : 0.0;
+        // What lies at a joint's bottom is hidden by the stone before it where
+        // the floor is seen low, as it is where a pixel has lost the joint.
+        floorLeft = (floorLeftLevel > 0.0) ? (1.0 - floorCoarse) * smoothstep(-0.03, 0.05, floorLeftLevel - floorStoneHeight) : 0.0;
     }
     float roughness = u_roughness;
     float metallic = u_metallic;
@@ -5191,7 +5226,15 @@ void main()
             float above = (floorReliefDepth - risen) - surface;
             blocked = max(blocked, above / (0.2 * floorReliefMost) * (1.0 - float(sunStep) / 17.0));
         }
-        visibility *= 1.0 - u_groundLayerFloorRelief.z * floorBare * clamp(blocked, 0.0, 1.0);
+        visibility *= 1.0 - u_groundLayerFloorRelief.z * (1.0 - floorCoarse) * floorBare * clamp(blocked, 0.0, 1.0);
+    }
+    // Past where the ray reaches a joint, its share of the pixel in shadow: a
+    // joint is about as wide as it is deep, so a sun under 45 degrees leaves
+    // all of it dark and a higher one the less.
+    if (floorCoarse > 0.0 && floorSunk > 0.0 && u_sunDirection.y > 0.02)
+    {
+        float leaning = clamp(length(u_sunDirection.xz) / u_sunDirection.y, 0.0, 1.0);
+        visibility *= 1.0 - u_groundLayerFloorRelief.z * floorCoarse * floorBare * leaning * floorSunk;
     }
 )GLSL"
     // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
@@ -5242,10 +5285,9 @@ void main()
     // deep the eye's ray met them.
     // And its own share of the fill (E123 b).
     fill = fill * mix(1.0, u_groundLayerFloorLight.x, floorBare);
-    if (floorReliefMost > 0.0 && u_groundLayerFloorRelief.w > 0.0)
+    if (floorSunk > 0.0 && u_groundLayerFloorRelief.w > 0.0)
     {
-        fill = fill * (1.0 - u_groundLayerFloorRelief.w * floorBare *
-                                 smoothstep(0.0, 1.0, floorReliefDepth / floorReliefMost));
+        fill = fill * (1.0 - u_groundLayerFloorRelief.w * floorBare * smoothstep(0.0, 1.0, floorSunk));
     }
     // A file's occlusion map (M5): its red takes the fill in its creases.
     if (u_hasOcclusionMap == 1)
@@ -5789,10 +5831,31 @@ void main()
         float stoneRough = mix(GroundLayerHash(stone + ivec2(89, 977)), 0.5, many);
         floorPolishTilt = variety * (1.0 - many) * (vec2(GroundLayerHash(stone + ivec2(313, 5)),
                                                          GroundLayerHash(stone + ivec2(7, 541))) - 0.5);
-        floorPolished = floorBare * smoothstep(0.4, 0.75, floorStoneHeight) * (1.0 - floorLeft) *
+        // A stone's top is told from its joint by a step on the height, which
+        // makes more of every difference between one pixel and the next. So
+        // the height is read over a pixel and a half or so, and the step
+        // widens as the pixel takes in more of the floor, to the height's own
+        // mean: a joint far off dims its stones' polish by its share and does
+        // not flicker in it.
+        // And a stone's rounded edge, which at a low view turns what it
+        // reflects many times over, gives way to its level top there, whose
+        // polish loses the tenth the edges took.
+        float polishHeight = floorStoneHeight;
+        vec2 polishStep = vec2(0.4, 0.75);
+        float polishRelief = 0.5;
+        float polishKept = 1.0;
+        if (u_floorHeldToPixel == 1)
+        {
+            polishHeight = GroundLayerFloorHeight(st, 1.6 * stPerPixelX, 1.6 * stPerPixelY, 0.0);
+            polishStep = mix(polishStep, vec2(0.1, 1.0), smoothstep(0.03, 0.15, pixelMetres));
+            float coarse = GroundLayerFloorCoarse(pixelMetres);
+            polishRelief = polishRelief * (1.0 - coarse);
+            polishKept = 1.0 - 0.1 * coarse;
+        }
+        floorPolished = polishKept * floorBare * smoothstep(polishStep.x, polishStep.y, polishHeight) * (1.0 - floorLeft) *
                         (1.0 - 0.7 * floorDusty) * (1.0 - 0.7 * variety * stoneShare);
         floorPolishRough = clamp(u_groundLayerFloorPolish.y + 0.3 * variety * (stoneRough - 0.5) + 0.15 * many, 0.05, 1.0);
-        floorPolishNormal = normalize(mix(vec3(0.0, 1.0, 0.0), normal, 0.5) +
+        floorPolishNormal = normalize(mix(vec3(0.0, 1.0, 0.0), normal, polishRelief) +
                                       0.06 * vec3(floorPolishTilt.x, 0.0, floorPolishTilt.y));
         // Rain makes more of it, as on any stone.
         floorPolished *= u_groundLayerFloorPolish.x * (1.0 + 0.5 * u_groundLayerWetness);
@@ -8809,6 +8872,7 @@ void SceneRenderer::EnsureResources()
     groundLayerLocations.floorLeftColor = glGetUniformLocation(shaderProgram, "u_groundLayerFloorLeftColor");
     groundLayerLocations.floorLeft = glGetUniformLocation(shaderProgram, "u_groundLayerFloorLeft");
     groundLayerLocations.floorPolish = glGetUniformLocation(shaderProgram, "u_groundLayerFloorPolish");
+    groundLayerLocations.floorHeldToPixel = glGetUniformLocation(shaderProgram, "u_floorHeldToPixel");
     groundLayerLocations.floorSkyTint = glGetUniformLocation(shaderProgram, "u_groundLayerFloorSkyTint");
     groundLayerLocations.speckle = glGetUniformLocation(shaderProgram, "u_groundLayerSpeckle");
     groundLayerLocations.specklePixels = glGetUniformLocation(shaderProgram, "u_groundLayerSpecklePixels");
@@ -14097,6 +14161,8 @@ bool SceneRenderer::UseGroundLayer(const GroundLayer& layer, const UntexturedLig
     glUniform4f(groundLayerLocations.floorLeft, spec.floorLeftInJoints, spec.floorLeftLevel, spec.floorLeftMetres,
                 spec.floorLeftDust);
     // The floor's polish, whole or none with the player's ground detail.
+    // set_raster_debug's floorHeldToPixel.
+    glUniform1i(groundLayerLocations.floorHeldToPixel, RasterDebug().floorHeldToPixel ? 1 : 0);
     glUniform4f(groundLayerLocations.floorPolish, detail * spec.floorPolish, spec.floorPolishRoughness,
                 spec.floorPolishVariety, isFloorMirrorDrawn ? spec.floorMirror : 0.0f);
     glUniform1f(groundLayerLocations.floorSkyTint, spec.floorSkyTint);

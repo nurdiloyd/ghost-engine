@@ -1691,7 +1691,8 @@ void RegisterGameHostCommands(GameHost& gameHost)
         "or `heightfieldPixelNormals` (lit per pixel from the rises baked beside its detail; off, from its normal at "
         "the vertices) or `heightfieldSmoothNormals` (lit where it has no detail from a cubic spline through its "
         "samples in twos, a slope with no step of the samples' lattice in it; off, from the samples half a sample "
-        "either way, a brink's light a line that steps with the lattice), or `groundMarks` (a ground layer's marks; off, unmarked), or `groundLines` (a ground layer's lines and its outline; off, "
+        "either way, a brink's light a line that steps with the lattice), or `floorHeldToPixel` (a ground layer's floor's relief and polish held to what a pixel can draw of a joint; off, each "
+        "cut at a pixel's one reading, which flickers as the view moves), or `groundMarks` (a ground layer's marks; off, unmarked), or `groundLines` (a ground layer's lines and its outline; off, "
         "none), or `groundContours` (a ground layer's contour lines; off, none), or `groundProgram` (a heightfield "
         "drawn by a program of its own with what its scene leaves out compiled out; off, by the object program, the "
         "same picture), or `ambientOcclusion` (the "
@@ -1780,6 +1781,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
           {"heightfieldFineMarch", {{"type", "boolean"}}},
           {"heightfieldPixelNormals", {{"type", "boolean"}}},
           {"heightfieldSmoothNormals", {{"type", "boolean"}}},
+          {"floorHeldToPixel", {{"type", "boolean"}}},
           {"wireframe", {{"type", "boolean"}}},
           {"groundMarks", {{"type", "boolean"}}},
           {"groundLines", {{"type", "boolean"}}},
@@ -1865,6 +1867,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
         debug.heightfieldFineMarch = args.value("heightfieldFineMarch", debug.heightfieldFineMarch);
         debug.heightfieldPixelNormals = args.value("heightfieldPixelNormals", debug.heightfieldPixelNormals);
         debug.heightfieldSmoothNormals = args.value("heightfieldSmoothNormals", debug.heightfieldSmoothNormals);
+        debug.floorHeldToPixel = args.value("floorHeldToPixel", debug.floorHeldToPixel);
         debug.wireframe = args.value("wireframe", debug.wireframe);
         debug.groundMarks = args.value("groundMarks", debug.groundMarks);
         debug.groundLines = args.value("groundLines", debug.groundLines);
@@ -1958,6 +1961,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
                                                         {"heightfieldFineMarch", debug.heightfieldFineMarch},
                                                         {"heightfieldPixelNormals", debug.heightfieldPixelNormals},
                                                         {"heightfieldSmoothNormals", debug.heightfieldSmoothNormals},
+                                                        {"floorHeldToPixel", debug.floorHeldToPixel},
                                                         {"wireframe", debug.wireframe},
                                                         {"groundMarks", debug.groundMarks},
                                                         {"groundLines", debug.groundLines},
