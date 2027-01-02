@@ -557,27 +557,57 @@ uniform float u_airFalloff;
 uniform float u_airStart;
 uniform float u_airAmount;
 uniform float u_airFar;
+// A thin mist lying low (Sands, 2027-01-02), off (0) unless the scene names
+// one: its light; its density a metre at y = 0, its falloff a metre of
+// height, where it starts and where it has faded out; the most of the way it
+// takes anything and its wisps.
+uniform int u_hasMist;
+uniform vec3 u_mistLight;
+uniform vec4 u_mistShape;
+uniform vec2 u_mistLook;
 
-// The air's optical depth between `eye` and `point`, past the start: its
-// density at the start's height times the mean of exp(-falloff * height)
-// along the straight line from there, which is exact for a line, its limit
-// for a level one.
-float AirDepth(vec3 eye, vec3 point)
+// The optical depth between `eye` and `point`, past `start`, of a layer
+// `density` thick a metre at y = 0 and thinning by exp(-falloff * height),
+// held level under `lowest`: its density at the start's height times the
+// mean of exp(-falloff * height) along the straight line from there, which
+// is exact for a line, its limit for a level one.
+float LayerDepth(vec3 eye, vec3 point, float density, float falloff, float start, float lowest)
 {
     vec3 toPoint = point - eye;
     float distance = length(toPoint);
-    float through = distance - u_airStart;
+    float through = distance - start;
     if (through <= 0.0)
     {
         return 0.0;
     }
-    vec3 from = eye + toPoint * (u_airStart / distance);
-    float fromHeight = max(from.y, -100.0);
-    float toHeight = max(point.y, -100.0);
-    float rise = u_airFalloff * (toHeight - fromHeight);
-    float atFrom = exp(-u_airFalloff * fromHeight);
+    vec3 from = eye + toPoint * (start / distance);
+    float fromHeight = max(from.y, lowest);
+    float toHeight = max(point.y, lowest);
+    float rise = falloff * (toHeight - fromHeight);
+    float atFrom = exp(-falloff * fromHeight);
     float mean = (abs(rise) > 1e-4) ? atFrom * (1.0 - exp(-rise)) / rise : atFrom * (1.0 - 0.5 * rise);
-    return u_airDensity * through * mean;
+    return density * through * mean;
+}
+
+// The air's between `eye` and `point`.
+float AirDepth(vec3 eye, vec3 point)
+{
+    return LayerDepth(eye, point, u_airDensity, u_airFalloff, u_airStart, -100.0);
+}
+
+// How much of the way to the mist's light what is at `point` is taken. Its
+// wisps are long soft streaks over the ground, three waves bent by one
+// another, which thin it and thicken it by as much.
+float MistTaken(vec3 eye, vec3 point)
+{
+    float depth = LayerDepth(eye, point, u_mistShape.x, u_mistShape.y, u_mistShape.z, 0.0);
+    float along = 0.38 * point.x + 0.92 * point.z;
+    float across = 0.38 * point.z - 0.92 * point.x;
+    float wisp = 0.5 * sin(0.071 * across + 1.9 * sin(0.013 * along + 0.7) + 0.6) +
+                 0.3 * sin(0.163 * across + 1.3 * sin(0.031 * along + 2.1)) +
+                 0.2 * sin(0.047 * along + 0.021 * across);
+    float kept = 1.0 - smoothstep(0.5 * u_mistShape.w, u_mistShape.w, length(point - eye));
+    return u_mistLook.x * kept * (1.0 - exp(-depth * exp(2.0 * u_mistLook.y * wisp)));
 }
 
 // How much of the way to the air's light what is at `point` is taken.
@@ -635,6 +665,12 @@ vec3 AirFromOklab(vec3 lab)
 vec3 ThroughAir(vec3 light, vec3 direction, float taken)
 {
     return AirFromOklab(mix(AirToOklab(light), AirToOklab(AirLight(direction)), taken));
+}
+
+// `light` seen through mist that takes `taken` of the way to its own.
+vec3 ThroughMist(vec3 light, float taken)
+{
+    return AirFromOklab(mix(AirToOklab(light), AirToOklab(u_mistLight), taken));
 }
 
 )GLSL";
@@ -1320,6 +1356,9 @@ uniform vec4 u_groundLayerFloorLeft;
 // mirrored there).
 uniform vec4 u_groundLayerFloorPolish;
 uniform sampler2D u_floorMirror;
+// Whether the floor's relief and its polish are held to what a pixel can
+// draw of a joint: 0, each cut at a pixel's one reading however far off.
+uniform int u_floorHeldToPixel;
 // How much of the sky's colour the bare floor takes, 1 the scene's own.
 uniform float u_groundLayerFloorSkyTint;
 
@@ -4029,6 +4068,17 @@ vec2 GroundLayerFloorRead(vec2 st)
     return st + (read - within) / count;
 }
 
+// How much of a joint a pixel has lost, 0 none to 1 all but its share, by the
+// longer side of what the pixel spans of the floor (metres). Seen low across
+// the floor that side is many times the other: a joint two or three
+// centimetres wide is under a pixel from some six metres, where a ray that
+// stops at one of its edges, or a step between its bottom and its stone's
+// top, is there in one frame and gone in the next.
+float GroundLayerFloorCoarse(float metresPerPixel)
+{
+    return (u_floorHeldToPixel == 1) ? smoothstep(0.015, 0.045, metresPerPixel) : 0.0;
+}
+
 // The floor's height at a point of its image, 0 a joint's bottom to 1 a
 // stone's top (E123): a stone lower by its own share, most of them hardly and
 // a few plainly, and its joints no lower than what the layer left in them
@@ -4576,12 +4626,19 @@ void main()
     float floorReliefDepth = 0.0;
     float floorReliefShare = 0.0;
     float floorReliefMost = 0.0;
+    // How far down a joint the eye meets the floor, 0 on a stone's top to 1;
+    // and how much of that is read off the height as the pixel has it whole,
+    // and not off a ray.
+    float floorSunk = 0.0;
+    float floorCoarse = 0.0;
     mat2 floorStPerMetre = mat2(0.0);
     if (!isUnderLayer && u_hasGroundLayer == 1 && u_heightfield == 1 && u_groundLayerFloorRelief.x > 0.0 &&
         u_hasMetallicRoughnessMap == 1)
     {
         float fromCamera = length(vWorldPosition - u_cameraPosition);
-        floorReliefShare = 1.0 - smoothstep(0.6 * u_groundLayerFloorRelief.y, u_groundLayerFloorRelief.y, fromCamera);
+        float floorReach = 1.0 - smoothstep(0.6 * u_groundLayerFloorRelief.y, u_groundLayerFloorRelief.y, fromCamera);
+        floorCoarse = GroundLayerFloorCoarse(max(length(positionPerPixelX.xz), length(positionPerPixelY.xz)));
+        floorReliefShare = floorReach * (1.0 - floorCoarse);
         // How the images' coordinates move a metre across the floor, from
         // the two derivatives: the floor is level, so its x and z are enough.
         mat2 metresPerPixel = mat2(positionPerPixelX.xz, positionPerPixelY.xz);
@@ -4648,7 +4705,19 @@ void main()
                 }
             }
             floorReliefDepth = metDepth;
+            floorSunk = floorReliefDepth / floorReliefMost;
             st = st + shiftPerDepth * floorReliefDepth;
+        }
+        // Where the ray gives way, the joint keeps its shade: the mean of the
+        // height over the pixel, which the images' own filter has, and of
+        // that as much as is seen, since a joint seen low across the floor
+        // shows the top of its far side and not its bottom.
+        if (floorReach > 0.0 && floorCoarse > 0.0)
+        {
+            vec3 toFloor = vWorldPosition - u_cameraPosition;
+            float seen = clamp(-2.5 * toFloor.y / max(length(toFloor.xz), 0.01), 0.0, 1.0);
+            float sunk = seen * (1.0 - GroundLayerFloorHeight(st, stPerPixelX, stPerPixelY, floorLeftLevel));
+            floorSunk = mix(floorSunk, sunk, floorCoarse);
         }
     }
     // Where the floor's images are read here, its special stones' among them
@@ -4661,7 +4730,9 @@ void main()
         (floorLeftLevel > 0.0 || u_groundLayerFloorLeft.w > 0.0 || u_groundLayerFloorPolish.x > 0.0))
     {
         floorStoneHeight = GroundLayerFloorHeight(st, stPerPixelX, stPerPixelY, 0.0);
-        floorLeft = (floorLeftLevel > 0.0) ? smoothstep(-0.03, 0.05, floorLeftLevel - floorStoneHeight) : 0.0;
+        // What lies at a joint's bottom is hidden by the stone before it where
+        // the floor is seen low, as it is where a pixel has lost the joint.
+        floorLeft = (floorLeftLevel > 0.0) ? (1.0 - floorCoarse) * smoothstep(-0.03, 0.05, floorLeftLevel - floorStoneHeight) : 0.0;
     }
     float roughness = u_roughness;
     float metallic = u_metallic;
@@ -5179,7 +5250,15 @@ void main()
             float above = (floorReliefDepth - risen) - surface;
             blocked = max(blocked, above / (0.2 * floorReliefMost) * (1.0 - float(sunStep) / 17.0));
         }
-        visibility *= 1.0 - u_groundLayerFloorRelief.z * floorBare * clamp(blocked, 0.0, 1.0);
+        visibility *= 1.0 - u_groundLayerFloorRelief.z * (1.0 - floorCoarse) * floorBare * clamp(blocked, 0.0, 1.0);
+    }
+    // Past where the ray reaches a joint, its share of the pixel in shadow: a
+    // joint is about as wide as it is deep, so a sun under 45 degrees leaves
+    // all of it dark and a higher one the less.
+    if (floorCoarse > 0.0 && floorSunk > 0.0 && u_sunDirection.y > 0.02)
+    {
+        float leaning = clamp(length(u_sunDirection.xz) / u_sunDirection.y, 0.0, 1.0);
+        visibility *= 1.0 - u_groundLayerFloorRelief.z * floorCoarse * floorBare * leaning * floorSunk;
     }
 )GLSL"
     // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
@@ -5230,10 +5309,9 @@ void main()
     // deep the eye's ray met them.
     // And its own share of the fill (E123 b).
     fill = fill * mix(1.0, u_groundLayerFloorLight.x, floorBare);
-    if (floorReliefMost > 0.0 && u_groundLayerFloorRelief.w > 0.0)
+    if (floorSunk > 0.0 && u_groundLayerFloorRelief.w > 0.0)
     {
-        fill = fill * (1.0 - u_groundLayerFloorRelief.w * floorBare *
-                                 smoothstep(0.0, 1.0, floorReliefDepth / floorReliefMost));
+        fill = fill * (1.0 - u_groundLayerFloorRelief.w * floorBare * smoothstep(0.0, 1.0, floorSunk));
     }
     // A file's occlusion map (M5): its red takes the fill in its creases.
     if (u_hasOcclusionMap == 1)
@@ -5471,6 +5549,14 @@ void main()
     if (isRoadMesh)
     {
         surface = mix(surface, groundRoadSurface, groundRoad);
+    }
+    // The pictures painted on this surface (SceneDecals.h), its own colour
+    // from here on; on the floor under a layer, none on what the layer left
+    // and less in the joints, and the layer goes over them next.
+    if (u_decals == 1 && u_decalSurface >= 0 && !isUnderLayer)
+    {
+        float taken = (1.0 - floorLeft) * mix(0.5, 1.0, smoothstep(0.1, 0.5, floorStoneHeight));
+        LayDecals(vWorldPosition, positionPerPixelX, positionPerPixelY, surfaceNormal, taken, surface, roughness);
     }
     if (u_hasGroundLayer == 1)
     {
@@ -5769,10 +5855,31 @@ void main()
         float stoneRough = mix(GroundLayerHash(stone + ivec2(89, 977)), 0.5, many);
         floorPolishTilt = variety * (1.0 - many) * (vec2(GroundLayerHash(stone + ivec2(313, 5)),
                                                          GroundLayerHash(stone + ivec2(7, 541))) - 0.5);
-        floorPolished = floorBare * smoothstep(0.4, 0.75, floorStoneHeight) * (1.0 - floorLeft) *
+        // A stone's top is told from its joint by a step on the height, which
+        // makes more of every difference between one pixel and the next. So
+        // the height is read over a pixel and a half or so, and the step
+        // widens as the pixel takes in more of the floor, to the height's own
+        // mean: a joint far off dims its stones' polish by its share and does
+        // not flicker in it.
+        // And a stone's rounded edge, which at a low view turns what it
+        // reflects many times over, gives way to its level top there, whose
+        // polish loses the tenth the edges took.
+        float polishHeight = floorStoneHeight;
+        vec2 polishStep = vec2(0.4, 0.75);
+        float polishRelief = 0.5;
+        float polishKept = 1.0;
+        if (u_floorHeldToPixel == 1)
+        {
+            polishHeight = GroundLayerFloorHeight(st, 1.6 * stPerPixelX, 1.6 * stPerPixelY, 0.0);
+            polishStep = mix(polishStep, vec2(0.1, 1.0), smoothstep(0.03, 0.15, pixelMetres));
+            float coarse = GroundLayerFloorCoarse(pixelMetres);
+            polishRelief = polishRelief * (1.0 - coarse);
+            polishKept = 1.0 - 0.1 * coarse;
+        }
+        floorPolished = polishKept * floorBare * smoothstep(polishStep.x, polishStep.y, polishHeight) * (1.0 - floorLeft) *
                         (1.0 - 0.7 * floorDusty) * (1.0 - 0.7 * variety * stoneShare);
         floorPolishRough = clamp(u_groundLayerFloorPolish.y + 0.3 * variety * (stoneRough - 0.5) + 0.15 * many, 0.05, 1.0);
-        floorPolishNormal = normalize(mix(vec3(0.0, 1.0, 0.0), normal, 0.5) +
+        floorPolishNormal = normalize(mix(vec3(0.0, 1.0, 0.0), normal, polishRelief) +
                                       0.06 * vec3(floorPolishTilt.x, 0.0, floorPolishTilt.y));
         // Rain makes more of it, as on any stone.
         floorPolished *= u_groundLayerFloorPolish.x * (1.0 + 0.5 * u_groundLayerWetness);
@@ -6043,6 +6150,14 @@ void main()
         hazed = u_hazeAmount * (1.0 - exp(-past / u_hazeDistance));
         seen = mix(seen, u_hazeRadiance, hazed);
     }
+    // The mist lying low, under the air, so far off it pales as the ground
+    // it lies on does.
+    float misted = 0.0;
+    if (u_hasMist == 1)
+    {
+        misted = MistTaken(u_cameraPosition, vWorldPosition);
+        seen = ThroughMist(seen, misted);
+    }
     // One air (E89), in place of the haze and the tint where the scene names
     // it: a far shade is filled by its light as a lit face is, so it pales
     // first, and what it covers is not the surface's, as the haze's.
@@ -6051,6 +6166,7 @@ void main()
         hazed = AirTaken(u_cameraPosition, vWorldPosition);
         seen = ThroughAir(seen, normalize(vWorldPosition - u_cameraPosition), hazed);
     }
+    hazed = 1.0 - (1.0 - hazed) * (1.0 - misted);
     vec3 radiance = seen * u_exposure;
     float written = alpha * faceAlpha;
     if (u_alphaIsFillShare == 1)
@@ -8477,7 +8593,7 @@ void SceneRenderer::EnsureResources()
                                        HeightfieldGlsl::Source() + kFragmentShaderBeforeSrgb + kAirGlsl + kCloudGlsl +
                                        ToneCurveGlsl::Srgb() + kFragmentShaderBeforeToneMap + ToneCurveGlsl::ToneMap() +
                                        AerialPerspectiveGlsl::Source() + kFragmentShaderLaidOn +
-                                       kFragmentShaderGroundLayer + kFragmentShaderGroundLines +
+                                       kFragmentShaderGroundLayer + SceneDecals::Source() + kFragmentShaderGroundLines +
                                        kFragmentShaderGroundOutline +
                                        kFragmentShaderGroundRoad + kFragmentShaderHeightfieldFine + kFragmentShaderGroundGlow +
                                        kFragmentShaderAfterToneMap;
@@ -8804,6 +8920,7 @@ void SceneRenderer::EnsureResources()
     groundLayerLocations.floorLeftColor = glGetUniformLocation(shaderProgram, "u_groundLayerFloorLeftColor");
     groundLayerLocations.floorLeft = glGetUniformLocation(shaderProgram, "u_groundLayerFloorLeft");
     groundLayerLocations.floorPolish = glGetUniformLocation(shaderProgram, "u_groundLayerFloorPolish");
+    groundLayerLocations.floorHeldToPixel = glGetUniformLocation(shaderProgram, "u_floorHeldToPixel");
     groundLayerLocations.floorSkyTint = glGetUniformLocation(shaderProgram, "u_groundLayerFloorSkyTint");
     groundLayerLocations.speckle = glGetUniformLocation(shaderProgram, "u_groundLayerSpeckle");
     groundLayerLocations.specklePixels = glGetUniformLocation(shaderProgram, "u_groundLayerSpecklePixels");
@@ -9074,6 +9191,8 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                     light.ambient * style.fillStrength);
     ResolveAir(environment, light.sunDirection, LightingConstants::SunStrength * light.sunIntensity * light.sunColor,
                light.ambient * style.fillStrength, view == GameView::Game);
+    ResolveMist(environment, light.sunDirection, LightingConstants::SunStrength * light.sunIntensity * light.sunColor,
+                light.ambient * style.fillStrength, view == GameView::Game);
 
     float fov = glm::radians(World::CameraFovDegrees);
     float nearPlane = World::CameraNear;
@@ -9713,6 +9832,8 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         UpdateGroundLayers(cameraEye);
     }
     RenderTiming::EndPass();
+    // Before the objects are placed: one painted on is drawn alone.
+    decals.Update(scene, cameraEye, !isTraced && debug.decals && !debug.IsUntextured());
 
     if (!isTraced)
     {
@@ -9903,6 +10024,9 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
     glUniform1i(locCelBands, style.celBands);
     glUniform1f(locCelShine, style.celShine);
     glUniform1f(locCelNear, style.celNear);
+    decals.Use(shaderProgram);
+    LastRasterObjects().decals = decals.Count();
+    LastRasterObjects().decalImages = decals.ImageCount();
     // The scene's lamps (E71, graphics-quality.md M4), gathered and sorted
     // into the view's clusters before this program was chosen: where the GL
     // has compute, the clusters' buffers; elsewhere the eight nearest the
@@ -10093,6 +10217,8 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         GLuint texture;
         EntityMaterial material;
         const GroundLayer* layer;
+        // Which surface of the decals' it is (SceneDecals.h).
+        int decalSurface;
     };
     std::vector<OpaqueDraw> opaqueDraws;
     // A traced frame has every MeshRenderer in its picture already, the
@@ -10195,6 +10321,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
             draw.texture = texture;
             draw.material = material;
             draw.layer = (groundLayer != nullptr) ? groundLayer->layer.get() : nullptr;
+            draw.decalSurface = decals.HasObjectSurfaces() ? decals.SurfaceOf(entity) : SceneDecals::NoSurface;
             opaqueDraws.push_back(draw);
         }
 
@@ -10261,7 +10388,15 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                 passesEqual = draw.hasDepth;
             }
             bool isOnGroundLayer = draw.layer != nullptr && UseGroundLayer(*draw.layer, untextured);
+            if (draw.decalSurface != SceneDecals::NoSurface)
+            {
+                decals.UseSurface(draw.decalSurface);
+            }
             drawMesh(draw.mesh, draw.generated, draw.model, draw.color, draw.texture, draw.material);
+            if (draw.decalSurface != SceneDecals::NoSurface)
+            {
+                decals.UseSurface(SceneDecals::NoSurface);
+            }
             if (isOnGroundLayer)
             {
                 glUniform1i(groundLayerLocations.hasLayer, 0);
@@ -10411,6 +10546,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
             heightfieldLocations.Use(ground.placed->heightfield->Spec(), heightfieldEye, ground.placed->detailChunks != 0,
                                      RasterDebug().heightfieldCubic, RasterDebug().heightfieldPixelNormals,
                                      !RasterDebug().heightfieldSmoothNormals, ground.placed->fine);
+            decals.UseSurface(SceneDecals::GroundSurface);
             // By its own program once that is in (GroundProgram.h), given
             // what the object program was just given.
             const HeightfieldGlsl::Locations* ownLocations =
@@ -10425,6 +10561,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                 glUseProgram(shaderProgram);
             }
             counts.groundPrograms = groundProgram.VariantCount();
+            decals.UseSurface(SceneDecals::NoSurface);
             heightfieldLocations.Stop();
             if (isOnGroundLayer)
             {
@@ -10984,7 +11121,9 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         air.scattering = frameHazeAndClouds.hazeAmount / std::max(frameHazeAndClouds.hazeDistance, 1.0f);
         air.exposure = light.exposure;
         air.hasLampGlow = debug.lampGlow && !frameLamps.empty();
-        air.hasSunShafts = debug.sunShafts && debug.sunShadows && light.sunDirection.y > 0.0f;
+        // Not where the scene has shafts of its own (below).
+        air.hasSunShafts =
+            debug.sunShafts && debug.sunShadows && light.sunDirection.y > 0.0f && !environment.hasSunShafts;
         air.towardSun = glm::normalize(light.sunDirection);
         air.sunLight = (1.0f - LightingConstants::DefaultAmbient) * light.sunIntensity * light.sunColor;
         air.shadowUnit = kShadowTextureUnit;
@@ -10994,6 +11133,29 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
             RenderTiming::Pass airPass("air light");
             DrawAirLight(targetWidth, targetHeight, projection, viewMatrix, cameraEye, air);
         }
+    }
+    // The sun's shafts (Sands), in the Game view: the air warmed on the sun's
+    // side, with the shade of what stands in it.
+    glm::vec3 encodedShafts(1.0f);
+    if (!isTraced && view == GameView::Game && lightTarget.IsOn() && environment.hasSunShafts && debug.sunShafts &&
+        debug.sunShadows && frameQuality.softShadows && light.sunDirection.y > 0.0f &&
+        std::isfinite(environment.sunShaftsAmount) && environment.sunShaftsAmount > 0.0f &&
+        std::isfinite(environment.sunShaftsStart) && std::isfinite(environment.sunShaftsDistance) &&
+        ParseHexColor(environment.sunShaftsColorHex, encodedShafts))
+    {
+        SunShafts shafts;
+        shafts.amount = std::min(environment.sunShaftsAmount, 8.0f);
+        // What a face of the tint's colour turned to the sun gives back.
+        shafts.light = DecodeSrgb(encodedShafts) * LightingConstants::SunStrength * light.sunIntensity *
+                       light.sunColor * light.exposure;
+        shafts.start = std::clamp(environment.sunShaftsStart, 0.0f, 1000.0f);
+        // No shorter than the metres it comes in over, or it would count for
+        // less than nothing.
+        shafts.distance = std::clamp(environment.sunShaftsDistance, 15.0f, 1000.0f);
+        shafts.towardSun = glm::normalize(light.sunDirection);
+        shafts.shadowUnit = kShadowTextureUnit;
+        RenderTiming::Pass shaftsPass("sun shafts");
+        DrawSunShafts(targetWidth, targetHeight, projection, viewMatrix, cameraEye, shafts);
     }
 
     // A pass over the finished Game view (sands-engine.md E38): the camera's
@@ -11066,6 +11228,8 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                 post.groundRange = spec.range;
             }
         }
+        // The game's waves of colour are the world's, in either view.
+        post.colorWaves = &scene.ColorWaves();
         // The camera's bloom, the shimmer, the grain and the ink are the
         // Game view's; the curve itself is every view's.
         if (view != GameView::Game)
@@ -12722,7 +12886,8 @@ void SceneRenderer::PlaceObjects(const glm::vec3& cameraEye, float& lowest, floa
 
         // One of a group drawn together, once the group is known to be more
         // than one. A ground layer is laid on its own mesh's faces alone.
-        if (group.canInstance && !registry.all_of<GroundLayerComponent>(entity))
+        if (group.canInstance && !registry.all_of<GroundLayerComponent>(entity) &&
+            (!decals.HasObjectSurfaces() || decals.SurfaceOf(entity) == SceneDecals::NoSurface))
         {
             if (lastColorHex == nullptr || *lastColorHex != render.colorHex)
             {
@@ -14071,6 +14236,8 @@ bool SceneRenderer::UseGroundLayer(const GroundLayer& layer, const UntexturedLig
     glUniform4f(groundLayerLocations.floorLeft, spec.floorLeftInJoints, spec.floorLeftLevel, spec.floorLeftMetres,
                 spec.floorLeftDust);
     // The floor's polish, whole or none with the player's ground detail.
+    // set_raster_debug's floorHeldToPixel.
+    glUniform1i(groundLayerLocations.floorHeldToPixel, RasterDebug().floorHeldToPixel ? 1 : 0);
     glUniform4f(groundLayerLocations.floorPolish, detail * spec.floorPolish, spec.floorPolishRoughness,
                 spec.floorPolishVariety, isFloorMirrorDrawn ? spec.floorMirror : 0.0f);
     glUniform1f(groundLayerLocations.floorSkyTint, spec.floorSkyTint);
@@ -15916,6 +16083,7 @@ SceneRenderer::~SceneRenderer()
     glyphAtlases.clear();
     meshLibrary.Shutdown();
     groundProgram.Release();
+    decals.Release();
     if (shaderProgram)
     {
         GLProgram::ReleaseProgram(shaderProgram);
@@ -16236,6 +16404,10 @@ SceneRenderer::HazeAndCloudLocations SceneRenderer::FindHazeAndClouds(GLuint pro
     locations.airStart = glGetUniformLocation(program, "u_airStart");
     locations.airAmount = glGetUniformLocation(program, "u_airAmount");
     locations.airFar = glGetUniformLocation(program, "u_airFar");
+    locations.hasMist = glGetUniformLocation(program, "u_hasMist");
+    locations.mistLight = glGetUniformLocation(program, "u_mistLight");
+    locations.mistShape = glGetUniformLocation(program, "u_mistShape");
+    locations.mistLook = glGetUniformLocation(program, "u_mistLook");
     return locations;
 }
 
@@ -16332,6 +16504,13 @@ void SceneRenderer::ResolveHazeAndClouds(const EnvironmentSpec& environment, con
                                        WrappedRepeats(offsetZ, volume.shapeMetres));
         volume.detailOffset = glm::vec2(WrappedRepeats(offsetX, volume.detailMetres),
                                         WrappedRepeats(offsetZ, volume.detailMetres));
+        // Plump heaps, in a square of their own along the world's X and Z,
+        // moved the wind's way with the rest.
+        volume.heaps = std::clamp(finiteOr(environment.cloudHeaps, 0.0f), 0.0f, 1.0f);
+        volume.heapCover = std::clamp(finiteOr(environment.cloudHeapCover, 0.25f), 0.0f, 1.0f);
+        volume.heapMetres = std::clamp(finiteOr(environment.cloudHeapSize, 32000.0f), 1000.0f, 1.0e6f);
+        volume.heapOffset =
+            glm::vec2(WrappedRepeats(offsetX, volume.heapMetres), WrappedRepeats(offsetZ, volume.heapMetres));
         glm::vec3 groundAlbedo(kCloudGroundAlbedo);
         glm::vec3 encodedGround(1.0f);
         if (!environment.bounceColorHex.empty() && ParseHexColor(environment.bounceColorHex, encodedGround))
@@ -16471,6 +16650,10 @@ void SceneRenderer::UseHazeAndClouds(const HazeAndCloudLocations& locations, int
     glUniform1f(locations.airStart, resolved.airStart);
     glUniform1f(locations.airAmount, resolved.airAmount);
     glUniform1f(locations.airFar, resolved.airFar);
+    glUniform1i(locations.hasMist, resolved.hasMist ? 1 : 0);
+    glUniform3fv(locations.mistLight, 1, glm::value_ptr(resolved.mistLight));
+    glUniform4fv(locations.mistShape, 1, glm::value_ptr(resolved.mistShape));
+    glUniform2fv(locations.mistLook, 1, glm::value_ptr(resolved.mistLook));
     // Clouds as a volume (E51): its image on the pattern's unit in the
     // pattern's place, the sky program's its picture (2 where it has none
     // this frame, which draws none), the others' its shadow map.
@@ -16542,9 +16725,9 @@ void SceneRenderer::ResolveSkyPaint(const EnvironmentSpec& environment, const gl
     frameSkyPaint.middle = DecodeSrgb(encodedMiddle) * level * brightness;
     frameSkyPaint.horizon = DecodeSrgb(encodedHorizon) * level * brightness;
     frameSkyPaint.middleSine = std::sin(glm::radians(std::clamp(environment.skyPaintMiddleDegrees, 0.5f, 89.5f)));
-    // The sun's own light round it: at the sun, `glow` of what a white face
-    // turned to it gives back.
-    frameSkyPaint.glow = std::clamp(environment.skyPaintGlow, 0.0f, 1.0f) * sunLight;
+    // The sun's own light round it: at the sun, `glow` times what a white
+    // face turned to it gives back.
+    frameSkyPaint.glow = std::clamp(environment.skyPaintGlow, 0.0f, 4.0f) * sunLight;
     frameSkyPaint.glowRadians = glm::radians(std::clamp(environment.skyPaintGlowDegrees, 0.5f, 90.0f));
 }
 
@@ -16583,6 +16766,38 @@ void SceneRenderer::ResolveAir(const EnvironmentSpec& environment, const glm::ve
     resolved.airAmount = std::clamp(environment.airAmount, 0.0f, 1.0f);
 }
 
+void SceneRenderer::ResolveMist(const EnvironmentSpec& environment, const glm::vec3& sunDirection,
+                                const glm::vec3& sunLight, const glm::vec3& fillLight, bool isGameView)
+{
+    HazeAndClouds& resolved = frameHazeAndClouds;
+    resolved.hasMist = false;
+    glm::vec3 encodedColor(1.0f);
+    if (!environment.hasMist || !isGameView || !RasterDebug().mist || !std::isfinite(environment.mistDensity) ||
+        !std::isfinite(environment.mistHeightMetres) || !std::isfinite(environment.mistStart) ||
+        !std::isfinite(environment.mistEnd) || !std::isfinite(environment.mistAmount) ||
+        !std::isfinite(environment.mistWisps) || environment.mistDensity <= 0.0f ||
+        environment.mistAmount <= 0.0f || !ParseHexColor(environment.mistColorHex, encodedColor))
+    {
+        return;
+    }
+    resolved.hasMist = true;
+    // Its colour's hue, as bright as the air's light and with none of the
+    // air's own hue: the blue of a sky at dawn would turn a warm mist grey.
+    // A deep colour is as bright as a pale one, or a warm mist would be a
+    // brown one.
+    const glm::vec3 luminance(0.2126f, 0.7152f, 0.0722f);
+    const glm::vec3 color = DecodeSrgb(encodedColor);
+    const glm::vec3 levelLight = sunLight * std::max(sunDirection.y, 0.0f) + fillLight;
+    const float brightness = glm::dot(resolved.hasAir ? resolved.airHorizon : levelLight, luminance);
+    resolved.mistLight = color * (brightness / std::max(glm::dot(color, luminance), 1e-3f));
+    const float end = std::max(environment.mistEnd, 1.0f);
+    resolved.mistShape = glm::vec4(std::clamp(environment.mistDensity, 0.0f, 1.0f),
+                                   1.0f / std::clamp(environment.mistHeightMetres, 0.1f, 1000.0f),
+                                   std::max(environment.mistStart, 0.0f), end);
+    resolved.mistLook = glm::vec2(std::clamp(environment.mistAmount, 0.0f, 1.0f),
+                                  std::clamp(environment.mistWisps, 0.0f, 1.0f));
+}
+
 void SceneRenderer::UseAirIn(GLuint program) const
 {
     const HazeAndClouds& resolved = frameHazeAndClouds;
@@ -16595,6 +16810,11 @@ void SceneRenderer::UseAirIn(GLuint program) const
     glUniform1f(glGetUniformLocation(program, "u_airFalloff"), resolved.airFalloff);
     glUniform1f(glGetUniformLocation(program, "u_airStart"), resolved.airStart);
     glUniform1f(glGetUniformLocation(program, "u_airAmount"), resolved.airAmount);
+    // The mist, which the sea draws and the world's cube does not.
+    glUniform1i(glGetUniformLocation(program, "u_hasMist"), resolved.hasMist ? 1 : 0);
+    glUniform3fv(glGetUniformLocation(program, "u_mistLight"), 1, glm::value_ptr(resolved.mistLight));
+    glUniform4fv(glGetUniformLocation(program, "u_mistShape"), 1, glm::value_ptr(resolved.mistShape));
+    glUniform2fv(glGetUniformLocation(program, "u_mistLook"), 1, glm::value_ptr(resolved.mistLook));
     // The world's cube is drawn out to its own far, which the air need not
     // reach: none there.
     glUniform1f(glGetUniformLocation(program, "u_airFar"), 0.0f);

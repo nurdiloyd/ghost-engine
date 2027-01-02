@@ -1538,6 +1538,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
                                            {"sendMicroseconds", objects.heightfieldFineSendMicroseconds},
                                            {"present", objects.heightfieldFinePresent},
                                            {"reachMetres", objects.heightfieldFineReachMetres}}}};
+        game["render"]["decals"] = {{"shown", objects.decals}, {"images", objects.decalImages}};
         // The heightfields the last frame drew and how many of them by a
         // program of their own (GroundProgram.h), the variants of it linked,
         // and whether one is being compiled now.
@@ -1641,7 +1642,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
         "sun as a disk, percentage-closer soft shadows; off, the point sun's nine-tap filter), `shadowMapSize` (the "
         "texels across each of the sun's shadow maps, 1024 to 8192; 0, the engine's own, 4096), "
         "`aerialPerspective` (the air between the camera and what it sees), `haze` and `clouds` (a scene's haze over "
-        "distance and its clouds, in the sky and their shadows), `skyPaint` and `distanceTint` (a scene's painted "
+        "distance and its clouds, in the sky and their shadows), `decals` (the pictures painted on surfaces), `skyPaint` and `distanceTint` (a scene's painted "
         "sky and its tint over distance; off, the atmosphere's sky and the far world in its own colours), `air` "
         "(a scene's one air between the eye and what it sees, Sands E89; off, its haze and tint as before), `stars` "
         "(a sky's stars; off, none), `bloom`, `heatShimmer` and `mirage` (the camera's bloom in a raster frame, the "
@@ -1664,7 +1665,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
         "hidden parts are not lit either, 0 to 4096; 0, none), `reversedDepth` (the picture's depth "
         "near at 1 and far at 0, finer far away; off, the GL's own), `uiAtWindowPixels` (a game's UI drawn at "
         "the window's own pixels when the picture is shown larger than it is drawn; off, made larger with it), `glassShine` (the bands of shine painted on glass, times this: 0 none, 1 as its files say), `cubeFill` (the fill taken from the world cube, the light from every way a face "
-        "looks; off, the scene's own fill), `lampGlow` and `sunShafts` (the haze's light: each lamp's glow along the view, and the sun's thrown forward "
+        "looks; off, the scene's own fill), `lampGlow` and `sunShafts` (the scene's own sun shafts, and the haze's light: each lamp's glow along the view, and the sun's thrown forward "
         "where its cascades say it reaches; off, none), `worldCube` (the ground, the objects and the sea round the camera drawn into that cube, a face a frame, so a "
         "reflection shows the world, under the horizon too; off, the sky alone), `skyCube` (a "
         "metal and a sky reflection reflect a physical sky as it stands all round; off, the fill's one colour), "
@@ -1690,7 +1691,8 @@ void RegisterGameHostCommands(GameHost& gameHost)
         "or `heightfieldPixelNormals` (lit per pixel from the rises baked beside its detail; off, from its normal at "
         "the vertices) or `heightfieldSmoothNormals` (lit where it has no detail from a cubic spline through its "
         "samples in twos, a slope with no step of the samples' lattice in it; off, from the samples half a sample "
-        "either way, a brink's light a line that steps with the lattice), or `groundMarks` (a ground layer's marks; off, unmarked), or `groundLines` (a ground layer's lines and its outline; off, "
+        "either way, a brink's light a line that steps with the lattice), or `floorHeldToPixel` (a ground layer's floor's relief and polish held to what a pixel can draw of a joint; off, each "
+        "cut at a pixel's one reading, which flickers as the view moves), or `groundMarks` (a ground layer's marks; off, unmarked), or `groundLines` (a ground layer's lines and its outline; off, "
         "none), or `groundContours` (a ground layer's contour lines; off, none), or `groundProgram` (a heightfield "
         "drawn by a program of its own with what its scene leaves out compiled out; off, by the object program, the "
         "same picture), or `ambientOcclusion` (the "
@@ -1719,9 +1721,11 @@ void RegisterGameHostCommands(GameHost& gameHost)
           {"aerialPerspective", {{"type", "boolean"}}},
           {"haze", {{"type", "boolean"}}},
           {"clouds", {{"type", "boolean"}}},
+          {"decals", {{"type", "boolean"}}},
           {"skyPaint", {{"type", "boolean"}}},
           {"distanceTint", {{"type", "boolean"}}},
           {"air", {{"type", "boolean"}}},
+          {"mist", {{"type", "boolean"}}},
           {"stars", {{"type", "boolean"}}},
           {"bloom", {{"type", "boolean"}}},
           {"heatShimmer", {{"type", "boolean"}}},
@@ -1778,6 +1782,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
           {"heightfieldFineMarch", {{"type", "boolean"}}},
           {"heightfieldPixelNormals", {{"type", "boolean"}}},
           {"heightfieldSmoothNormals", {{"type", "boolean"}}},
+          {"floorHeldToPixel", {{"type", "boolean"}}},
           {"wireframe", {{"type", "boolean"}}},
           {"groundMarks", {{"type", "boolean"}}},
           {"groundLines", {{"type", "boolean"}}},
@@ -1801,9 +1806,11 @@ void RegisterGameHostCommands(GameHost& gameHost)
         debug.aerialPerspective = args.value("aerialPerspective", debug.aerialPerspective);
         debug.haze = args.value("haze", debug.haze);
         debug.clouds = args.value("clouds", debug.clouds);
+        debug.decals = args.value("decals", debug.decals);
         debug.skyPaint = args.value("skyPaint", debug.skyPaint);
         debug.distanceTint = args.value("distanceTint", debug.distanceTint);
         debug.air = args.value("air", debug.air);
+        debug.mist = args.value("mist", debug.mist);
         debug.stars = args.value("stars", debug.stars);
         debug.bloom = args.value("bloom", debug.bloom);
         debug.heatShimmer = args.value("heatShimmer", debug.heatShimmer);
@@ -1862,6 +1869,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
         debug.heightfieldFineMarch = args.value("heightfieldFineMarch", debug.heightfieldFineMarch);
         debug.heightfieldPixelNormals = args.value("heightfieldPixelNormals", debug.heightfieldPixelNormals);
         debug.heightfieldSmoothNormals = args.value("heightfieldSmoothNormals", debug.heightfieldSmoothNormals);
+        debug.floorHeldToPixel = args.value("floorHeldToPixel", debug.floorHeldToPixel);
         debug.wireframe = args.value("wireframe", debug.wireframe);
         debug.groundMarks = args.value("groundMarks", debug.groundMarks);
         debug.groundLines = args.value("groundLines", debug.groundLines);
@@ -1898,9 +1906,11 @@ void RegisterGameHostCommands(GameHost& gameHost)
                                                         {"aerialPerspective", debug.aerialPerspective},
                                                         {"haze", debug.haze},
                                                         {"clouds", debug.clouds},
+                                                        {"decals", debug.decals},
                                                         {"skyPaint", debug.skyPaint},
                                                         {"distanceTint", debug.distanceTint},
                                                         {"air", debug.air},
+                                                        {"mist", debug.mist},
                                                         {"stars", debug.stars},
                                                         {"bloom", debug.bloom},
                                                         {"heatShimmer", debug.heatShimmer},
@@ -1954,6 +1964,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
                                                         {"heightfieldFineMarch", debug.heightfieldFineMarch},
                                                         {"heightfieldPixelNormals", debug.heightfieldPixelNormals},
                                                         {"heightfieldSmoothNormals", debug.heightfieldSmoothNormals},
+                                                        {"floorHeldToPixel", debug.floorHeldToPixel},
                                                         {"wireframe", debug.wireframe},
                                                         {"groundMarks", debug.groundMarks},
                                                         {"groundLines", debug.groundLines},

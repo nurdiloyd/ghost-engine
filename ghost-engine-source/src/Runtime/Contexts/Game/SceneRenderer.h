@@ -13,6 +13,7 @@
 #include "Contexts/Game/LightTarget.h"
 #include "Contexts/Game/MeshLibrary.h"
 #include "Contexts/Game/PathTracer.h"
+#include "Contexts/Game/SceneDecals.h"
 #include "Contexts/Game/SceneViewMatrices.h"
 #include "Contexts/Game/SkinningPass.h"
 #include "Contexts/Game/SunShadowMap.h"
@@ -35,6 +36,7 @@ struct TransformComponent;
 struct MeshRendererComponent;
 
 class SceneService;
+struct ColorWave;
 class GroundLayer;
 struct GeneratedMeshComponent;
 struct GroundLayerRectangle;
@@ -654,6 +656,7 @@ private:
         GLint floorLeftColor = -1;
         GLint floorLeft = -1;
         GLint floorPolish = -1;
+        GLint floorHeldToPixel = -1;
         GLint floorSkyTint = -1;
         // Dry to the eye (E54), and flowing (E56).
         GLint speckle = -1;
@@ -913,6 +916,8 @@ private:
     HeightfieldGlsl::Locations heightfieldLocations;
     // The ground's own variant of the object program.
     GroundProgram groundProgram;
+    // The pictures painted on surfaces.
+    SceneDecals decals;
     // The fine window's uploads (E58): a rectangle's texels as baked, kept,
     // so a frame's uploads allocate nothing; a square of none; the tiles
     // chosen this frame, a byte a tile of the square of tiles in reach, for
@@ -1463,6 +1468,14 @@ private:
         float airStart = 0.0f;
         float airAmount = 0.0f;
         float airFar = 0.0f;
+        // A thin mist lying low (Sands, 2027-01-02), in the Game view where
+        // the scene names one: its light, then its density a metre at y = 0,
+        // its falloff a metre of height, where it starts and where it has
+        // faded out, and the most it takes and its wisps.
+        bool hasMist = false;
+        glm::vec3 mistLight = glm::vec3(0.0f);
+        glm::vec4 mistShape = glm::vec4(0.0f);
+        glm::vec2 mistLook = glm::vec2(0.0f);
     };
     struct HazeAndCloudLocations
     {
@@ -1510,6 +1523,10 @@ private:
         GLint airStart = -1;
         GLint airAmount = -1;
         GLint airFar = -1;
+        GLint hasMist = -1;
+        GLint mistLight = -1;
+        GLint mistShape = -1;
+        GLint mistLook = -1;
     };
     static HazeAndCloudLocations FindHazeAndClouds(GLuint program);
     // This frame's haze and clouds, into frameHazeAndClouds: the sun's light
@@ -1573,6 +1590,10 @@ private:
     // while it is on.
     void ResolveAir(const EnvironmentSpec& environment, const glm::vec3& sunDirection, const glm::vec3& sunLight,
                     const glm::vec3& fillLight, bool isGameView);
+    // The scene's low mist (Sands, 2027-01-02), after its air, whose
+    // brightness it takes.
+    void ResolveMist(const EnvironmentSpec& environment, const glm::vec3& sunDirection, const glm::vec3& sunLight,
+                     const glm::vec3& fillLight, bool isGameView);
     // Its uniforms in a program that declares AirGlsl's, found by name.
     void UseAirIn(GLuint program) const;
     // AirGlsl: the uniforms and the sums, spliced after a program's own.
@@ -1797,6 +1818,9 @@ private:
         glm::vec2 groundSize = glm::vec2(1.0f);
         float groundLowest = 0.0f;
         float groundRange = 0.0f;
+        // The waves of colour over the world (SceneService::SetColorWaves),
+        // none at null.
+        const std::vector<ColorWave>* colorWaves = nullptr;
     };
     // The frames the post pass has drawn a grain for, its seed (E66a).
     unsigned int postGrainFrames = 0;
@@ -1950,6 +1974,35 @@ private:
     };
     void DrawAirLight(int targetWidth, int targetHeight, const glm::mat4& projection, const glm::mat4& view,
                       const glm::vec3& cameraEye, const AirLight& air);
+    // The sun's shafts (EnvironmentSpec::hasSunShafts), in
+    // SceneRendererSunShafts.cpp, laid over the light before the post pass:
+    // how strong, the light the fullest air gives as the picture is exposed,
+    // the metres before the eye without any and those it thins out over, the
+    // sun's way, and the unit its cascades are read on. In half the picture's
+    // size, the share of each ray's air that is lit, as walked and as
+    // gathered.
+    struct SunShafts
+    {
+        float amount = 1.0f;
+        glm::vec3 light = glm::vec3(0.0f);
+        float start = 4.0f;
+        float distance = 50.0f;
+        glm::vec3 towardSun = glm::vec3(0.0f, 1.0f, 0.0f);
+        int shadowUnit = 1;
+    };
+    void DrawSunShafts(int targetWidth, int targetHeight, const glm::mat4& projection, const glm::mat4& view,
+                       const glm::vec3& cameraEye, const SunShafts& shafts);
+    bool EnsureSunShafts(int targetWidth, int targetHeight);
+    void ReleaseSunShaftTargets();
+    void ReleaseSunShafts();
+    GLuint sunShaftWalkProgram = 0;
+    GLuint sunShaftGatherProgram = 0;
+    GLuint sunShaftLayProgram = 0;
+    bool hasSunShaftProgramsFailed = false;
+    GLuint sunShaftTextures[2] = {};
+    GLuint sunShaftFramebuffers[2] = {};
+    int sunShaftWidth = 0;
+    int sunShaftHeight = 0;
     // The lines round objects (OutlineComponent), in
     // SceneRendererOutlines.cpp, over the finished picture or into the world:
     // each object as the frame drew it, its box in its own space, and its

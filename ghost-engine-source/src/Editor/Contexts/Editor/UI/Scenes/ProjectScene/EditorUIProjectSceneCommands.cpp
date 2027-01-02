@@ -2752,6 +2752,49 @@ void EditorUIProjectScene::RegisterCommands()
         reply.Succeed("The air is set.", readNamedFields(named));
     });
 
+    CommandSpec setMist;
+    setMist.name = "set_mist";
+    setMist.description =
+        "Set a thin mist lying low in the scene, and save it, drawn raster in the Game view: `density` (0 to 1) "
+        "thick a metre at y = 0 and thinning to 37 % every `heightMetres` (0.1 to 1000) above it, so a hollow "
+        "holds it and a crest stands clear; none nearer than `start` metres and none past `end`, where it has "
+        "faded out. `amount` (0 to 1) is the most of the way it takes anything, `color` (\"#RRGGBB\") the hue "
+        "of its one flat light, as bright as the air's, and `wisps` (0 to 1) how far long soft streaks thin and "
+        "thicken it. Any of them names it, `enabled` false takes it away. During a run it is the run's world "
+        "only. Answers with them as they now are.";
+    setMist.category = "authoring";
+    setMist.inputSchema = {
+        {"type", "object"},
+        {"properties",
+         {{"enabled", Property("boolean", "Draw the scene's low mist.")},
+          {"density", Property("number", "How thick at y = 0, a metre, 0 to 1.")},
+          {"heightMetres", Property("number", "How high it thins to 37 %, in metres, 0.1 to 1000.")},
+          {"start", Property("number", "Where it starts, in metres from the camera, 0 to 100000.")},
+          {"end", Property("number", "Where it has faded out, in metres from the camera, 1 to 100000.")},
+          {"amount", Property("number", "The most of the way it takes anything, 0 to 1.")},
+          {"color", Property("string", "Its colour, \"#RRGGBB\".")},
+          {"wisps", Property("number", "How far its streaks thin and thicken it, 0 to 1.")}}}};
+    add(setMist, [setNamedFields, readNamedFields](const nlohmann::json& args, CommandReply reply)
+    {
+        const std::vector<NamedField> named = {{"enabled", "mist", ComponentField::Kind::Toggle},
+                                               {"density", "mistDensity", ComponentField::Kind::Number},
+                                               {"heightMetres", "mistHeightMetres", ComponentField::Kind::Number},
+                                               {"start", "mistStart", ComponentField::Kind::Number},
+                                               {"end", "mistEnd", ComponentField::Kind::Number},
+                                               {"amount", "mistAmount", ComponentField::Kind::Number},
+                                               {"color", "mistColor", ComponentField::Kind::Color},
+                                               {"wisps", "mistWisps", ComponentField::Kind::Number}};
+        std::vector<ComponentField> fields;
+        if (!setNamedFields(args, named, fields))
+        {
+            reply.Fail("The mist kept what it had: a density, an amount or wisps out of 0 to 1, a height out of 0.1 "
+                       "to 1000 m, a start out of 0 to 100000 m, an end out of 1 to 100000 m, a colour not "
+                       "\"#RRGGBB\", or a game with no light to set.");
+            return;
+        }
+        reply.Succeed("The mist is set.", readNamedFields(named));
+    });
+
     CommandSpec setClouds;
     setClouds.name = "set_clouds";
     setClouds.description =
@@ -2820,7 +2863,11 @@ void EditorUIProjectScene::RegisterCommands()
           {"strokeStretch", Property("number", "How many times longer along the clouds the noise that wears their "
                                                "edges is drawn, 1 to 8: edges as a brush's strokes.")},
           {"paintCrisp", Property("number", "How far a volume's outline is an edge and not a mist, 0 to 1 (Sands "
-                                            "E70).")}}}};
+                                            "E70).")},
+          {"heaps", Property("number", "How much of a volume's clouds are plump heaps, 0 to 1.")},
+          {"heapCover", Property("number", "The share of the heaps that stand, 0 to 1.")},
+          {"heapSize", Property("number", "The metres the heaps' square of eight by eight repeats every, 1000 to "
+                                          "1000000.")}}}};
     add(setClouds, [setNamedFields, readNamedFields](const nlohmann::json& args, CommandReply reply)
     {
         const std::vector<NamedField> named = {{"enabled", "clouds", ComponentField::Kind::Toggle},
@@ -2855,7 +2902,10 @@ void EditorUIProjectScene::RegisterCommands()
                                                {"paintEdge", "cloudPaintEdge", ComponentField::Kind::Number},
                                                {"paintSoftness", "cloudPaintSoftness", ComponentField::Kind::Number},
                                                {"strokeStretch", "cloudStrokeStretch", ComponentField::Kind::Number},
-                                               {"paintCrisp", "cloudPaintCrisp", ComponentField::Kind::Number}};
+                                               {"paintCrisp", "cloudPaintCrisp", ComponentField::Kind::Number},
+                                               {"heaps", "cloudHeaps", ComponentField::Kind::Number},
+                                               {"heapCover", "cloudHeapCover", ComponentField::Kind::Number},
+                                               {"heapSize", "cloudHeapSize", ComponentField::Kind::Number}};
         std::vector<ComponentField> fields;
         if (!setNamedFields(args, named, fields))
         {
@@ -2878,7 +2928,7 @@ void EditorUIProjectScene::RegisterCommands()
         "gradient instead of the atmosphere's sky, `horizon`'s colour (\"#RRGGBB\") at the horizon and below, "
         "`middle`'s `middleDegrees` (0.5 to 89.5) above it and `zenith`'s straight up, eased between them, each "
         "lit as a level surface of that colour is, `brightness` (0 to 8, Sands E108) times over, so it follows the "
-        "sun's light through the day and under the moon; round the sun its own light, `glow` (0 to 1) of what a white face turned to it gives back at the "
+        "sun's light through the day and under the moon; round the sun its own light, `glow` (0 to 4) times what a white face turned to it gives back at the "
         "sun, a third of that `glowDegrees` (0.5 to 90) away; `amount` (0 to 1) of the way from the atmosphere's "
         "sky to the paint. The atmosphere still lights the scene. Any of them names it, `enabled` false takes it "
         "away. `grain` (Sands E66e, 0 to 0.2, its spread in the screen's range) and `grainPixels` (1 to 8, a "
@@ -2894,7 +2944,7 @@ void EditorUIProjectScene::RegisterCommands()
           {"middleDegrees", Property("number", "How high the middle colour is, 0.5 to 89.5 degrees.")},
           {"horizon", Property("string", "The colour at the horizon and below, \"#RRGGBB\".")},
           {"amount", Property("number", "How far from the atmosphere's sky to the paint, 0 to 1.")},
-          {"glow", Property("number", "The sun's own light round it, 0 to 1.")},
+          {"glow", Property("number", "The sun's own light round it, 0 to 4.")},
           {"glowDegrees", Property("number", "How far from the sun the glow falls to a third, 0.5 to 90.")},
           {"brightness", Property("number", "How many times a level surface of each colour's light the paint is, 0 to 8.")},
           {"grain", Property("number", "A grain over the sky and its clouds, 0 to 0.2.")},
@@ -3098,6 +3148,41 @@ void EditorUIProjectScene::RegisterCommands()
             return;
         }
         reply.Succeed("The heat's mirage is set.", readNamedFields(named));
+    });
+
+    CommandSpec setSunShafts;
+    setSunShafts.name = "set_sun_shafts";
+    setSunShafts.description =
+        "Set the sun's shafts, and save them (Sands), drawn raster in the Game view: the air between the camera and "
+        "what it sees warmed by the sun on the sun's side, with the shade of what stands, objects and dunes, left in "
+        "it. `amount` (0 to 8) is how strong, 1 a calm evening's, `color` tints the sun's own light, the air counts "
+        "from `start` metres before the eye and thins out over `distance` metres (15 to 1000). None with the "
+        "player's soft shadows off. Any of them names it, `enabled` false takes it away. During a run it is the "
+        "run's world only. Answers with them as they now are.";
+    setSunShafts.category = "authoring";
+    setSunShafts.inputSchema = {
+        {"type", "object"},
+        {"properties",
+         {{"enabled", Property("boolean", "Draw the sun's shafts.")},
+          {"amount", Property("number", "How strong they are, 0 to 8.")},
+          {"color", Property("string", "What tints the sun's light in them, #RRGGBB.")},
+          {"start", Property("number", "The metres before the eye without any, 0 to 1000.")},
+          {"distance", Property("number", "The metres the air thins out over, 15 to 1000.")}}}};
+    add(setSunShafts, [setNamedFields, readNamedFields](const nlohmann::json& args, CommandReply reply)
+    {
+        const std::vector<NamedField> named = {{"enabled", "sunShafts", ComponentField::Kind::Toggle},
+                                               {"amount", "sunShaftsAmount", ComponentField::Kind::Number},
+                                               {"color", "sunShaftsColor", ComponentField::Kind::Color},
+                                               {"start", "sunShaftsStart", ComponentField::Kind::Number},
+                                               {"distance", "sunShaftsDistance", ComponentField::Kind::Number}};
+        std::vector<ComponentField> fields;
+        if (!setNamedFields(args, named, fields))
+        {
+            reply.Fail("The shafts kept what they had: an amount out of 0 to 8, a start out of 0 to 1000 m, a "
+                       "distance out of 15 to 1000 m, a colour that is not #RRGGBB, or a game with no light to set.");
+            return;
+        }
+        reply.Succeed("The sun's shafts are set.", readNamedFields(named));
     });
 
     CommandSpec showSkyColorPicker;
