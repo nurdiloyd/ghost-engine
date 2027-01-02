@@ -404,6 +404,29 @@ namespace
                 ReadFloat(air, "sky", environment.airSky);
             }
         }
+        // A thin mist lying low (Sands, 2027-01-02).
+        if (environmentJson.contains("mist"))
+        {
+            const json& mist = environmentJson["mist"];
+            if (!mist.is_object())
+            {
+                outProblems.push_back("The environment's \"mist\" is " + mist.dump() +
+                                      "; it is {\"density\": 0.03, \"heightMetres\": 2.5, \"start\": 12, "
+                                      "\"end\": 600, \"amount\": 0.6, \"color\": \"#FFB592\", \"wisps\": 0.5} "
+                                      "(any of them left out keeps its default), and was read as none.");
+            }
+            else
+            {
+                environment.hasMist = true;
+                ReadFloat(mist, "density", environment.mistDensity);
+                ReadFloat(mist, "heightMetres", environment.mistHeightMetres);
+                ReadFloat(mist, "start", environment.mistStart);
+                ReadFloat(mist, "end", environment.mistEnd);
+                ReadFloat(mist, "amount", environment.mistAmount);
+                ReadString(mist, "color", environment.mistColorHex);
+                ReadFloat(mist, "wisps", environment.mistWisps);
+            }
+        }
         if (environmentJson.contains("clouds"))
         {
             const json& clouds = environmentJson["clouds"];
@@ -2983,6 +3006,16 @@ std::string SceneParser::SerializeSpec(const SceneSpec& spec)
                                   {"amount", environment.airAmount},
                                   {"color", environment.airColorHex},
                                   {"sky", environment.airSky}};
+    }
+    if (environment.hasMist)
+    {
+        environmentJson["mist"] = {{"density", environment.mistDensity},
+                                   {"heightMetres", environment.mistHeightMetres},
+                                   {"start", environment.mistStart},
+                                   {"end", environment.mistEnd},
+                                   {"amount", environment.mistAmount},
+                                   {"color", environment.mistColorHex},
+                                   {"wisps", environment.mistWisps}};
     }
     if (environment.hasClouds)
     {
