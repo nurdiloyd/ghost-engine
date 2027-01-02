@@ -458,6 +458,9 @@ public:
     // without that renderer, or a colour that is not "#RRGGBB".
     bool WriteSpriteRenderer(SceneObjectHandle handle, const SpriteRendererSpec& spriteRenderer);
     bool WriteTextRenderer(SceneObjectHandle handle, const TextRendererSpec& textRenderer);
+    // A Decal written whole, as it fades in or its picture changes; the same
+    // answers.
+    bool WriteDecal(SceneObjectHandle handle, const DecalSpec& decal);
 
     // A line of text measured as a TextRenderer in `font` lays it out
     // (game-ui.md D5): a .ttf or .otf of the project's, empty for the

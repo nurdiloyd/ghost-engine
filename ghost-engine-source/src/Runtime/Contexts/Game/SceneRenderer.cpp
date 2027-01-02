@@ -554,27 +554,57 @@ uniform float u_airFalloff;
 uniform float u_airStart;
 uniform float u_airAmount;
 uniform float u_airFar;
+// A thin mist lying low (Sands, 2027-01-02), off (0) unless the scene names
+// one: its light; its density a metre at y = 0, its falloff a metre of
+// height, where it starts and where it has faded out; the most of the way it
+// takes anything and its wisps.
+uniform int u_hasMist;
+uniform vec3 u_mistLight;
+uniform vec4 u_mistShape;
+uniform vec2 u_mistLook;
 
-// The air's optical depth between `eye` and `point`, past the start: its
-// density at the start's height times the mean of exp(-falloff * height)
-// along the straight line from there, which is exact for a line, its limit
-// for a level one.
-float AirDepth(vec3 eye, vec3 point)
+// The optical depth between `eye` and `point`, past `start`, of a layer
+// `density` thick a metre at y = 0 and thinning by exp(-falloff * height),
+// held level under `lowest`: its density at the start's height times the
+// mean of exp(-falloff * height) along the straight line from there, which
+// is exact for a line, its limit for a level one.
+float LayerDepth(vec3 eye, vec3 point, float density, float falloff, float start, float lowest)
 {
     vec3 toPoint = point - eye;
     float distance = length(toPoint);
-    float through = distance - u_airStart;
+    float through = distance - start;
     if (through <= 0.0)
     {
         return 0.0;
     }
-    vec3 from = eye + toPoint * (u_airStart / distance);
-    float fromHeight = max(from.y, -100.0);
-    float toHeight = max(point.y, -100.0);
-    float rise = u_airFalloff * (toHeight - fromHeight);
-    float atFrom = exp(-u_airFalloff * fromHeight);
+    vec3 from = eye + toPoint * (start / distance);
+    float fromHeight = max(from.y, lowest);
+    float toHeight = max(point.y, lowest);
+    float rise = falloff * (toHeight - fromHeight);
+    float atFrom = exp(-falloff * fromHeight);
     float mean = (abs(rise) > 1e-4) ? atFrom * (1.0 - exp(-rise)) / rise : atFrom * (1.0 - 0.5 * rise);
-    return u_airDensity * through * mean;
+    return density * through * mean;
+}
+
+// The air's between `eye` and `point`.
+float AirDepth(vec3 eye, vec3 point)
+{
+    return LayerDepth(eye, point, u_airDensity, u_airFalloff, u_airStart, -100.0);
+}
+
+// How much of the way to the mist's light what is at `point` is taken. Its
+// wisps are long soft streaks over the ground, three waves bent by one
+// another, which thin it and thicken it by as much.
+float MistTaken(vec3 eye, vec3 point)
+{
+    float depth = LayerDepth(eye, point, u_mistShape.x, u_mistShape.y, u_mistShape.z, 0.0);
+    float along = 0.38 * point.x + 0.92 * point.z;
+    float across = 0.38 * point.z - 0.92 * point.x;
+    float wisp = 0.5 * sin(0.071 * across + 1.9 * sin(0.013 * along + 0.7) + 0.6) +
+                 0.3 * sin(0.163 * across + 1.3 * sin(0.031 * along + 2.1)) +
+                 0.2 * sin(0.047 * along + 0.021 * across);
+    float kept = 1.0 - smoothstep(0.5 * u_mistShape.w, u_mistShape.w, length(point - eye));
+    return u_mistLook.x * kept * (1.0 - exp(-depth * exp(2.0 * u_mistLook.y * wisp)));
 }
 
 // How much of the way to the air's light what is at `point` is taken.
@@ -632,6 +662,12 @@ vec3 AirFromOklab(vec3 lab)
 vec3 ThroughAir(vec3 light, vec3 direction, float taken)
 {
     return AirFromOklab(mix(AirToOklab(light), AirToOklab(AirLight(direction)), taken));
+}
+
+// `light` seen through mist that takes `taken` of the way to its own.
+vec3 ThroughMist(vec3 light, float taken)
+{
+    return AirFromOklab(mix(AirToOklab(light), AirToOklab(u_mistLight), taken));
 }
 
 )GLSL";
@@ -5448,6 +5484,14 @@ void main()
     {
         surface = mix(surface, groundRoadSurface, groundRoad);
     }
+    // The pictures painted on this surface (SceneDecals.h), its own colour
+    // from here on; on the floor under a layer, none on what the layer left
+    // and less in the joints, and the layer goes over them next.
+    if (u_decals == 1 && u_decalSurface >= 0 && !isUnderLayer)
+    {
+        float taken = (1.0 - floorLeft) * mix(0.5, 1.0, smoothstep(0.1, 0.5, floorStoneHeight));
+        LayDecals(vWorldPosition, positionPerPixelX, positionPerPixelY, surfaceNormal, taken, surface, roughness);
+    }
     if (u_hasGroundLayer == 1)
     {
         surface = mix(surface * (1.0 - groundRoadShade), groundRoadSurface, groundRoad);
@@ -6011,6 +6055,14 @@ void main()
         hazed = u_hazeAmount * (1.0 - exp(-past / u_hazeDistance));
         seen = mix(seen, u_hazeRadiance, hazed);
     }
+    // The mist lying low, under the air, so far off it pales as the ground
+    // it lies on does.
+    float misted = 0.0;
+    if (u_hasMist == 1)
+    {
+        misted = MistTaken(u_cameraPosition, vWorldPosition);
+        seen = ThroughMist(seen, misted);
+    }
     // One air (E89), in place of the haze and the tint where the scene names
     // it: a far shade is filled by its light as a lit face is, so it pales
     // first, and what it covers is not the surface's, as the haze's.
@@ -6019,6 +6071,7 @@ void main()
         hazed = AirTaken(u_cameraPosition, vWorldPosition);
         seen = ThroughAir(seen, normalize(vWorldPosition - u_cameraPosition), hazed);
     }
+    hazed = 1.0 - (1.0 - hazed) * (1.0 - misted);
     vec3 radiance = seen * u_exposure;
     float written = alpha * faceAlpha;
     if (u_alphaIsFillShare == 1)
@@ -8430,7 +8483,7 @@ void SceneRenderer::EnsureResources()
                                        HeightfieldGlsl::Source() + kFragmentShaderBeforeSrgb + kAirGlsl + kCloudGlsl +
                                        ToneCurveGlsl::Srgb() + kFragmentShaderBeforeToneMap + ToneCurveGlsl::ToneMap() +
                                        AerialPerspectiveGlsl::Source() + kFragmentShaderLaidOn +
-                                       kFragmentShaderGroundLayer + kFragmentShaderGroundLines +
+                                       kFragmentShaderGroundLayer + SceneDecals::Source() + kFragmentShaderGroundLines +
                                        kFragmentShaderGroundOutline +
                                        kFragmentShaderGroundRoad + kFragmentShaderHeightfieldFine + kFragmentShaderGroundGlow +
                                        kFragmentShaderAfterToneMap;
@@ -9026,6 +9079,8 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                     light.ambient * style.fillStrength);
     ResolveAir(environment, light.sunDirection, LightingConstants::SunStrength * light.sunIntensity * light.sunColor,
                light.ambient * style.fillStrength, view == GameView::Game);
+    ResolveMist(environment, light.sunDirection, LightingConstants::SunStrength * light.sunIntensity * light.sunColor,
+                light.ambient * style.fillStrength, view == GameView::Game);
 
     float fov = glm::radians(World::CameraFovDegrees);
     float nearPlane = World::CameraNear;
@@ -9663,6 +9718,8 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         UpdateGroundLayers(cameraEye);
     }
     RenderTiming::EndPass();
+    // Before the objects are placed: one painted on is drawn alone.
+    decals.Update(scene, cameraEye, !isTraced && debug.decals && !debug.IsUntextured());
 
     if (!isTraced)
     {
@@ -9853,6 +9910,9 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
     glUniform1i(locCelBands, style.celBands);
     glUniform1f(locCelShine, style.celShine);
     glUniform1f(locCelNear, style.celNear);
+    decals.Use(shaderProgram);
+    LastRasterObjects().decals = decals.Count();
+    LastRasterObjects().decalImages = decals.ImageCount();
     // The scene's lamps (E71, graphics-quality.md M4), gathered and sorted
     // into the view's clusters before this program was chosen: where the GL
     // has compute, the clusters' buffers; elsewhere the eight nearest the
@@ -10043,6 +10103,8 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         GLuint texture;
         EntityMaterial material;
         const GroundLayer* layer;
+        // Which surface of the decals' it is (SceneDecals.h).
+        int decalSurface;
     };
     std::vector<OpaqueDraw> opaqueDraws;
     // A traced frame has every MeshRenderer in its picture already, the
@@ -10145,6 +10207,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
             draw.texture = texture;
             draw.material = material;
             draw.layer = (groundLayer != nullptr) ? groundLayer->layer.get() : nullptr;
+            draw.decalSurface = decals.HasObjectSurfaces() ? decals.SurfaceOf(entity) : SceneDecals::NoSurface;
             opaqueDraws.push_back(draw);
         }
 
@@ -10211,7 +10274,15 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                 passesEqual = draw.hasDepth;
             }
             bool isOnGroundLayer = draw.layer != nullptr && UseGroundLayer(*draw.layer, untextured);
+            if (draw.decalSurface != SceneDecals::NoSurface)
+            {
+                decals.UseSurface(draw.decalSurface);
+            }
             drawMesh(draw.mesh, draw.generated, draw.model, draw.color, draw.texture, draw.material);
+            if (draw.decalSurface != SceneDecals::NoSurface)
+            {
+                decals.UseSurface(SceneDecals::NoSurface);
+            }
             if (isOnGroundLayer)
             {
                 glUniform1i(groundLayerLocations.hasLayer, 0);
@@ -10361,6 +10432,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
             heightfieldLocations.Use(ground.placed->heightfield->Spec(), heightfieldEye, ground.placed->detailChunks != 0,
                                      RasterDebug().heightfieldCubic, RasterDebug().heightfieldPixelNormals,
                                      !RasterDebug().heightfieldSmoothNormals, ground.placed->fine);
+            decals.UseSurface(SceneDecals::GroundSurface);
             // By its own program once that is in (GroundProgram.h), given
             // what the object program was just given.
             const HeightfieldGlsl::Locations* ownLocations =
@@ -10375,6 +10447,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                 glUseProgram(shaderProgram);
             }
             counts.groundPrograms = groundProgram.VariantCount();
+            decals.UseSurface(SceneDecals::NoSurface);
             heightfieldLocations.Stop();
             if (isOnGroundLayer)
             {
@@ -12674,7 +12747,8 @@ void SceneRenderer::PlaceObjects(const glm::vec3& cameraEye, float& lowest, floa
 
         // One of a group drawn together, once the group is known to be more
         // than one. A ground layer is laid on its own mesh's faces alone.
-        if (group.canInstance && !registry.all_of<GroundLayerComponent>(entity))
+        if (group.canInstance && !registry.all_of<GroundLayerComponent>(entity) &&
+            (!decals.HasObjectSurfaces() || decals.SurfaceOf(entity) == SceneDecals::NoSurface))
         {
             if (lastColorHex == nullptr || *lastColorHex != render.colorHex)
             {
@@ -15868,6 +15942,7 @@ SceneRenderer::~SceneRenderer()
     glyphAtlases.clear();
     meshLibrary.Shutdown();
     groundProgram.Release();
+    decals.Release();
     if (shaderProgram)
     {
         GLProgram::ReleaseProgram(shaderProgram);
@@ -16188,6 +16263,10 @@ SceneRenderer::HazeAndCloudLocations SceneRenderer::FindHazeAndClouds(GLuint pro
     locations.airStart = glGetUniformLocation(program, "u_airStart");
     locations.airAmount = glGetUniformLocation(program, "u_airAmount");
     locations.airFar = glGetUniformLocation(program, "u_airFar");
+    locations.hasMist = glGetUniformLocation(program, "u_hasMist");
+    locations.mistLight = glGetUniformLocation(program, "u_mistLight");
+    locations.mistShape = glGetUniformLocation(program, "u_mistShape");
+    locations.mistLook = glGetUniformLocation(program, "u_mistLook");
     return locations;
 }
 
@@ -16423,6 +16502,10 @@ void SceneRenderer::UseHazeAndClouds(const HazeAndCloudLocations& locations, int
     glUniform1f(locations.airStart, resolved.airStart);
     glUniform1f(locations.airAmount, resolved.airAmount);
     glUniform1f(locations.airFar, resolved.airFar);
+    glUniform1i(locations.hasMist, resolved.hasMist ? 1 : 0);
+    glUniform3fv(locations.mistLight, 1, glm::value_ptr(resolved.mistLight));
+    glUniform4fv(locations.mistShape, 1, glm::value_ptr(resolved.mistShape));
+    glUniform2fv(locations.mistLook, 1, glm::value_ptr(resolved.mistLook));
     // Clouds as a volume (E51): its image on the pattern's unit in the
     // pattern's place, the sky program's its picture (2 where it has none
     // this frame, which draws none), the others' its shadow map.
@@ -16535,6 +16618,38 @@ void SceneRenderer::ResolveAir(const EnvironmentSpec& environment, const glm::ve
     resolved.airAmount = std::clamp(environment.airAmount, 0.0f, 1.0f);
 }
 
+void SceneRenderer::ResolveMist(const EnvironmentSpec& environment, const glm::vec3& sunDirection,
+                                const glm::vec3& sunLight, const glm::vec3& fillLight, bool isGameView)
+{
+    HazeAndClouds& resolved = frameHazeAndClouds;
+    resolved.hasMist = false;
+    glm::vec3 encodedColor(1.0f);
+    if (!environment.hasMist || !isGameView || !RasterDebug().mist || !std::isfinite(environment.mistDensity) ||
+        !std::isfinite(environment.mistHeightMetres) || !std::isfinite(environment.mistStart) ||
+        !std::isfinite(environment.mistEnd) || !std::isfinite(environment.mistAmount) ||
+        !std::isfinite(environment.mistWisps) || environment.mistDensity <= 0.0f ||
+        environment.mistAmount <= 0.0f || !ParseHexColor(environment.mistColorHex, encodedColor))
+    {
+        return;
+    }
+    resolved.hasMist = true;
+    // Its colour's hue, as bright as the air's light and with none of the
+    // air's own hue: the blue of a sky at dawn would turn a warm mist grey.
+    // A deep colour is as bright as a pale one, or a warm mist would be a
+    // brown one.
+    const glm::vec3 luminance(0.2126f, 0.7152f, 0.0722f);
+    const glm::vec3 color = DecodeSrgb(encodedColor);
+    const glm::vec3 levelLight = sunLight * std::max(sunDirection.y, 0.0f) + fillLight;
+    const float brightness = glm::dot(resolved.hasAir ? resolved.airHorizon : levelLight, luminance);
+    resolved.mistLight = color * (brightness / std::max(glm::dot(color, luminance), 1e-3f));
+    const float end = std::max(environment.mistEnd, 1.0f);
+    resolved.mistShape = glm::vec4(std::clamp(environment.mistDensity, 0.0f, 1.0f),
+                                   1.0f / std::clamp(environment.mistHeightMetres, 0.1f, 1000.0f),
+                                   std::max(environment.mistStart, 0.0f), end);
+    resolved.mistLook = glm::vec2(std::clamp(environment.mistAmount, 0.0f, 1.0f),
+                                  std::clamp(environment.mistWisps, 0.0f, 1.0f));
+}
+
 void SceneRenderer::UseAirIn(GLuint program) const
 {
     const HazeAndClouds& resolved = frameHazeAndClouds;
@@ -16547,6 +16662,11 @@ void SceneRenderer::UseAirIn(GLuint program) const
     glUniform1f(glGetUniformLocation(program, "u_airFalloff"), resolved.airFalloff);
     glUniform1f(glGetUniformLocation(program, "u_airStart"), resolved.airStart);
     glUniform1f(glGetUniformLocation(program, "u_airAmount"), resolved.airAmount);
+    // The mist, which the sea draws and the world's cube does not.
+    glUniform1i(glGetUniformLocation(program, "u_hasMist"), resolved.hasMist ? 1 : 0);
+    glUniform3fv(glGetUniformLocation(program, "u_mistLight"), 1, glm::value_ptr(resolved.mistLight));
+    glUniform4fv(glGetUniformLocation(program, "u_mistShape"), 1, glm::value_ptr(resolved.mistShape));
+    glUniform2fv(glGetUniformLocation(program, "u_mistLook"), 1, glm::value_ptr(resolved.mistLook));
     // The world's cube is drawn out to its own far, which the air need not
     // reach: none there.
     glUniform1f(glGetUniformLocation(program, "u_airFar"), 0.0f);

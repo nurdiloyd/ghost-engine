@@ -43,6 +43,7 @@ namespace
     const std::string kWheelType = "Wheel";
     const std::string kCameraType = "Camera";
     const std::string kLightType = "Light";
+    const std::string kDecalType = "Decal";
     const std::string kSpriteRendererType = "SpriteRenderer";
     const std::string kTextRendererType = "TextRenderer";
     const std::string kParticleSystemType = "ParticleSystem";
@@ -728,7 +729,7 @@ SceneFraming SceneGame::Framing() const
     glm::vec3 maximum(0.0f);
     for (entt::entity entity : named)
     {
-        if (!registry.any_of<MeshRendererComponent, SpriteRendererComponent, TextRendererComponent>(entity))
+        if (!registry.any_of<MeshRendererComponent, SpriteRendererComponent, TextRendererComponent, DecalComponent>(entity))
         {
             continue;
         }
@@ -1972,6 +1973,22 @@ bool SceneGame::ReadComponents(const std::string& name, std::vector<ObjectCompon
         outComponents.push_back(component);
     }
 
+    if (entity.decal.has_value())
+    {
+        const DecalSpec& decal = entity.decal.value();
+        ObjectComponent component;
+        component.type = kDecalType;
+        component.fields.push_back(TextField("image", decal.image));
+        component.fields.push_back(ColorField("color", decal.colorHex));
+        component.fields.push_back(NumberField("opacity", decal.opacity));
+        component.fields.push_back(NumberField("roughness", decal.roughness));
+        component.fields.push_back(NumberField("wear", decal.wear));
+        component.fields.push_back(NumberField("reach", decal.reach));
+        component.fields.push_back(TextField("surface", decal.surface));
+        component.fields.push_back(NumberField("order", static_cast<float>(decal.order)));
+        outComponents.push_back(component);
+    }
+
     // The name its code is registered under in the project, shown and not
     // edited: the code is a file of the project's, and the name is what finds
     // it. Then its fields, which are the scene's data and edited like any
@@ -2058,6 +2075,10 @@ std::vector<std::string> SceneGame::AddableComponents(const std::string& name) c
     if (!entity.light.has_value())
     {
         addable.push_back(kLightType);
+    }
+    if (!entity.decal.has_value())
+    {
+        addable.push_back(kDecalType);
     }
     return addable;
 }
@@ -2741,6 +2762,45 @@ bool SceneGame::WriteComponent(const std::string& name, const ObjectComponent& c
             }
         }
     }
+    else if (component.type == kDecalType && entity.decal.has_value())
+    {
+        DecalSpec& decal = entity.decal.value();
+        for (const ComponentField& field : component.fields)
+        {
+            if (field.name == "image")
+            {
+                decal.image = field.text;
+            }
+            else if (field.name == "color" && IsReadableColor(field.text) && !field.text.empty())
+            {
+                decal.colorHex = field.text;
+            }
+            else if (field.name == "opacity")
+            {
+                TakeNumber(field, 0.0f, 1.0f, decal.opacity);
+            }
+            else if (field.name == "roughness")
+            {
+                TakeNumber(field, 0.0f, 1.0f, decal.roughness);
+            }
+            else if (field.name == "wear")
+            {
+                TakeNumber(field, 0.0f, 1.0f, decal.wear);
+            }
+            else if (field.name == "reach")
+            {
+                TakeNumber(field, 0.001f, 100.0f, decal.reach);
+            }
+            else if (field.name == "surface")
+            {
+                decal.surface = field.text;
+            }
+            else if (field.name == "order")
+            {
+                TakeWholeNumber(field, decal.order);
+            }
+        }
+    }
     else if (component.type == kBehaviourType)
     {
         // Its name only to put a removed behaviour back: the code is the
@@ -2876,6 +2936,10 @@ bool SceneGame::AddComponent(const std::string& name, const std::string& type)
     {
         entity.light = LightSpec();
     }
+    else if (type == kDecalType && !entity.decal.has_value())
+    {
+        entity.decal = DecalSpec();
+    }
     else if (type == kBehaviourType && entity.behaviourName.empty())
     {
         // A behaviour is nothing until it has a name, which a write gives it:
@@ -2972,6 +3036,11 @@ bool SceneGame::RemoveComponent(const std::string& name, const std::string& type
     {
         hadIt = entity.light.has_value();
         entity.light.reset();
+    }
+    else if (type == kDecalType)
+    {
+        hadIt = entity.decal.has_value();
+        entity.decal.reset();
     }
     else if (type == kBehaviourType)
     {
@@ -3193,6 +3262,15 @@ bool SceneGame::ReadEnvironment(std::vector<ComponentField>& outFields) const
     outFields.push_back(NumberField("airAmount", environment.airAmount));
     outFields.push_back(ColorField("airColor", environment.airColorHex));
     outFields.push_back(NumberField("airSky", environment.airSky));
+    // A thin mist lying low (Sands, 2027-01-02).
+    outFields.push_back(ToggleField("mist", environment.hasMist));
+    outFields.push_back(NumberField("mistDensity", environment.mistDensity));
+    outFields.push_back(NumberField("mistHeightMetres", environment.mistHeightMetres));
+    outFields.push_back(NumberField("mistStart", environment.mistStart));
+    outFields.push_back(NumberField("mistEnd", environment.mistEnd));
+    outFields.push_back(NumberField("mistAmount", environment.mistAmount));
+    outFields.push_back(ColorField("mistColor", environment.mistColorHex));
+    outFields.push_back(NumberField("mistWisps", environment.mistWisps));
     outFields.push_back(ToggleField("clouds", environment.hasClouds));
     outFields.push_back(NumberField("cloudCover", environment.cloudCover));
     outFields.push_back(NumberField("cloudHeight", environment.cloudHeight));
@@ -3520,6 +3598,19 @@ bool SceneGame::WriteEnvironment(const std::vector<ComponentField>& fields)
             environment.hasAir = true;
             changed = true;
         }
+        // The low mist, named as the air is.
+        if (field.name == "mist" && field.kind == ComponentField::Kind::Toggle && field.toggle != environment.hasMist)
+        {
+            environment.hasMist = field.toggle;
+            changed = true;
+        }
+        if (field.name == "mistColor" && IsReadableColor(field.text) &&
+            (field.text != environment.mistColorHex || !environment.hasMist))
+        {
+            environment.mistColorHex = field.text;
+            environment.hasMist = true;
+            changed = true;
+        }
         if (field.name == "clouds" && field.kind == ComponentField::Kind::Toggle &&
             field.toggle != environment.hasClouds)
         {
@@ -3644,6 +3735,12 @@ bool SceneGame::WriteEnvironment(const std::vector<ComponentField>& fields)
               NamingNumber{"airStart", 0.0f, 100000.0f, &environment.airStart, &environment.hasAir},
               NamingNumber{"airAmount", 0.0f, 1.0f, &environment.airAmount, &environment.hasAir},
               NamingNumber{"airSky", 0.0f, 1.0f, &environment.airSky, &environment.hasAir},
+              NamingNumber{"mistDensity", 0.0f, 1.0f, &environment.mistDensity, &environment.hasMist},
+              NamingNumber{"mistHeightMetres", 0.1f, 1000.0f, &environment.mistHeightMetres, &environment.hasMist},
+              NamingNumber{"mistStart", 0.0f, 100000.0f, &environment.mistStart, &environment.hasMist},
+              NamingNumber{"mistEnd", 1.0f, 100000.0f, &environment.mistEnd, &environment.hasMist},
+              NamingNumber{"mistAmount", 0.0f, 1.0f, &environment.mistAmount, &environment.hasMist},
+              NamingNumber{"mistWisps", 0.0f, 1.0f, &environment.mistWisps, &environment.hasMist},
               NamingNumber{"skyPaintMiddleDegrees", 0.5f, 89.5f, &environment.skyPaintMiddleDegrees,
                            &environment.hasSkyPaint},
               NamingNumber{"skyPaintAmount", 0.0f, 1.0f, &environment.skyPaintAmount, &environment.hasSkyPaint},
