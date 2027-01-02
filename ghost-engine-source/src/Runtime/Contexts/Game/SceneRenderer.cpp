@@ -16492,9 +16492,9 @@ void SceneRenderer::ResolveSkyPaint(const EnvironmentSpec& environment, const gl
     frameSkyPaint.middle = DecodeSrgb(encodedMiddle) * level * brightness;
     frameSkyPaint.horizon = DecodeSrgb(encodedHorizon) * level * brightness;
     frameSkyPaint.middleSine = std::sin(glm::radians(std::clamp(environment.skyPaintMiddleDegrees, 0.5f, 89.5f)));
-    // The sun's own light round it: at the sun, `glow` of what a white face
-    // turned to it gives back.
-    frameSkyPaint.glow = std::clamp(environment.skyPaintGlow, 0.0f, 1.0f) * sunLight;
+    // The sun's own light round it: at the sun, `glow` times what a white
+    // face turned to it gives back.
+    frameSkyPaint.glow = std::clamp(environment.skyPaintGlow, 0.0f, 4.0f) * sunLight;
     frameSkyPaint.glowRadians = glm::radians(std::clamp(environment.skyPaintGlowDegrees, 0.5f, 90.0f));
 }
 
