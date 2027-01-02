@@ -654,6 +654,7 @@ private:
         GLint floorLeftColor = -1;
         GLint floorLeft = -1;
         GLint floorPolish = -1;
+        GLint floorHeldToPixel = -1;
         GLint floorSkyTint = -1;
         // Dry to the eye (E54), and flowing (E56).
         GLint speckle = -1;

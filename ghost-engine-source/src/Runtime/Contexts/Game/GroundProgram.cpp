@@ -141,6 +141,7 @@ namespace
         {"u_groundLayerFloorPatches", 1},
         {"u_groundLayerFloorLeft", 0},
         {"u_groundLayerFloorPolish", 0},
+        {"u_floorHeldToPixel", kAlways},
         // The road on the ground.
         {"u_groundRoadShown", kAlways},
         {"u_groundRoadFarDust", 0},

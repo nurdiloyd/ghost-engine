@@ -200,6 +200,12 @@ struct RasterDebugSettings
     // spline's slope has no step in it, and the shade's edge draws the
     // brink's line itself. Off, half a sample, as E40 lit it.
     bool heightfieldSmoothNormals = true;
+    // A ground layer's floor's relief and polish held to what a pixel can
+    // draw of a joint: past a few metres the joint's depth is its mean over
+    // the pixel and not where one ray stops, and the polish leaves it by its
+    // share. Off, each cut at a pixel's one reading, which flickers as the
+    // view moves.
+    bool floorHeldToPixel = true;
     // Every opaque mesh drawn as its triangles' edges (E79), to see what a
     // surface is drawn in. Off, the picture a game ships.
     bool wireframe = false;
