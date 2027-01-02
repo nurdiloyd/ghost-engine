@@ -93,7 +93,10 @@ what this file says, change it here, in the same commit.
   game's gizmos, the lines over its world, each as wide as it asks in points (a `GameGizmos` list, header-only; E59)
   that `GameHost` draws after its pass while the top bar's Gizmos button says
   so for the view shown — on in the Scene view, off in the Game view until
-  asked (`toggle_gizmos`, `set_gizmos`, `get_state`'s `game.gizmos`)), whose defaults answer "nothing here". `GameHost` owns the selection,
+  asked (`toggle_gizmos`, `set_gizmos`, `get_state`'s `game.gizmos`)), whose defaults answer "nothing here". The button left of it draws the
+  world untextured (`set_untextured`, `RasterDebugSettings::untextured`, which says what it keeps) out of what each draw is given
+  (`UntexturedMaterial`, `UntexturedLayer`, `useColor` in `SceneRenderer.cpp`), with nothing in any program: a branch in the object program
+  cost every picture 4 % of its opaque pass with the view off. `GameHost` owns the selection,
   the picking ray, the gizmo, the selection's collider outline and the camera outlines
   (every object `ReadCamera` answers for, drawn in the Scene view); `EditorUIProjectScene` owns
   the side panel (Hierarchy above, Inspector below), the undo stacks and the saving.

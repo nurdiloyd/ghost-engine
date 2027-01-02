@@ -118,7 +118,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   asks for a debug context and writes the driver's messages to the log),
   and `game.render.passes`, the last frame pass by pass in the order
   drawn (cloud volume, sky, ground layers, sun shadows and each cascade,
-  opaque, instanced, ground, ambient occlusion, mirage, see-through,
+  opaque, instanced, floor mirror, ground, ambient occlusion, mirage, see-through,
   puffs, held see-through, post, ui layer, gizmos and overlay, resolve and
   present), each
   with its draw calls and vertices in that frame and its GPU time over
@@ -163,7 +163,9 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   same picture, so hold a frame and shoot it both ways after a change to its
   shader, `game.render.groundProgram` saying which drew; and price a part of
   that shader by taking it out of the program, since switched off by its
-  uniform it is paid for still); and the
+  uniform it is paid for still), and `set_untextured` draws the world in
+  one matte grey under its own light, shapes alone or with their relief,
+  to judge a model or the light by; and the
   GPU's ray
   tracing, `rayTracing`:
   whether this machine traces (`available`, `reason`) and each stage's GPU

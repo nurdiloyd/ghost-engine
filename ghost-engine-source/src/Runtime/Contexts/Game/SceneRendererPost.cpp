@@ -2513,6 +2513,7 @@ void SceneRenderer::ReleasePostTargets()
 void SceneRenderer::ReleasePost()
 {
     ReleasePostTargets();
+    ReleaseFloorMirror();
     lightTarget.Release();
     terrainShadow.Release();
     dustShadow.Release();

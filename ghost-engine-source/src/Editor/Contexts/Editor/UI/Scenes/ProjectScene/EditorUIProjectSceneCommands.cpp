@@ -69,6 +69,7 @@ namespace
     const int RKey = 82;
     const int SKey = 83;
     const int WKey = 87;
+    const int UKey = 85;
     const int YKey = 89;
     const int ZKey = 90;
 
@@ -4600,6 +4601,8 @@ void EditorUIProjectScene::BindKeys()
     bind(KKey, true, KeyBinding::Shift::NotHeld, "show_command_palette", "{}", "K");
     // The top bar's speaker button. Shift, because Cmd+M is macOS's Minimize.
     bind(MKey, true, KeyBinding::Shift::Held, "set_audio_muted", "{}", "M");
+    // The top bar's Untextured button, for a run that holds the pointer.
+    bind(UKey, true, KeyBinding::Shift::Held, "set_untextured", "{}", "U");
     // A recording of the window, started and stopped: the editor has no
     // button for it (screen-recording.md M4). Shift, so bare R stays the
     // scale gizmo's and Cmd+R nobody's.

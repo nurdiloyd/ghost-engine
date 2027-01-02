@@ -25,6 +25,7 @@ struct RasterDebugSettings
     // The shadow of what stands on a surface, read off the frame's depth
     // (graphics-quality.md M3).
     bool contactShadows = true;
+    bool floorMirror = true;
     // The sky all round as what is reflected (graphics-quality.md M3); off,
     // the fill's one colour, as before.
     bool skyCube = true;
@@ -236,6 +237,9 @@ struct RasterDebugSettings
     // RGBA8 as before; one already in keeps its format until it is loaded
     // again (the project opened again).
     bool textureCompression = true;
+    // The light grey, as a screen's colour, that plainParts and untextured
+    // draw in.
+    static constexpr float PlainGrey = 0.72f;
     // A mesh file's parts all in one plain grey, with none of their images,
     // metal or glow: a model's shape alone, as the model stage shows it with
     // its textures off. What is in no file's material is left as it is.
@@ -263,6 +267,24 @@ struct RasterDebugSettings
     static constexpr int MaterialViewCoat = 4;
     static constexpr int MaterialViewChannels = 5;
     int materialView = MaterialViewOff;
+    // The world with no paint on it: every mesh, the ground and the dust in
+    // one matte light grey, lit, shaded, occluded and tone mapped as the
+    // picture is, to see shapes and light apart from colours
+    // (GameHost::SetUntextured). What an image cuts away stays cut away;
+    // glass is solid and a glow is none, as the model stage's plain parts
+    // are; the sky, the air, the sea, the lamps' light, a material's soft
+    // light, signs' letters and the UI are as they were, and so is the light
+    // off the painted world (the world cube is drawn in its own colours).
+    // The ground's shade and its night keep how dark they are, in their
+    // light's hue. A material view is drawn in its place, and the model
+    // stage never is. Off by default.
+    bool untextured = false;
+    // With it, what stands in for triangles: normal maps, the shade a file
+    // baked into its creases (the frame's own occlusion is always drawn),
+    // micro detail, and the ground's ripples and grains. Off, shapes alone,
+    // so a weak one has nothing to hide behind. Off by default.
+    bool untexturedRelief = false;
+    bool IsUntextured() const { return untextured && materialView == MaterialViewOff; }
 };
 
 RasterDebugSettings& RasterDebug();
