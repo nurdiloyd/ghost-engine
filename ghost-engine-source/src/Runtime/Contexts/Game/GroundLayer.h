@@ -1216,6 +1216,32 @@ public:
         nightShare = std::isfinite(share) ? std::clamp(share, 0.0f, 1.0f) : 0.0f;
         nightBrightness = std::isfinite(brightness) ? std::clamp(brightness, 0.0f, 4.0f) : 1.0f;
     }
+    // The night's colour by a dune's form (none until this is called):
+    // `toward` for what is turned to the night's light, the scene's sun then,
+    // or stands out under the open sky, a crest; `away` for what is turned
+    // from the light or lies low, a foot; each up to `amount` (0 to 1) of the
+    // way from the night's own colour, which level ground keeps. A hue alone;
+    // `lighter` and `darker` (0 to 1) are how much of each the two are, so
+    // the light need be no stronger to tell a dune's shape. A face turned to
+    // the light counts `byLight`, whole at `steepness` (its slope's sine),
+    // its large ripples' faces with it, and how far a point stands out over
+    // what is `skyMetres` round it `bySky`, on a heightfield only. A game
+    // whose sun is the moon by night brings the amount in as the moon rises:
+    // the light comes from another side then. Drawn from the next frame on.
+    struct NightForm
+    {
+        glm::vec3 toward = glm::vec3(1.0f);
+        glm::vec3 away = glm::vec3(1.0f);
+        float amount = 0.0f;
+        float lighter = 0.0f;
+        float darker = 0.0f;
+        float byLight = 1.0f;
+        float steepness = 0.5f;
+        float bySky = 0.0f;
+        float skyMetres = 30.0f;
+    };
+    void SetNightForm(const NightForm& form) { nightForm = form; }
+    const NightForm& GetNightForm() const { return nightForm; }
     const glm::vec3& NightColor() const { return nightColor; }
     float NightShare() const { return nightShare; }
     float NightBrightness() const { return nightBrightness; }
@@ -1356,6 +1382,8 @@ private:
     glm::vec3 nightColor = glm::vec3(1.0f);
     float nightShare = 0.0f;
     float nightBrightness = 1.0f;
+    // And by a dune's form.
+    NightForm nightForm;
 
     // Where it flows, and its grain's clock (E56).
     std::vector<GroundLayerFlowSpot> flowSpots;

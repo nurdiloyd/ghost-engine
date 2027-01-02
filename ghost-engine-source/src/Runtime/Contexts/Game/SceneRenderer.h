@@ -622,6 +622,9 @@ private:
         GLint shadeSkyMetres = -1;
         GLint shadeRipples = -1;
         GLint shadeShare = -1;
+        GLint nightToward = -1;
+        GLint nightAway = -1;
+        GLint nightForm = -1;
         GLint nightColor = -1;
         GLint nightShare = -1;
         GLint nightBrightness = -1;

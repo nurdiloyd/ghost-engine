@@ -1107,14 +1107,30 @@ uniform float u_groundLayerShadeShare;
 uniform vec3 u_groundLayerNightColor;
 uniform float u_groundLayerNightShare;
 uniform float u_groundLayerNightBrightness;
+// The night's colours by a dune's form (GroundLayer::NightForm), w how far they
+// are taken and how much darker the second is; how much lighter the first is,
+// one over the steepness a face counts whole at, what the sky counts and how
+// far round it is read; and this pixel's own, 1 the first, -1 the second.
+uniform vec4 u_groundLayerNightToward;
+uniform vec4 u_groundLayerNightAway;
+uniform vec4 u_groundLayerNightForm;
+float g_groundNightTurn = 0.0;
+
+)GLSL"
+    // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
+    R"GLSL(
 // A light on the layer in the night's hue (E71), at its own luminance times
 // the night's brightness (E108), as far as the night's share and the layer's
 // cover say.
 vec3 GroundLayerNightHue(vec3 light, float cover)
 {
     vec3 luminanceOf = vec3(0.2126, 0.7152, 0.0722);
-    vec3 night = u_groundLayerNightColor * u_groundLayerNightBrightness *
-                 (dot(light, luminanceOf) / max(dot(u_groundLayerNightColor, luminanceOf), 1e-4));
+    vec3 hue = mix(u_groundLayerNightColor,
+                   (g_groundNightTurn > 0.0) ? u_groundLayerNightToward.rgb : u_groundLayerNightAway.rgb,
+                   abs(g_groundNightTurn) * u_groundLayerNightToward.w);
+    float lighter = (g_groundNightTurn > 0.0) ? u_groundLayerNightForm.x : u_groundLayerNightAway.w;
+    vec3 night = hue * u_groundLayerNightBrightness * (1.0 + lighter * g_groundNightTurn) *
+                 (dot(light, luminanceOf) / max(dot(hue, luminanceOf), 1e-4));
     return mix(light, night, u_groundLayerNightShare * cover);
 }
 // The ripples from place to place (E48): how far they differ, in patches how
@@ -5704,9 +5720,25 @@ void main()
         }
     }
     // A ground layer's colour by night (E71): its hue the night's at the
-    // brightness it has, before the lamps, which light it in its own.
+    // brightness it has, before the lamps, which light it in its own. And
+    // by the dune's form (GroundLayer::NightForm), a face turned to the light
+    // the less so in a shadow.
     if (u_hasGroundLayer == 1 && u_groundLayerNightShare > 0.0 && groundWhole > 0.0)
     {
+        if (u_groundLayerNightToward.w > 0.0)
+        {
+            float lightLength = length(u_sunDirection.xz);
+            vec3 sided = normalize(groundShapeNormal - vec3(groundLargeSlope.x, 0.0, groundLargeSlope.y));
+            float turned = dot(sided.xz, u_sunDirection.xz / max(lightLength, 0.01)) * min(lightLength / 0.3, 1.0);
+            turned = clamp(turned * u_groundLayerNightForm.y, -1.0, 1.0) * ((turned > 0.0) ? mix(0.3, 1.0, visibility) : 1.0);
+            if (u_groundLayerNightForm.z > 0.0)
+            {
+                float over = GroundLayerStandsOut(groundPlace, u_groundLayerNightForm.w);
+                turned += u_groundLayerNightForm.z * clamp(over / (0.15 * u_groundLayerNightForm.w), -1.0, 1.0);
+            }
+            turned = clamp(turned, -1.0, 1.0);
+            g_groundNightTurn = turned * (1.5 - 0.5 * turned * turned);
+        }
         lit = GroundLayerNightHue(lit, groundWhole);
     }
 )GLSL"
@@ -8688,6 +8720,9 @@ void SceneRenderer::EnsureResources()
     groundLayerLocations.shadeSkyMetres = glGetUniformLocation(shaderProgram, "u_groundLayerShadeSkyMetres");
     groundLayerLocations.shadeRipples = glGetUniformLocation(shaderProgram, "u_groundLayerShadeRipples");
     groundLayerLocations.shadeShare = glGetUniformLocation(shaderProgram, "u_groundLayerShadeShare");
+    groundLayerLocations.nightToward = glGetUniformLocation(shaderProgram, "u_groundLayerNightToward");
+    groundLayerLocations.nightAway = glGetUniformLocation(shaderProgram, "u_groundLayerNightAway");
+    groundLayerLocations.nightForm = glGetUniformLocation(shaderProgram, "u_groundLayerNightForm");
     groundLayerLocations.nightColor = glGetUniformLocation(shaderProgram, "u_groundLayerNightColor");
     groundLayerLocations.nightShare = glGetUniformLocation(shaderProgram, "u_groundLayerNightShare");
     groundLayerLocations.nightBrightness = glGetUniformLocation(shaderProgram, "u_groundLayerNightBrightness");
@@ -13875,6 +13910,16 @@ bool SceneRenderer::UseGroundLayer(const GroundLayer& layer, const UntexturedLig
     glUniform1f(groundLayerLocations.shadeSkyMetres, std::clamp(spec.shadeSkyMetres, 2.0f, 100.0f));
     glUniform1f(groundLayerLocations.shadeRipples, spec.shadeRipples);
     glUniform1f(groundLayerLocations.shadeShare, layer.ShadeShare());
+    const GroundLayer::NightForm& nightForm = layer.GetNightForm();
+    const bool hasNightForm = untextured == nullptr && layer.NightShare() > 0.0f;
+    const float nightFormAmount = hasNightForm ? std::clamp(nightForm.amount, 0.0f, 1.0f) : 0.0f;
+    const glm::vec4 nightToward(DecodeSrgb(nightForm.toward), nightFormAmount);
+    const glm::vec4 nightAway(DecodeSrgb(nightForm.away), std::clamp(nightForm.darker, 0.0f, 1.0f));
+    glUniform4fv(groundLayerLocations.nightToward, 1, glm::value_ptr(nightToward));
+    glUniform4fv(groundLayerLocations.nightAway, 1, glm::value_ptr(nightAway));
+    glUniform4f(groundLayerLocations.nightForm, std::clamp(nightForm.lighter, 0.0f, 1.0f),
+                nightForm.byLight / std::max(nightForm.steepness, 0.01f), nightForm.bySky,
+                std::clamp(nightForm.skyMetres, 2.0f, 200.0f));
     glm::vec3 nightLinear = (untextured != nullptr) ? untextured->level : DecodeSrgb(layer.NightColor());
     glUniform3fv(groundLayerLocations.nightColor, 1, glm::value_ptr(nightLinear));
     glUniform1f(groundLayerLocations.nightShare, layer.NightShare());
