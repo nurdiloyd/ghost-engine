@@ -254,7 +254,13 @@ what this file says, change it here, in the same commit.
   glow, eased in Oklab so a far orange pales by its own hue; all of it
   by the far plane, so the ground drawn to it meets the sky (`AirGlsl`,
   in the object and world-cube programs; `set_raster_debug`'s `air`
-  off draws the haze and tint again), and a physical sky's `"paint": {"zenith", "middle",
+  off draws the haze and tint again), and `"mist": {"density",
+  "heightMetres", "start", "end", "amount", "color", "wisps"}`
+  (`set_mist`) lays a second, low layer under it, by the same sum: one flat
+  colour that fills hollows and leaves crests clear, none at hand and none
+  far off, in the object and sea programs (`set_raster_debug`'s `mist` off
+  takes it away; no switch of `GroundProgram`'s, since a game turns it on
+  and off by the hour), and a physical sky's `"paint": {"zenith", "middle",
   "middleDegrees", "horizon", "amount", "glow", "glowDegrees", "brightness"}`
   (`set_sky_paint`, E44) draws a painter's gradient in place of the
   atmosphere's sky, each colour lit as a level surface of it,

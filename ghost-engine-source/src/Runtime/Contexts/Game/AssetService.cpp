@@ -1134,6 +1134,12 @@ const std::vector<MeshVertex>* AssetService::MeshVerticesForName(const std::stri
     return &found->second.vertices;
 }
 
+unsigned long long AssetService::TextureGeneration(const std::string& assetName) const
+{
+    std::unordered_map<std::string, CpuTexture>::const_iterator found = cpuTextures.find(assetName);
+    return (found != cpuTextures.end()) ? found->second.generation : 0;
+}
+
 const TextureLoader::Pixels* AssetService::TexturePixelsForName(const std::string& assetName,
                                                                 unsigned long long& outGeneration)
 {

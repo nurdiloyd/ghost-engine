@@ -568,6 +568,33 @@ struct LightSpec
     bool castsShadows = false;
 };
 
+// A picture painted on a surface: a stamp on a floor, an arrow, a number on a
+// wall (SceneDecals.h). It lies in the object's own XY plane as a sprite does,
+// spanning 2·scaleX by 2·scaleY and seen from its own +Z, and becomes the
+// colour of the surface that runs through it there: so it is lit, shaded and
+// worn as the surface is, and a ground layer over the surface hides it. Raster
+// alone; it casts nothing and no body touches it.
+struct DecalSpec
+{
+    // An image file in the project's assets folder, painted where its alpha
+    // says; empty paints the whole rectangle.
+    std::string image = "";
+    // Multiplies the image; white leaves it as it was drawn.
+    std::string colorHex = "#FFFFFF";
+    float opacity = 1.0f;
+    // The paint's own, in place of the surface's: 0 a mirror to 1 chalk.
+    float roughness = 0.9f;
+    // How much of it is worn off, 0 new to 1 mostly gone, in spots of its own.
+    float wear = 0.0f;
+    // How far before and behind its plane a surface is painted, in metres.
+    float reach = 0.05f;
+    // The one surface it is on: an object by its name, or, empty, the ground
+    // (every Heightfield). Nothing else near it is painted.
+    std::string surface = "";
+    // Where two lie over each other the higher order is on top.
+    int order = 0;
+};
+
 // A flat shape or image in the object's own XY plane, facing its own +Z
 // (ui-objects.md D2): unlit, seen from both sides, blended over what is behind
 // it, casting and receiving no shadow. The quad spans 2·scaleX by 2·scaleY.
@@ -740,6 +767,7 @@ struct EntitySpec
     std::optional<WheelSpec> wheel;
     std::optional<CameraSpec> camera;
     std::optional<LightSpec> light;
+    std::optional<DecalSpec> decal;
     std::optional<SpriteRendererSpec> spriteRenderer;
     std::optional<TextRendererSpec> textRenderer;
     std::optional<ParticleSystemSpec> particleSystem;
@@ -1103,6 +1131,28 @@ struct EnvironmentSpec
     float airAmount = 0.9f;
     std::string airColorHex = "#E4EEF0";
     float airSky = 1.0f;
+    // A thin mist lying low (Sands, 2027-01-02), raster, in the Game view,
+    // none unless named: a second layer beside the air, whose one falloff and
+    // one colour cannot both pale a far dune and fill the hollow before it.
+    // "mist": {"density", "heightMetres", "start", "end", "amount", "color",
+    // "wisps"}: `density` thick a metre at the ground's height (y = 0),
+    // thinning to 37 % every `heightMetres` above it, so a hollow holds it
+    // and a crest stands clear; none nearer than `start` metres, so what is
+    // at hand is seen as it is, and none past `end`, where it has faded out
+    // from half as far: the far world is the air's. `amount` (0 to 1) is the
+    // most of the way it takes anything. Its light is the hue of `color`, as
+    // bright as the air's own (the light on a level surface where there is no
+    // air) however deep the colour, one flat colour with no glow in it: it is
+    // painted, not a fog.
+    // `wisps` (0 to 1) thins and thickens it in long soft streaks.
+    bool hasMist = false;
+    float mistDensity = 0.03f;
+    float mistHeightMetres = 2.5f;
+    float mistStart = 12.0f;
+    float mistEnd = 600.0f;
+    float mistAmount = 0.6f;
+    std::string mistColorHex = "#FFB592";
+    float mistWisps = 0.5f;
     // "clouds": {"cover", "height", "size", "softness", "shadow", "offset"}:
     // one layer of them `height` metres above y = 0, a pattern of the engine's
     // repeating every `size` metres across the world's X and Z, `cover` (0 to
@@ -1672,6 +1722,8 @@ struct EntityEditSpec
     std::optional<WheelSpec> wheel;
     std::optional<CameraEditSpec> camera;
     std::optional<LightEditSpec> light;
+    // Read whole, onto its defaults, as a Joint is.
+    std::optional<DecalSpec> decal;
     std::optional<SpriteRendererEditSpec> spriteRenderer;
     std::optional<TextRendererEditSpec> textRenderer;
     std::optional<ParticleSystemEditSpec> particleSystem;

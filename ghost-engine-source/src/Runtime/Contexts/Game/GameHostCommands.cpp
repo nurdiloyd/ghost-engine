@@ -1538,6 +1538,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
                                            {"sendMicroseconds", objects.heightfieldFineSendMicroseconds},
                                            {"present", objects.heightfieldFinePresent},
                                            {"reachMetres", objects.heightfieldFineReachMetres}}}};
+        game["render"]["decals"] = {{"shown", objects.decals}, {"images", objects.decalImages}};
         // The heightfields the last frame drew and how many of them by a
         // program of their own (GroundProgram.h), the variants of it linked,
         // and whether one is being compiled now.
@@ -1641,7 +1642,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
         "sun as a disk, percentage-closer soft shadows; off, the point sun's nine-tap filter), `shadowMapSize` (the "
         "texels across each of the sun's shadow maps, 1024 to 8192; 0, the engine's own, 4096), "
         "`aerialPerspective` (the air between the camera and what it sees), `haze` and `clouds` (a scene's haze over "
-        "distance and its clouds, in the sky and their shadows), `skyPaint` and `distanceTint` (a scene's painted "
+        "distance and its clouds, in the sky and their shadows), `decals` (the pictures painted on surfaces), `skyPaint` and `distanceTint` (a scene's painted "
         "sky and its tint over distance; off, the atmosphere's sky and the far world in its own colours), `air` "
         "(a scene's one air between the eye and what it sees, Sands E89; off, its haze and tint as before), `stars` "
         "(a sky's stars; off, none), `bloom`, `heatShimmer` and `mirage` (the camera's bloom in a raster frame, the "
@@ -1719,9 +1720,11 @@ void RegisterGameHostCommands(GameHost& gameHost)
           {"aerialPerspective", {{"type", "boolean"}}},
           {"haze", {{"type", "boolean"}}},
           {"clouds", {{"type", "boolean"}}},
+          {"decals", {{"type", "boolean"}}},
           {"skyPaint", {{"type", "boolean"}}},
           {"distanceTint", {{"type", "boolean"}}},
           {"air", {{"type", "boolean"}}},
+          {"mist", {{"type", "boolean"}}},
           {"stars", {{"type", "boolean"}}},
           {"bloom", {{"type", "boolean"}}},
           {"heatShimmer", {{"type", "boolean"}}},
@@ -1800,9 +1803,11 @@ void RegisterGameHostCommands(GameHost& gameHost)
         debug.aerialPerspective = args.value("aerialPerspective", debug.aerialPerspective);
         debug.haze = args.value("haze", debug.haze);
         debug.clouds = args.value("clouds", debug.clouds);
+        debug.decals = args.value("decals", debug.decals);
         debug.skyPaint = args.value("skyPaint", debug.skyPaint);
         debug.distanceTint = args.value("distanceTint", debug.distanceTint);
         debug.air = args.value("air", debug.air);
+        debug.mist = args.value("mist", debug.mist);
         debug.stars = args.value("stars", debug.stars);
         debug.bloom = args.value("bloom", debug.bloom);
         debug.heatShimmer = args.value("heatShimmer", debug.heatShimmer);
@@ -1896,9 +1901,11 @@ void RegisterGameHostCommands(GameHost& gameHost)
                                                         {"aerialPerspective", debug.aerialPerspective},
                                                         {"haze", debug.haze},
                                                         {"clouds", debug.clouds},
+                                                        {"decals", debug.decals},
                                                         {"skyPaint", debug.skyPaint},
                                                         {"distanceTint", debug.distanceTint},
                                                         {"air", debug.air},
+                                                        {"mist", debug.mist},
                                                         {"stars", debug.stars},
                                                         {"bloom", debug.bloom},
                                                         {"heatShimmer", debug.heatShimmer},

@@ -1543,10 +1543,16 @@ vec3 HorizonSky(vec3 eye, vec3 ray)
 vec3 SeaThroughAir(vec3 light, vec3 eye, vec3 point, vec3 horizonSky, float graze)
 {
     vec3 way = point - eye;
+    // The mist's light and the air's are the scene's, the picture's so much
+    // of them.
+    float exposure = max(u_exposure, 1.0e-6);
+    // The low mist lies over the water as over the beach beside it.
+    if (u_hasMist == 1)
+    {
+        light = exposure * ThroughMist(light / exposure, MistTaken(eye, point));
+    }
     if (u_hasAir == 1)
     {
-        // The air's light is the scene's, the picture's so much of it.
-        float exposure = max(u_exposure, 1.0e-6);
         return exposure * ThroughAir(light / exposure, normalize(way), max(AirTaken(eye, point), 0.5 * graze));
     }
     float hazed = u_hazeAmount * (1.0 - exp(-max(length(way) - u_hazeStart, 0.0) / u_hazeDistance));
