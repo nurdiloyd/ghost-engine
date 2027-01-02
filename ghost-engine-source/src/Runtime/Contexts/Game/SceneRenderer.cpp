@@ -5484,6 +5484,14 @@ void main()
     {
         surface = mix(surface, groundRoadSurface, groundRoad);
     }
+    // The pictures painted on this surface (SceneDecals.h), its own colour
+    // from here on; on the floor under a layer, none on what the layer left
+    // and less in the joints, and the layer goes over them next.
+    if (u_decals == 1 && u_decalSurface >= 0 && !isUnderLayer)
+    {
+        float taken = (1.0 - floorLeft) * mix(0.5, 1.0, smoothstep(0.1, 0.5, floorStoneHeight));
+        LayDecals(vWorldPosition, positionPerPixelX, positionPerPixelY, surfaceNormal, taken, surface, roughness);
+    }
     if (u_hasGroundLayer == 1)
     {
         surface = mix(surface * (1.0 - groundRoadShade), groundRoadSurface, groundRoad);
@@ -8475,7 +8483,7 @@ void SceneRenderer::EnsureResources()
                                        HeightfieldGlsl::Source() + kFragmentShaderBeforeSrgb + kAirGlsl + kCloudGlsl +
                                        ToneCurveGlsl::Srgb() + kFragmentShaderBeforeToneMap + ToneCurveGlsl::ToneMap() +
                                        AerialPerspectiveGlsl::Source() + kFragmentShaderLaidOn +
-                                       kFragmentShaderGroundLayer + kFragmentShaderGroundLines +
+                                       kFragmentShaderGroundLayer + SceneDecals::Source() + kFragmentShaderGroundLines +
                                        kFragmentShaderGroundOutline +
                                        kFragmentShaderGroundRoad + kFragmentShaderHeightfieldFine + kFragmentShaderGroundGlow +
                                        kFragmentShaderAfterToneMap;
@@ -9710,6 +9718,8 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         UpdateGroundLayers(cameraEye);
     }
     RenderTiming::EndPass();
+    // Before the objects are placed: one painted on is drawn alone.
+    decals.Update(scene, cameraEye, !isTraced && debug.decals && !debug.IsUntextured());
 
     if (!isTraced)
     {
@@ -9900,6 +9910,9 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
     glUniform1i(locCelBands, style.celBands);
     glUniform1f(locCelShine, style.celShine);
     glUniform1f(locCelNear, style.celNear);
+    decals.Use(shaderProgram);
+    LastRasterObjects().decals = decals.Count();
+    LastRasterObjects().decalImages = decals.ImageCount();
     // The scene's lamps (E71, graphics-quality.md M4), gathered and sorted
     // into the view's clusters before this program was chosen: where the GL
     // has compute, the clusters' buffers; elsewhere the eight nearest the
@@ -10090,6 +10103,8 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         GLuint texture;
         EntityMaterial material;
         const GroundLayer* layer;
+        // Which surface of the decals' it is (SceneDecals.h).
+        int decalSurface;
     };
     std::vector<OpaqueDraw> opaqueDraws;
     // A traced frame has every MeshRenderer in its picture already, the
@@ -10192,6 +10207,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
             draw.texture = texture;
             draw.material = material;
             draw.layer = (groundLayer != nullptr) ? groundLayer->layer.get() : nullptr;
+            draw.decalSurface = decals.HasObjectSurfaces() ? decals.SurfaceOf(entity) : SceneDecals::NoSurface;
             opaqueDraws.push_back(draw);
         }
 
@@ -10258,7 +10274,15 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                 passesEqual = draw.hasDepth;
             }
             bool isOnGroundLayer = draw.layer != nullptr && UseGroundLayer(*draw.layer, untextured);
+            if (draw.decalSurface != SceneDecals::NoSurface)
+            {
+                decals.UseSurface(draw.decalSurface);
+            }
             drawMesh(draw.mesh, draw.generated, draw.model, draw.color, draw.texture, draw.material);
+            if (draw.decalSurface != SceneDecals::NoSurface)
+            {
+                decals.UseSurface(SceneDecals::NoSurface);
+            }
             if (isOnGroundLayer)
             {
                 glUniform1i(groundLayerLocations.hasLayer, 0);
@@ -10408,6 +10432,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
             heightfieldLocations.Use(ground.placed->heightfield->Spec(), heightfieldEye, ground.placed->detailChunks != 0,
                                      RasterDebug().heightfieldCubic, RasterDebug().heightfieldPixelNormals,
                                      !RasterDebug().heightfieldSmoothNormals, ground.placed->fine);
+            decals.UseSurface(SceneDecals::GroundSurface);
             // By its own program once that is in (GroundProgram.h), given
             // what the object program was just given.
             const HeightfieldGlsl::Locations* ownLocations =
@@ -10422,6 +10447,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                 glUseProgram(shaderProgram);
             }
             counts.groundPrograms = groundProgram.VariantCount();
+            decals.UseSurface(SceneDecals::NoSurface);
             heightfieldLocations.Stop();
             if (isOnGroundLayer)
             {
@@ -12719,7 +12745,8 @@ void SceneRenderer::PlaceObjects(const glm::vec3& cameraEye, float& lowest, floa
 
         // One of a group drawn together, once the group is known to be more
         // than one. A ground layer is laid on its own mesh's faces alone.
-        if (group.canInstance && !registry.all_of<GroundLayerComponent>(entity))
+        if (group.canInstance && !registry.all_of<GroundLayerComponent>(entity) &&
+            (!decals.HasObjectSurfaces() || decals.SurfaceOf(entity) == SceneDecals::NoSurface))
         {
             if (lastColorHex == nullptr || *lastColorHex != render.colorHex)
             {
@@ -15913,6 +15940,7 @@ SceneRenderer::~SceneRenderer()
     glyphAtlases.clear();
     meshLibrary.Shutdown();
     groundProgram.Release();
+    decals.Release();
     if (shaderProgram)
     {
         GLProgram::ReleaseProgram(shaderProgram);

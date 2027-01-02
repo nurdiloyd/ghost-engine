@@ -43,6 +43,7 @@ namespace
     const std::string kWheelType = "Wheel";
     const std::string kCameraType = "Camera";
     const std::string kLightType = "Light";
+    const std::string kDecalType = "Decal";
     const std::string kSpriteRendererType = "SpriteRenderer";
     const std::string kTextRendererType = "TextRenderer";
     const std::string kParticleSystemType = "ParticleSystem";
@@ -728,7 +729,7 @@ SceneFraming SceneGame::Framing() const
     glm::vec3 maximum(0.0f);
     for (entt::entity entity : named)
     {
-        if (!registry.any_of<MeshRendererComponent, SpriteRendererComponent, TextRendererComponent>(entity))
+        if (!registry.any_of<MeshRendererComponent, SpriteRendererComponent, TextRendererComponent, DecalComponent>(entity))
         {
             continue;
         }
@@ -1972,6 +1973,22 @@ bool SceneGame::ReadComponents(const std::string& name, std::vector<ObjectCompon
         outComponents.push_back(component);
     }
 
+    if (entity.decal.has_value())
+    {
+        const DecalSpec& decal = entity.decal.value();
+        ObjectComponent component;
+        component.type = kDecalType;
+        component.fields.push_back(TextField("image", decal.image));
+        component.fields.push_back(ColorField("color", decal.colorHex));
+        component.fields.push_back(NumberField("opacity", decal.opacity));
+        component.fields.push_back(NumberField("roughness", decal.roughness));
+        component.fields.push_back(NumberField("wear", decal.wear));
+        component.fields.push_back(NumberField("reach", decal.reach));
+        component.fields.push_back(TextField("surface", decal.surface));
+        component.fields.push_back(NumberField("order", static_cast<float>(decal.order)));
+        outComponents.push_back(component);
+    }
+
     // The name its code is registered under in the project, shown and not
     // edited: the code is a file of the project's, and the name is what finds
     // it. Then its fields, which are the scene's data and edited like any
@@ -2058,6 +2075,10 @@ std::vector<std::string> SceneGame::AddableComponents(const std::string& name) c
     if (!entity.light.has_value())
     {
         addable.push_back(kLightType);
+    }
+    if (!entity.decal.has_value())
+    {
+        addable.push_back(kDecalType);
     }
     return addable;
 }
@@ -2741,6 +2762,45 @@ bool SceneGame::WriteComponent(const std::string& name, const ObjectComponent& c
             }
         }
     }
+    else if (component.type == kDecalType && entity.decal.has_value())
+    {
+        DecalSpec& decal = entity.decal.value();
+        for (const ComponentField& field : component.fields)
+        {
+            if (field.name == "image")
+            {
+                decal.image = field.text;
+            }
+            else if (field.name == "color" && IsReadableColor(field.text) && !field.text.empty())
+            {
+                decal.colorHex = field.text;
+            }
+            else if (field.name == "opacity")
+            {
+                TakeNumber(field, 0.0f, 1.0f, decal.opacity);
+            }
+            else if (field.name == "roughness")
+            {
+                TakeNumber(field, 0.0f, 1.0f, decal.roughness);
+            }
+            else if (field.name == "wear")
+            {
+                TakeNumber(field, 0.0f, 1.0f, decal.wear);
+            }
+            else if (field.name == "reach")
+            {
+                TakeNumber(field, 0.001f, 100.0f, decal.reach);
+            }
+            else if (field.name == "surface")
+            {
+                decal.surface = field.text;
+            }
+            else if (field.name == "order")
+            {
+                TakeWholeNumber(field, decal.order);
+            }
+        }
+    }
     else if (component.type == kBehaviourType)
     {
         // Its name only to put a removed behaviour back: the code is the
@@ -2876,6 +2936,10 @@ bool SceneGame::AddComponent(const std::string& name, const std::string& type)
     {
         entity.light = LightSpec();
     }
+    else if (type == kDecalType && !entity.decal.has_value())
+    {
+        entity.decal = DecalSpec();
+    }
     else if (type == kBehaviourType && entity.behaviourName.empty())
     {
         // A behaviour is nothing until it has a name, which a write gives it:
@@ -2972,6 +3036,11 @@ bool SceneGame::RemoveComponent(const std::string& name, const std::string& type
     {
         hadIt = entity.light.has_value();
         entity.light.reset();
+    }
+    else if (type == kDecalType)
+    {
+        hadIt = entity.decal.has_value();
+        entity.decal.reset();
     }
     else if (type == kBehaviourType)
     {
