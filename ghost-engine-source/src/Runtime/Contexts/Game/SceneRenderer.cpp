@@ -8091,6 +8091,8 @@ void main()
         plain.floorReliefMetres = 0.0f;
         plain.floorLeftInJoints = 0.0f;
         plain.floorLeftDust = 0.0f;
+        plain.floorPolish = 0.0f;
+        plain.floorSkyTint = 1.0f;
         if (!hasRelief)
         {
             plain.rippleHeightMetres = 0.0f;
@@ -9742,7 +9744,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
     // made ready before the textures below are bound.
     isFloorMirrorDrawn = false;
     FloorMirrorFrame floorMirror;
-    if (!isTraced && lightTarget.IsOn() && debug.floorMirror && frameQuality.groundDetail)
+    if (!isTraced && !isUntextured && lightTarget.IsOn() && debug.floorMirror && frameQuality.groundDetail)
     {
         auto floors = registry.view<GroundLayerComponent, HeightfieldComponent>();
         for (entt::entity entity : floors)
