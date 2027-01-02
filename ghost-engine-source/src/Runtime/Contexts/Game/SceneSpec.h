@@ -1337,8 +1337,9 @@ struct EnvironmentSpec
     // over, so it follows the light by day, at dusk and under the moon, and a
     // low sun's sky may shine past what a level face gives back, as a real
     // one does over the ground it lights; and round the
-    // sun its own light, `glow` (0 to 1) of what a white face turned to it
-    // gives back at the sun, a third of that `glowDegrees` away. `amount` (0
+    // sun its own light, `glow` (0 to 4) times what a white face turned to it
+    // gives back at the sun, a third of that `glowDegrees` away; past 1 it
+    // outshines the brightest of the ground, a sun that dazzles. `amount` (0
     // to 1) of the way from the atmosphere's sky to it. The atmosphere still
     // lights the scene and draws the sun's disk; the clouds, the haze and a
     // stylised horizon are drawn over the paint as over the atmosphere; a
