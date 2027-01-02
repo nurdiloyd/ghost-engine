@@ -380,7 +380,10 @@ turn of its shape toward or from the sun counts, softer below 1, and
 matte light a rough one's, brighter with the sun behind the eye and darker
 toward it; `sheen`, the sun's glare across it; `glitter*`, its grains'
 glints; `glow*`, the sun through its crests, a cut's rim and, by `glowRipples`,
-its large ripples' edges, seen looking toward the sun and by day), its detail at every distance (E36:
+its large ripples' edges, seen looking toward the sun and by day; `shadeSky`
+over `shadeSkyMetres` and `shadeRipples`, form in the layer's shade, the open
+sky's light on what stands out and its large ripples, level ground and what
+the sun reaches as they were), its detail at every distance (E36:
 `largeRipple*`, a second set of ripples seen farther, `largeRippleCalm` how
 calm it lies, at 1 long even lines and toward 0 winding as the first set (E106),
 and `largeRippleFar*` how far off it is handed to its tone, so a view from

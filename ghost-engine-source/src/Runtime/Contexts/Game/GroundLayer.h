@@ -287,6 +287,23 @@ struct GroundLayerLook
     float shadeAmount = 0.0f;
     float shadeEdge = 0.3f;
     float shadeSoftness = 0.6f;
+    // Form in that shade, raster, none at 0: the shade is one colour, so a
+    // large shaded face is flat. What the sun reaches is not touched.
+    // - `shadeSky` (0 to 2): how much lighter the open sky makes it where the
+    //   ground stands out over what is round it, whole on a sharp crest and
+    //   gone some metres down from it; and, two fifths as much, lighter on a
+    //   face that looks aside from the sun than on one turned right from it.
+    //   Level ground keeps its shade. On a heightfield only.
+    // - `shadeSkyMetres` (2 to 100): how far round a point that is read: the
+    //   light reaches as far down from a crest.
+    // - `shadeRipples` (0 to 2): how much the large ripples' faces differ in
+    //   it, lit from the sun's side as they are in the sun, so a crest goes
+    //   on from the light into the shade. Half as much on a slip face, which
+    //   has none in the sun (`smoothSlopeDegrees`), and none where the layer
+    //   was cut.
+    float shadeSky = 0.0f;
+    float shadeSkyMetres = 14.0f;
+    float shadeRipples = 0.0f;
     // The ripples from place to place (sands-engine.md E48), raster, each
     // none at its default:
     // - `rippleVariety` (0 to 1): how far the ripples differ from place to

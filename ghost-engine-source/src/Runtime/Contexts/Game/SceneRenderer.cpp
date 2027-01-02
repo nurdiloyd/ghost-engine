@@ -1095,12 +1095,18 @@ uniform vec3 u_groundLayerShadeColor;
 uniform float u_groundLayerShadeAmount;
 uniform float u_groundLayerShadeEdge;
 uniform float u_groundLayerShadeSoftness;
+// Form in it: the open sky's light, how far round a point it is read, and the
+// large ripples' (GroundLayerLook's `shadeSky`).
+uniform float u_groundLayerShadeSky;
+uniform float u_groundLayerShadeSkyMetres;
+uniform float u_groundLayerShadeRipples;
+// How much of the shade is drawn at this hour (GroundLayer::ShadeShare).
+uniform float u_groundLayerShadeShare;
 // The layer's colour by night (E71), how far it is drawn in it, and how
 // bright against the light it has (E108).
 uniform vec3 u_groundLayerNightColor;
 uniform float u_groundLayerNightShare;
 uniform float u_groundLayerNightBrightness;
-
 // A light on the layer in the night's hue (E71), at its own luminance times
 // the night's brightness (E108), as far as the night's share and the layer's
 // cover say.
@@ -3790,6 +3796,49 @@ float GroundLayerSandBefore(vec3 place, vec2 toward, float near)
     }
     return over;
 }
+
+// How many metres a heightfield's point stands out over the mean of a ring that
+// far round it, less than none in a hollow: off the samples' spline, so no
+// facet shows. None past its sides.
+float GroundLayerStandsOut(vec3 place, float metres)
+{
+    if (u_heightfield == 0 || HeightfieldIsBeyond(place.xz))
+    {
+        return 0.0;
+    }
+    float sum = 0.0;
+    for (int index = 0; index < 8; index++)
+    {
+        float angle = 0.78539816 * (float(index) + 0.5);
+        sum += HeightfieldSampleValue(place.xz + metres * vec2(cos(angle), sin(angle)));
+    }
+    return HeightfieldSoftHeight(place.xz) - sum / 8.0 * u_heightfieldRange;
+}
+
+// How many times its shade's light a point of a ground layer has (the look's
+// `shadeSky` and `shadeRipples`): more where it stands out; more or less by the
+// way the face looks; and by its large ripples' faces, as a sky brighter on the
+// sun's side lights them.
+float GroundLayerShadeForm(vec3 place, vec3 shapeNormal, vec2 rippleSlope)
+{
+    float form = 1.0;
+    float towardLength = length(u_sunDirection.xz);
+    vec2 toward = (towardLength > 0.01) ? u_sunDirection.xz / towardLength : vec2(0.0);
+    if (u_groundLayerShadeSky > 0.0)
+    {
+        float open = smoothstep(0.0, 0.25 * u_groundLayerShadeSkyMetres,
+                                GroundLayerStandsOut(place, u_groundLayerShadeSkyMetres));
+        float aside = clamp(dot(shapeNormal.xz, toward) + 0.7 * length(shapeNormal.xz), -0.5, 0.5);
+        form += u_groundLayerShadeSky * (open + 0.4 * aside);
+    }
+    if (u_groundLayerShadeRipples > 0.0)
+    {
+        vec3 brightSky = normalize(vec3(toward.x, 1.0, toward.y));
+        vec3 rippled = normalize(shapeNormal - vec3(rippleSlope.x, 0.0, rippleSlope.y));
+        form += u_groundLayerShadeRipples * (dot(rippled, brightSky) - dot(shapeNormal, brightSky));
+    }
+    return max(form, 0.0);
+}
 )GLSL";
 
     const char* kFragmentShaderAfterToneMap = R"GLSL(
@@ -4241,6 +4290,7 @@ void main()
     float groundWet = 0.0;
     vec3 groundShapeNormal = normal;
     vec2 groundLargeSlope = vec2(0.0);
+    vec2 groundShadeSlope = vec2(0.0);
     vec2 groundRippleSlope = vec2(0.0);
     float groundRippleSunk = 0.0;
     float groundShade = 0.0;
@@ -4737,14 +4787,20 @@ void main()
         {
             rippled *= 1.0 - fineSmooth;
         }
+        // What of the large set is left on a slip face in the shade
+        // (GroundLayerLook's `shadeRipples`).
+        float shadeRippled = (u_groundLayerShadeRipples > 0.0)
+                                 ? 0.5 * laid * (1.0 - smoothed) * steepShare * (1.0 - fineSmooth)
+                                 : 0.0;
         vec2 ripple = vec2(0.0);
-        if (rippled > 0.0)
+        if (rippled + shadeRippled > 0.0)
         {
             vec2 rippleTone;
             float smallSunk;
             vec3 ripples = GroundLayerRipples(vWorldPosition.xz, length(vWorldPosition - u_cameraPosition),
                                               positionPerPixelX.xz, positionPerPixelY.xz, groundRippleCrest,
                                               rippleTone, groundLargeSlope, smallSunk);
+            groundShadeSlope = groundLargeSlope * (rippled + shadeRippled);
             groundLargeSlope *= rippled;
             ripple = rippled * ripples.xy;
             groundRippleFill = mix(1.0, ripples.z, rippled);
@@ -4756,7 +4812,7 @@ void main()
             groundRippleCrest.y *= rippled;
             // Where they are too fine to draw they are drawn as their tone
             // (E62), so the sand keeps their light to the horizon.
-            if (rippleTone.x + rippleTone.y > 0.0)
+            if (rippled > 0.0 && rippleTone.x + rippleTone.y > 0.0)
             {
                 vec2 tone = GroundLayerRippleTone(groundShapeNormal, GroundLayerSunShare(groundShapeNormal),
                                                   rippleTone);
@@ -5559,6 +5615,12 @@ void main()
         vec3 shadeLit = u_groundLayerShadeColor * drawnAgainstOwn * dot(levelLight, vec3(0.2126, 0.7152, 0.0722)) *
                         groundRippleFill;
         lit = mix(lit, shadeLit, u_groundLayerShadeAmount * shaded * groundWhole);
+        // Form in it, over the sky's own light and the layer's colour alike.
+        if (shaded > 0.0 && (u_groundLayerShadeSky > 0.0 || u_groundLayerShadeRipples > 0.0))
+        {
+            lit *= mix(1.0, GroundLayerShadeForm(groundPlace, groundShapeNormal, groundShadeSlope),
+                       shaded * groundWhole * u_groundLayerShadeShare);
+        }
         // And the shade of its small ripples is a hue of the layer's own
         // (E77), as light as it is: a lee and a trough in the sun were the
         // layer's colour under less light and the sky's fill, a dull dark
@@ -8197,6 +8259,8 @@ void main()
         plain.sheen = 0.0f;
         plain.glitter = 0.0f;
         plain.glow = 0.0f;
+        plain.shadeSky = 0.0f;
+        plain.shadeRipples = 0.0f;
         plain.patchAmount = 0.0f;
         plain.streakAmount = 0.0f;
         plain.brushAmount = 0.0f;
@@ -8620,6 +8684,10 @@ void SceneRenderer::EnsureResources()
     groundLayerLocations.shadeAmount = glGetUniformLocation(shaderProgram, "u_groundLayerShadeAmount");
     groundLayerLocations.shadeEdge = glGetUniformLocation(shaderProgram, "u_groundLayerShadeEdge");
     groundLayerLocations.shadeSoftness = glGetUniformLocation(shaderProgram, "u_groundLayerShadeSoftness");
+    groundLayerLocations.shadeSky = glGetUniformLocation(shaderProgram, "u_groundLayerShadeSky");
+    groundLayerLocations.shadeSkyMetres = glGetUniformLocation(shaderProgram, "u_groundLayerShadeSkyMetres");
+    groundLayerLocations.shadeRipples = glGetUniformLocation(shaderProgram, "u_groundLayerShadeRipples");
+    groundLayerLocations.shadeShare = glGetUniformLocation(shaderProgram, "u_groundLayerShadeShare");
     groundLayerLocations.nightColor = glGetUniformLocation(shaderProgram, "u_groundLayerNightColor");
     groundLayerLocations.nightShare = glGetUniformLocation(shaderProgram, "u_groundLayerNightShare");
     groundLayerLocations.nightBrightness = glGetUniformLocation(shaderProgram, "u_groundLayerNightBrightness");
@@ -13803,6 +13871,10 @@ bool SceneRenderer::UseGroundLayer(const GroundLayer& layer, const UntexturedLig
     glUniform1f(groundLayerLocations.shadeAmount, spec.shadeAmount * layer.ShadeShare());
     glUniform1f(groundLayerLocations.shadeEdge, std::clamp(spec.shadeEdge, 0.0f, 1.0f));
     glUniform1f(groundLayerLocations.shadeSoftness, std::clamp(spec.shadeSoftness, 0.005f, 2.0f));
+    glUniform1f(groundLayerLocations.shadeSky, spec.shadeSky);
+    glUniform1f(groundLayerLocations.shadeSkyMetres, std::clamp(spec.shadeSkyMetres, 2.0f, 100.0f));
+    glUniform1f(groundLayerLocations.shadeRipples, spec.shadeRipples);
+    glUniform1f(groundLayerLocations.shadeShare, layer.ShadeShare());
     glm::vec3 nightLinear = (untextured != nullptr) ? untextured->level : DecodeSrgb(layer.NightColor());
     glUniform3fv(groundLayerLocations.nightColor, 1, glm::value_ptr(nightLinear));
     glUniform1f(groundLayerLocations.nightShare, layer.NightShare());
