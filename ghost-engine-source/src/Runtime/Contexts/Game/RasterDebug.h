@@ -37,6 +37,8 @@ struct RasterDebugSettings
     // (graphics-quality.md M5's list); off, the scene's one fill or its
     // sky-and-ground two, as with the world not in the cube.
     bool cubeFill = true;
+    // The shine painted on glass (MeshMaterial::shine), times this: 0 none.
+    float glassShine = 1.0f;
     // The light of the haze (graphics-quality.md M4): the lamps' glow along
     // the view, and the sun's shafts, its light scattered forward where the
     // cascades say it reaches.
@@ -120,6 +122,9 @@ struct RasterDebugSettings
     bool mist = true;
     // A sky's stars (Sands E46). Off, none, whatever the scene asks.
     bool stars = true;
+    // A sky's Milky Way and its moon. Off, neither, whatever the scene asks:
+    // the sun's own disk again where it is the moon.
+    bool nightSky = true;
     // The camera's bloom in a raster frame and the heat's shimmer (Sands
     // E38). Off, neither, whatever the scene asks.
     bool bloom = true;
@@ -204,6 +209,12 @@ struct RasterDebugSettings
     // spline's slope has no step in it, and the shade's edge draws the
     // brink's line itself. Off, half a sample, as E40 lit it.
     bool heightfieldSmoothNormals = true;
+    // A ground layer's floor's relief and polish held to what a pixel can
+    // draw of a joint: past a few metres the joint's depth is its mean over
+    // the pixel and not where one ray stops, and the polish leaves it by its
+    // share. Off, each cut at a pixel's one reading, which flickers as the
+    // view moves.
+    bool floorHeldToPixel = true;
     // Every opaque mesh drawn as its triangles' edges (E79), to see what a
     // surface is drawn in. Off, the picture a game ships.
     bool wireframe = false;

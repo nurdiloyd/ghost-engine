@@ -1257,6 +1257,17 @@ struct EnvironmentSpec
     // under about a third of what is behind them they are not drawn, and
     // from a little over that they cover it whole, so a cloud is a shape
     // with an edge and not a mist, as far as the number says.
+    // "heaps" (0 to 1) draws plump heaps in place of the noises' clouds: a
+    // few round lobes run together over a flat foot, whole within and melting
+    // at the edge, which `erosion` stirs a little. "heapCover" (0 to 1) is
+    // the share of them that stand, one growing or sinking as it moves, and
+    // "heapSize" the metres their square of eight by eight repeats over, so
+    // each cloud's size with it; `height`, "top", `density` and the light are
+    // the volume's. Between 0 and 1 both are drawn, each by its share, so a
+    // deck can close over them.
+    float cloudHeaps = 0.0f;
+    float cloudHeapCover = 0.25f;
+    float cloudHeapSize = 32000.0f;
     float cloudPaint = 0.0f;
     float cloudPaintEdge = 0.5f;
     float cloudPaintSoftness = 0.15f;
@@ -1312,6 +1323,22 @@ struct EnvironmentSpec
     float mirageStart = 150.0f;
     float miragePatchMetres = 300.0f;
     float miragePhase = 0.0f;
+    // The sun's shafts (Sands), raster, in the Game view, none unless named:
+    // "sunShafts": {"amount", "color", "start", "distance"}. The air between
+    // the camera and what it sees is warmed by the sun on the sun's side, and
+    // what stands in the sun's way, an object or a dune, leaves its shade in
+    // it. `amount` (0 to 8) is how strong, 1 a calm evening's; `color` tints
+    // the sun's own light; the air counts from `start` metres before the eye,
+    // so what is near stays clear, and thins out over `distance` metres, three
+    // times which is the farthest it is looked through. Nothing with the sun
+    // well behind the camera, and none with the player's soft shadows off. It
+    // is told the sun alone: a scene whose sun climbs, or is the moon by
+    // night, has its game move the amount.
+    bool hasSunShafts = false;
+    float sunShaftsAmount = 1.0f;
+    std::string sunShaftsColorHex = "#FFFFFF";
+    float sunShaftsStart = 4.0f;
+    float sunShaftsDistance = 50.0f;
 
     // The sea (sands-engine.md E90 b), raster, in the Game view, none unless
     // a game sets it (it is not read from a scene's file): a level water
@@ -1426,9 +1453,55 @@ struct EnvironmentSpec
     // view's size, most of them faint and a few bright, a little blue or
     // yellow, faded out over the lowest 15 degrees; drawn over the paint (or
     // the atmosphere's sky), under the sun's disk, the clouds and the haze.
+    // `size` (0.5 to 4) times a bright one's width, a faint one's left.
     bool hasSkyStars = false;
     float skyStarsAmount = 1.0f;
     float skyStarsDensity = 1.0f;
+    float skyStarsSize = 1.0f;
+    // A Milky Way, raster: "milkyWay": {"amount", "color", "heart",
+    // "degrees", "height", "toward"} inside the physical sky, none unless
+    // named. A band of light right across the sky, fixed to its directions as
+    // the stars are: a great circle that rises highest, `height` degrees up
+    // (0 to 90), over the compass direction `toward` (0 north, 90 east, by
+    // the sunTime's north), its light falling to a third `degrees` (2 to 45)
+    // to either side; `color` its body and `heart` its brightest middle, each
+    // as bright as a level surface of it is lit and never tinted by that
+    // light, laid over `amount` (0 to 1) of the sky where it is thickest. Large soft shapes, as a painted sky's are, and no
+    // photograph's grain; the stars' finest gather in it (none where the
+    // scene names no stars). Hidden by a sky as bright as hides the stars,
+    // faded out by the horizon and round the moon.
+    bool hasSkyMilkyWay = false;
+    float skyMilkyWayAmount = 1.0f;
+    std::string skyMilkyWayColorHex = "#5A619C";
+    std::string skyMilkyWayHeartHex = "#A08CB8";
+    float skyMilkyWayDegrees = 13.0f;
+    float skyMilkyWayHeight = 50.0f;
+    float skyMilkyWayToward = 180.0f;
+    // A moon, raster: "moon": {"amount", "hour", "dayOfYear", "degrees",
+    // "color", "shade", "brightness", "glow", "glowDegrees"} inside the
+    // physical sky, none unless named. A disk of its own in the sky, whatever
+    // lights the scene, so a game whose one sun becomes the moon by night has
+    // it rise behind the hills while the sun still has the sky. It stands
+    // where the sun would at `hour` of `dayOfYear` by the scene's sunTime (its
+    // latitude and north): a full moon is half a day and half a year from
+    // the sun. `degrees` (0.1 to 40) across; `color` its face, `shade` its
+    // few soft seas, each as bright as a level surface of it is lit and never
+    // tinted by that light, `brightness` (0 to 32) times over; round it the
+    // sky lit by it, mostly the paint's own hue, `glow` (0 to 1) of its face's
+    // at its middle, a third of that `glowDegrees` (0.5 to 90) away; `amount`
+    // (0 to 1) of it there. It covers the stars and the sun's disk, its foot
+    // pales into the sky by the horizon, and the clouds, the haze and the
+    // ground are before it. It lights nothing.
+    bool hasSkyMoon = false;
+    float skyMoonAmount = 1.0f;
+    float skyMoonHour = 0.0f;
+    float skyMoonDayOfYear = 355.0f;
+    float skyMoonDegrees = 6.0f;
+    std::string skyMoonColorHex = "#F0E4D4";
+    std::string skyMoonShadeHex = "#D2C4C4";
+    float skyMoonBrightness = 1.0f;
+    float skyMoonGlow = 0.1f;
+    float skyMoonGlowDegrees = 9.0f;
     // A grain in the sky (Sands E66e), raster: the physical sky's "grain",
     // its spread in the screen's range (0 to 0.2), and "grainPixels" (1 to
     // 8), a grain's size in the pixels of a picture 1080 high. Fixed to the

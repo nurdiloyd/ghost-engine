@@ -56,6 +56,7 @@ namespace
         {"u_detailKind", kAlways},
         {"u_metallic", 0},
         {"u_transmission", 0},
+        {"u_shine", 0},
         {"u_behindBlur", 0},
         {"u_alphaCutoff", 0},
         {"u_softLight", 0},
@@ -142,6 +143,7 @@ namespace
         {"u_groundLayerFloorPatches", 1},
         {"u_groundLayerFloorLeft", 0},
         {"u_groundLayerFloorPolish", 0},
+        {"u_floorHeldToPixel", kAlways},
         // The road on the ground.
         {"u_groundRoadShown", kAlways},
         {"u_groundRoadFarDust", 0},

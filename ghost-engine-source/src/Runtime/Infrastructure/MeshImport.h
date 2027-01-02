@@ -75,6 +75,11 @@ struct MeshMaterial
     int detailKind = 0;
     float detailMillimetres = 1.0f;
     float detailStrength = 0.0f;
+    // A shine painted on its glass, the extras' "shine" ({"strength",
+    // "across", "up"}): two soft bands aslant it, a wide one and a thin, as
+    // bright as x of the sun (0 none), a pair each y repeats of its U and z of
+    // its V.
+    glm::vec3 shine = glm::vec3(0.0f);
 
     bool operator==(const MeshMaterial& other) const
     {
@@ -89,6 +94,7 @@ struct MeshMaterial
                coatRoughness == other.coatRoughness && sheenColor == other.sheenColor &&
                sheenRoughness == other.sheenRoughness && detailKind == other.detailKind &&
                detailMillimetres == other.detailMillimetres && detailStrength == other.detailStrength &&
+               shine == other.shine &&
                uvOffset == other.uvOffset && uvScale == other.uvScale && uvRotation == other.uvRotation;
     }
     bool operator!=(const MeshMaterial& other) const { return !(*this == other); }

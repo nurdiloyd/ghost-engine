@@ -1,5 +1,6 @@
 #include "Contexts/Game/SceneRenderer.h"
 #include "Contexts/Game/DepthRange.h"
+#include "Contexts/Game/SceneService.h"
 #include "Contexts/Game/SceneSpec.h"
 #include "Contexts/Game/SeaSurfGlsl.h"
 #include "Contexts/Game/ToneCurveGlsl.h"
@@ -244,6 +245,64 @@ vec3 InkPlace(ivec2 pixel)
     return stands;
 }
 
+)GLSL"
+                                       R"GLSL(
+// The waves of colour over the world (ColorWave): how many; each one's middle,
+// level, its square's half side and how much richer; and how far out its front
+// and its end are, how softly it ends and how near the camera it is not drawn.
+uniform int u_colorWaves;
+uniform vec4 u_colorWavePlaces[4];
+uniform vec4 u_colorWaveFronts[4];
+
+// A colour of the screen's as rich as the waves make it where it stands. Only
+// its distance from the grey it is as light as grows, so the picture is no
+// lighter and no darker for it; not for a colour that is rich already, and
+// never so far that a channel would have to be cut.
+vec3 WithColorWaves(vec3 color, ivec2 pixel)
+{
+    pixel = clamp(pixel, ivec2(0), ivec2(u_targetSize) - 1);
+    float depth = texelFetch(u_depth, pixel, 0).r;
+    if ((depth - u_depthEmpty) * (u_depthEmpty * 2.0 - 1.0) >= 0.0)
+    {
+        return color;
+    }
+    float metres = u_depthTerms.y / (depth * u_depthScale + 1.0 - u_depthScale + u_depthTerms.x);
+    vec2 stands = InkPlace(pixel).xz;
+    float richer = 0.0;
+    for (int index = 0; index < u_colorWaves; ++index)
+    {
+        vec4 place = u_colorWavePlaces[index];
+        vec4 front = u_colorWaveFronts[index];
+        vec2 from = stands - place.xy;
+        float outward = length(from);
+        float within = 1.0 - smoothstep(place.z - front.z, place.z, max(abs(from.x), abs(from.y)));
+        float reached = 1.0 - smoothstep(front.x - front.z, front.x, outward);
+        float lives = smoothstep(front.y, max(front.x, front.y + 0.001), outward);
+        richer += place.w * within * reached * lives * smoothstep(0.5 * front.w, front.w, metres);
+    }
+    if (richer <= 0.0)
+    {
+        return color;
+    }
+    vec3 light = DecodeSrgb(color);
+    float grey = dot(light, kLinearLuminance);
+    float most = max(light.r, max(light.g, light.b));
+    float least = min(light.r, min(light.g, light.b));
+    // A cold grey is left nearly as it is: the sky's light on a stone would be
+    // a violet one.
+    richer *= 1.0 - 0.75 * smoothstep(-0.02, 0.08, (color.b - color.r) / max(max(color.r, max(color.g, color.b)), 1.0e-3));
+    // As far as no channel is cut, and no farther than where the least channel
+    // is a tenth of the most, as rich as an orange sand in the sun: past that a
+    // warm colour is a neon one. What is richer than that already stays.
+    const float kRichest = 0.1;
+    float room = min((1.0 - grey) / max(most - grey, 1.0e-5), grey / max(grey - least, 1.0e-5));
+    room = min(room, grey * (1.0 - kRichest) / max(grey - least + kRichest * (most - grey), 1.0e-5));
+    float grows = min(1.0 + richer, max(room, 1.0));
+    return EncodeSrgb(clamp(vec3(grey) + grows * (light - vec3(grey)), 0.0, 1.0));
+}
+
+)GLSL"
+                                       R"GLSL(
 // How far what a pixel shows is ground that lies (E78), 0 to 1: the least
 // level of the four faces between it and its neighbours `reach` pixels away
 // up, down and aside is within 37 degrees of level, fading out to 42. Sand
@@ -483,6 +542,10 @@ void main()
         seen = Shown(texture(u_color, uv + offset), bloom);
     }
     vec3 color = seen.rgb;
+    if (u_colorWaves > 0)
+    {
+        color = WithColorWaves(color, ivec2(gl_FragCoord.xy + offset * u_targetSize));
+    }
     if (u_ink > 0.0)
     {
         // Read where the picture was read from, so a shimmering edge keeps
@@ -1860,8 +1923,11 @@ void SceneRenderer::DrawPost(int targetWidth, int targetHeight, const PostFrame&
     {
         return;
     }
-    // The shimmer and the ink read the frame's depth, as the puffs do.
-    bool hasDepth = (frame.hasShimmer || frame.ink > 0.0f) && EnsurePuffDepth(targetWidth, targetHeight);
+    // The shimmer, the ink and the waves of colour read the frame's depth, as
+    // the puffs do.
+    const bool asksWaves = frame.colorWaves != nullptr && !frame.colorWaves->empty() && !frame.isShownAsIs;
+    bool hasDepth =
+        (frame.hasShimmer || frame.ink > 0.0f || asksWaves) && EnsurePuffDepth(targetWidth, targetHeight);
     bool hasShimmer = frame.hasShimmer && hasDepth;
     bool hasInk = frame.ink > 0.0f && hasDepth;
 
@@ -1986,6 +2052,31 @@ void SceneRenderer::DrawPost(int targetWidth, int targetHeight, const PostFrame&
     glUniform1f(glGetUniformLocation(postCompositeProgram, "u_grain"), frame.grain);
     glUniform1f(glGetUniformLocation(postCompositeProgram, "u_grainPixels"), frame.grainPixels);
     glUniform1ui(glGetUniformLocation(postCompositeProgram, "u_grainFrame"), frame.grainFrame);
+    glm::vec4 wavePlaces[SceneService::MostColorWaves] = {};
+    glm::vec4 waveFronts[SceneService::MostColorWaves] = {};
+    int waveCount = 0;
+    if (asksWaves && hasDepth)
+    {
+        for (const ColorWave& wave : *frame.colorWaves)
+        {
+            const bool isNumber = std::isfinite(wave.middle.x) && std::isfinite(wave.middle.y) &&
+                                  std::isfinite(wave.half) && std::isfinite(wave.front) && std::isfinite(wave.back) &&
+                                  std::isfinite(wave.amount) && std::isfinite(wave.soft) && std::isfinite(wave.nearMetres);
+            if (!isNumber || wave.amount <= 0.0f || waveCount >= SceneService::MostColorWaves)
+            {
+                continue;
+            }
+            wavePlaces[waveCount] = glm::vec4(wave.middle, wave.half, std::min(wave.amount, 2.0f));
+            waveFronts[waveCount] = glm::vec4(wave.front, wave.back, std::max(wave.soft, 0.001f),
+                                              std::max(wave.nearMetres, 0.001f));
+            waveCount++;
+        }
+    }
+    glUniform1i(glGetUniformLocation(postCompositeProgram, "u_colorWaves"), waveCount);
+    glUniform4fv(glGetUniformLocation(postCompositeProgram, "u_colorWavePlaces"), SceneService::MostColorWaves,
+                 glm::value_ptr(wavePlaces[0]));
+    glUniform4fv(glGetUniformLocation(postCompositeProgram, "u_colorWaveFronts"), SceneService::MostColorWaves,
+                 glm::value_ptr(waveFronts[0]));
     glUniform1f(glGetUniformLocation(postCompositeProgram, "u_ink"), hasInk ? frame.ink : 0.0f);
     glUniform1f(glGetUniformLocation(postCompositeProgram, "u_inkPixels"), frame.inkPixels);
     glUniform1f(glGetUniformLocation(postCompositeProgram, "u_inkReach"), frame.inkReach);
@@ -2637,6 +2728,7 @@ void SceneRenderer::ReleasePost()
     lightTarget.Release();
     terrainShadow.Release();
     dustShadow.Release();
+    ReleaseSunShafts();
     ReleaseSkyCube();
     for (GLuint* program : {&postDownProgram, &postUpProgram, &postCompositeProgram, &postBlurProgram, &mirageProgram,
                             &seaProgram, &seaSkyProgram, &uncoveredProgram, &contactProgram, &contactBlurProgram,

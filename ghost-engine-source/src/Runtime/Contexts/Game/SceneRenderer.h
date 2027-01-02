@@ -36,6 +36,7 @@ struct TransformComponent;
 struct MeshRendererComponent;
 
 class SceneService;
+struct ColorWave;
 class GroundLayer;
 struct GeneratedMeshComponent;
 struct GroundLayerRectangle;
@@ -655,6 +656,7 @@ private:
         GLint floorLeftColor = -1;
         GLint floorLeft = -1;
         GLint floorPolish = -1;
+        GLint floorHeldToPixel = -1;
         GLint floorSkyTint = -1;
         // Dry to the eye (E54), and flowing (E56).
         GLint speckle = -1;
@@ -1105,6 +1107,7 @@ private:
     GLint locRoughness = -1;
     GLint locEmissive = -1;
     GLint locSoftLight = -1;
+    GLint locShine = -1;
     GLint locMetallic = -1;
     GLint locHasNormalMap = -1;
     GLint locNormalMap = -1;
@@ -1578,9 +1581,31 @@ private:
         glm::vec3 starLight = glm::vec3(0.0f);
         float starCells = 64.0f;
         float starShare = 0.0f;
+        float starSize = 1.0f;
+        // A Milky Way, none (amount 0) unless the scene names one: its two
+        // colours lit as the paint's are, the pole of its circle, the way
+        // it rises highest, and its width's angle.
+        float milkyWayAmount = 0.0f;
+        glm::vec3 milkyWayColor = glm::vec3(0.0f);
+        glm::vec3 milkyWayHeart = glm::vec3(0.0f);
+        glm::vec3 milkyWayPole = glm::vec3(0.0f, 0.0f, 1.0f);
+        glm::vec3 milkyWayTop = glm::vec3(0.0f, 1.0f, 0.0f);
+        float milkyWayWidth = 0.2f;
+        // A moon, none (amount 0) unless the scene names one: where it
+        // stands, its half-width's angle, its face's and its seas' light, and
+        // its own light round it.
+        float moonAmount = 0.0f;
+        glm::vec3 moonDirection = glm::vec3(0.0f, 1.0f, 0.0f);
+        float moonRadius = 0.05f;
+        glm::vec3 moonColor = glm::vec3(0.0f);
+        glm::vec3 moonShade = glm::vec3(0.0f);
+        glm::vec3 moonGlow = glm::vec3(0.0f);
+        float moonGlowRadians = 0.15f;
     };
     void ResolveSkyPaint(const EnvironmentSpec& environment, const glm::vec3& sunDirection,
                          const glm::vec3& sunLight, const glm::vec3& fillLight);
+    // Its Milky Way and its moon, by the light a level surface is given.
+    void ResolveNightSky(const EnvironmentSpec& environment, const glm::vec3& level);
     SkyPaint frameSkyPaint;
     // One air (Sands E89): what the frame makes of the scene's, after its
     // haze and its paint, whose sky its light is; the haze and the tint off
@@ -1611,6 +1636,20 @@ private:
     GLint locSkyGrain = -1;
     GLint locSkyGrainAngle = -1;
     GLint locSkyStarShare = -1;
+    GLint locSkyStarSize = -1;
+    GLint locSkyMilkyWayAmount = -1;
+    GLint locSkyMilkyWayColor = -1;
+    GLint locSkyMilkyWayHeart = -1;
+    GLint locSkyMilkyWayPole = -1;
+    GLint locSkyMilkyWayTop = -1;
+    GLint locSkyMilkyWayWidth = -1;
+    GLint locSkyMoonAmount = -1;
+    GLint locSkyMoonDirection = -1;
+    GLint locSkyMoonRadius = -1;
+    GLint locSkyMoonColor = -1;
+    GLint locSkyMoonShade = -1;
+    GLint locSkyMoonGlow = -1;
+    GLint locSkyMoonGlowRadians = -1;
     GLint locSkyPixelAngle = -1;
 
     // Soft particles (sands-engine.md E37), in SceneRendererPuffs.cpp: the
@@ -1815,6 +1854,9 @@ private:
         glm::vec2 groundSize = glm::vec2(1.0f);
         float groundLowest = 0.0f;
         float groundRange = 0.0f;
+        // The waves of colour over the world (SceneService::SetColorWaves),
+        // none at null.
+        const std::vector<ColorWave>* colorWaves = nullptr;
     };
     // The frames the post pass has drawn a grain for, its seed (E66a).
     unsigned int postGrainFrames = 0;
@@ -1975,6 +2017,35 @@ private:
     };
     void DrawAirLight(int targetWidth, int targetHeight, const glm::mat4& projection, const glm::mat4& view,
                       const glm::vec3& cameraEye, const AirLight& air);
+    // The sun's shafts (EnvironmentSpec::hasSunShafts), in
+    // SceneRendererSunShafts.cpp, laid over the light before the post pass:
+    // how strong, the light the fullest air gives as the picture is exposed,
+    // the metres before the eye without any and those it thins out over, the
+    // sun's way, and the unit its cascades are read on. In half the picture's
+    // size, the share of each ray's air that is lit, as walked and as
+    // gathered.
+    struct SunShafts
+    {
+        float amount = 1.0f;
+        glm::vec3 light = glm::vec3(0.0f);
+        float start = 4.0f;
+        float distance = 50.0f;
+        glm::vec3 towardSun = glm::vec3(0.0f, 1.0f, 0.0f);
+        int shadowUnit = 1;
+    };
+    void DrawSunShafts(int targetWidth, int targetHeight, const glm::mat4& projection, const glm::mat4& view,
+                       const glm::vec3& cameraEye, const SunShafts& shafts);
+    bool EnsureSunShafts(int targetWidth, int targetHeight);
+    void ReleaseSunShaftTargets();
+    void ReleaseSunShafts();
+    GLuint sunShaftWalkProgram = 0;
+    GLuint sunShaftGatherProgram = 0;
+    GLuint sunShaftLayProgram = 0;
+    bool hasSunShaftProgramsFailed = false;
+    GLuint sunShaftTextures[2] = {};
+    GLuint sunShaftFramebuffers[2] = {};
+    int sunShaftWidth = 0;
+    int sunShaftHeight = 0;
     // The lines round objects (OutlineComponent), in
     // SceneRendererOutlines.cpp, over the finished picture or into the world:
     // each object as the frame drew it, its box in its own space, and its

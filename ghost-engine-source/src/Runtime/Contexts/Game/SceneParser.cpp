@@ -498,6 +498,9 @@ namespace
                 ReadFloat(clouds, "paintSoftness", environment.cloudPaintSoftness);
                 ReadFloat(clouds, "strokeStretch", environment.cloudStrokeStretch);
                 ReadFloat(clouds, "paintCrisp", environment.cloudPaintCrisp);
+                ReadFloat(clouds, "heaps", environment.cloudHeaps);
+                ReadFloat(clouds, "heapCover", environment.cloudHeapCover);
+                ReadFloat(clouds, "heapSize", environment.cloudHeapSize);
                 if (clouds.contains("stretchAlong"))
                 {
                     const json& along = clouds["stretchAlong"];
@@ -605,6 +608,25 @@ namespace
                 ReadFloat(mirage, "phase", environment.miragePhase);
             }
         }
+        // The sun's shafts (Sands).
+        if (environmentJson.contains("sunShafts"))
+        {
+            const json& shafts = environmentJson["sunShafts"];
+            if (!shafts.is_object())
+            {
+                outProblems.push_back("The environment's \"sunShafts\" is " + shafts.dump() +
+                                      "; it is {\"amount\": 1, \"color\": \"#FFFFFF\", \"start\": 4, \"distance\": "
+                                      "50} (any of them left out keeps its default), and was read as none.");
+            }
+            else
+            {
+                environment.hasSunShafts = true;
+                ReadFloat(shafts, "amount", environment.sunShaftsAmount);
+                ReadString(shafts, "color", environment.sunShaftsColorHex);
+                ReadFloat(shafts, "start", environment.sunShaftsStart);
+                ReadFloat(shafts, "distance", environment.sunShaftsDistance);
+            }
+        }
 
         if (environmentJson.contains("lighting"))
         {
@@ -685,14 +707,62 @@ namespace
                     if (!stars.is_object())
                     {
                         outProblems.push_back("The sky's \"stars\" is " + stars.dump() +
-                                              "; it is {\"amount\": 1, \"density\": 1} (either left out keeps its "
-                                              "default), and was read as none.");
+                                              "; it is {\"amount\": 1, \"density\": 1, \"size\": 1} (any of them left out "
+                                              "keeps its default), and was read as none.");
                     }
                     else
                     {
                         environment.hasSkyStars = true;
                         ReadFloat(stars, "amount", environment.skyStarsAmount);
                         ReadFloat(stars, "density", environment.skyStarsDensity);
+                        ReadFloat(stars, "size", environment.skyStarsSize);
+                    }
+                }
+                // A Milky Way and a moon.
+                if (sky.contains("milkyWay"))
+                {
+                    const json& milkyWay = sky["milkyWay"];
+                    if (!milkyWay.is_object())
+                    {
+                        outProblems.push_back("The sky's \"milkyWay\" is " + milkyWay.dump() +
+                                              "; it is {\"amount\": 1, \"color\": \"#5A619C\", \"heart\": "
+                                              "\"#A08CB8\", \"degrees\": 13, \"height\": 50, \"toward\": 180} (any of "
+                                              "them left out keeps its default), and was read as none.");
+                    }
+                    else
+                    {
+                        environment.hasSkyMilkyWay = true;
+                        ReadFloat(milkyWay, "amount", environment.skyMilkyWayAmount);
+                        ReadString(milkyWay, "color", environment.skyMilkyWayColorHex);
+                        ReadString(milkyWay, "heart", environment.skyMilkyWayHeartHex);
+                        ReadFloat(milkyWay, "degrees", environment.skyMilkyWayDegrees);
+                        ReadFloat(milkyWay, "height", environment.skyMilkyWayHeight);
+                        ReadFloat(milkyWay, "toward", environment.skyMilkyWayToward);
+                    }
+                }
+                if (sky.contains("moon"))
+                {
+                    const json& moon = sky["moon"];
+                    if (!moon.is_object())
+                    {
+                        outProblems.push_back("The sky's \"moon\" is " + moon.dump() +
+                                              "; it is {\"amount\": 1, \"hour\": 0, \"dayOfYear\": 355, \"degrees\": 6, "
+                                              "\"color\": \"#F0E4D4\", \"shade\": \"#D2C4C4\", \"brightness\": 1, "
+                                              "\"glow\": 0.1, \"glowDegrees\": 9} (any of them left out keeps its "
+                                              "default), and was read as none.");
+                    }
+                    else
+                    {
+                        environment.hasSkyMoon = true;
+                        ReadFloat(moon, "amount", environment.skyMoonAmount);
+                        ReadFloat(moon, "hour", environment.skyMoonHour);
+                        ReadFloat(moon, "dayOfYear", environment.skyMoonDayOfYear);
+                        ReadFloat(moon, "degrees", environment.skyMoonDegrees);
+                        ReadString(moon, "color", environment.skyMoonColorHex);
+                        ReadString(moon, "shade", environment.skyMoonShadeHex);
+                        ReadFloat(moon, "brightness", environment.skyMoonBrightness);
+                        ReadFloat(moon, "glow", environment.skyMoonGlow);
+                        ReadFloat(moon, "glowDegrees", environment.skyMoonGlowDegrees);
                     }
                 }
             }
@@ -3165,6 +3235,18 @@ std::string SceneParser::SerializeSpec(const SceneSpec& spec)
         {
             clouds["paintCrisp"] = environment.cloudPaintCrisp;
         }
+        if (environment.cloudHeaps != defaults.cloudHeaps)
+        {
+            clouds["heaps"] = environment.cloudHeaps;
+        }
+        if (environment.cloudHeapCover != defaults.cloudHeapCover)
+        {
+            clouds["heapCover"] = environment.cloudHeapCover;
+        }
+        if (environment.cloudHeapSize != defaults.cloudHeapSize)
+        {
+            clouds["heapSize"] = environment.cloudHeapSize;
+        }
         environmentJson["clouds"] = std::move(clouds);
     }
     if (!environment.lights.empty())
@@ -3205,6 +3287,13 @@ std::string SceneParser::SerializeSpec(const SceneSpec& spec)
             mirage["phase"] = environment.miragePhase;
         }
         environmentJson["mirage"] = std::move(mirage);
+    }
+    if (environment.hasSunShafts)
+    {
+        environmentJson["sunShafts"] = {{"amount", environment.sunShaftsAmount},
+                                        {"color", environment.sunShaftsColorHex},
+                                        {"start", environment.sunShaftsStart},
+                                        {"distance", environment.sunShaftsDistance}};
     }
     if (environment.lighting != defaults.lighting)
     {
@@ -3253,6 +3342,31 @@ std::string SceneParser::SerializeSpec(const SceneSpec& spec)
         if (environment.hasSkyStars)
         {
             sky["stars"] = {{"amount", environment.skyStarsAmount}, {"density", environment.skyStarsDensity}};
+            if (environment.skyStarsSize != defaults.skyStarsSize)
+            {
+                sky["stars"]["size"] = environment.skyStarsSize;
+            }
+        }
+        if (environment.hasSkyMilkyWay)
+        {
+            sky["milkyWay"] = {{"amount", environment.skyMilkyWayAmount},
+                               {"color", environment.skyMilkyWayColorHex},
+                               {"heart", environment.skyMilkyWayHeartHex},
+                               {"degrees", environment.skyMilkyWayDegrees},
+                               {"height", environment.skyMilkyWayHeight},
+                               {"toward", environment.skyMilkyWayToward}};
+        }
+        if (environment.hasSkyMoon)
+        {
+            sky["moon"] = {{"amount", environment.skyMoonAmount},
+                           {"hour", environment.skyMoonHour},
+                           {"dayOfYear", environment.skyMoonDayOfYear},
+                           {"degrees", environment.skyMoonDegrees},
+                           {"color", environment.skyMoonColorHex},
+                           {"shade", environment.skyMoonShadeHex},
+                           {"brightness", environment.skyMoonBrightness},
+                           {"glow", environment.skyMoonGlow},
+                           {"glowDegrees", environment.skyMoonGlowDegrees}};
         }
         environmentJson["sky"] = std::move(sky);
     }

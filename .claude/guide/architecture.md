@@ -266,9 +266,17 @@ what this file says, change it here, in the same commit.
   atmosphere's sky, each colour lit as a level surface of it,
   `brightness` times over (E108), with the
   sun's own light round the sun, the atmosphere still lighting the
-  scene, and its `"stars": {"amount", "density"}` (`set_sky_stars`, E46)
+  scene, and its `"stars": {"amount", "density", "size"}` (`set_sky_stars`, E46)
   points of light fixed to the sky's directions, a pixel or two each, the
   brightest six times a white level surface's light, under the clouds,
+  its `"milkyWay": {"amount", "color", "heart", "degrees", "height",
+  "toward"}` (`set_sky_milky_way`) a soft band of light across the sky in
+  the paint's own way, hidden by a bright sky as the stars are, and its
+  `"moon": {"amount", "hour", "dayOfYear", "degrees", "color", "shade",
+  "brightness", "glow", "glowDegrees"}` (`set_sky_moon`) a disk of its own
+  that lights nothing, where the sun would stand at that hour, so it can
+  rise behind the hills while the sun still lights the scene
+  (`set_raster_debug`'s `nightSky` off draws neither),
   and its `"grain"` and `"grainPixels"` (`set_sky_paint`, E66e) a grain
   over the sky and its clouds, fixed to the sky's directions, least on
   white and none on a night's black,
@@ -282,7 +290,12 @@ what this file says, change it here, in the same commit.
   those rays up (the graze read off the frame's depth two pixels up and
   down, the mirror the picture where the turned ray points, once what is
   opaque is drawn and before what is seen through), in patches,
-  shimmering by its `phase`, each raster and none unless named; the
+  shimmering by its `phase`,
+  and `"sunShafts": {"amount", "color", "start", "distance"}`
+  (`set_sun_shafts`, `SceneRendererSunShafts.cpp`) warms the air on the
+  sun's side, the shade of objects and dunes left in it, from `start`
+  metres before the eye (walked at half the picture's size; off with the
+  player's soft shadows), each raster and none unless named; the
   camera's `"bloom"` spreads a
   raster frame's brightest pixels too (E38, a pass over the finished
   Game view), and its `"grain"` and `"grainSize"` lay a fine grain of
@@ -343,6 +356,9 @@ what this file says, change it here, in the same commit.
   edge, thirty degrees times its roughness either way (`CoatSunPatch`), over
   none of its normal map's relief, and what it lets through and what its joints
   tint are lost toward its edge, which is its own colour (`SeenInFrost`);
+  a shine painted on glass (a glTF part's extras' "shine"), two soft bands
+  aslant it on its own UVs, which slide as the eye goes round it, fade in the
+  shade, by night and far off, and are not seen from behind (`GlassShine`);
   and a micro detail (`detail`, a glTF
   part's extras' "detail"), a grain or a brushed relief in the object's
   frame laid on by the screen's derivatives where it spans a few pixels;
