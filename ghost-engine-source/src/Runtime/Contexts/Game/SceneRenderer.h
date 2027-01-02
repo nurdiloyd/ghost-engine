@@ -961,6 +961,7 @@ private:
     GLint locSunColor = -1;
     GLint locSunIntensity = -1;
     GLint locExposure = -1;
+    GLint locLampGlass = -1;
     GLint locAmbient = -1;
     // The light's colours (Sands E27): the fill from below, the shade's hue
     // and the sun's edge, each with whether the scene names it.
@@ -1834,6 +1835,8 @@ private:
         // look: the material view's (RasterDebug's materialView).
         bool isShownAsIs = false;
         float bloom = 0.0f;
+        // How much of the lamps' light blooms by itself, in its own hue.
+        float lampBloom = 0.0f;
         bool hasShimmer = false;
         // As a share of the target's height; in metres; the sine of the
         // height over the horizon; in seconds.
@@ -2146,6 +2149,9 @@ private:
     GLint locSpriteBackdropOrigin = -1;
     // The bloom's levels below the picture, each half the one above.
     static constexpr int PostBloomLevels = 4;
+    // And the lamps' own (EnvironmentSpec's cameraLampBloom), more of them,
+    // as many as make a glow as wide a share of a picture of any height.
+    static constexpr int LampBloomLevels = 7;
     // The levels a backdrop is blurred at: half the picture and a quarter.
     static constexpr int BackdropLevels = 2;
     GLuint postDownProgram = 0;
@@ -2169,6 +2175,11 @@ private:
     GLuint postBloomTextures[PostBloomLevels] = {};
     GLuint postBloomFramebuffers[PostBloomLevels] = {};
     glm::ivec2 postBloomSizes[PostBloomLevels] = {};
+    // The lamps' levels, made by the first frame that spreads them.
+    GLuint lampBloomTextures[LampBloomLevels] = {};
+    GLuint lampBloomFramebuffers[LampBloomLevels] = {};
+    glm::ivec2 lampBloomSizes[LampBloomLevels] = {};
+    void SpreadLampLight(const PostFrame& frame, int targetWidth, int targetHeight);
     // A backdrop's blur across, before it is blurred down into its level.
     GLuint backdropScratchTextures[BackdropLevels] = {};
     GLuint backdropScratchFramebuffers[BackdropLevels] = {};
