@@ -2365,7 +2365,11 @@ void EditorUIProjectScene::RegisterCommands()
                                 "times this, 1 none: lighter, softer shadows), what stands' own light (Sands E107, "
                                 "every mesh but the ground, the ground layer and the road): `standingFill` (its fill "
                                 "times this over the scene's, 1 none) and `standingShadeColor` with "
-                                "`standingShadeAmount` (0 to 1, its shade's hue in place of `shadeColor`'s), and "
+                                "`standingShadeAmount` (0 to 1, its shade's hue in place of `shadeColor`'s), the "
+                                "sunlit ground's light on it, `standingBounce` (times the sun's on level ground, 0 none) "
+                                "of `standingBounceColor`, all of it on a face looking down and `standingBounceSides` (0 to "
+                                "1) of it on one upright, half of it at the ground and less up to `standingBounceRise` "
+                                "metres, less over ground its layer is off and over a shadow, and "
                                 "`rim` with `rimColor`, "
                                 "`rimStrength` and `rimPower` (a face's colour lit where it turns from the camera, a "
                                 "toy's glow round its edges), `weathering` with `weatheringColor` and "
@@ -2414,6 +2418,10 @@ void EditorUIProjectScene::RegisterCommands()
           {"standingFill", Property("number", "What stands' fill times this over the scene's, 0 to 10; 1 none.")},
           {"standingShadeColor", Property("string", "What stands' shade's hue, \"#RRGGBB\", or \"\" for the scene's.")},
           {"standingShadeAmount", Property("number", "How far what stands' fill is tinted by it, 0 to 1.")},
+          {"standingBounce", Property("number", "The sunlit ground's light on what stands, 0 to 10; 0 none.")},
+          {"standingBounceColor", Property("string", "The ground's colour in that light, \"#RRGGBB\".")},
+          {"standingBounceSides", Property("number", "The share of it an upright face takes, 0 to 1.")},
+          {"standingBounceRise", Property("number", "The metres up from the ground an upright face is lit more, 0 to 100.")},
           {"rim", Property("boolean", "Light the edges that turn from the camera.")},
           {"rimColor", Property("string", "The rim's colour, \"#RRGGBB\".")},
           {"rimStrength", Property("number", "How strong, 0 to 10, of the light on the ground.")},
@@ -2447,7 +2455,7 @@ void EditorUIProjectScene::RegisterCommands()
     {
         const char* colorNames[] = {"bounceColor",    "shadeColor",    "sunEdgeColor", "rimColor",
                                     "lightRampShade", "lightRampTurn", "lightRampLit", "weatheringColor",
-                                    "standingShadeColor"};
+                                    "standingShadeColor", "standingBounceColor"};
         const char* numberNames[] = {"shadeAmount",     "sunEdgeWidth",      "celEdge",
                                      "celWidth",        "celAmount",         "celBands",
                                      "celShine",        "celNear",           "fillStrength",
@@ -2457,7 +2465,8 @@ void EditorUIProjectScene::RegisterCommands()
                                      "lightRampGrainPixels", "meshPaintStrokes",
                                      "meshPaintStrokeMetres", "meshPaintEdges", "meshPaintFlatten",
                                      "meshPaintReach", "weatheringAmount", "coatAmount", "coatRoughness",
-                                     "standingFill", "standingShadeAmount"};
+                                     "standingFill", "standingShadeAmount", "standingBounce",
+                                     "standingBounceSides", "standingBounceRise"};
         const char* toggleNames[] = {"cel", "rim", "shadowDisk", "lightRamp", "meshPaint", "weathering", "coat"};
         std::vector<ComponentField> fields;
         for (const char* name : toggleNames)
