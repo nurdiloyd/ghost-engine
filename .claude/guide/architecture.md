@@ -348,6 +348,9 @@ what this file says, change it here, in the same commit.
   edge, thirty degrees times its roughness either way (`CoatSunPatch`), over
   none of its normal map's relief, and what it lets through and what its joints
   tint are lost toward its edge, which is its own colour (`SeenInFrost`);
+  a shine painted on glass (a glTF part's extras' "shine"), two soft bands
+  aslant it on its own UVs, which slide as the eye goes round it, fade in the
+  shade, by night and far off, and are not seen from behind (`GlassShine`);
   and a micro detail (`detail`, a glTF
   part's extras' "detail"), a grain or a brushed relief in the object's
   frame laid on by the screen's derivatives where it spans a few pixels;

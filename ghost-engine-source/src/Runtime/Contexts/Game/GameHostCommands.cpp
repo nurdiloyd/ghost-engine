@@ -1664,7 +1664,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
         "`depthFirst` (how many of those, the nearest, have their depth laid down before any is lit, so a mesh's own "
         "hidden parts are not lit either, 0 to 4096; 0, none), `reversedDepth` (the picture's depth "
         "near at 1 and far at 0, finer far away; off, the GL's own), `uiAtWindowPixels` (a game's UI drawn at "
-        "the window's own pixels when the picture is shown larger than it is drawn; off, made larger with it), `cubeFill` (the fill taken from the world cube, the light from every way a face "
+        "the window's own pixels when the picture is shown larger than it is drawn; off, made larger with it), `glassShine` (the bands of shine painted on glass, times this: 0 none, 1 as its files say), `cubeFill` (the fill taken from the world cube, the light from every way a face "
         "looks; off, the scene's own fill), `lampGlow` and `sunShafts` (the scene's own sun shafts, and the haze's light: each lamp's glow along the view, and the sun's thrown forward "
         "where its cascades say it reaches; off, none), `worldCube` (the ground, the objects and the sea round the camera drawn into that cube, a face a frame, so a "
         "reflection shows the world, under the horizon too; off, the sky alone), `skyCube` (a "
@@ -1751,6 +1751,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
           {"skyCube", {{"type", "boolean"}}},
           {"worldCube", {{"type", "boolean"}}},
           {"cubeFill", {{"type", "boolean"}}},
+          {"glassShine", {{"type", "number"}}},
           {"lampGlow", {{"type", "boolean"}}},
           {"sunShafts", {{"type", "boolean"}}},
           {"cullBackFaces", {{"type", "boolean"}}},
@@ -1835,6 +1836,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
         debug.skyCube = args.value("skyCube", debug.skyCube);
         debug.worldCube = args.value("worldCube", debug.worldCube);
         debug.cubeFill = args.value("cubeFill", debug.cubeFill);
+        debug.glassShine = args.value("glassShine", debug.glassShine);
         debug.lampGlow = args.value("lampGlow", debug.lampGlow);
         debug.sunShafts = args.value("sunShafts", debug.sunShafts);
         debug.cullBackFaces = args.value("cullBackFaces", debug.cullBackFaces);
@@ -1934,6 +1936,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
                                                         {"skyCube", debug.skyCube},
                                                         {"worldCube", debug.worldCube},
                                                         {"cubeFill", debug.cubeFill},
+                                                        {"glassShine", debug.glassShine},
                                                         {"lampGlow", debug.lampGlow},
                                                         {"sunShafts", debug.sunShafts},
                                                         {"cullBackFaces", debug.cullBackFaces},

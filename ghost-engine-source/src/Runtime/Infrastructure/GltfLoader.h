@@ -43,7 +43,8 @@
 // factors, the part's own coat in place of the scene's; KHR_materials_sheen's
 // colour and roughness; and its extras' "material" (a name of a project's
 // library, which makes its coat its own, none unless it has a clearcoat) and
-// "detail" (its micro relief: kind, millimetres, strength).
+// "detail" (its micro relief: kind, millimetres, strength) and "shine" (the
+// bands painted on its glass: strength, and its repeats across and up the UVs).
 //
 // What it does not: transmission, clearcoat and sheen maps, a texture on a second UV set or a
 // transform of its own on an image other than the base colour's, a volume
