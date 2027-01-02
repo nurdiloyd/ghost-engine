@@ -163,7 +163,9 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   same picture, so hold a frame and shoot it both ways after a change to its
   shader, `game.render.groundProgram` saying which drew; and price a part of
   that shader by taking it out of the program, since switched off by its
-  uniform it is paid for still); and the
+  uniform it is paid for still), and `set_untextured` draws the world in
+  one matte grey under its own light, shapes alone or with their relief,
+  to judge a model or the light by; and the
   GPU's ray
   tracing, `rayTracing`:
   whether this machine traces (`available`, `reason`) and each stage's GPU

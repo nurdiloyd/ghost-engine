@@ -1616,14 +1616,17 @@ void GameHost::RenderActiveGame(const GameViewport& viewport, const glm::vec4& b
             RasterDebugSettings& debug = RasterDebug();
             bool hadEdges = debug.partEdges;
             bool wasPlain = debug.plainParts;
+            bool wasUntextured = debug.untextured;
             if (isStageDrawn)
             {
+                debug.untextured = false;
                 debug.partEdges = modelStage.hasEdges;
                 debug.plainParts = modelStage.isPlain;
             }
             drawnGame->Render(targetViewport, frame);
             debug.partEdges = hadEdges;
             debug.plainParts = wasPlain;
+            debug.untextured = wasUntextured;
         }
         PictureCompleteness::EndFrame();
 
@@ -1713,6 +1716,30 @@ void GameHost::SetEditorOverlayShown(bool shown)
 bool GameHost::IsEditorOverlayShown()
 {
     return editorOverlayShown.load();
+}
+
+void GameHost::SetUntextured(bool isUntextured, bool hasRelief)
+{
+    RasterDebugSettings& debug = RasterDebug();
+    if (debug.untextured == isUntextured && debug.untexturedRelief == hasRelief)
+    {
+        return;
+    }
+    debug.untextured = isUntextured;
+    debug.untexturedRelief = hasRelief;
+    LogService::Log(std::string("[GameHost] The world is drawn ") +
+                    (!isUntextured ? "in its own colours."
+                                   : (hasRelief ? "untextured, its relief kept." : "untextured.")));
+}
+
+bool GameHost::IsUntextured()
+{
+    return RasterDebug().untextured;
+}
+
+bool GameHost::HasUntexturedRelief()
+{
+    return RasterDebug().untexturedRelief;
 }
 
 void GameHost::RenderProjectGame(const GameViewport& viewport, const glm::vec4& backgroundColor)

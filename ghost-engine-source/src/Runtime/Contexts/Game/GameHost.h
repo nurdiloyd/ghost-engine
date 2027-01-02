@@ -219,6 +219,17 @@ public:
     static void SetEditorOverlayShown(bool shown);
     static bool IsEditorOverlayShown();
 
+    // The project's world drawn with no paint on it, in either view, running
+    // or not: one matte grey in the game's own light (RasterDebug's
+    // untextured, which says what becomes of glass, glows and the ground),
+    // with its normal maps and the ground's ripples and grains or, without
+    // the relief, its shapes alone. What set_untextured and the top bar's
+    // Untextured button call. Kept for the process and never saved; raster
+    // only, so a path traced scene is drawn by it meanwhile. Main thread only.
+    static void SetUntextured(bool isUntextured, bool hasRelief);
+    static bool IsUntextured();
+    static bool HasUntexturedRelief();
+
     // The modelling panel's stage (modelling-pipeline.md M5, D8): a scene of
     // the editor's own, beside the project's game, that a model is looked at
     // in, never the game's world. OpenModelStage loads it out of a folder

@@ -435,7 +435,7 @@ bool EditorUIProjectScene::CanDragWindow(int win_w)
     }
 
     return !(isHomeBtnHovered || isAdjustButtonHovered || isViewToggleHovered ||
-             isGizmosToggleHovered || isPhysicsToggleHovered || isModellingButtonHovered || isPlayBtnHovered || isPauseBtnHovered || isMuteButtonHovered ||
+             isGizmosToggleHovered || isUntexturedToggleHovered || isPhysicsToggleHovered || isModellingButtonHovered || isPlayBtnHovered || isPauseBtnHovered || isMuteButtonHovered ||
              isFlowBarHovered);
 }
 
@@ -3329,6 +3329,7 @@ void EditorUIProjectScene::DrawTopToolbar(int win_w)
         isAdjustButtonHovered = false;
         isMuteButtonHovered = false;
         isGizmosToggleHovered = false;
+        isUntexturedToggleHovered = false;
         isPhysicsToggleHovered = false;
         isModellingButtonHovered = false;
         float statusStartX = leftEndX + 24.0f;
@@ -3388,13 +3389,15 @@ void EditorUIProjectScene::DrawTopToolbar(int win_w)
     // the small flow of the nodes' dots that stood left of them (2026-12-08):
     // a node opens from the map.
     isGizmosToggleHovered = false;
+    isUntexturedToggleHovered = false;
     isPhysicsToggleHovered = false;
     isModellingButtonHovered = false;
     float rightStartX = muteX;
     if (!isMapShown)
     {
         rightStartX = DrawGizmosToggle(muteX - 4.0f, btnY, btnW, btnH);
-        // Jolt's drawing of the bodies, left of Gizmos, in the Scene view.
+        rightStartX = DrawUntexturedToggle(rightStartX - 4.0f, btnY, btnW, btnH);
+        // Jolt's drawing of the bodies, left of them, in the Scene view.
         rightStartX = DrawPhysicsDebugToggle(rightStartX - 4.0f, btnY, btnW, btnH);
     }
 
@@ -4444,6 +4447,42 @@ float EditorUIProjectScene::DrawPhysicsDebugToggle(float endX, float buttonY, fl
         icon = BendGUI::LoadIcon(Constants::IconPhysicsDebug);
     }
     glm::vec4 iconColor = isShown ? Theme::TextGray : Theme::TextLightGray;
+    BendGUI::DrawIcon(icon, buttonX + (buttonWidth - iconSize) * 0.5f, buttonY + (buttonHeight - iconSize) * 0.5f,
+                      iconSize, iconSize, iconColor);
+
+    return buttonX;
+}
+
+float EditorUIProjectScene::DrawUntexturedToggle(float endX, float buttonY, float buttonWidth, float buttonHeight)
+{
+    isUntexturedToggleHovered = false;
+
+    if (Contexts::Get<GameHost>()->ActiveGame() == nullptr)
+    {
+        return endX;
+    }
+
+    float iconSize = 14.0f;
+    float buttonX = endX - buttonWidth;
+    static unsigned int icon = 0;
+
+    bool isOn = GameHost::IsUntextured();
+    glm::vec4 restColor = isOn ? Theme::Button : Theme::Background;
+    bool isButtonHovered = false;
+    bool clicked = BendGUI::DrawButton(buttonX, buttonY, buttonWidth, buttonHeight, restColor, Theme::Button,
+                                       Theme::RadiusButton, 0.0f, Theme::Border, &isButtonHovered, true);
+    isUntexturedToggleHovered = isButtonHovered;
+    if (clicked)
+    {
+        // What set_untextured does.
+        GameHost::SetUntextured(!isOn, GameHost::HasUntexturedRelief());
+    }
+
+    if (icon == 0)
+    {
+        icon = BendGUI::LoadIcon(Constants::IconUntextured);
+    }
+    glm::vec4 iconColor = isOn ? Theme::TextGray : Theme::TextLightGray;
     BendGUI::DrawIcon(icon, buttonX + (buttonWidth - iconSize) * 0.5f, buttonY + (buttonHeight - iconSize) * 0.5f,
                       iconSize, iconSize, iconColor);
 

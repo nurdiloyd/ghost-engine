@@ -493,9 +493,18 @@ private:
     // them, a rectangle at a time.
     std::vector<std::uint8_t> markUpload;
     void ReleaseGroundLayer(CachedGroundLayer& cached);
+    // What the untextured view (RasterDebug's untextured) draws a ground
+    // layer's shade and its night in the hue of: the light in the shade, and
+    // the light on level ground.
+    struct UntexturedLight
+    {
+        glm::vec3 shade = glm::vec3(1.0f);
+        glm::vec3 level = glm::vec3(1.0f);
+    };
     // Binds the layer's copy and hands its numbers to the object program,
-    // whose next draw lies the layer on its mesh. False when it has no copy.
-    bool UseGroundLayer(const GroundLayer& layer);
+    // whose next draw lies the layer on its mesh; in one grey with an
+    // `untextured` light. False when it has no copy.
+    bool UseGroundLayer(const GroundLayer& layer, const UntexturedLight* untextured);
     // After UseGroundLayer, for a layer on a heightfield: how far from the
     // camera the layer's round edge is drawn (sands-engine.md E57), which is
     // how far the heightfield's finest level is (PlacedHeightfield).
@@ -1622,7 +1631,7 @@ private:
         glm::vec3 aerialSunDirection = glm::vec3(0.0f, 1.0f, 0.0f);
         float aerialDistanceScale = 1.0f;
     };
-    static void UseLayerLight(const GroundLayer& layer, PuffLight& outLight);
+    static void UseLayerLight(const GroundLayer& layer, const UntexturedLight* untextured, PuffLight& outLight);
     void DrawPuffs(int targetWidth, int targetHeight, const PuffLight& light);
     // The clouds' GLSL (CloudShare and its uniforms), which the object, sky
     // and puff programs share, so a cloud shadows all three alike.
