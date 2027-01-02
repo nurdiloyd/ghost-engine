@@ -1216,6 +1216,15 @@ uniform vec4 u_groundLayerFloorSpecial;
 // the stones as dust (w).
 uniform vec3 u_groundLayerFloorLeftColor;
 uniform vec4 u_groundLayerFloorLeft;
+// The floor's polish: how much a clean stone's top reflects (x, 0 none), how
+// rough it is (y), how far its stones differ (z) and how much of what stands
+// round it is seen in it (w), which the picture beside it holds (half the
+// target's size: premultiplied, its alpha how much the picture knows of what is
+// mirrored there).
+uniform vec4 u_groundLayerFloorPolish;
+uniform sampler2D u_floorMirror;
+// How much of the sky's colour the bare floor takes, 1 the scene's own.
+uniform float u_groundLayerFloorSkyTint;
 
 // Between four texels' centres: plusX is +X of the first, plusZ +Z of it.
 float GroundLayerBlend(float first, float plusX, float plusZ, float plusBoth, vec2 within)
@@ -4490,7 +4499,7 @@ void main()
     float floorLeft = 0.0;
     float floorStoneHeight = 1.0;
     if (!isUnderLayer && u_hasGroundLayer == 1 && u_heightfield == 1 && u_hasMetallicRoughnessMap == 1 &&
-        (floorLeftLevel > 0.0 || u_groundLayerFloorLeft.w > 0.0))
+        (floorLeftLevel > 0.0 || u_groundLayerFloorLeft.w > 0.0 || u_groundLayerFloorPolish.x > 0.0))
     {
         floorStoneHeight = GroundLayerFloorHeight(st, stPerPixelX, stPerPixelY, 0.0);
         floorLeft = (floorLeftLevel > 0.0) ? smoothstep(-0.03, 0.05, floorLeftLevel - floorStoneHeight) : 0.0;
@@ -5070,6 +5079,8 @@ void main()
     // Only where the road is seen: under a layer's sand it is the sand's
     // light, which keeps the sky's colour as all sand does.
     float roadUntinted = groundRoad * (1.0 - u_groundRoadSkyTint) * ((u_hasGroundLayer == 1) ? 1.0 - groundWhole : 1.0);
+    // And the bare floor, by its own share.
+    roadUntinted = max(roadUntinted, floorBare * (1.0 - u_groundLayerFloorSkyTint));
     fill = mix(fill, vec3(dot(fill, vec3(0.2126, 0.7152, 0.0722))), roadUntinted);
     // The sun's colour where its light ends (E27): toward the edge's colour
     // over the first u_sunEdgeWidth of its lit share, so the turn of a face
@@ -5211,6 +5222,8 @@ void main()
     // deeper where it did not, in patches over the world; and what the layer
     // left, as dust over the stones, thicker toward their edges, and in the
     // joints.
+    // How dusty the floor is here, whatever its dust's strength: dust is matte.
+    float floorDusty = 0.0;
     if (u_hasGroundLayer == 1 && u_heightfield == 1 && !isUnderLayer && u_hasTexture == 1)
     {
         if (u_groundLayerFloorStones.x > 0.0)
@@ -5244,6 +5257,7 @@ void main()
             float dust = smoothstep(0.45, 0.85, 0.6 * GroundLayerNoise(place) + 0.4 * floorLeftDrift);
             surface = mix(surface, leftColor,
                           u_groundLayerFloorLeft.w * dust * mix(0.55, 1.0, 1.0 - floorStoneHeight));
+            floorDusty = dust;
         }
         surface = max(mix(surface, leftColor, floorLeft), vec3(0.0));
     }
@@ -5508,6 +5522,37 @@ void main()
     {
         lit = GroundLayerNightHue(lit, groundWhole);
     }
+)GLSL"
+    // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
+    R"GLSL(    // The floor's polish: how much of it is on a clean stone's top here,
+    // none down a joint, on what the layer left or under its dust; how rough
+    // and how tilted this stone is, each its own, and rougher where a pixel
+    // spans many, whose tilts it then holds; and its share of what it
+    // reflects, by Fresnel's.
+    float floorPolished = 0.0;
+    float floorPolishRough = roughness;
+    vec2 floorPolishTilt = vec2(0.0);
+    vec3 floorPolishNormal = normal;
+    if (u_groundLayerFloorPolish.x > 0.0 && floorBare > 0.0 && u_hasMetallicRoughnessMap == 1)
+    {
+        ivec2 stone = (u_groundLayerFloorStones.x > 0.0) ? GroundLayerFloorStone(st) : ivec2(0);
+        float variety = u_groundLayerFloorPolish.z;
+        float pixelMetres = max(length(positionPerPixelX), length(positionPerPixelY));
+        float many = smoothstep(0.1, 1.0, pixelMetres);
+        float stoneShare = mix(GroundLayerHash(stone + ivec2(617, 31)), 0.5, many);
+        float stoneRough = mix(GroundLayerHash(stone + ivec2(89, 977)), 0.5, many);
+        floorPolishTilt = variety * (1.0 - many) * (vec2(GroundLayerHash(stone + ivec2(313, 5)),
+                                                         GroundLayerHash(stone + ivec2(7, 541))) - 0.5);
+        floorPolished = floorBare * smoothstep(0.4, 0.75, floorStoneHeight) * (1.0 - floorLeft) *
+                        (1.0 - 0.7 * floorDusty) * (1.0 - 0.7 * variety * stoneShare);
+        floorPolishRough = clamp(u_groundLayerFloorPolish.y + 0.3 * variety * (stoneRough - 0.5) + 0.15 * many, 0.05, 1.0);
+        floorPolishNormal = normalize(mix(vec3(0.0, 1.0, 0.0), normal, 0.5) +
+                                      0.06 * vec3(floorPolishTilt.x, 0.0, floorPolishTilt.y));
+        // Rain makes more of it, as on any stone.
+        floorPolished *= u_groundLayerFloorPolish.x * (1.0 + 0.5 * u_groundLayerWetness);
+    }
+    // What a lamp shines in: the floor's polish where it has one.
+    float lampRoughness = (floorPolished > 0.0) ? floorPolishRough : roughness;
     // The scene's lamps (E71): each lights a face by its turn to it and the
     // square of the distance, brought smoothly to none at its reach; no
     // shadow, and not through a cel's step or a ground layer's shade, which
@@ -5532,7 +5577,7 @@ void main()
             {
                 Lamp lamp = sceneLamps[clusterLamps[cluster * kMostClusterLamps + entry]];
                 AddLamp(lamp.placeRange, lamp.color.rgb, lamp.directionCone, lamp.extra.x, lamp.extra.y,
-                        vWorldPosition, normal, viewDirection, roughness, lamps, lampHighlight);
+                        vWorldPosition, normal, viewDirection, lampRoughness, lamps, lampHighlight);
             }
         }
 #else
@@ -5541,11 +5586,17 @@ void main()
             if (which < u_localLightCount)
             {
                 AddLamp(u_localLightPlace[which], u_localLightColor[which], u_localLightCone[which],
-                        u_localLightInner[which], -1.0, vWorldPosition, normal, viewDirection, roughness, lamps,
+                        u_localLightInner[which], -1.0, vWorldPosition, normal, viewDirection, lampRoughness, lamps,
                         lampHighlight);
             }
         }
 #endif
+        if (floorPolished > 0.0)
+        {
+            lampHighlight *= floorPolished *
+                             HeldFresnel(kSpecularReflectance, dot(floorPolishNormal, viewDirection), floorPolishRough) /
+                             kSpecularReflectance;
+        }
         // A metal's highlight in its own colour, a dielectric's white.
         vec3 lampLit = surface * (1.0 - metallic) * lamps +
                        lampHighlight * mix(vec3(1.0), surface / kSpecularReflectance, metallic);
@@ -5563,6 +5614,47 @@ void main()
             lampLit = mix(GroundLayerNightHue(lampLit, groundWhole), lampLit, own);
         }
         lit = lit + lampLit;
+    }
+    // The floor's polish, over its own light: what its stones reflect of the
+    // world's cube, in the cube's own light (without the fill's strength,
+    // which would make it brighter than the sky it mirrors), and the sun in
+    // them, spread wider than the sky is so it is a sheen and not a glint.
+    if (floorPolished > 0.0)
+    {
+        vec3 toward = reflect(-viewDirection, floorPolishNormal);
+        toward = normalize(vec3(toward.x, max(toward.y, 0.01), toward.z));
+        float share = floorPolished * HeldFresnel(kSpecularReflectance, dot(floorPolishNormal, viewDirection),
+                                                  floorPolishRough);
+        // Never near all of it: flat ground far off would be a lake.
+        share = 0.6 * (1.0 - exp(-share / 0.6));
+        vec3 mirrored = ReflectedLight(toward, floorPolishRough, u_ambient, u_ambient, 1.0) /
+                        max(u_skyCubeScale, 1.0e-3);
+        mirrored = mix(vec3(dot(mirrored, vec3(0.2126, 0.7152, 0.0722))), mirrored, u_groundLayerFloorSkyTint);
+        // And over it what stands round, as its own passes followed it, half a
+        // texel back (their mean's), drawn out a little down the picture as a
+        // wet stone does, and read a little aside by this stone's tilt.
+        if (u_groundLayerFloorPolish.w > 0.0)
+        {
+            vec2 texel = 1.0 / vec2(textureSize(u_floorMirror, 0));
+            vec2 at = (0.5 * gl_FragCoord.xy - 0.5) * texel + 0.02 * floorPolishTilt;
+            vec4 standing = 0.25 * (textureLod(u_floorMirror, at + texel * vec2(-0.5, -1.5), 0.0) +
+                                    textureLod(u_floorMirror, at + texel * vec2(0.5, -0.5), 0.0) +
+                                    textureLod(u_floorMirror, at + texel * vec2(-0.5, 0.5), 0.0) +
+                                    textureLod(u_floorMirror, at + texel * vec2(0.5, 1.5), 0.0));
+            standing *= u_groundLayerFloorPolish.w;
+            mirrored = mirrored * (1.0 - standing.a) + standing.rgb / max(u_exposure, 1.0e-6);
+        }
+        lit = mix(lit, mirrored, share);
+        if (diffuse > 0.0)
+        {
+            vec3 halfway = normalize(u_sunDirection + viewDirection);
+            float sunShare = floorPolished * HeldFresnel(kSpecularReflectance, dot(halfway, viewDirection),
+                                                         floorPolishRough);
+            // A third of it: whole, it lay as a chalky wash over the floor
+            // before an eye that looks toward the sun.
+            lit = lit + 0.33 * sunShare * SunLobe(floorPolishNormal, viewDirection, min(floorPolishRough + 0.15, 1.0)) *
+                            (kSunStrength * diffuse * visibility * u_sunIntensity) * sunColor;
+        }
     }
     // A grain in the ramp's shade (E66d), fixed to the surface in its
     // object's own frame (so it goes with a vehicle or the tool in hand), as
@@ -6304,6 +6396,8 @@ void main()
     constexpr int kDustShadowUnit = 21;
     // What is behind a frosted part (BehindGlass): past the last pass's.
     constexpr int kBehindUnit = 24;
+    // What a polished floor mirrors (DrawFloorMirror).
+    constexpr int kFloorMirrorUnit = 25;
     // A see-through part this rough or rougher is frosted: it spreads what is
     // behind it by its roughness squared, so far to either side for one as
     // rough as can be.
@@ -7997,6 +8091,8 @@ void main()
         plain.floorReliefMetres = 0.0f;
         plain.floorLeftInJoints = 0.0f;
         plain.floorLeftDust = 0.0f;
+        plain.floorPolish = 0.0f;
+        plain.floorSkyTint = 1.0f;
         if (!hasRelief)
         {
             plain.rippleHeightMetres = 0.0f;
@@ -8428,6 +8524,8 @@ void SceneRenderer::EnsureResources()
     groundLayerLocations.floorSpecial = glGetUniformLocation(shaderProgram, "u_groundLayerFloorSpecial");
     groundLayerLocations.floorLeftColor = glGetUniformLocation(shaderProgram, "u_groundLayerFloorLeftColor");
     groundLayerLocations.floorLeft = glGetUniformLocation(shaderProgram, "u_groundLayerFloorLeft");
+    groundLayerLocations.floorPolish = glGetUniformLocation(shaderProgram, "u_groundLayerFloorPolish");
+    groundLayerLocations.floorSkyTint = glGetUniformLocation(shaderProgram, "u_groundLayerFloorSkyTint");
     groundLayerLocations.speckle = glGetUniformLocation(shaderProgram, "u_groundLayerSpeckle");
     groundLayerLocations.specklePixels = glGetUniformLocation(shaderProgram, "u_groundLayerSpecklePixels");
     groundLayerLocations.speckleReach = glGetUniformLocation(shaderProgram, "u_groundLayerSpeckleReach");
@@ -9642,6 +9740,38 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         glDisable(GL_BLEND);
     }
     glUniform1i(groundLayerLocations.hasLayer, 0);
+    // What a polished floor mirrors: of the first ground layer that asks,
+    // made ready before the textures below are bound.
+    isFloorMirrorDrawn = false;
+    FloorMirrorFrame floorMirror;
+    if (!isTraced && !isUntextured && lightTarget.IsOn() && debug.floorMirror && frameQuality.groundDetail)
+    {
+        auto floors = registry.view<GroundLayerComponent, HeightfieldComponent>();
+        for (entt::entity entity : floors)
+        {
+            const GroundLayerComponent& carried = floors.get<GroundLayerComponent>(entity);
+            if (carried.layer == nullptr || carried.layer->Spec().floorPolish <= 0.0f ||
+                carried.layer->Spec().floorMirror <= 0.0f)
+            {
+                continue;
+            }
+            const GroundLayerSpec& spec = carried.layer->Spec();
+            floorMirror.look = &spec;
+            floorMirror.level = spec.sidesFromMetres;
+            floorMirror.layerColor = DecodeSrgb(spec.color);
+            floorMirror.shadeColor = DecodeSrgb(spec.shadeColor);
+            floorMirror.nightColor = DecodeSrgb(carried.layer->NightColor());
+            floorMirror.nightShare = carried.layer->NightShare();
+            floorMirror.nightBrightness = carried.layer->NightBrightness();
+            break;
+        }
+    }
+    if (floorMirror.look != nullptr && EnsureFloorMirror(targetWidth, targetHeight))
+    {
+        isFloorMirrorDrawn = true;
+        glUseProgram(shaderProgram);
+    }
+    glUniform1i(glGetUniformLocation(shaderProgram, "u_floorMirror"), kFloorMirrorUnit);
     shadowMap.BindReceiver(shaderProgram, kShadowTextureUnit);
 
     // One mesh per entity. Iterate a FRESH view every frame; never cache handles.
@@ -9968,6 +10098,23 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         // surface there is. Drawn first, it was shaded under everything on
         // it: Sands' belts and crates, on a third of a 1080p frame, cost 5 ms
         // of GPU time (sands-engine.md E5c).
+        // And before it, what a polished floor of it mirrors of them.
+        if (isFloorMirrorDrawn && !groundDraws.empty())
+        {
+            RenderTiming::Pass mirrorPass("floor mirror");
+            floorMirror.view = viewMatrix;
+            floorMirror.projection = projection;
+            floorMirror.eye = cameraEye;
+            floorMirror.sunDirection = light.sunDirection;
+            floorMirror.sunLight = (1.0f - LightingConstants::DefaultAmbient) * light.sunIntensity * light.sunColor;
+            floorMirror.ambient = light.ambient * style.fillStrength;
+            floorMirror.exposure = light.exposure;
+            floorMirror.hasTerrainShadow = hasTerrainShadow;
+            DrawFloorMirror(targetWidth, targetHeight, floorMirror);
+            glActiveTexture(GL_TEXTURE0 + kFloorMirrorUnit);
+            glBindTexture(GL_TEXTURE_2D, floorMirrorTexture);
+            glActiveTexture(GL_TEXTURE0);
+        }
         RenderTiming::BeginPass("ground");
         for (const GroundDraw& ground : groundDraws)
         {
@@ -10003,6 +10150,13 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
             }
         }
         RenderTiming::EndPass();
+        if (isFloorMirrorDrawn)
+        {
+            // Read by no more of this frame, and written by the next.
+            glActiveTexture(GL_TEXTURE0 + kFloorMirrorUnit);
+            glBindTexture(GL_TEXTURE_2D, 0);
+            glActiveTexture(GL_TEXTURE0);
+        }
         if (debug.wireframe)
         {
             glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
@@ -13629,6 +13783,10 @@ bool SceneRenderer::UseGroundLayer(const GroundLayer& layer, const UntexturedLig
     glUniform3fv(groundLayerLocations.floorLeftColor, 1, glm::value_ptr(floorLeftLinear));
     glUniform4f(groundLayerLocations.floorLeft, spec.floorLeftInJoints, spec.floorLeftLevel, spec.floorLeftMetres,
                 spec.floorLeftDust);
+    // The floor's polish, whole or none with the player's ground detail.
+    glUniform4f(groundLayerLocations.floorPolish, detail * spec.floorPolish, spec.floorPolishRoughness,
+                spec.floorPolishVariety, isFloorMirrorDrawn ? spec.floorMirror : 0.0f);
+    glUniform1f(groundLayerLocations.floorSkyTint, spec.floorSkyTint);
     // E56: where it flows, as the game last said: the spots nearest the
     // camera, nearest first, as many as the program takes; how far its grain
     // runs in a period and the share of this period gone, worked out in

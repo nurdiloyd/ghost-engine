@@ -1656,7 +1656,8 @@ void RegisterGameHostCommands(GameHost& gameHost)
         "so a wall across the grid is a slope and not a zigzag; off, each point its own sample), "
         "`terrainShadows` (a heightfield's shadow past the cascades, a dune's on the next and a far ridge's on "
         "the ground near by; off, the cascades alone), `dustShadows` (the shade dust casts on the ground, on what "
-        "stands in it and on itself; off, none), `contactShadows` (the shadow of what stands on or just "
+        "stands in it and on itself; off, none), `floorMirror` (what a polished floor mirrors of what stands round it; "
+        "off, the sky alone), `contactShadows` (the shadow of what stands on or just "
         "over a surface, read a short way toward the sun through the frame's depth; off, none), `cullBackFaces` (a closed mesh's back faces left out; off, all drawn), "
         "`nearestFirst` (what is opaque drawn nearest first, so what is hidden is not lit; off, in the scene's order), "
         "`depthFirst` (how many of those, the nearest, have their depth laid down before any is lit, so a mesh's own "
@@ -1742,6 +1743,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
           {"terrainShadows", {{"type", "boolean"}}},
           {"dustShadows", {{"type", "boolean"}}},
           {"contactShadows", {{"type", "boolean"}}},
+          {"floorMirror", {{"type", "boolean"}}},
           {"skyCube", {{"type", "boolean"}}},
           {"worldCube", {{"type", "boolean"}}},
           {"cubeFill", {{"type", "boolean"}}},
@@ -1822,6 +1824,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
         debug.terrainShadows = args.value("terrainShadows", debug.terrainShadows);
         debug.dustShadows = args.value("dustShadows", debug.dustShadows);
         debug.contactShadows = args.value("contactShadows", debug.contactShadows);
+        debug.floorMirror = args.value("floorMirror", debug.floorMirror);
         debug.skyCube = args.value("skyCube", debug.skyCube);
         debug.worldCube = args.value("worldCube", debug.worldCube);
         debug.cubeFill = args.value("cubeFill", debug.cubeFill);
@@ -1917,6 +1920,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
                                                         {"terrainShadows", debug.terrainShadows},
                                                         {"dustShadows", debug.dustShadows},
                                                         {"contactShadows", debug.contactShadows},
+                                                        {"floorMirror", debug.floorMirror},
                                                         {"skyCube", debug.skyCube},
                                                         {"worldCube", debug.worldCube},
                                                         {"cubeFill", debug.cubeFill},

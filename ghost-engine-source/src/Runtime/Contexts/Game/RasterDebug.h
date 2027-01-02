@@ -25,6 +25,7 @@ struct RasterDebugSettings
     // The shadow of what stands on a surface, read off the frame's depth
     // (graphics-quality.md M3).
     bool contactShadows = true;
+    bool floorMirror = true;
     // The sky all round as what is reflected (graphics-quality.md M3); off,
     // the fill's one colour, as before.
     bool skyCube = true;
