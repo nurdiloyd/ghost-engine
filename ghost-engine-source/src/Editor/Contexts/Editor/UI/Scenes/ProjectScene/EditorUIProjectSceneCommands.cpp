@@ -2752,6 +2752,49 @@ void EditorUIProjectScene::RegisterCommands()
         reply.Succeed("The air is set.", readNamedFields(named));
     });
 
+    CommandSpec setMist;
+    setMist.name = "set_mist";
+    setMist.description =
+        "Set a thin mist lying low in the scene, and save it, drawn raster in the Game view: `density` (0 to 1) "
+        "thick a metre at y = 0 and thinning to 37 % every `heightMetres` (0.1 to 1000) above it, so a hollow "
+        "holds it and a crest stands clear; none nearer than `start` metres and none past `end`, where it has "
+        "faded out. `amount` (0 to 1) is the most of the way it takes anything, `color` (\"#RRGGBB\") the hue "
+        "of its one flat light, as bright as the air's, and `wisps` (0 to 1) how far long soft streaks thin and "
+        "thicken it. Any of them names it, `enabled` false takes it away. During a run it is the run's world "
+        "only. Answers with them as they now are.";
+    setMist.category = "authoring";
+    setMist.inputSchema = {
+        {"type", "object"},
+        {"properties",
+         {{"enabled", Property("boolean", "Draw the scene's low mist.")},
+          {"density", Property("number", "How thick at y = 0, a metre, 0 to 1.")},
+          {"heightMetres", Property("number", "How high it thins to 37 %, in metres, 0.1 to 1000.")},
+          {"start", Property("number", "Where it starts, in metres from the camera, 0 to 100000.")},
+          {"end", Property("number", "Where it has faded out, in metres from the camera, 1 to 100000.")},
+          {"amount", Property("number", "The most of the way it takes anything, 0 to 1.")},
+          {"color", Property("string", "Its colour, \"#RRGGBB\".")},
+          {"wisps", Property("number", "How far its streaks thin and thicken it, 0 to 1.")}}}};
+    add(setMist, [setNamedFields, readNamedFields](const nlohmann::json& args, CommandReply reply)
+    {
+        const std::vector<NamedField> named = {{"enabled", "mist", ComponentField::Kind::Toggle},
+                                               {"density", "mistDensity", ComponentField::Kind::Number},
+                                               {"heightMetres", "mistHeightMetres", ComponentField::Kind::Number},
+                                               {"start", "mistStart", ComponentField::Kind::Number},
+                                               {"end", "mistEnd", ComponentField::Kind::Number},
+                                               {"amount", "mistAmount", ComponentField::Kind::Number},
+                                               {"color", "mistColor", ComponentField::Kind::Color},
+                                               {"wisps", "mistWisps", ComponentField::Kind::Number}};
+        std::vector<ComponentField> fields;
+        if (!setNamedFields(args, named, fields))
+        {
+            reply.Fail("The mist kept what it had: a density, an amount or wisps out of 0 to 1, a height out of 0.1 "
+                       "to 1000 m, a start out of 0 to 100000 m, an end out of 1 to 100000 m, a colour not "
+                       "\"#RRGGBB\", or a game with no light to set.");
+            return;
+        }
+        reply.Succeed("The mist is set.", readNamedFields(named));
+    });
+
     CommandSpec setClouds;
     setClouds.name = "set_clouds";
     setClouds.description =
@@ -2820,7 +2863,11 @@ void EditorUIProjectScene::RegisterCommands()
           {"strokeStretch", Property("number", "How many times longer along the clouds the noise that wears their "
                                                "edges is drawn, 1 to 8: edges as a brush's strokes.")},
           {"paintCrisp", Property("number", "How far a volume's outline is an edge and not a mist, 0 to 1 (Sands "
-                                            "E70).")}}}};
+                                            "E70).")},
+          {"heaps", Property("number", "How much of a volume's clouds are plump heaps, 0 to 1.")},
+          {"heapCover", Property("number", "The share of the heaps that stand, 0 to 1.")},
+          {"heapSize", Property("number", "The metres the heaps' square of eight by eight repeats every, 1000 to "
+                                          "1000000.")}}}};
     add(setClouds, [setNamedFields, readNamedFields](const nlohmann::json& args, CommandReply reply)
     {
         const std::vector<NamedField> named = {{"enabled", "clouds", ComponentField::Kind::Toggle},
@@ -2855,7 +2902,10 @@ void EditorUIProjectScene::RegisterCommands()
                                                {"paintEdge", "cloudPaintEdge", ComponentField::Kind::Number},
                                                {"paintSoftness", "cloudPaintSoftness", ComponentField::Kind::Number},
                                                {"strokeStretch", "cloudStrokeStretch", ComponentField::Kind::Number},
-                                               {"paintCrisp", "cloudPaintCrisp", ComponentField::Kind::Number}};
+                                               {"paintCrisp", "cloudPaintCrisp", ComponentField::Kind::Number},
+                                               {"heaps", "cloudHeaps", ComponentField::Kind::Number},
+                                               {"heapCover", "cloudHeapCover", ComponentField::Kind::Number},
+                                               {"heapSize", "cloudHeapSize", ComponentField::Kind::Number}};
         std::vector<ComponentField> fields;
         if (!setNamedFields(args, named, fields))
         {

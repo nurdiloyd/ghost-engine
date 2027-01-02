@@ -13,6 +13,7 @@
 #include "Contexts/Game/LightTarget.h"
 #include "Contexts/Game/MeshLibrary.h"
 #include "Contexts/Game/PathTracer.h"
+#include "Contexts/Game/SceneDecals.h"
 #include "Contexts/Game/SceneViewMatrices.h"
 #include "Contexts/Game/SkinningPass.h"
 #include "Contexts/Game/SunShadowMap.h"
@@ -35,6 +36,7 @@ struct TransformComponent;
 struct MeshRendererComponent;
 
 class SceneService;
+struct ColorWave;
 class GroundLayer;
 struct GeneratedMeshComponent;
 struct GroundLayerRectangle;
@@ -914,6 +916,8 @@ private:
     HeightfieldGlsl::Locations heightfieldLocations;
     // The ground's own variant of the object program.
     GroundProgram groundProgram;
+    // The pictures painted on surfaces.
+    SceneDecals decals;
     // The fine window's uploads (E58): a rectangle's texels as baked, kept,
     // so a frame's uploads allocate nothing; a square of none; the tiles
     // chosen this frame, a byte a tile of the square of tiles in reach, for
@@ -1463,6 +1467,14 @@ private:
         float airStart = 0.0f;
         float airAmount = 0.0f;
         float airFar = 0.0f;
+        // A thin mist lying low (Sands, 2027-01-02), in the Game view where
+        // the scene names one: its light, then its density a metre at y = 0,
+        // its falloff a metre of height, where it starts and where it has
+        // faded out, and the most it takes and its wisps.
+        bool hasMist = false;
+        glm::vec3 mistLight = glm::vec3(0.0f);
+        glm::vec4 mistShape = glm::vec4(0.0f);
+        glm::vec2 mistLook = glm::vec2(0.0f);
     };
     struct HazeAndCloudLocations
     {
@@ -1510,6 +1522,10 @@ private:
         GLint airStart = -1;
         GLint airAmount = -1;
         GLint airFar = -1;
+        GLint hasMist = -1;
+        GLint mistLight = -1;
+        GLint mistShape = -1;
+        GLint mistLook = -1;
     };
     static HazeAndCloudLocations FindHazeAndClouds(GLuint program);
     // This frame's haze and clouds, into frameHazeAndClouds: the sun's light
@@ -1573,6 +1589,10 @@ private:
     // while it is on.
     void ResolveAir(const EnvironmentSpec& environment, const glm::vec3& sunDirection, const glm::vec3& sunLight,
                     const glm::vec3& fillLight, bool isGameView);
+    // The scene's low mist (Sands, 2027-01-02), after its air, whose
+    // brightness it takes.
+    void ResolveMist(const EnvironmentSpec& environment, const glm::vec3& sunDirection, const glm::vec3& sunLight,
+                     const glm::vec3& fillLight, bool isGameView);
     // Its uniforms in a program that declares AirGlsl's, found by name.
     void UseAirIn(GLuint program) const;
     // AirGlsl: the uniforms and the sums, spliced after a program's own.
@@ -1797,6 +1817,9 @@ private:
         glm::vec2 groundSize = glm::vec2(1.0f);
         float groundLowest = 0.0f;
         float groundRange = 0.0f;
+        // The waves of colour over the world (SceneService::SetColorWaves),
+        // none at null.
+        const std::vector<ColorWave>* colorWaves = nullptr;
     };
     // The frames the post pass has drawn a grain for, its seed (E66a).
     unsigned int postGrainFrames = 0;
