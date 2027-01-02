@@ -1100,7 +1100,8 @@ checkout's. The usual loop is build, open, look:
 `ghost-engine-workspace/work/screenshots/` (or to the path you pass) and
 prints its pixel size. It is the application's frame alone; `--overlay`
 (`/screenshot?overlay=1`) adds what the editor draws over it for the user — the
-activity glow, the agent's cursor, the status dot — as the window shows it.
+activity glow, the agent's cursor, the status dot, what the editor takes of
+the machine — as the window shows it.
 `--game` (`/screenshot?view=game`) is the Game view's picture alone, as the
 game drew it, without the editor's panels, at the game target's pixels; it
 is refused (409) while the editor shows the Scene view. By hand it is one request:

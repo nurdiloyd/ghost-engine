@@ -14,6 +14,8 @@ by input on the shell, it checks:
   tab; a project open in another tab refused;
 - select_tab back and forth: each answered once the window shows that tab,
   and how long that took;
+- what the editor says each tab and the window take of the machine is what
+  the system says of those processes, in the shell's answer and in a tab's;
 - a tab behind works in full (play, step, a picture of its game) while the
   shell keeps the display's rate; an idle tab behind sleeps (under 5 % of
   a core, where one that does not sleep costs 12 to 16);
@@ -166,6 +168,26 @@ def process_seconds(processId):
     kernel32.GetProcessTimes(handle, *[ctypes.byref(entry) for entry in times])
     kernel32.CloseHandle(handle)
     return sum((entry.dwHighDateTime << 32 | entry.dwLowDateTime) for entry in times[2:]) / 1.0e7
+
+
+class MemoryCounters(ctypes.Structure):
+    """PROCESS_MEMORY_COUNTERS_EX2 (Windows 10 22H2 and after)."""
+    _fields_ = [("cb", ctypes.wintypes.DWORD), ("pageFaultCount", ctypes.wintypes.DWORD)] + \
+               [(name, ctypes.c_size_t) for name in (
+                   "peakWorkingSet", "workingSet", "peakPagedPool", "pagedPool", "peakNonPagedPool", "nonPagedPool",
+                   "pagefile", "peakPagefile", "privateUsage", "privateWorkingSet")] + \
+               [("sharedCommit", ctypes.c_ulonglong)]
+
+
+def process_memory(processId):
+    """What Task Manager gives as a process's memory, or its private bytes
+    where the system does not tell it, as the editor does."""
+    counters = MemoryCounters()
+    counters.cb = ctypes.sizeof(counters)
+    handle = kernel32.OpenProcess(QUERY_LIMITED, False, processId)
+    kernel32.K32GetProcessMemoryInfo(ctypes.c_void_p(handle), ctypes.byref(counters), counters.cb)
+    kernel32.CloseHandle(handle)
+    return counters.privateWorkingSet or counters.privateUsage
 
 
 def top_level_window_of(processId):
@@ -371,6 +393,44 @@ def main():
     check("%d switches, each shown by the window" % arguments.switches, wrong == 0, "wrong %d" % wrong)
     print("     a switch, from the command to its answer: median %.1f ms, p95 %.1f ms, most %.1f ms" %
           (statistics.median(times), times[max(int(len(times) * 0.95) - 1, 0)], times[-1]))
+
+    # --- What it takes of the machine ---
+    # Said once a second of the second before, so it is read each second and
+    # its mean held against the system's own count over the same stretch.
+    command(portA, "play")
+    time.sleep(3.0)
+    processIds = [shell["pid"], tabA, tabB]
+    secondsBefore = {processId: process_seconds(processId) for processId in processIds}
+    measuredFrom = time.perf_counter()
+    said = []
+    for index in range(8):
+        time.sleep(1.0)
+        said.append(state(shellPort)["tabs"])
+    measuredFor = time.perf_counter() - measuredFrom
+    share = {processId: (process_seconds(processId) - secondsBefore[processId]) / measuredFor / os.cpu_count() * 100.0
+             for processId in processIds}
+    memory = {processId: process_memory(processId) for processId in processIds}
+    for name, processId in (("the tab that plays", tabA), ("the tab that stands", tabB)):
+        usages = [tab_of(one, processId)["usage"] for one in said]
+        known = all(usages)
+        cpuSaid = statistics.mean(usage["cpuPercent"] for usage in usages) if known else -1.0
+        memorySaid = usages[-1]["memoryBytes"] if known else 0
+        check("the processor %s takes is what the system says" % name,
+              abs(cpuSaid - share[processId]) < max(0.5, share[processId] * 0.25),
+              "%.2f %%, the system %.2f %%" % (cpuSaid, share[processId]))
+        check("and its memory", abs(memorySaid - memory[processId]) < memory[processId] * 0.1,
+              "%.0f MB, the system %.0f MB" % (memorySaid / 1048576.0, memory[processId] / 1048576.0))
+    usages = [one["usage"] for one in said]
+    cpuSaid = statistics.mean(usage["cpuPercent"] for usage in usages) if all(usages) else -1.0
+    memorySaid = usages[-1]["memoryBytes"] if all(usages) else 0
+    check("the window's processor is all of its processes'", abs(cpuSaid - sum(share.values())) < max(0.8, sum(share.values()) * 0.25),
+          "%.2f %%, the system %.2f %%" % (cpuSaid, sum(share.values())))
+    check("and its memory", abs(memorySaid - sum(memory.values())) < sum(memory.values()) * 0.1,
+          "%.0f MB, the system %.0f MB" % (memorySaid / 1048576.0, sum(memory.values()) / 1048576.0))
+    usageOfTab = state(portB)["tabs"]
+    check("a tab says the same of the window", usageOfTab["usage"] is not None and
+          abs(usageOfTab["usage"]["memoryBytes"] - sum(memory.values())) < sum(memory.values()) * 0.1, usageOfTab["usage"])
+    command(portA, "stop")
 
     # --- A tab behind works ---
     command(shellPort, "select_tab", {"pid": tabB})

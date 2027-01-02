@@ -28,6 +28,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -108,6 +109,17 @@ namespace
         return std::chrono::duration_cast<std::chrono::milliseconds>(
                    std::chrono::system_clock::now().time_since_epoch())
             .count();
+    }
+
+    // What a process or the whole window takes of the machine, as get_state
+    // and list_tabs say it: null until it is known.
+    nlohmann::json UsageState(const ProcessUsage::Usage& usage)
+    {
+        if (!usage.isKnown)
+        {
+            return nlohmann::json();
+        }
+        return {{"cpuPercent", std::round(usage.cpuPercent * 10.0) / 10.0}, {"memoryBytes", usage.memoryBytes}};
     }
 
     std::string RandomToken()
@@ -492,6 +504,7 @@ void TabService::Update()
 {
     Process::ReapFreeProcesses();
     UpdateOpenProjectRecord();
+    MeasureUsage();
     if (!isEnabled)
     {
         return;
@@ -808,6 +821,7 @@ bool TabService::ReadShell(Record& outRecord, long& outShown) const
     outRecord.token = json.value("token", std::string());
     outRecord.agentPort = json.value("agentPort", 0);
     outRecord.heartbeat = json.value("heartbeat", 0LL);
+    outRecord.usage = json.contains("usage") ? json["usage"] : nlohmann::json::array();
     outShown = json.value("shown", 0L);
     return outRecord.processId != 0;
 }
@@ -823,9 +837,32 @@ void TabService::WriteShellRecord()
                            {"token", token},
                            {"agentPort", agentPort},
                            {"shown", shown},
+                           {"usage", usage.ToJson()},
                            {"heartbeat", NowMilliseconds()}};
     WriteLightly(ShellPath(), json.dump(2) + "\n", ownProcessId);
     shownWritten = shown;
+}
+
+void TabService::MeasureUsage()
+{
+    auto now = std::chrono::steady_clock::now();
+    if (role == Role::Tab || now - usageMeasuredAt < std::chrono::seconds(1))
+    {
+        return;
+    }
+    usageMeasuredAt = now;
+    std::vector<long> processIds = {ownProcessId};
+    // The tabs as the strip last read them, and those started that have not
+    // written a record yet.
+    for (const ShellView::Tab& tab : liveTabs)
+    {
+        processIds.push_back(tab.processId);
+    }
+    for (long processId : startingTabs)
+    {
+        processIds.push_back(processId);
+    }
+    usage.Measure(processIds);
 }
 
 TabService::WindowRecord TabService::ReadWindow() const
@@ -1518,6 +1555,7 @@ void TabService::WatchGroup()
         if (isShellAlive)
         {
             isShellLost = false;
+            usage.FromJson(shell.usage);
             return;
         }
         if (!isShellLost)
@@ -1709,6 +1747,10 @@ void TabService::RefreshStrip()
         if (marks.contains("flow") && marks["flow"].is_object() && !tab.isEnded)
         {
             tab.flow = marks["flow"];
+        }
+        if (!tab.isEnded)
+        {
+            tab.usage = usage.Of(processId);
         }
         tabs.push_back(tab);
     }
@@ -2539,7 +2581,10 @@ nlohmann::json TabService::ReadState()
     }
     else if (role == Role::Tab)
     {
-        ReadShell(shell, shown);
+        if (ReadShell(shell, shown))
+        {
+            usage.FromJson(shell.usage);
+        }
     }
     // A tab on Home is answered for by the shell, on its agent port (D10).
     int shellAgentPort = 0;
@@ -2577,6 +2622,7 @@ nlohmann::json TabService::ReadState()
                         {"buildFailed", tab.isBuildFailed},
                         {"playing", tab.isPlaying},
                         {"agent", tab.agent},
+                        {"usage", UsageState(tab.usage)},
                         {"flow", tab.flow}});
     }
     nlohmann::json state = {{"enabled", isEnabled},
@@ -2585,6 +2631,7 @@ nlohmann::json TabService::ReadState()
                             {"front", window.front},
                             {"shown", shown},
                             {"tabs", tabs},
+                            {"usage", UsageState(usage.Total())},
                             {"idleHidden", IsIdleHidden()},
                             {"framesByPace", framesByPace}};
     if (role == Role::Shell)
@@ -2625,7 +2672,9 @@ void TabService::RegisterCommands()
     listTabs.name = "list_tabs";
     listTabs.description = "List this window's tabs, as its tab strip shows them, in order: each one's pid, title, "
                            "project, whether it is this tab, the one in front, shown, ended or not responding, "
-                           "its agent server's port (attach it to drive that tab), and what it is busy with. A tab "
+                           "its agent server's port (attach it to drive that tab), what it is busy with, and its "
+                           "process's usage (cpuPercent of the whole machine, memoryBytes). The window's own usage "
+                           "is all of its processes together. A tab "
                            "on Home (home true) is no process: its pid is below zero and its port the shell's, "
                            "which draws Home. Changes nothing.";
     listTabs.category = "editor";

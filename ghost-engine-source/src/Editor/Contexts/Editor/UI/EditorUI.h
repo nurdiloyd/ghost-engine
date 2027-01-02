@@ -105,6 +105,11 @@ private:
     // whether an agent is connected never changes a pixel an agent measures.
     // Not drawn by a build without an agent server.
     void DrawAgentStatus(int windowWidth, int windowHeight);
+    // What the whole window takes of the machine, its tabs' processes and its
+    // own (TabService::WindowUsage), in the window's bottom-right corner on
+    // every screen: the mirror of the dot and its label. Drawn with the dot,
+    // after a screenshot is read, for the dot's reason.
+    void DrawUsage(int windowWidth, int windowHeight);
     // The dot is also a button, though nothing of it is drawn: a click on it
     // opens the command palette, on Home and in a project. In the frame, not
     // the overlay, which takes no input; left out while a popup is up, whose
@@ -183,6 +188,14 @@ public:
     // neither a button nor hovered, and the dot is drawn dimmed as the window
     // behind the popup is.
     static float AgentStatusSize() { return Theme::WindowPadding() + kAgentStatusDotSize + Theme::PanelGap; }
+    // The size of what the bottom corners say: the dot's label, the usage, the
+    // Game view's frame rate.
+    static constexpr float kCornerTextScale = 0.36f;
+    // How much of the corner the usage takes, with the gap to whatever stands
+    // left of it (the Game view's frame rate); 0 until it is known. By how
+    // many digits it has and not which, so what is beside it stands still
+    // while the numbers change.
+    static float UsageTextWidth();
 
 private:
 };

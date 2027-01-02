@@ -1282,6 +1282,15 @@ uniform vec4 u_groundLayerFloorSpecial;
 // the stones as dust (w).
 uniform vec3 u_groundLayerFloorLeftColor;
 uniform vec4 u_groundLayerFloorLeft;
+// The floor's polish: how much a clean stone's top reflects (x, 0 none), how
+// rough it is (y), how far its stones differ (z) and how much of what stands
+// round it is seen in it (w), which the picture beside it holds (half the
+// target's size: premultiplied, its alpha how much the picture knows of what is
+// mirrored there).
+uniform vec4 u_groundLayerFloorPolish;
+uniform sampler2D u_floorMirror;
+// How much of the sky's colour the bare floor takes, 1 the scene's own.
+uniform float u_groundLayerFloorSkyTint;
 
 // Between four texels' centres: plusX is +X of the first, plusZ +Z of it.
 float GroundLayerBlend(float first, float plusX, float plusZ, float plusBoth, vec2 within)
@@ -4556,7 +4565,7 @@ void main()
     float floorLeft = 0.0;
     float floorStoneHeight = 1.0;
     if (!isUnderLayer && u_hasGroundLayer == 1 && u_heightfield == 1 && u_hasMetallicRoughnessMap == 1 &&
-        (floorLeftLevel > 0.0 || u_groundLayerFloorLeft.w > 0.0))
+        (floorLeftLevel > 0.0 || u_groundLayerFloorLeft.w > 0.0 || u_groundLayerFloorPolish.x > 0.0))
     {
         floorStoneHeight = GroundLayerFloorHeight(st, stPerPixelX, stPerPixelY, 0.0);
         floorLeft = (floorLeftLevel > 0.0) ? smoothstep(-0.03, 0.05, floorLeftLevel - floorStoneHeight) : 0.0;
@@ -5146,6 +5155,8 @@ void main()
     // Only where the road is seen: under a layer's sand it is the sand's
     // light, which keeps the sky's colour as all sand does.
     float roadUntinted = groundRoad * (1.0 - u_groundRoadSkyTint) * ((u_hasGroundLayer == 1) ? 1.0 - groundWhole : 1.0);
+    // And the bare floor, by its own share.
+    roadUntinted = max(roadUntinted, floorBare * (1.0 - u_groundLayerFloorSkyTint));
     fill = mix(fill, vec3(dot(fill, vec3(0.2126, 0.7152, 0.0722))), roadUntinted);
     // The sun's colour where its light ends (E27): toward the edge's colour
     // over the first u_sunEdgeWidth of its lit share, so the turn of a face
@@ -5287,6 +5298,8 @@ void main()
     // deeper where it did not, in patches over the world; and what the layer
     // left, as dust over the stones, thicker toward their edges, and in the
     // joints.
+    // How dusty the floor is here, whatever its dust's strength: dust is matte.
+    float floorDusty = 0.0;
     if (u_hasGroundLayer == 1 && u_heightfield == 1 && !isUnderLayer && u_hasTexture == 1)
     {
         if (u_groundLayerFloorStones.x > 0.0)
@@ -5320,6 +5333,7 @@ void main()
             float dust = smoothstep(0.45, 0.85, 0.6 * GroundLayerNoise(place) + 0.4 * floorLeftDrift);
             surface = mix(surface, leftColor,
                           u_groundLayerFloorLeft.w * dust * mix(0.55, 1.0, 1.0 - floorStoneHeight));
+            floorDusty = dust;
         }
         surface = max(mix(surface, leftColor, floorLeft), vec3(0.0));
     }
@@ -5585,6 +5599,37 @@ void main()
     {
         lit = GroundLayerNightHue(lit, groundWhole);
     }
+)GLSL"
+    // Two literals, which the compiler joins: MSVC takes at most 16 KB in one.
+    R"GLSL(    // The floor's polish: how much of it is on a clean stone's top here,
+    // none down a joint, on what the layer left or under its dust; how rough
+    // and how tilted this stone is, each its own, and rougher where a pixel
+    // spans many, whose tilts it then holds; and its share of what it
+    // reflects, by Fresnel's.
+    float floorPolished = 0.0;
+    float floorPolishRough = roughness;
+    vec2 floorPolishTilt = vec2(0.0);
+    vec3 floorPolishNormal = normal;
+    if (u_groundLayerFloorPolish.x > 0.0 && floorBare > 0.0 && u_hasMetallicRoughnessMap == 1)
+    {
+        ivec2 stone = (u_groundLayerFloorStones.x > 0.0) ? GroundLayerFloorStone(st) : ivec2(0);
+        float variety = u_groundLayerFloorPolish.z;
+        float pixelMetres = max(length(positionPerPixelX), length(positionPerPixelY));
+        float many = smoothstep(0.1, 1.0, pixelMetres);
+        float stoneShare = mix(GroundLayerHash(stone + ivec2(617, 31)), 0.5, many);
+        float stoneRough = mix(GroundLayerHash(stone + ivec2(89, 977)), 0.5, many);
+        floorPolishTilt = variety * (1.0 - many) * (vec2(GroundLayerHash(stone + ivec2(313, 5)),
+                                                         GroundLayerHash(stone + ivec2(7, 541))) - 0.5);
+        floorPolished = floorBare * smoothstep(0.4, 0.75, floorStoneHeight) * (1.0 - floorLeft) *
+                        (1.0 - 0.7 * floorDusty) * (1.0 - 0.7 * variety * stoneShare);
+        floorPolishRough = clamp(u_groundLayerFloorPolish.y + 0.3 * variety * (stoneRough - 0.5) + 0.15 * many, 0.05, 1.0);
+        floorPolishNormal = normalize(mix(vec3(0.0, 1.0, 0.0), normal, 0.5) +
+                                      0.06 * vec3(floorPolishTilt.x, 0.0, floorPolishTilt.y));
+        // Rain makes more of it, as on any stone.
+        floorPolished *= u_groundLayerFloorPolish.x * (1.0 + 0.5 * u_groundLayerWetness);
+    }
+    // What a lamp shines in: the floor's polish where it has one.
+    float lampRoughness = (floorPolished > 0.0) ? floorPolishRough : roughness;
     // The scene's lamps (E71): each lights a face by its turn to it and the
     // square of the distance, brought smoothly to none at its reach; no
     // shadow, and not through a cel's step or a ground layer's shade, which
@@ -5609,7 +5654,7 @@ void main()
             {
                 Lamp lamp = sceneLamps[clusterLamps[cluster * kMostClusterLamps + entry]];
                 AddLamp(lamp.placeRange, lamp.color.rgb, lamp.directionCone, lamp.extra.x, lamp.extra.y,
-                        vWorldPosition, normal, viewDirection, roughness, lamps, lampHighlight);
+                        vWorldPosition, normal, viewDirection, lampRoughness, lamps, lampHighlight);
             }
         }
 #else
@@ -5618,11 +5663,17 @@ void main()
             if (which < u_localLightCount)
             {
                 AddLamp(u_localLightPlace[which], u_localLightColor[which], u_localLightCone[which],
-                        u_localLightInner[which], -1.0, vWorldPosition, normal, viewDirection, roughness, lamps,
+                        u_localLightInner[which], -1.0, vWorldPosition, normal, viewDirection, lampRoughness, lamps,
                         lampHighlight);
             }
         }
 #endif
+        if (floorPolished > 0.0)
+        {
+            lampHighlight *= floorPolished *
+                             HeldFresnel(kSpecularReflectance, dot(floorPolishNormal, viewDirection), floorPolishRough) /
+                             kSpecularReflectance;
+        }
         // A metal's highlight in its own colour, a dielectric's white.
         vec3 lampLit = surface * (1.0 - metallic) * lamps +
                        lampHighlight * mix(vec3(1.0), surface / kSpecularReflectance, metallic);
@@ -5640,6 +5691,47 @@ void main()
             lampLit = mix(GroundLayerNightHue(lampLit, groundWhole), lampLit, own);
         }
         lit = lit + lampLit;
+    }
+    // The floor's polish, over its own light: what its stones reflect of the
+    // world's cube, in the cube's own light (without the fill's strength,
+    // which would make it brighter than the sky it mirrors), and the sun in
+    // them, spread wider than the sky is so it is a sheen and not a glint.
+    if (floorPolished > 0.0)
+    {
+        vec3 toward = reflect(-viewDirection, floorPolishNormal);
+        toward = normalize(vec3(toward.x, max(toward.y, 0.01), toward.z));
+        float share = floorPolished * HeldFresnel(kSpecularReflectance, dot(floorPolishNormal, viewDirection),
+                                                  floorPolishRough);
+        // Never near all of it: flat ground far off would be a lake.
+        share = 0.6 * (1.0 - exp(-share / 0.6));
+        vec3 mirrored = ReflectedLight(toward, floorPolishRough, u_ambient, u_ambient, 1.0) /
+                        max(u_skyCubeScale, 1.0e-3);
+        mirrored = mix(vec3(dot(mirrored, vec3(0.2126, 0.7152, 0.0722))), mirrored, u_groundLayerFloorSkyTint);
+        // And over it what stands round, as its own passes followed it, half a
+        // texel back (their mean's), drawn out a little down the picture as a
+        // wet stone does, and read a little aside by this stone's tilt.
+        if (u_groundLayerFloorPolish.w > 0.0)
+        {
+            vec2 texel = 1.0 / vec2(textureSize(u_floorMirror, 0));
+            vec2 at = (0.5 * gl_FragCoord.xy - 0.5) * texel + 0.02 * floorPolishTilt;
+            vec4 standing = 0.25 * (textureLod(u_floorMirror, at + texel * vec2(-0.5, -1.5), 0.0) +
+                                    textureLod(u_floorMirror, at + texel * vec2(0.5, -0.5), 0.0) +
+                                    textureLod(u_floorMirror, at + texel * vec2(-0.5, 0.5), 0.0) +
+                                    textureLod(u_floorMirror, at + texel * vec2(0.5, 1.5), 0.0));
+            standing *= u_groundLayerFloorPolish.w;
+            mirrored = mirrored * (1.0 - standing.a) + standing.rgb / max(u_exposure, 1.0e-6);
+        }
+        lit = mix(lit, mirrored, share);
+        if (diffuse > 0.0)
+        {
+            vec3 halfway = normalize(u_sunDirection + viewDirection);
+            float sunShare = floorPolished * HeldFresnel(kSpecularReflectance, dot(halfway, viewDirection),
+                                                         floorPolishRough);
+            // A third of it: whole, it lay as a chalky wash over the floor
+            // before an eye that looks toward the sun.
+            lit = lit + 0.33 * sunShare * SunLobe(floorPolishNormal, viewDirection, min(floorPolishRough + 0.15, 1.0)) *
+                            (kSunStrength * diffuse * visibility * u_sunIntensity) * sunColor;
+        }
     }
     // A grain in the ramp's shade (E66d), fixed to the surface in its
     // object's own frame (so it goes with a vehicle or the tool in hand), as
@@ -6381,6 +6473,8 @@ void main()
     constexpr int kDustShadowUnit = 21;
     // What is behind a frosted part (BehindGlass): past the last pass's.
     constexpr int kBehindUnit = 24;
+    // What a polished floor mirrors (DrawFloorMirror).
+    constexpr int kFloorMirrorUnit = 25;
     // A see-through part this rough or rougher is frosted: it spreads what is
     // behind it by its roughness squared, so far to either side for one as
     // rough as can be.
@@ -7392,8 +7486,9 @@ void main()
         return glm::vec4(EncodeSrgb(product), entityColor.a);
     }
 
-    // What every part is drawn in while its own look is off (plainParts).
-    const glm::vec3 PlainPartColor(0.72f);
+    // What every part is drawn in while its own look is off (plainParts), and
+    // everything in the untextured view.
+    const glm::vec3 PlainPartColor(RasterDebugSettings::PlainGrey);
 
     // A mesh file's part in the entity's colour: the part's base colour (glTF's
     // is linear already) tinted by the entity's, as a section's is.
@@ -7936,9 +8031,15 @@ void main()
     }
 
     // Whether a mesh file's part is drawn over what is behind it, after the
-    // opaque world: a blended one, whatever covers it, and glass.
+    // opaque world: a blended one, whatever covers it, and glass. In the
+    // untextured view glass is solid, and only what an image's alpha leaves
+    // open is seen through.
     bool IsSeenThrough(const MeshMaterial& own)
     {
+        if (RasterDebug().IsUntextured())
+        {
+            return own.alphaMode == MeshMaterial::AlphaMode::Blend && TransmissionOf(own) <= 0.0f;
+        }
         return own.alphaMode == MeshMaterial::AlphaMode::Blend || own.transmission > 0.0f;
     }
 
@@ -8006,6 +8107,151 @@ void main()
         material.groundRoad = entity.groundRoad;
         return material;
     }
+
+    // A material as the untextured view has it (RasterDebug's untextured):
+    // matte and plain, with no glow and no glass, its colour given by the
+    // draw. How its images are laid on is kept, for the alpha that cuts it
+    // out; the maps that stand in for triangles (its relief, and the shade a
+    // file baked into its creases) only when asked for.
+    EntityMaterial UntexturedMaterial(const EntityMaterial& shown, bool hasRelief)
+    {
+        EntityMaterial plain;
+        plain.opacity = shown.opacity;
+        plain.tiling = shown.tiling;
+        plain.uvOffset = shown.uvOffset;
+        plain.uvTransform = shown.uvTransform;
+        plain.stochastic = shown.stochastic;
+        plain.opaqueTexture = shown.opaqueTexture;
+        plain.alphaCutoff = shown.alphaCutoff;
+        plain.isBlended = shown.isBlended;
+        plain.isDoubleSided = shown.isDoubleSided;
+        plain.isFilePart = shown.isFilePart;
+        // Light, though a material asks for it: a hall or a figure lit by it
+        // is as light as it is painted.
+        plain.softLight = shown.softLight;
+        if (hasRelief)
+        {
+            plain.occlusionMap = shown.occlusionMap;
+            plain.occlusionStrength = shown.occlusionStrength;
+            plain.normalMap = shown.normalMap;
+            plain.normalScale = shown.normalScale;
+            plain.detailKind = shown.detailKind;
+            plain.detailMetres = shown.detailMetres;
+            plain.detailStrength = shown.detailStrength;
+        }
+        return plain;
+    }
+
+    // Light `luminance` bright in another light's hue.
+    glm::vec3 InHueOf(const glm::vec3& light, float luminance)
+    {
+        const glm::vec3 luminanceOf(0.2126f, 0.7152f, 0.0722f);
+        return light * (luminance / std::max(glm::dot(light, luminanceOf), 1.0e-6f));
+    }
+
+    // A ground layer as the untextured view has it: the plain colour all
+    // over, and of its shade how dark it is, in the hue of the light there.
+    // The shape the game gave it, its edge and the tracks pressed into it, is
+    // always its own; its ripples, grains and crumbs are the relief, drawn
+    // when asked for. Its stones and pebbles are colours and go.
+    GroundLayerSpec UntexturedLayer(const GroundLayerSpec& own, bool hasRelief, const glm::vec3& shadeLight)
+    {
+        const glm::vec3 luminanceOf(0.2126f, 0.7152f, 0.0722f);
+        const float ownLuminance = std::max(glm::dot(DecodeSrgb(own.color), luminanceOf), 1.0e-4f);
+        const float shadeShare = glm::dot(DecodeSrgb(own.shadeColor), luminanceOf) / ownLuminance;
+        GroundLayerSpec plain = own;
+        plain.color = PlainPartColor;
+        plain.shadeColor = EncodeSrgb(InHueOf(shadeLight, DecodeSrgb(PlainPartColor).g * shadeShare));
+        plain.wetColor = PlainPartColor;
+        plain.roadColor = PlainPartColor;
+        plain.roadPaintColor = PlainPartColor;
+        plain.roadFarDustColor = PlainPartColor;
+        plain.roadWear = 0.0f;
+        plain.roughness = 1.0f;
+        plain.roadRoughness = 1.0f;
+        plain.sheen = 0.0f;
+        plain.glitter = 0.0f;
+        plain.patchAmount = 0.0f;
+        plain.streakAmount = 0.0f;
+        plain.brushAmount = 0.0f;
+        plain.contourAmount = 0.0f;
+        plain.floorAmount = 0.0f;
+        plain.crestAmount = 0.0f;
+        plain.footAmount = 0.0f;
+        plain.grain = 0.0f;
+        plain.speckle = 0.0f;
+        plain.worldGrainVariety = 0.0f;
+        plain.stoneSpacingMetres = 0.0f;
+        plain.pebbleSpacingMetres = 0.0f;
+        plain.deepAmount = 0.0f;
+        plain.strataAmount = 0.0f;
+        plain.markShade = 0.0f;
+        plain.pressedMarkShade = 0.0f;
+        // The floor under it is told by its images, which are not read.
+        plain.floorReliefMetres = 0.0f;
+        plain.floorLeftInJoints = 0.0f;
+        plain.floorLeftDust = 0.0f;
+        plain.floorPolish = 0.0f;
+        plain.floorSkyTint = 1.0f;
+        if (!hasRelief)
+        {
+            plain.rippleHeightMetres = 0.0f;
+            plain.largeRippleHeightMetres = 0.0f;
+            plain.scarpHeightMetres = 0.0f;
+            plain.scarpRippleHeightMetres = 0.0f;
+            plain.grainRelief = 0.0f;
+            plain.worldGrainMetres = 0.0f;
+            plain.crumbAmount = 0.0f;
+            plain.markRelief = 0.0f;
+            plain.roadHalfWidthMetres = 0.0f;
+        }
+        return plain;
+    }
+
+    // A texture read for its alpha alone, its colour white, until it is put
+    // back: what the untextured view reads of an image that cuts its surface
+    // out. One at a time, for the draw that asked, since anything else may
+    // read the same texture after it.
+    class AlphaAlone
+    {
+    public:
+        AlphaAlone() = default;
+        ~AlphaAlone() { PutBack(); }
+
+        AlphaAlone(const AlphaAlone&) = delete;
+        AlphaAlone& operator=(const AlphaAlone&) = delete;
+
+        // On the texture unit in use, which is left with no texture bound.
+        void Show(GLuint shown)
+        {
+            PutBack();
+            if (shown == 0)
+            {
+                return;
+            }
+            texture = shown;
+            glBindTexture(GL_TEXTURE_2D, texture);
+            glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, channels);
+            const GLint alphaAlone[4] = {GL_ONE, GL_ONE, GL_ONE, channels[3]};
+            glTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, alphaAlone);
+        }
+
+        void PutBack()
+        {
+            if (texture == 0)
+            {
+                return;
+            }
+            glBindTexture(GL_TEXTURE_2D, texture);
+            glTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, channels);
+            glBindTexture(GL_TEXTURE_2D, 0);
+            texture = 0;
+        }
+
+    private:
+        GLuint texture = 0;
+        GLint channels[4] = {GL_RED, GL_GREEN, GL_BLUE, GL_ALPHA};
+    };
 }
 
 // A part of the frame kept for a later pass: what is seen through, for the
@@ -8378,6 +8624,8 @@ void SceneRenderer::EnsureResources()
     groundLayerLocations.floorSpecial = glGetUniformLocation(shaderProgram, "u_groundLayerFloorSpecial");
     groundLayerLocations.floorLeftColor = glGetUniformLocation(shaderProgram, "u_groundLayerFloorLeftColor");
     groundLayerLocations.floorLeft = glGetUniformLocation(shaderProgram, "u_groundLayerFloorLeft");
+    groundLayerLocations.floorPolish = glGetUniformLocation(shaderProgram, "u_groundLayerFloorPolish");
+    groundLayerLocations.floorSkyTint = glGetUniformLocation(shaderProgram, "u_groundLayerFloorSkyTint");
     groundLayerLocations.speckle = glGetUniformLocation(shaderProgram, "u_groundLayerSpeckle");
     groundLayerLocations.specklePixels = glGetUniformLocation(shaderProgram, "u_groundLayerSpecklePixels");
     groundLayerLocations.speckleReach = glGetUniformLocation(shaderProgram, "u_groundLayerSpeckleReach");
@@ -8850,6 +9098,32 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
     bool spreadsBehind = false;
     const float pixelsPerMetre = 0.5f * static_cast<float>(targetHeight) * std::abs(projection[1][1]);
 
+    // The untextured view (RasterDebug's untextured): every draw in one grey.
+    // It is made of what each draw is given and of nothing in the programs,
+    // which a picture in its own colours would pay for.
+    const bool isUntextured = debug.IsUntextured();
+    AlphaAlone alphaAlone;
+    auto useColor = [&](const glm::vec4& color)
+    {
+        const glm::vec4 shown = isUntextured ? glm::vec4(PlainPartColor, color.a) : color;
+        glUniform4fv(locColor, 1, glm::value_ptr(shown));
+    };
+    // Its ground's shade and night, in the hue of the light they stand in:
+    // the fill's, and the light on level ground.
+    UntexturedLight untexturedLight;
+    if (isUntextured)
+    {
+        untexturedLight.shade = light.ambient;
+        if (style.hasShade)
+        {
+            untexturedLight.shade *= glm::mix(glm::vec3(1.0f), style.shadeTint, style.shadeAmount);
+        }
+        untexturedLight.level = untexturedLight.shade * style.fillStrength +
+                                LightingConstants::SunStrength * std::max(light.sunDirection.y, 0.0f) *
+                                    light.sunIntensity * light.sunColor;
+    }
+    const UntexturedLight* untextured = isUntextured ? &untexturedLight : nullptr;
+
     // The material a draw is lit in: its numbers, its glow and its images.
     auto useMaterial = [&](GLuint texture, const EntityMaterial& shown) {
         // A material without its images, when set_raster_debug says so.
@@ -8870,6 +9144,13 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
             material.opacity = opacity;
             material.roughness = 0.7f;
             material.isDoubleSided = shown.isDoubleSided;
+        }
+        if (isUntextured)
+        {
+            // An image is read only where its alpha says what is there.
+            texture = (shown.opaqueTexture || shown.transmission > 0.0f) ? 0 : texture;
+            alphaAlone.Show(texture);
+            material = UntexturedMaterial(shown, debug.untexturedRelief);
         }
         glUniform1f(locRoughness, material.roughness);
         glUniform3fv(locEmissive, 1, glm::value_ptr(material.emissive));
@@ -8961,7 +9242,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         glUniformMatrix4fv(locMvp, 1, GL_FALSE, glm::value_ptr(mvp));
         glUniformMatrix4fv(locModel, 1, GL_FALSE, glm::value_ptr(model));
         glUniformMatrix3fv(locNormalMatrix, 1, GL_FALSE, glm::value_ptr(normalMatrix));
-        glUniform1i(locJointTinted, (generated == nullptr && mesh->hasJointTints) ? 1 : 0);
+        glUniform1i(locJointTinted, (generated == nullptr && mesh->hasJointTints && !isUntextured) ? 1 : 0);
 
         // Back faces left out where none can be seen: an opaque, closed mesh
         // the model does not mirror (graphics-quality.md M2).
@@ -8973,7 +9254,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
             if (mesh->sections.empty())
             {
                 useMaterial(texture, material);
-                glUniform4fv(locColor, 1, glm::value_ptr(color));
+                useColor(color);
                 DrawMeshIndices(0, mesh->indexCount);
                 return;
             }
@@ -8986,7 +9267,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                 {
                     const bool isSeenThrough =
                         hasOwn ? IsSeenThrough(mesh->materials[section.materialIndex])
-                               : (material.opacity < 1.0f || material.transmission > 0.0f);
+                               : (material.opacity < 1.0f || (material.transmission > 0.0f && !isUntextured));
                     if (isSeenThrough != (partsDrawn == PartsDrawn::SeenThrough))
                     {
                         continue;
@@ -8995,14 +9276,14 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                 if (!hasOwn)
                 {
                     useMaterial(texture, material);
-                    glUniform4fv(locColor, 1, glm::value_ptr(color));
+                    useColor(color);
                 }
                 else
                 {
                     const MeshMaterial& own = mesh->materials[section.materialIndex];
                     useMaterial(assets->TextureForName(own.baseColorTexture), PartMaterial(material, own, *assets));
                     glm::vec4 partColor = PartColor(color, own);
-                    glUniform4fv(locColor, 1, glm::value_ptr(partColor));
+                    useColor(partColor);
                 }
                 DrawMeshIndices(static_cast<GLsizei>(section.firstVertex), static_cast<GLsizei>(section.vertexCount));
             }
@@ -9013,7 +9294,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         const DynamicMesh& uploaded = GeneratedMeshFor(*generated);
         if (generated->mesh->sections.empty())
         {
-            glUniform4fv(locColor, 1, glm::value_ptr(color));
+            useColor(color);
             uploaded.Draw();
             return;
         }
@@ -9029,7 +9310,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                 const MeshMaterial& own = materials[section.materialIndex];
                 useMaterial(assets->TextureForName(own.baseColorTexture), SectionMaterial(material, own, *assets));
                 glm::vec4 partColor = PartColor(color, own);
-                glUniform4fv(locColor, 1, glm::value_ptr(partColor));
+                useColor(partColor);
                 isInPart = true;
             }
             else
@@ -9040,7 +9321,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                     isInPart = false;
                 }
                 glm::vec4 sectionColor = SectionColor(color, section.color);
-                glUniform4fv(locColor, 1, glm::value_ptr(sectionColor));
+                useColor(sectionColor);
             }
             uploaded.DrawRange(static_cast<GLsizei>(section.firstIndex), static_cast<GLsizei>(section.indexCount));
         }
@@ -9109,7 +9390,9 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         draws.clear();
     }
     bool isTraced = false;
-    if (sceneService->AuthoredScene().environment.lighting == SceneLighting::PathTraced && pathTracer.CanTrace())
+    // The untextured view is raster's alone.
+    if (sceneService->AuthoredScene().environment.lighting == SceneLighting::PathTraced && pathTracer.CanTrace() &&
+        !isUntextured)
     {
         PathTracedFrame tracedFrame;
         tracedFrame.targetWidth = targetWidth;
@@ -9392,8 +9675,10 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
     // With the world in it the cube always holds ground (UpdateWorldCube).
     glUniform1i(glGetUniformLocation(shaderProgram, "u_skyCubeHasGround"), isWorldInCube ? 1 : 0);
     glUniform1i(glGetUniformLocation(shaderProgram, "u_cubeFill"), debug.cubeFill ? 1 : 0);
-    glUniform1f(glGetUniformLocation(shaderProgram, "u_weathering"), style.weatheringAmount);
-    glUniform1f(glGetUniformLocation(shaderProgram, "u_coat"), style.coatAmount);
+    glUniform1f(glGetUniformLocation(shaderProgram, "u_weathering"), isUntextured ? 0.0f : style.weatheringAmount);
+    // Untextured, no lacquer lies over anything, no dust on it, no sky shines
+    // in it and no brush has painted it.
+    glUniform1f(glGetUniformLocation(shaderProgram, "u_coat"), isUntextured ? 0.0f : style.coatAmount);
     glUniform1f(glGetUniformLocation(shaderProgram, "u_coatRoughness"), style.coatRoughness);
     glUniform1i(glGetUniformLocation(shaderProgram, "u_materialView"), debug.materialView);
     glUniform3fv(glGetUniformLocation(shaderProgram, "u_weatherDustColor"), 1, glm::value_ptr(style.weatheringColor));
@@ -9508,7 +9793,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
     glUniform1f(locLightRampHighlight, style.hasLightRamp ? style.lightRampHighlight : 1.0f);
     glUniform1f(locLightRampGrain, style.hasLightRamp ? style.lightRampGrain : 0.0f);
     glUniform1f(locLightRampGrainPixels, style.lightRampGrainPixels);
-    glUniform1i(locHasMeshPaint, style.hasMeshPaint ? 1 : 0);
+    glUniform1i(locHasMeshPaint, (style.hasMeshPaint && !isUntextured) ? 1 : 0);
     glUniform1f(locMeshPaintStrokes, style.meshPaintStrokes);
     glUniform1f(locMeshPaintStrokeMetres, style.meshPaintStrokeMetres);
     glUniform1f(locMeshPaintEdges, style.meshPaintEdges);
@@ -9517,7 +9802,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
     glUniform1i(locHasRim, style.hasRim ? 1 : 0);
     glUniform3fv(locRim, 1, glm::value_ptr(style.rim));
     glUniform1f(locRimPower, style.rimPower);
-    glUniform1f(locSkyReflection, style.skyReflection);
+    glUniform1f(locSkyReflection, isUntextured ? 0.0f : style.skyReflection);
     CameraLooks::Upload(objectLook, look);
     glUniform1i(locHasAerialPerspective, hasAerialPerspective ? 1 : 0);
     if (hasAerialPerspective)
@@ -9556,6 +9841,38 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         glDisable(GL_BLEND);
     }
     glUniform1i(groundLayerLocations.hasLayer, 0);
+    // What a polished floor mirrors: of the first ground layer that asks,
+    // made ready before the textures below are bound.
+    isFloorMirrorDrawn = false;
+    FloorMirrorFrame floorMirror;
+    if (!isTraced && !isUntextured && lightTarget.IsOn() && debug.floorMirror && frameQuality.groundDetail)
+    {
+        auto floors = registry.view<GroundLayerComponent, HeightfieldComponent>();
+        for (entt::entity entity : floors)
+        {
+            const GroundLayerComponent& carried = floors.get<GroundLayerComponent>(entity);
+            if (carried.layer == nullptr || carried.layer->Spec().floorPolish <= 0.0f ||
+                carried.layer->Spec().floorMirror <= 0.0f)
+            {
+                continue;
+            }
+            const GroundLayerSpec& spec = carried.layer->Spec();
+            floorMirror.look = &spec;
+            floorMirror.level = spec.sidesFromMetres;
+            floorMirror.layerColor = DecodeSrgb(spec.color);
+            floorMirror.shadeColor = DecodeSrgb(spec.shadeColor);
+            floorMirror.nightColor = DecodeSrgb(carried.layer->NightColor());
+            floorMirror.nightShare = carried.layer->NightShare();
+            floorMirror.nightBrightness = carried.layer->NightBrightness();
+            break;
+        }
+    }
+    if (floorMirror.look != nullptr && EnsureFloorMirror(targetWidth, targetHeight))
+    {
+        isFloorMirrorDrawn = true;
+        glUseProgram(shaderProgram);
+    }
+    glUniform1i(glGetUniformLocation(shaderProgram, "u_floorMirror"), kFloorMirrorUnit);
     shadowMap.BindReceiver(shaderProgram, kShadowTextureUnit);
 
     // One mesh per entity. Iterate a FRESH view every frame; never cache handles.
@@ -9663,7 +9980,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
             // Glass is drawn with what can be seen through, the whole entity
             // when any part of a mesh file is (a part is drawn in turn, and
             // an opaque one covers as it always does).
-            bool hasGlass = material.transmission > 0.0f;
+            bool hasGlass = material.transmission > 0.0f && !isUntextured;
             if (mesh != nullptr)
             {
                 for (const MeshMaterial& own : mesh->materials)
@@ -9762,7 +10079,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                 glDepthFunc(draw.hasDepth ? DepthRange::NearerOrEqual() : DepthRange::Nearer());
                 passesEqual = draw.hasDepth;
             }
-            bool isOnGroundLayer = draw.layer != nullptr && UseGroundLayer(*draw.layer);
+            bool isOnGroundLayer = draw.layer != nullptr && UseGroundLayer(*draw.layer, untextured);
             drawMesh(draw.mesh, draw.generated, draw.model, draw.color, draw.texture, draw.material);
             if (isOnGroundLayer)
             {
@@ -9783,6 +10100,16 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         {
             RenderTiming::Pass instancedPass("instanced");
             glUniform1i(locInstanced, 1);
+            auto bindCopies = [&](size_t firstCopy)
+            {
+                BindInstanceCopies(firstCopy);
+                if (isUntextured)
+                {
+                    // White on every copy in place of its tint.
+                    glDisableVertexAttribArray(MeshAttribute::InstanceTint);
+                    glVertexAttrib4f(MeshAttribute::InstanceTint, 1.0f, 1.0f, 1.0f, 1.0f);
+                }
+            };
             glUniformMatrix4fv(locViewProjection, 1, GL_FALSE, glm::value_ptr(viewProjection));
             for (const InstanceDraw& draw : instanceDraws[0])
             {
@@ -9801,12 +10128,12 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                     {
                         continue;
                     }
-                    BindInstanceCopies(draw.firstCopy);
+                    bindCopies(draw.firstCopy);
                     const GeneratedMesh& made = *draw.mesh.made;
                     if (made.sections.empty())
                     {
                         useMaterial(texture, material);
-                        glUniform4fv(locColor, 1, glm::value_ptr(color));
+                        useColor(color);
                         uploaded.DrawBoundRangeInstanced(0, uploaded.IndexCount(), draw.copyCount);
                     }
                     for (const GeneratedMeshSection& section : made.sections)
@@ -9816,13 +10143,13 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                             const MeshMaterial& own = made.materials[section.materialIndex];
                             useMaterial(assets->TextureForName(own.baseColorTexture), SectionMaterial(material, own, *assets));
                             glm::vec4 partColor = PartColor(color, own);
-                            glUniform4fv(locColor, 1, glm::value_ptr(partColor));
+                            useColor(partColor);
                         }
                         else
                         {
                             useMaterial(texture, material);
                             glm::vec4 sectionColor = SectionColor(color, section.color);
-                            glUniform4fv(locColor, 1, glm::value_ptr(sectionColor));
+                            useColor(sectionColor);
                         }
                         uploaded.DrawBoundRangeInstanced(static_cast<GLsizei>(section.firstIndex),
                                                          static_cast<GLsizei>(section.indexCount), draw.copyCount);
@@ -9833,11 +10160,11 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                     const Mesh& library = *draw.mesh.mesh;
                     SetBackFacesCulled(library.isClosed && AreCopiesUnmirrored(draw.firstCopy, draw.copyCount));
                     glBindVertexArray(library.vao);
-                    BindInstanceCopies(draw.firstCopy);
+                    bindCopies(draw.firstCopy);
                     if (library.sections.empty())
                     {
                         useMaterial(texture, material);
-                        glUniform4fv(locColor, 1, glm::value_ptr(color));
+                        useColor(color);
                         DrawMeshIndicesInstanced(0, library.indexCount, draw.copyCount);
                     }
                     for (const MeshSection& section : library.sections)
@@ -9845,14 +10172,14 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                         if (section.materialIndex < 0 || section.materialIndex >= static_cast<int>(library.materials.size()))
                         {
                             useMaterial(texture, material);
-                            glUniform4fv(locColor, 1, glm::value_ptr(color));
+                            useColor(color);
                         }
                         else
                         {
                             const MeshMaterial& own = library.materials[section.materialIndex];
                             useMaterial(assets->TextureForName(own.baseColorTexture), PartMaterial(material, own, *assets));
                             glm::vec4 partColor = PartColor(color, own);
-                            glUniform4fv(locColor, 1, glm::value_ptr(partColor));
+                            useColor(partColor);
                         }
                         DrawMeshIndicesInstanced(static_cast<GLsizei>(section.firstVertex),
                                                  static_cast<GLsizei>(section.vertexCount), draw.copyCount);
@@ -9872,16 +10199,33 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         // surface there is. Drawn first, it was shaded under everything on
         // it: Sands' belts and crates, on a third of a 1080p frame, cost 5 ms
         // of GPU time (sands-engine.md E5c).
+        // And before it, what a polished floor of it mirrors of them.
+        if (isFloorMirrorDrawn && !groundDraws.empty())
+        {
+            RenderTiming::Pass mirrorPass("floor mirror");
+            floorMirror.view = viewMatrix;
+            floorMirror.projection = projection;
+            floorMirror.eye = cameraEye;
+            floorMirror.sunDirection = light.sunDirection;
+            floorMirror.sunLight = (1.0f - LightingConstants::DefaultAmbient) * light.sunIntensity * light.sunColor;
+            floorMirror.ambient = light.ambient * style.fillStrength;
+            floorMirror.exposure = light.exposure;
+            floorMirror.hasTerrainShadow = hasTerrainShadow;
+            DrawFloorMirror(targetWidth, targetHeight, floorMirror);
+            glActiveTexture(GL_TEXTURE0 + kFloorMirrorUnit);
+            glBindTexture(GL_TEXTURE_2D, floorMirrorTexture);
+            glActiveTexture(GL_TEXTURE0);
+        }
         RenderTiming::BeginPass("ground");
         for (const GroundDraw& ground : groundDraws)
         {
-            bool isOnGroundLayer = ground.layer != nullptr && UseGroundLayer(*ground.layer);
+            bool isOnGroundLayer = ground.layer != nullptr && UseGroundLayer(*ground.layer, untextured);
             if (isOnGroundLayer)
             {
                 UseGroundLayerReach(ground.placed->finestRangeMetres);
             }
-            useMaterial(ground.texture, ground.material);
-            glUniform4fv(locColor, 1, glm::value_ptr(ground.color));
+            useMaterial(isUntextured ? 0 : ground.texture, ground.material);
+            useColor(ground.color);
             glUniformMatrix4fv(locViewProjection, 1, GL_FALSE, glm::value_ptr(viewProjection));
             heightfieldLocations.Use(ground.placed->heightfield->Spec(), heightfieldEye, ground.placed->detailChunks != 0,
                                      RasterDebug().heightfieldCubic, RasterDebug().heightfieldPixelNormals,
@@ -9907,6 +10251,13 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
             }
         }
         RenderTiming::EndPass();
+        if (isFloorMirrorDrawn)
+        {
+            // Read by no more of this frame, and written by the next.
+            glActiveTexture(GL_TEXTURE0 + kFloorMirrorUnit);
+            glBindTexture(GL_TEXTURE_2D, 0);
+            glActiveTexture(GL_TEXTURE0);
+        }
         if (debug.wireframe)
         {
             glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
@@ -10375,8 +10726,10 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                 glDepthMask(GL_FALSE);
                 continue;
             }
+            alphaAlone.PutBack();
             drawSprite(draw);
         }
+        alphaAlone.PutBack();
         lightTarget.UseLightAlone();
         glUseProgram(shaderProgram);
         glDepthMask(GL_TRUE);
@@ -10419,7 +10772,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         {
             if (draw.layer != nullptr)
             {
-                UseLayerLight(*draw.layer, puffLight);
+                UseLayerLight(*draw.layer, untextured, puffLight);
                 break;
             }
         }
@@ -13241,9 +13594,14 @@ void SceneRenderer::ReleaseGroundLayer(CachedGroundLayer& cached)
     }
 }
 
-void SceneRenderer::UseLayerLight(const GroundLayer& layer, PuffLight& outLight)
+void SceneRenderer::UseLayerLight(const GroundLayer& layer, const UntexturedLight* untextured, PuffLight& outLight)
 {
-    const GroundLayerSpec& spec = layer.Spec();
+    std::optional<GroundLayerSpec> plain;
+    if (untextured != nullptr)
+    {
+        plain = UntexturedLayer(layer.Spec(), RasterDebug().untexturedRelief, untextured->shade);
+    }
+    const GroundLayerSpec& spec = plain.has_value() ? *plain : layer.Spec();
     const glm::vec3 luminanceOf(0.2126f, 0.7152f, 0.0722f);
     const glm::vec3 shade = DecodeSrgb(spec.shadeColor);
     outLight.layerShadeTint = shade / glm::max(DecodeSrgb(spec.color), glm::vec3(1.0e-3f));
@@ -13258,12 +13616,12 @@ void SceneRenderer::UseLayerLight(const GroundLayer& layer, PuffLight& outLight)
     const float shadeShare = (spec.shadeAmount > 0.0f && day > 0.0f) ? std::min(layer.ShadeShare() / day, 1.0f) : 0.0f;
     outLight.layerShade = glm::vec3(shadeShare, std::clamp(spec.shadeEdge, 0.0f, 1.0f),
                                     std::clamp(spec.shadeSoftness, 0.005f, 2.0f));
-    const glm::vec3 night = DecodeSrgb(layer.NightColor());
+    const glm::vec3 night = (untextured != nullptr) ? untextured->level : DecodeSrgb(layer.NightColor());
     outLight.layerNight = glm::vec4(night * (layer.NightBrightness() / std::max(glm::dot(night, luminanceOf), 1.0e-4f)),
                                     layer.NightShare());
 }
 
-bool SceneRenderer::UseGroundLayer(const GroundLayer& layer)
+bool SceneRenderer::UseGroundLayer(const GroundLayer& layer, const UntexturedLight* untextured)
 {
     auto found = groundLayerCache.find(layer.Id());
     if (found == groundLayerCache.end())
@@ -13281,7 +13639,12 @@ bool SceneRenderer::UseGroundLayer(const GroundLayer& layer)
     glBindTexture(GL_TEXTURE_2D_ARRAY, found->second.markArray);
     glActiveTexture(GL_TEXTURE0);
 
-    const GroundLayerSpec& spec = layer.Spec();
+    std::optional<GroundLayerSpec> plain;
+    if (untextured != nullptr)
+    {
+        plain = UntexturedLayer(layer.Spec(), RasterDebug().untexturedRelief, untextured->shade);
+    }
+    const GroundLayerSpec& spec = plain.has_value() ? *plain : layer.Spec();
     glUniform1i(groundLayerLocations.hasLayer, 1);
     glUniform2f(groundLayerLocations.origin, spec.originX, spec.originZ);
     glUniform1f(groundLayerLocations.texelMetres, spec.texelMetres);
@@ -13405,7 +13768,7 @@ bool SceneRenderer::UseGroundLayer(const GroundLayer& layer)
     glUniform1f(groundLayerLocations.shadeAmount, spec.shadeAmount * layer.ShadeShare());
     glUniform1f(groundLayerLocations.shadeEdge, std::clamp(spec.shadeEdge, 0.0f, 1.0f));
     glUniform1f(groundLayerLocations.shadeSoftness, std::clamp(spec.shadeSoftness, 0.005f, 2.0f));
-    glm::vec3 nightLinear = DecodeSrgb(layer.NightColor());
+    glm::vec3 nightLinear = (untextured != nullptr) ? untextured->level : DecodeSrgb(layer.NightColor());
     glUniform3fv(groundLayerLocations.nightColor, 1, glm::value_ptr(nightLinear));
     glUniform1f(groundLayerLocations.nightShare, layer.NightShare());
     glUniform1f(groundLayerLocations.nightBrightness, layer.NightBrightness());
@@ -13521,6 +13884,10 @@ bool SceneRenderer::UseGroundLayer(const GroundLayer& layer)
     glUniform3fv(groundLayerLocations.floorLeftColor, 1, glm::value_ptr(floorLeftLinear));
     glUniform4f(groundLayerLocations.floorLeft, spec.floorLeftInJoints, spec.floorLeftLevel, spec.floorLeftMetres,
                 spec.floorLeftDust);
+    // The floor's polish, whole or none with the player's ground detail.
+    glUniform4f(groundLayerLocations.floorPolish, detail * spec.floorPolish, spec.floorPolishRoughness,
+                spec.floorPolishVariety, isFloorMirrorDrawn ? spec.floorMirror : 0.0f);
+    glUniform1f(groundLayerLocations.floorSkyTint, spec.floorSkyTint);
     // E56: where it flows, as the game last said: the spots nearest the
     // camera, nearest first, as many as the program takes; how far its grain
     // runs in a period and the share of this period gone, worked out in
