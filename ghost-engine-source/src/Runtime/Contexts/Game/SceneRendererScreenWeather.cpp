@@ -32,9 +32,8 @@ namespace
     };
     constexpr Hole kMistHole = {0.30f, 0.24f, 0.18f};
     constexpr Hole kSandHole = {0.36f, 0.0f, 0.26f};
-    // How many grains there may be at once, in the thickest of it: so many
-    // handfuls of eight, each at a place and a moment of its own.
-    constexpr int kGrains = 120 * 8;
+    // How many grains there may be at once, in the thickest of it.
+    constexpr int kGrains = 18000;
 
     const char* kScreenVertexShader = R"GLSL(#version 330 core
 void main()
@@ -232,9 +231,10 @@ void main()
 )GLSL";
 
     // The grains that strike the screen, each a small quad: flown in out of the
-    // middle, it meets the screen, hops off it up and aside, and falls back into
-    // the picture, smaller as it goes. In handfuls, at the edges, by the clock
-    // alone: nothing of them is kept.
+    // middle, it meets the screen, glances off it and is gone. Fine and many, each
+    // at a place and a moment of its own, so it is blown sand that is seen and no
+    // single grain: larger ones that hopped in handfuls stood like live things.
+    // By the clock alone: nothing of them is kept.
     const char* kGrainVertexShader = R"GLSL(#version 330 core
 uniform vec2 u_targetSize;
 uniform float u_seconds;
@@ -264,8 +264,8 @@ float Gust(float seconds)
     return smoothstep(0.25, 0.75, mix(Hash(vec2(floor(place), 4.0)), Hash(vec2(floor(place) + 1.0, 4.0)), within));
 }
 
-const float kFliesIn = 0.14;
-const float kBouncesFor = 0.56;
+const float kFliesIn = 0.13;
+const float kBouncesFor = 0.34;
 
 // Where a grain is at an age (x, y, in heights of the picture, y down) and how
 // large beside what it is on the screen.
@@ -277,52 +277,52 @@ vec3 PlaceAt(float age, vec2 struck, vec2 hop, vec2 middle)
         return vec3(middle + (struck - middle) / away, 1.0 / away);
     }
     float since = age - kFliesIn;
-    float away = 1.0 + 1.5 * since;
-    vec2 hopped = struck + hop * since + vec2(0.0, 1.35 * since * since);
-    // Larger for a moment as it meets the screen, then away from it.
-    return vec3(mix(hopped, middle + (hopped - middle) / away, 0.25), (1.0 + 0.45 * exp(-26.0 * since)) / (1.0 + 2.0 * since));
+    return vec3(struck + hop * since + vec2(0.0, 0.55 * since * since), 1.0 / (1.0 + 1.5 * since));
 }
 
 void main()
 {
     float aspect = u_targetSize.x / u_targetSize.y;
     vec2 middle = vec2(aspect * 0.5, 0.5);
-    float handful = float(gl_InstanceID / 8);
-    vec3 its = Hash3(vec2(handful, 3.0));
-    float period = 0.95 + 0.70 * its.x;
+    float number = float(gl_InstanceID);
+    vec3 its = Hash3(vec2(number, 3.0));
+    float period = 0.80 + 0.90 * its.x;
     float turns = u_seconds / period + 7.0 * its.y;
     float turn = floor(turns);
-    vec3 thrown = Hash3(vec2(handful + 11.0, turn));
-    vec3 where = Hash3(vec2(handful + 500.0, turn));
-    vec3 grain = Hash3(vec2(float(gl_InstanceID) + 1000.0, turn));
-    vec3 way = Hash3(vec2(float(gl_InstanceID) + 7000.0, turn));
+    vec3 thrown = Hash3(vec2(number + 11.0, turn));
+    vec3 where = Hash3(vec2(number + 20000.0, turn));
+    vec3 grain = Hash3(vec2(number + 40000.0, turn));
+    vec3 way = Hash3(vec2(number + 60000.0, turn));
 
     // Most at the sides, some along the bottom and a few at the top, clear of
-    // the middle.
+    // the middle, and thinner the farther in.
     vec2 struck;
-    if (where.z < 0.68)
+    if (where.z < 0.66)
     {
-        float inward = 0.03 + 0.36 * where.x * where.x;
-        struck = vec2((thrown.z < 0.5) ? inward : aspect - inward, 0.06 + 0.90 * where.y);
+        float inward = 0.46 * where.x * where.x;
+        struck = vec2((thrown.z < 0.5) ? inward : aspect - inward, where.y);
     }
     else
     {
         float across = (where.x - 0.5) * 2.0;
-        struck.x = middle.x + sign(across) * mix(0.34, aspect * 0.5, abs(across));
-        struck.y = (where.z < 0.92) ? 1.0 - 0.18 * where.y * where.y - 0.02 : 0.02 + 0.13 * where.y;
+        struck.x = middle.x + sign(across) * mix(0.30, aspect * 0.5, abs(across));
+        struck.y = (where.z < 0.90) ? 1.0 - 0.24 * where.y * where.y : 0.16 * where.y * where.y;
     }
-    struck += (way.xy - 0.5) * vec2(0.075, 0.060);
 
-    float age = (turns - turn) * period - 0.11 * grain.x;
+    float age = (turns - turn) * period;
     vec2 outward = normalize(struck - middle + vec2(0.0001, 0.0));
-    vec2 hop = 0.16 * outward + vec2(0.95 * (way.y - 0.5), -0.34 - 0.46 * way.z * (0.4 + 0.6 * way.x));
+    vec2 hop = 0.10 * outward + vec2(0.34 * (way.y - 0.5), -0.05 - 0.15 * way.z);
     vec3 now = PlaceAt(age, struck, hop, middle);
     vec3 before = PlaceAt(max(age - 0.012, 0.0), struck, hop, middle);
 
-    float amount = u_amount * (0.60 + 0.60 * Gust((turn - 7.0 * its.y) * period));
-    v_shown = smoothstep(0.0, 0.10, 0.85 * amount - thrown.x) * smoothstep(0.0, 0.05, age) *
-              smoothstep(kFliesIn + kBouncesFor, kFliesIn + 0.65 * kBouncesFor, age);
-    v_radius = (0.0023 + 0.0044 * grain.y * grain.y * grain.y) * now.z;
+    float amount = u_amount * (0.45 + 0.80 * Gust((turn - 7.0 * its.y) * period));
+    v_shown = (0.60 + 0.40 * grain.x) * smoothstep(0.0, 0.10, 0.90 * amount - thrown.x) * smoothstep(0.0, 0.07, age) *
+              smoothstep(kFliesIn + kBouncesFor, kFliesIn + 0.25 * kBouncesFor, age);
+    v_radius = (0.0010 + 0.0015 * grain.y * grain.y * grain.y) * now.z;
+    // Finer than a pixel, it is a pixel that covers less.
+    float least = 0.75 / u_targetSize.y;
+    v_shown *= min(v_radius / least, 1.0);
+    v_radius = max(v_radius, least);
     v_pale = grain.z;
 
     // A quad along the way it went in the last hundredth of a second.
@@ -330,7 +330,7 @@ void main()
     float wentFar = length(went);
     vec2 along = (wentFar > 0.00001) ? went / wentFar : vec2(1.0, 0.0);
     v_along = along;
-    v_reach = min(0.5 * wentFar, 3.5 * v_radius);
+    v_reach = clamp(0.5 * wentFar - 0.5 * v_radius, 0.0, 4.0 * v_radius);
     vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
     float soft = v_radius + 1.5 / u_targetSize.y;
     v_from = corner * vec2(v_reach + soft, soft);
@@ -363,12 +363,11 @@ void main()
     float covers = smoothstep(radius + 0.8 * pixel, radius - 0.8 * pixel, away) * v_shown *
                    mix(1.0, 0.75 * (1.0 - behind), streaks);
     float roundness = sqrt(max(1.0 - away * away / (radius * radius), 0.0));
-    // Round, lit from above and dark beneath, so it is seen over sand as over
-    // the sky.
+    // Lit from above and a little darker beneath.
     vec2 local = vec2(sign(v_from.x) * from.x, from.y) / radius;
     float up = -(v_along.y * local.x + v_along.x * local.y);
     vec3 pale = min(u_sandColor * vec3(1.08, 1.30, 1.60), 1.0);
-    float lit = clamp(0.30 + 0.45 * up + 0.28 * roundness + 0.50 * (v_pale - 0.5), 0.0, 1.0);
+    float lit = clamp(0.45 + 0.25 * up + 0.15 * roundness + 0.80 * (v_pale - 0.5), 0.0, 1.0);
     vec3 color = mix(u_sandColor * vec3(0.79, 0.66, 0.55), pale, lit);
     FragColor = vec4(color * covers, covers);
 }
