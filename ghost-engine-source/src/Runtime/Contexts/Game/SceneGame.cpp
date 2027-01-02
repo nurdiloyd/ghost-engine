@@ -3242,6 +3242,12 @@ bool SceneGame::ReadEnvironment(std::vector<ComponentField>& outFields) const
     outFields.push_back(NumberField("mirageStart", environment.mirageStart));
     outFields.push_back(NumberField("miragePatchMetres", environment.miragePatchMetres));
     outFields.push_back(NumberField("miragePhase", environment.miragePhase));
+    // The sun's shafts (Sands).
+    outFields.push_back(ToggleField("sunShafts", environment.hasSunShafts));
+    outFields.push_back(NumberField("sunShaftsAmount", environment.sunShaftsAmount));
+    outFields.push_back(ColorField("sunShaftsColor", environment.sunShaftsColorHex));
+    outFields.push_back(NumberField("sunShaftsStart", environment.sunShaftsStart));
+    outFields.push_back(NumberField("sunShaftsDistance", environment.sunShaftsDistance));
     return true;
 }
 
@@ -3578,6 +3584,19 @@ bool SceneGame::WriteEnvironment(const std::vector<ComponentField>& fields)
             environment.hasMirage = field.toggle;
             changed = true;
         }
+        if (field.name == "sunShafts" && field.kind == ComponentField::Kind::Toggle &&
+            field.toggle != environment.hasSunShafts)
+        {
+            environment.hasSunShafts = field.toggle;
+            changed = true;
+        }
+        if (field.name == "sunShaftsColor" && IsReadableColor(field.text) &&
+            (field.text != environment.sunShaftsColorHex || !environment.hasSunShafts))
+        {
+            environment.sunShaftsColorHex = field.text;
+            environment.hasSunShafts = true;
+            changed = true;
+        }
         struct NamingNumber
         {
             const char* name;
@@ -3666,7 +3685,11 @@ bool SceneGame::WriteEnvironment(const std::vector<ComponentField>& fields)
               NamingNumber{"mirageStart", 0.0f, 100000.0f, &environment.mirageStart, &environment.hasMirage},
               NamingNumber{"miragePatchMetres", 0.0f, 100000.0f, &environment.miragePatchMetres,
                            &environment.hasMirage},
-              NamingNumber{"miragePhase", -1.0e7f, 1.0e7f, &environment.miragePhase, &environment.hasMirage}})
+              NamingNumber{"miragePhase", -1.0e7f, 1.0e7f, &environment.miragePhase, &environment.hasMirage},
+              NamingNumber{"sunShaftsAmount", 0.0f, 8.0f, &environment.sunShaftsAmount, &environment.hasSunShafts},
+              NamingNumber{"sunShaftsStart", 0.0f, 1000.0f, &environment.sunShaftsStart, &environment.hasSunShafts},
+              NamingNumber{"sunShaftsDistance", 15.0f, 1000.0f, &environment.sunShaftsDistance,
+                           &environment.hasSunShafts}})
         {
             if (field.name == number.name && std::isfinite(field.number) && field.number >= number.least &&
                 field.number <= number.most && (field.number != *number.value || !*number.names))

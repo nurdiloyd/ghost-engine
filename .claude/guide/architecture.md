@@ -272,7 +272,12 @@ what this file says, change it here, in the same commit.
   those rays up (the graze read off the frame's depth two pixels up and
   down, the mirror the picture where the turned ray points, once what is
   opaque is drawn and before what is seen through), in patches,
-  shimmering by its `phase`, each raster and none unless named; the
+  shimmering by its `phase`,
+  and `"sunShafts": {"amount", "color", "start", "distance"}`
+  (`set_sun_shafts`, `SceneRendererSunShafts.cpp`) warms the air on the
+  sun's side, the shade of objects and dunes left in it, from `start`
+  metres before the eye (walked at half the picture's size; off with the
+  player's soft shadows), each raster and none unless named; the
   camera's `"bloom"` spreads a
   raster frame's brightest pixels too (E38, a pass over the finished
   Game view), and its `"grain"` and `"grainSize"` lay a fine grain of

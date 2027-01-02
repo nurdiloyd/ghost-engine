@@ -1890,6 +1890,35 @@ private:
     };
     void DrawAirLight(int targetWidth, int targetHeight, const glm::mat4& projection, const glm::mat4& view,
                       const glm::vec3& cameraEye, const AirLight& air);
+    // The sun's shafts (EnvironmentSpec::hasSunShafts), in
+    // SceneRendererSunShafts.cpp, laid over the light before the post pass:
+    // how strong, the light the fullest air gives as the picture is exposed,
+    // the metres before the eye without any and those it thins out over, the
+    // sun's way, and the unit its cascades are read on. In half the picture's
+    // size, the share of each ray's air that is lit, as walked and as
+    // gathered.
+    struct SunShafts
+    {
+        float amount = 1.0f;
+        glm::vec3 light = glm::vec3(0.0f);
+        float start = 4.0f;
+        float distance = 50.0f;
+        glm::vec3 towardSun = glm::vec3(0.0f, 1.0f, 0.0f);
+        int shadowUnit = 1;
+    };
+    void DrawSunShafts(int targetWidth, int targetHeight, const glm::mat4& projection, const glm::mat4& view,
+                       const glm::vec3& cameraEye, const SunShafts& shafts);
+    bool EnsureSunShafts(int targetWidth, int targetHeight);
+    void ReleaseSunShaftTargets();
+    void ReleaseSunShafts();
+    GLuint sunShaftWalkProgram = 0;
+    GLuint sunShaftGatherProgram = 0;
+    GLuint sunShaftLayProgram = 0;
+    bool hasSunShaftProgramsFailed = false;
+    GLuint sunShaftTextures[2] = {};
+    GLuint sunShaftFramebuffers[2] = {};
+    int sunShaftWidth = 0;
+    int sunShaftHeight = 0;
     // The lines round objects (OutlineComponent), in
     // SceneRendererOutlines.cpp, over the finished picture or into the world:
     // each object as the frame drew it, its box in its own space, and its

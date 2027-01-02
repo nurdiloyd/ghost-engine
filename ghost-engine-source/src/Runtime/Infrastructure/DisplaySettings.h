@@ -39,7 +39,8 @@ struct QualitySettings
     // The samples a pixel of the game's picture has: 1, 2 or 4.
     int samples = 4;
     // The scene's ambient occlusion, its contact shadows and its sun's soft
-    // shadows, each drawn only where the scene asks for it; off, never.
+    // shadows, each drawn only where the scene asks for it; off, never. The
+    // sun's shafts (EnvironmentSpec::hasSunShafts) go with the last.
     bool ambientOcclusion = true;
     bool contactShadows = true;
     bool softShadows = true;
