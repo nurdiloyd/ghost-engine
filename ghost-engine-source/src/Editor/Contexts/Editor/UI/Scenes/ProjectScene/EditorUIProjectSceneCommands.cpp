@@ -2965,8 +2965,8 @@ void EditorUIProjectScene::RegisterCommands()
         "Set the Milky Way of the scene's physical sky, and save it, drawn raster behind the Game view: a soft band "
         "of light right across the sky, fixed to its directions as the stars are, highest (`height`, 0 to 90 "
         "degrees) over the compass direction `toward` (0 north, 90 east), its light falling to a third `degrees` (2 "
-        "to 45) to either side; `color` its body and `heart` its brightest middle (\"#RRGGBB\"), lit as the "
-        "paint's colours are, laid over `amount` (0 to 1; a game fades it in by night) of the sky where it is "
+        "to 45) to either side; `color` its body and `heart` its brightest middle (\"#RRGGBB\"), as bright "
+        "as the light makes a level face and not tinted by it, laid over `amount` (0 to 1; a game fades it in by night) of the sky where it is "
         "thickest. Hidden by a sky too bright for stars. Any of them names it, `enabled` false takes it away. "
         "During a run it is the run's world only. Answers with it as it now is.";
     setSkyMilkyWay.category = "authoring";
@@ -3005,8 +3005,8 @@ void EditorUIProjectScene::RegisterCommands()
         "Set the moon of the scene's physical sky, and save it, drawn raster behind the Game view: a disk of its "
         "own that lights nothing, where the sun would stand at `hour` (0 to 24) of `dayOfYear` (1 to 366) by the "
         "scene's sunTime, so a full moon is half a day and half a year from the sun; `degrees` (0.1 to 40) across, "
-        "`color` its face and `shade` its few soft seas (\"#RRGGBB\"), each lit as a level surface of it is, "
-        "`brightness` (0 to 32) times over; round it its own light, `glow` (0 to 1) of its face's, a third of "
+        "`color` its face and `shade` its few soft seas (\"#RRGGBB\"), each as bright as a level surface of it is lit and not tinted by that light, "
+        "`brightness` (0 to 32) times over; round it the sky lit by it, `glow` (0 to 1) of its face's, a third of "
         "that `glowDegrees` (0.5 to 90) away; `amount` (0 to 1) of it there. It covers the stars and the sun's "
         "disk; the clouds and the ground are before it. Any of them names it, `enabled` false takes it away. "
         "During a run it is the run's world only. Answers with it as it now is.";
