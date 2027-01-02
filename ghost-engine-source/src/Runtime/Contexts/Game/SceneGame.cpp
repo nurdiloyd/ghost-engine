@@ -923,6 +923,18 @@ bool SceneGame::ReadAnimator(const std::string& name, ObjectAnimator& outAnimato
         write.weight = held.write.weight;
         outAnimator.writes.push_back(write);
     }
+    for (const HeldJointSpring& held : reading.springs)
+    {
+        ObjectJointSpring spring;
+        spring.joint = held.joint;
+        spring.swingsPerSecond = held.spring.swingsPerSecond;
+        spring.damping = held.spring.damping;
+        spring.share = held.spring.share;
+        spring.reach = held.spring.reach;
+        spring.tip = held.spring.tip;
+        spring.offset = held.offset;
+        outAnimator.springs.push_back(spring);
+    }
     return true;
 }
 
@@ -1000,6 +1012,45 @@ bool SceneGame::ClearJoints(const std::string& name, const std::vector<std::stri
         return false;
     }
     if (!scene->ClearJoints(handle, joints))
+    {
+        outProblem = "\"" + name + "\" has no Animator.";
+        return false;
+    }
+    return true;
+}
+
+bool SceneGame::SpringJoint(const std::string& name, const ObjectJointSpring& spring, std::string& outProblem)
+{
+    SceneObjectHandle handle = scene->FindObject(name);
+    if (handle.IsNull())
+    {
+        outProblem = "There is no object \"" + name + "\".";
+        return false;
+    }
+    JointSpring hung;
+    hung.swingsPerSecond = spring.swingsPerSecond;
+    hung.damping = spring.damping;
+    hung.share = spring.share;
+    hung.reach = spring.reach;
+    hung.tip = spring.tip;
+    std::string problem;
+    if (!scene->SpringJoint(handle, spring.joint, hung, &problem))
+    {
+        outProblem = "\"" + name + "\" cannot hang \"" + spring.joint + "\" on a spring: " + problem + ".";
+        return false;
+    }
+    return true;
+}
+
+bool SceneGame::ClearSprings(const std::string& name, const std::string& joint, std::string& outProblem)
+{
+    SceneObjectHandle handle = scene->FindObject(name);
+    if (handle.IsNull())
+    {
+        outProblem = "There is no object \"" + name + "\".";
+        return false;
+    }
+    if (!scene->ClearSprings(handle, joint))
     {
         outProblem = "\"" + name + "\" has no Animator.";
         return false;

@@ -50,6 +50,29 @@ struct JointReach
     std::string rootJoint;
 };
 
+// A joint hung on a spring, so that what it carries comes after the rest: a
+// belly, a moustache's tip, a hose. Wherever the pose has the joint is where
+// its spring rests, so a clip that moves it is followed and not fought; what
+// swings it is the joint's own motion in the WORLD, the object's with it, as
+// it speeds up, slows down and turns. Going along at one speed it hangs still.
+// `swingsPerSecond` is how often it swings by itself, `damping` how much of a
+// swing is lost (near 0 it swings on, at 0.99 it only comes back), `share` how
+// much of the motion it feels (0 none, 1 all of it).
+// `reach` is how far it ever goes along each of the joint's own axes, in the
+// mesh's metres: eased to, never passed, 0 for an axis it does not go along.
+// With no `tip` the joint is moved; with one, a point in the joint's own space,
+// it is TURNED, so that the tip goes as the spring does.
+// What hangs off the joint goes with it, but for a joint a reach holds, which
+// stays where it is held: a hose swings between the two things it joins.
+struct JointSpring
+{
+    float swingsPerSecond = 2.5f;
+    float damping = 0.3f;
+    float share = 1.0f;
+    glm::vec3 reach = glm::vec3(0.03f);
+    glm::vec3 tip = glm::vec3(0.0f);
+};
+
 // A write and a reach as an Animator holds them: by the name of the joint
 // they write or hold.
 struct HeldJointWrite
@@ -62,6 +85,15 @@ struct HeldJointReach
 {
     std::string joint;
     JointReach reach;
+};
+
+// A spring the same, with how far along the joint's own axes it is from where
+// the pose has it, as last posed.
+struct HeldJointSpring
+{
+    std::string joint;
+    JointSpring spring;
+    glm::vec3 offset = glm::vec3(0.0f);
 };
 
 // Posing a rigged mesh (MeshRig.h) on the CPU (skeletal-animation.md M2): a
@@ -152,6 +184,31 @@ namespace Animation
     // `inOutLocal`; both come back the reached pose's.
     void ReachTwoBone(const MeshRig& rig, const TwoBoneChain& chain, const JointReach& reach,
                       std::vector<RigNodePose>& inOutLocal, std::vector<glm::mat4>& inOutWorld);
+
+    // A spring as it swings, in the world: where what it hangs from is and how
+    // fast that goes, once each is known, and how far from there the spring is
+    // and how fast it comes.
+    struct SpringMotion
+    {
+        bool hasAnchor = false;
+        bool hasAnchorVelocity = false;
+        glm::vec3 anchor = glm::vec3(0.0f);
+        glm::vec3 anchorVelocity = glm::vec3(0.0f);
+        glm::vec3 offset = glm::vec3(0.0f);
+        glm::vec3 velocity = glm::vec3(0.0f);
+    };
+
+    // The spring moved on by `seconds`, in which what it hangs from went to
+    // `anchor`; `jointToWorld` carries the joint's own axes into the world.
+    // Solved whole and not in steps, so a long frame gives what many short ones
+    // do and none can blow it up. A leap no thing that moves makes (an object
+    // stood elsewhere) leaves it at rest. Answers how far along the joint's own
+    // axes it is drawn, within the spring's reach.
+    glm::vec3 MoveSpring(const JointSpring& spring, const glm::mat3& jointToWorld, const glm::vec3& anchor,
+                         float seconds, SpringMotion& inOutMotion);
+
+    // Whether it hangs still, and so does what it hangs from.
+    bool IsSpringStill(const SpringMotion& motion);
 }
 
 // One object's playing of its rig (an Animator, Components.h): which clip, how
@@ -206,6 +263,21 @@ public:
                  std::string& outProblem);
     const std::vector<HeldJointWrite>& Writes() const { return writes; }
     const std::vector<HeldJointReach>& Reaches() const { return reaches; }
+    // A joint hung on a spring (JointSpring), by its name, until it is let go:
+    // no part of the pose a game writes, so Clear and Replace leave it. Swung
+    // after the clip, the writes and the reaches, in the order the springs were
+    // first set: one that hangs from another is set after it. Moved on once an
+    // Advance, from where the last pose before it left them, however often it is
+    // posed in between. Set as it is it changes nothing, and set otherwise it
+    // swings on by the new numbers. Spring is false, nothing changed, for a
+    // number that is not finite, no swings a second, or a rig without the joint;
+    // without a rig yet, it is kept. A pose given from outside (Hold) has none:
+    // they hang at rest until a clip is played again.
+    bool Spring(const std::string& joint, const JointSpring& spring, std::string& outProblem);
+    // Lets go of the spring of the joint by that name, or of every one for an
+    // empty name. True when one was let go.
+    bool ClearSpring(const std::string& joint);
+    const std::vector<HeldJointSpring>& Springs() const { return springs; }
     // The joints the reach at `index` turns, its root and its middle, as the
     // rig names them; false while the rig has no such chain.
     bool ReachChainJoints(size_t index, std::string& outRoot, std::string& outMiddle) const;
@@ -221,8 +293,9 @@ public:
 
     // Where the object is drawn: the matrix its mesh is placed by, through
     // which a reach's numbers are carried from the world into the mesh's
-    // space (D6). Posed again when it moved while a reach is held; an object
-    // that holds none is not, its skin being in its own space.
+    // space (D6) and a spring's out of it. Posed again when it moved while a
+    // reach is held or a spring hung; an object with neither is not, its skin
+    // being in its own space.
     void UsePlacement(const glm::mat4& objectModel);
 
     // The pose, worked out again if anything above changed it since. False
@@ -264,6 +337,13 @@ private:
     // The reaches solved over `local` and `world`, in the mesh's space the
     // placement carries them into.
     void ReachHeldJoints();
+    // The springs moved on and laid over `local` and `world`.
+    void SwingJoints();
+    // Everything under a joint that has swung, gone with it, but for the ends
+    // the reaches hold, which stay where they are held.
+    void PlaceSwung(int node);
+    // Every spring at rest, where it hangs from not known.
+    void RestSprings();
 
     std::shared_ptr<const MeshRig> rig;
     unsigned long long id = 0;
@@ -296,6 +376,16 @@ private:
     std::vector<HeldJointReach> reaches;
     std::vector<Animation::TwoBoneChain> reachChains;
     glm::mat4 placement = glm::mat4(1.0f);
+
+    // The springs, each one's node, and how each swung as the last Advance
+    // found it and as it was last posed, which the next Advance takes up; and
+    // the seconds between the two.
+    std::vector<HeldJointSpring> springs;
+    std::vector<int> springNodes;
+    std::vector<Animation::SpringMotion> springsBefore;
+    std::vector<Animation::SpringMotion> springsPosed;
+    bool areSpringsPosed = false;
+    float springSeconds = 0.0f;
 
     std::vector<RigNodePose> local;
     std::vector<RigNodePose> fromLocal;
