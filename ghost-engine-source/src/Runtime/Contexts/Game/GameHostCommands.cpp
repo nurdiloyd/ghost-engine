@@ -1724,6 +1724,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
           {"skyPaint", {{"type", "boolean"}}},
           {"distanceTint", {{"type", "boolean"}}},
           {"air", {{"type", "boolean"}}},
+          {"mist", {{"type", "boolean"}}},
           {"stars", {{"type", "boolean"}}},
           {"bloom", {{"type", "boolean"}}},
           {"heatShimmer", {{"type", "boolean"}}},
@@ -1806,6 +1807,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
         debug.skyPaint = args.value("skyPaint", debug.skyPaint);
         debug.distanceTint = args.value("distanceTint", debug.distanceTint);
         debug.air = args.value("air", debug.air);
+        debug.mist = args.value("mist", debug.mist);
         debug.stars = args.value("stars", debug.stars);
         debug.bloom = args.value("bloom", debug.bloom);
         debug.heatShimmer = args.value("heatShimmer", debug.heatShimmer);
@@ -1903,6 +1905,7 @@ void RegisterGameHostCommands(GameHost& gameHost)
                                                         {"skyPaint", debug.skyPaint},
                                                         {"distanceTint", debug.distanceTint},
                                                         {"air", debug.air},
+                                                        {"mist", debug.mist},
                                                         {"stars", debug.stars},
                                                         {"bloom", debug.bloom},
                                                         {"heatShimmer", debug.heatShimmer},

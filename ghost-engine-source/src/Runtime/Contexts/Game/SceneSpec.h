@@ -1131,6 +1131,28 @@ struct EnvironmentSpec
     float airAmount = 0.9f;
     std::string airColorHex = "#E4EEF0";
     float airSky = 1.0f;
+    // A thin mist lying low (Sands, 2027-01-02), raster, in the Game view,
+    // none unless named: a second layer beside the air, whose one falloff and
+    // one colour cannot both pale a far dune and fill the hollow before it.
+    // "mist": {"density", "heightMetres", "start", "end", "amount", "color",
+    // "wisps"}: `density` thick a metre at the ground's height (y = 0),
+    // thinning to 37 % every `heightMetres` above it, so a hollow holds it
+    // and a crest stands clear; none nearer than `start` metres, so what is
+    // at hand is seen as it is, and none past `end`, where it has faded out
+    // from half as far: the far world is the air's. `amount` (0 to 1) is the
+    // most of the way it takes anything. Its light is the hue of `color`, as
+    // bright as the air's own (the light on a level surface where there is no
+    // air) however deep the colour, one flat colour with no glow in it: it is
+    // painted, not a fog.
+    // `wisps` (0 to 1) thins and thickens it in long soft streaks.
+    bool hasMist = false;
+    float mistDensity = 0.03f;
+    float mistHeightMetres = 2.5f;
+    float mistStart = 12.0f;
+    float mistEnd = 600.0f;
+    float mistAmount = 0.6f;
+    std::string mistColorHex = "#FFB592";
+    float mistWisps = 0.5f;
     // "clouds": {"cover", "height", "size", "softness", "shadow", "offset"}:
     // one layer of them `height` metres above y = 0, a pattern of the engine's
     // repeating every `size` metres across the world's X and Z, `cover` (0 to
