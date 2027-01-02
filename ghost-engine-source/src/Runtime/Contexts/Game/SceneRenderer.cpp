@@ -489,6 +489,9 @@ uniform mat3 u_uvTransform;
 // the rest lets it through.
 uniform float u_transmission;
 uniform float u_ior;
+// The shine painted on glass (MeshMaterial::shine): how bright, and how much of
+// a pair of its bands each repeat of the part's U and V is.
+uniform vec3 u_shine;
 // Frosted glass: how far apart, in pixels a metre from the eye, a rough part
 // spreads what is behind it, 0 for one that shows it sharp; the light behind
 // it (BehindGlass), and a pixel's share of that picture.
@@ -922,6 +925,27 @@ float CoatSunPatch(float halfwayCosine, float roughness)
     float away = degrees(acos(clamp(halfwayCosine, -1.0, 1.0)));
     float edge = 0.5 * max(1.0, fwidth(away));
     return 2.4 * (1.0 - smoothstep(30.0 * roughness - edge, 30.0 * roughness + edge, away));
+}
+
+// A shine painted on glass, as a cartoon's is: how much of it is here, two soft
+// bands aslant the pane, a wide one and a thin. They lie on the part's own UVs,
+// so a bent pane does not break them, and slide over it as the eye goes round
+// it, never with the screen. A face whose UVs stand still has none, nor one seen
+// from behind, and they go where a pair is a few pixels wide and would flicker.
+float GlassShine(vec2 st, vec3 faceNormal, vec3 viewDirection)
+{
+    float laid = dot(st, u_shine.yz);
+    vec3 across = vec3(faceNormal.z, 0.0, -faceNormal.x);
+    across /= max(length(across), 0.05);
+    float along = laid - 0.45 * dot(viewDirection, across);
+    float perPixel = fwidth(along);
+    float seen = smoothstep(0.0, 0.25, dot(faceNormal, viewDirection)) * (1.0 - smoothstep(0.08, 0.2, perPixel)) *
+                 step(1e-6, fwidth(laid));
+    float place = fract(along);
+    float soft = 0.035 + perPixel;
+    float wide = smoothstep(0.30 - soft, 0.30 + soft, place) * (1.0 - smoothstep(0.50 - soft, 0.50 + soft, place));
+    float thin = smoothstep(0.60 - soft, 0.60 + soft, place) * (1.0 - smoothstep(0.66 - soft, 0.66 + soft, place));
+    return seen * max(wide, thin);
 }
 
 // The light behind a frosted part, spread over `pixels` either way: its
@@ -5954,6 +5978,14 @@ void main()
             glassHighlight = celShine * u_lightRampHighlight * SunHighlight(faceNormal, viewDirection, faceRoughness) *
                              (kSunStrength * diffuse * visibility * u_sunIntensity) * sunColor;
         }
+        // The shine painted on it: the sun's light, half of it on a pane that
+        // the sun does not reach, and none once the sun is down.
+        if (u_shine.x > 0.0)
+        {
+            float inSun = (facingSun > 0.0) ? visibility * smoothstep(0.0, 0.2, facingSun) : 0.0;
+            glassHighlight += u_shine.x * GlassShine(vUv, surfaceNormal, viewDirection) * mix(0.55, 1.0, inSun) *
+                              (kSunStrength * smoothstep(0.0, 0.2, u_sunDirection.y) * u_sunIntensity) * u_sunColor;
+        }
         lit = (ReflectedFill(faceNormal, viewDirection, faceRoughness) * mirror + surface * light * body) / cover +
               glassHighlight / max(cover, 0.05);
         alpha = alpha * cover;
@@ -7735,6 +7767,18 @@ void main()
         return light;
     }
 
+    // How much of the shine painted on glass (MeshMaterial::shine) the light
+    // there is shows: all of it by day, none when what the scene calls its sun
+    // is a moon, a thousandth as strong, which an eye used to the dark would
+    // see as bright.
+    float GlassShineByDay(const EnvironmentSpec& environment)
+    {
+        const float realSun = EnvironmentSpec().sunIlluminance;
+        const float share = std::max(environment.sunIntensity, 0.0f) *
+                            (environment.hasPhysicalSky ? environment.sunIlluminance / realSun : 1.0f);
+        return std::isfinite(share) ? glm::smoothstep(0.01f, 0.1f, share) : 0.0f;
+    }
+
     // The light's colours (Sands E27) as the object program takes them, each
     // off unless the scene names it, and off for anything it cannot read.
     struct LightStyle
@@ -8032,6 +8076,8 @@ void main()
         bool isFilePart = false;
         // A file's part's soft light (E113); none without one.
         glm::vec3 softLight = glm::vec3(0.0f);
+        // A file's part's painted shine (MeshMaterial::shine); none without one.
+        glm::vec3 shine = glm::vec3(0.0f);
         glm::mat3 uvTransform = glm::mat3(1.0f);
         // What it is made of (materials.md M2): its own coat in place of the
         // scene's, its weight and roughness; its sheen's colour (black none)
@@ -8193,6 +8239,7 @@ void main()
             std::isfinite(own.occlusionStrength) ? std::clamp(own.occlusionStrength, 0.0f, 1.0f) : 1.0f;
         material.isDoubleSided = own.isDoubleSided;
         material.softLight = own.softLight;
+        material.shine = own.shine;
         material.hasOwnCoat = own.hasOwnCoat;
         material.coat = std::isfinite(own.coat) ? std::clamp(own.coat, 0.0f, 1.0f) : 0.0f;
         material.coatRoughness = std::isfinite(own.coatRoughness) ? std::clamp(own.coatRoughness, 0.0f, 1.0f) : 0.03f;
@@ -8581,6 +8628,7 @@ void SceneRenderer::EnsureResources()
     locRoughness = glGetUniformLocation(shaderProgram, "u_roughness");
     locEmissive = glGetUniformLocation(shaderProgram, "u_emissive");
     locSoftLight = glGetUniformLocation(shaderProgram, "u_softLight");
+    locShine = glGetUniformLocation(shaderProgram, "u_shine");
     locFrontFacesOnly = glGetUniformLocation(shaderProgram, "u_frontFacesOnly");
     locAlphaIsFillShare = glGetUniformLocation(shaderProgram, "u_alphaIsFillShare");
     objectHazeAndClouds = FindHazeAndClouds(shaderProgram);
@@ -9233,6 +9281,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
     // It is made of what each draw is given and of nothing in the programs,
     // which a picture in its own colours would pay for.
     const bool isUntextured = debug.IsUntextured();
+    const float glassShine = debug.glassShine * GlassShineByDay(environment);
     AlphaAlone alphaAlone;
     auto useColor = [&](const glm::vec4& color)
     {
@@ -9286,6 +9335,7 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         glUniform1f(locRoughness, material.roughness);
         glUniform3fv(locEmissive, 1, glm::value_ptr(material.emissive));
         glUniform3fv(locSoftLight, 1, glm::value_ptr(material.softLight));
+        glUniform3f(locShine, glassShine * material.shine.x, material.shine.y, material.shine.z);
         glUniform1f(locMetallic, material.metallic);
         glUniform1f(locNormalScale, material.normalScale);
         glUniform1i(locHasNormalMap, (material.normalMap != 0) ? 1 : 0);

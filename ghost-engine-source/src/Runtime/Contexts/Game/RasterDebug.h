@@ -37,6 +37,8 @@ struct RasterDebugSettings
     // (graphics-quality.md M5's list); off, the scene's one fill or its
     // sky-and-ground two, as with the world not in the cube.
     bool cubeFill = true;
+    // The shine painted on glass (MeshMaterial::shine), times this: 0 none.
+    float glassShine = 1.0f;
     // The light of the haze (graphics-quality.md M4): the lamps' glow along
     // the view, and the sun's shafts, its light scattered forward where the
     // cascades say it reaches.
