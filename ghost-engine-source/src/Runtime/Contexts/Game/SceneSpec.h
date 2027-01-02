@@ -568,6 +568,33 @@ struct LightSpec
     bool castsShadows = false;
 };
 
+// A picture painted on a surface: a stamp on a floor, an arrow, a number on a
+// wall (SceneDecals.h). It lies in the object's own XY plane as a sprite does,
+// spanning 2·scaleX by 2·scaleY and seen from its own +Z, and becomes the
+// colour of the surface that runs through it there: so it is lit, shaded and
+// worn as the surface is, and a ground layer over the surface hides it. Raster
+// alone; it casts nothing and no body touches it.
+struct DecalSpec
+{
+    // An image file in the project's assets folder, painted where its alpha
+    // says; empty paints the whole rectangle.
+    std::string image = "";
+    // Multiplies the image; white leaves it as it was drawn.
+    std::string colorHex = "#FFFFFF";
+    float opacity = 1.0f;
+    // The paint's own, in place of the surface's: 0 a mirror to 1 chalk.
+    float roughness = 0.9f;
+    // How much of it is worn off, 0 new to 1 mostly gone, in spots of its own.
+    float wear = 0.0f;
+    // How far before and behind its plane a surface is painted, in metres.
+    float reach = 0.05f;
+    // The one surface it is on: an object by its name, or, empty, the ground
+    // (every Heightfield). Nothing else near it is painted.
+    std::string surface = "";
+    // Where two lie over each other the higher order is on top.
+    int order = 0;
+};
+
 // A flat shape or image in the object's own XY plane, facing its own +Z
 // (ui-objects.md D2): unlit, seen from both sides, blended over what is behind
 // it, casting and receiving no shadow. The quad spans 2·scaleX by 2·scaleY.
@@ -740,6 +767,7 @@ struct EntitySpec
     std::optional<WheelSpec> wheel;
     std::optional<CameraSpec> camera;
     std::optional<LightSpec> light;
+    std::optional<DecalSpec> decal;
     std::optional<SpriteRendererSpec> spriteRenderer;
     std::optional<TextRendererSpec> textRenderer;
     std::optional<ParticleSystemSpec> particleSystem;
@@ -1103,6 +1131,28 @@ struct EnvironmentSpec
     float airAmount = 0.9f;
     std::string airColorHex = "#E4EEF0";
     float airSky = 1.0f;
+    // A thin mist lying low (Sands, 2027-01-02), raster, in the Game view,
+    // none unless named: a second layer beside the air, whose one falloff and
+    // one colour cannot both pale a far dune and fill the hollow before it.
+    // "mist": {"density", "heightMetres", "start", "end", "amount", "color",
+    // "wisps"}: `density` thick a metre at the ground's height (y = 0),
+    // thinning to 37 % every `heightMetres` above it, so a hollow holds it
+    // and a crest stands clear; none nearer than `start` metres, so what is
+    // at hand is seen as it is, and none past `end`, where it has faded out
+    // from half as far: the far world is the air's. `amount` (0 to 1) is the
+    // most of the way it takes anything. Its light is the hue of `color`, as
+    // bright as the air's own (the light on a level surface where there is no
+    // air) however deep the colour, one flat colour with no glow in it: it is
+    // painted, not a fog.
+    // `wisps` (0 to 1) thins and thickens it in long soft streaks.
+    bool hasMist = false;
+    float mistDensity = 0.03f;
+    float mistHeightMetres = 2.5f;
+    float mistStart = 12.0f;
+    float mistEnd = 600.0f;
+    float mistAmount = 0.6f;
+    std::string mistColorHex = "#FFB592";
+    float mistWisps = 0.5f;
     // "clouds": {"cover", "height", "size", "softness", "shadow", "offset"}:
     // one layer of them `height` metres above y = 0, a pattern of the engine's
     // repeating every `size` metres across the world's X and Z, `cover` (0 to
@@ -1207,6 +1257,17 @@ struct EnvironmentSpec
     // under about a third of what is behind them they are not drawn, and
     // from a little over that they cover it whole, so a cloud is a shape
     // with an edge and not a mist, as far as the number says.
+    // "heaps" (0 to 1) draws plump heaps in place of the noises' clouds: a
+    // few round lobes run together over a flat foot, whole within and melting
+    // at the edge, which `erosion` stirs a little. "heapCover" (0 to 1) is
+    // the share of them that stand, one growing or sinking as it moves, and
+    // "heapSize" the metres their square of eight by eight repeats over, so
+    // each cloud's size with it; `height`, "top", `density` and the light are
+    // the volume's. Between 0 and 1 both are drawn, each by its share, so a
+    // deck can close over them.
+    float cloudHeaps = 0.0f;
+    float cloudHeapCover = 0.25f;
+    float cloudHeapSize = 32000.0f;
     float cloudPaint = 0.0f;
     float cloudPaintEdge = 0.5f;
     float cloudPaintSoftness = 0.15f;
@@ -1262,6 +1323,22 @@ struct EnvironmentSpec
     float mirageStart = 150.0f;
     float miragePatchMetres = 300.0f;
     float miragePhase = 0.0f;
+    // The sun's shafts (Sands), raster, in the Game view, none unless named:
+    // "sunShafts": {"amount", "color", "start", "distance"}. The air between
+    // the camera and what it sees is warmed by the sun on the sun's side, and
+    // what stands in the sun's way, an object or a dune, leaves its shade in
+    // it. `amount` (0 to 8) is how strong, 1 a calm evening's; `color` tints
+    // the sun's own light; the air counts from `start` metres before the eye,
+    // so what is near stays clear, and thins out over `distance` metres, three
+    // times which is the farthest it is looked through. Nothing with the sun
+    // well behind the camera, and none with the player's soft shadows off. It
+    // is told the sun alone: a scene whose sun climbs, or is the moon by
+    // night, has its game move the amount.
+    bool hasSunShafts = false;
+    float sunShaftsAmount = 1.0f;
+    std::string sunShaftsColorHex = "#FFFFFF";
+    float sunShaftsStart = 4.0f;
+    float sunShaftsDistance = 50.0f;
 
     // The sea (sands-engine.md E90 b), raster, in the Game view, none unless
     // a game sets it (it is not read from a scene's file): a level water
@@ -1337,8 +1414,9 @@ struct EnvironmentSpec
     // over, so it follows the light by day, at dusk and under the moon, and a
     // low sun's sky may shine past what a level face gives back, as a real
     // one does over the ground it lights; and round the
-    // sun its own light, `glow` (0 to 1) of what a white face turned to it
-    // gives back at the sun, a third of that `glowDegrees` away. `amount` (0
+    // sun its own light, `glow` (0 to 4) times what a white face turned to it
+    // gives back at the sun, a third of that `glowDegrees` away; past 1 it
+    // outshines the brightest of the ground, a sun that dazzles. `amount` (0
     // to 1) of the way from the atmosphere's sky to it. The atmosphere still
     // lights the scene and draws the sun's disk; the clouds, the haze and a
     // stylised horizon are drawn over the paint as over the atmosphere; a
@@ -1705,6 +1783,8 @@ struct EntityEditSpec
     std::optional<WheelSpec> wheel;
     std::optional<CameraEditSpec> camera;
     std::optional<LightEditSpec> light;
+    // Read whole, onto its defaults, as a Joint is.
+    std::optional<DecalSpec> decal;
     std::optional<SpriteRendererEditSpec> spriteRenderer;
     std::optional<TextRendererEditSpec> textRenderer;
     std::optional<ParticleSystemEditSpec> particleSystem;

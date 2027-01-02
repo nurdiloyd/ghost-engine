@@ -138,6 +138,10 @@ public:
     // Whether it is that zero of one still being decoded: a sprite and a puff
     // draw nothing for those frames, never a flat box in their picture's place.
     bool IsTextureLoading(const std::string& assetName) const;
+    // A number that goes up each time a loaded texture's file is read again,
+    // which keeps its GL name: what a copy of it is told old by. Zero for one
+    // not loaded and for a picture no file has.
+    unsigned long long TextureGeneration(const std::string& assetName) const;
 
     // A picture made while the game runs, under a name no file has: a
     // camera's feed, "camera:<its object's name>" (CameraSpec::feedWidth).

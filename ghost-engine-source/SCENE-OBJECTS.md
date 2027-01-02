@@ -10,7 +10,7 @@ long form. Grep a symbol rather than trusting a name here.
 A scene object is a name and a `"components"` array, Unity-style: a
 Transform always, and a MeshRenderer, SpriteRenderer, TextRenderer,
 ParticleSystem, Animator, GroundLayer, Collider, Rigidbody, Joint,
-CharacterController, Vehicle, Wheel, Camera, Light and Behaviour only when it
+CharacterController, Vehicle, Wheel, Camera, Light, Decal and Behaviour only when it
 has one, at most one of each (`SceneSpec.h` optionals; `ApplyScene` emplaces
 only those). Absent is absent: no MeshRenderer is not drawn, no Collider touches
 nothing, no Rigidbody is never moved by the solver (decided
@@ -462,7 +462,8 @@ world and bent `strataBendMetres`, ruled across a cut's steep faces and
 deep at most, its height the blue of the floor's metal-roughness map, 1 a
 stone's top at the floor's level): the eye's ray marched through it near the
 camera, out to `floorReliefReachMetres`, the sun's from where it met it
-(`floorReliefShadow`), and the fill taken by its depth (`floorReliefOcclusion`);
+(`floorReliefShadow`), and the fill taken by its depth (`floorReliefOcclusion`), and where
+a pixel spans more of the floor than a joint is wide, its mean over the pixel in place of the ray's;
 that floor's stones may each be their own and the layer may have left some of
 itself on it (E125: the floor's image laid in `floorStones` stones a tile with
 a `floorCornerStone` at each one's corner, each stone told by where it lies in
@@ -530,6 +531,44 @@ taking the accent's border and saying the range ("0 to 1", "over 0"), get_object
 answers it as `range`, and set_component_field refuses a value outside it,
 saying it. What bounds one field by another (a dash no longer than its period)
 `Problem` still says. Raster only, as the layer is.
+
+## Decals
+
+A `Decal` is a picture painted on a surface: a stamp on a floor, an arrow, a
+number on a wall. It lies in its object's own XY plane as a sprite does,
+spanning twice the scale's x by twice its y and seen from its own +Z (on a
+floor, turned -90 about X), and its fields are:
+
+- `image`: an image file of the project's, painted where its alpha says, its
+  colour kept under the alpha's 0 too so no dark rim shows; empty paints the
+  whole rectangle.
+- `color` (times the image), `opacity`, `roughness` (the paint's own, 0.9).
+- `wear`: how much is worn off in spots, 0 new to 1 mostly gone.
+- `reach`: how far before and behind its plane a surface is painted, in metres
+  (0.05). A floor that is not level wants more.
+- `surface`: the one thing it is on, an object by its name or, empty, the
+  ground (every Heightfield). Whatever else is there, feet on a painted floor
+  or a crate against a painted wall, is not painted.
+- `order`: where two lie over each other the higher is on top.
+
+It is not drawn over the picture: it is the surface's own colour there, mixed
+in before the surface is lit (`SceneDecals.h`). So the sun's shadow, a lamp,
+the night, a floor's relief, joints and polish are on it as on the rest of the
+surface; a ground layer lies over it and bares it as it is taken away; and it
+stops at the surface's own edge, with none on a face turned from it.
+
+As many as a scene likes: a map of the ground round the camera, 256 m each
+way in cells of two metres, says which lie over a point (sixteen a cell at
+most, the 255 nearest in all). Their images are layers of one array: give them
+one square size, a power of two and with alpha, and they stay compressed there;
+any others are drawn to one size of 1024 at most. Raster and the Game and Scene
+views alone: none in a traced picture, a camera's feed or a reflection. A mesh
+painted on is drawn by itself and not with others like it.
+
+A game makes them in its run as any object (`SpawnObject` with an `EntitySpec`'s
+`decal`) and writes one whole with `SceneService::WriteDecal`.
+`set_raster_debug {"decals": false}` leaves them out, and `get_state`'s
+`game.render.decals` counts them.
 
 ## Heightfields
 
@@ -623,6 +662,18 @@ Where two of the world's groups meet one line is drawn: on the farther of the
 two, and where they are as near as one another on that of the lower `group`.
 An object of no opacity is outlined and not drawn: one laid over a part of
 another's mesh takes that part for its own group.
+
+## Waves of colour
+
+A game makes what stands on a square of the ground more richly coloured for a
+moment (`SceneService::SetColorWaves`, each a `ColorWave`): richest at the
+wave's `front`, as it was again at its `back`, both so many metres out from the
+square's middle, which the game moves on each frame. It is drawn in the frame's
+last pass (`SceneRendererPost.cpp`) by where each pixel stands in the world, so
+a sprite, a text and the UI layer, which are laid over that, never have it.
+Only a colour's distance from the grey it is as light as grows, as far as the
+screen can show: nothing is lighter for it, so no wave is a flash. Up to
+`MostColorWaves` at once, in either view, gone with the world; raster only.
 
 ## Particles
 
