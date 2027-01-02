@@ -977,6 +977,33 @@ void RegisterGameHostCommands(GameHost& gameHost)
                        {"gameView", host->AreGizmosShown(GameView::Game)}});
     });
 
+    CommandSpec setUntextured;
+    setUntextured.name = "set_untextured";
+    setUntextured.description =
+        "Draw the project's world with no paint on it, or in its own colours again, as the top bar's Untextured button "
+        "does: every mesh, the ground and the dust in one matte light grey, under the game's own light, shadows, "
+        "occlusion, air and tone curve, to judge shapes, proportions and light apart from colours. Scene view and Game "
+        "view alike, running or held. Glass is solid and a glow is none; what an image's alpha cuts away stays cut "
+        "away; the sky, the sea, the lamps' light, signs' letters, outlines, the ink and the UI are as they were. `relief` keeps what "
+        "stands in for triangles: normal maps, baked creases, micro detail and the ground's ripples and grains; "
+        "without it (the way it starts) only shapes are drawn. untextured flips it when left out, unless relief is given, which then turns it on; "
+        "relief left out stays as it was. Not saved. Answers both.";
+    setUntextured.category = "camera";
+    setUntextured.inputSchema = {
+        {"type", "object"},
+        {"properties",
+         {{"untextured",
+           {{"type", "boolean"}, {"description", "true for the plain grey, false for the world's own colours."}}},
+          {"relief",
+           {{"type", "boolean"}, {"description", "true to keep the relief no triangle has, false for shapes alone."}}}}}};
+    registry->Register(setUntextured, [](const nlohmann::json& args, CommandReply reply)
+    {
+        const bool isUntextured = args.value("untextured", args.contains("relief") || !GameHost::IsUntextured());
+        GameHost::SetUntextured(isUntextured, args.value("relief", GameHost::HasUntexturedRelief()));
+        reply.Succeed(isUntextured ? "The world is drawn untextured." : "The world is drawn in its own colours.",
+                      {{"untextured", GameHost::IsUntextured()}, {"relief", GameHost::HasUntexturedRelief()}});
+    });
+
     // --- Holding the run (agent-tools.md M2) ---
 
     CommandSpec pause;
@@ -1379,6 +1406,8 @@ void RegisterGameHostCommands(GameHost& gameHost)
                           {"gameView", host->AreGizmosShown(GameView::Game)},
                           {"lines", host->LastGizmoLineCount()},
                           {"dropped", host->LastGizmoDroppedCount()}};
+        // Whether the world is drawn with no paint on it (set_untextured).
+        game["untextured"] = {{"on", GameHost::IsUntextured()}, {"relief", GameHost::HasUntexturedRelief()}};
         // Mouse look (sands-engine.md E1a): whether the game asked for the
         // pointer last frame, and whether the host gave it.
         game["pointerCaptureRequested"] = Input::Editor::WasPointerCaptureRequested();

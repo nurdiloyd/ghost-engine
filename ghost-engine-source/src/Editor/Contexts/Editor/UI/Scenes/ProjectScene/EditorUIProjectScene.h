@@ -148,9 +148,14 @@ public:
     // an agent's change, a picture someone waits for. Not a pointer that only
     // moves.
     bool IsGamePictureMoving() const;
-    // The game's frame rate under the Game view's frame, at the window's
-    // bottom-right, the mirror of the agent status dot at its bottom-left.
+    // The game's frame rate under the Game view's frame, left of what the
+    // editor takes of the machine in the window's bottom-right corner
+    // (EditorUI::DrawUsage).
     void DrawGameFramesPerSecond();
+    // Where the window's bottom-right corner ends for what is written in it
+    // (EditorUI::DrawUsage), in window points: the window's padding in, or
+    // left of the side panel's cards where they reach the corner.
+    float CornerRight(float windowWidth) const;
     // What SaveGameScreenshot did: the file, its size, and whether the
     // picture is on the clipboard too (and why not).
     struct GameScreenshot
@@ -213,6 +218,10 @@ public:
     // shown. Only in the Scene view, where it is drawn, and only in a build
     // with Jolt's debug renderer; returns the X where it starts, or endX.
     float DrawPhysicsDebugToggle(float endX, float buttonY, float buttonWidth, float buttonHeight);
+    // The world drawn with no paint on it (set_untextured), as a button of
+    // the same shape ending at endX, between Gizmos and the bodies, in either
+    // view: lit while it is. Returns the X where it starts, or endX.
+    float DrawUntexturedToggle(float endX, float buttonY, float buttonWidth, float buttonHeight);
     // What the project's code is waiting on, in the top bar: "Building..."
     // while its module is being built, and why a build failed. The question a
     // project asks before code it has not been trusted with is built is never
@@ -296,8 +305,8 @@ private:
     ViewportShape ActiveViewportShape() const;
     // How far the Game view's frame stands from the window's bottom: under
     // it the agent status dot's square and its label (EditorUI's
-    // DrawAgentStatus), which would otherwise lie over the game's picture;
-    // Theme::WindowPadding() in a build that draws no dot.
+    // DrawAgentStatus), what the editor takes of the machine (DrawUsage) and
+    // the frame rate, which would otherwise lie over the game's picture.
     static float FrameBottomMargin();
 
     // The Adjust popup, opened from the button beside Home. Drawn last and
@@ -657,6 +666,9 @@ private:
     // The frame rate the Game view's corner says, and when it was last
     // written (DrawGameFramesPerSecond).
     std::string framesPerSecondText;
+    // How much of the window's right side the last frame's cards took, for
+    // CornerRight.
+    float cornerCardsWidth = 0.0f;
     std::chrono::steady_clock::time_point framesPerSecondWritten;
     // What the strip under the Game view says for a while after a
     // screenshot is saved (SaveGameScreenshot), and until when.
@@ -1896,6 +1908,7 @@ private:
     bool isAdjustButtonHovered = false;
     bool isViewToggleHovered = false;
     bool isGizmosToggleHovered = false;
+    bool isUntexturedToggleHovered = false;
     bool isPhysicsToggleHovered = false;
     bool isPlayBtnHovered = false;
     bool isPauseBtnHovered = false;
