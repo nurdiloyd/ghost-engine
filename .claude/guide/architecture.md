@@ -174,7 +174,11 @@ what this file says, change it here, in the same commit.
   it over the scene's, and `"standingShadeColor"`/`"standingShadeAmount"`,
   its shade's hue in place of the scene's, on every mesh but the ground, a
   ground layer's floor and the road, so a ground tuned to a picture keeps
-  its light) and `"rim": {"color", "strength", "power"}` (a face's colour lit
+  its light; and `"standingBounce"`, the sunlit ground's light on it, of
+  `"standingBounceColor"`, by how far a face looks down, upright ones
+  `"standingBounceSides"` of it and more within `"standingBounceRise"`
+  metres of the ground, a fifth of it over ground its layer is off and under
+  half over a shadow) and `"rim": {"color", "strength", "power"}` (a face's colour lit
   where it turns from the camera, by the light on the ground), and
   `"lightRamp": {"shade", "turn", "lit", "edge", "softness", "amount",
   "highlight", "grain", "grainPixels"}` (E61b: the light on a face tinted
@@ -250,7 +254,13 @@ what this file says, change it here, in the same commit.
   glow, eased in Oklab so a far orange pales by its own hue; all of it
   by the far plane, so the ground drawn to it meets the sky (`AirGlsl`,
   in the object and world-cube programs; `set_raster_debug`'s `air`
-  off draws the haze and tint again), and a physical sky's `"paint": {"zenith", "middle",
+  off draws the haze and tint again), and `"mist": {"density",
+  "heightMetres", "start", "end", "amount", "color", "wisps"}`
+  (`set_mist`) lays a second, low layer under it, by the same sum: one flat
+  colour that fills hollows and leaves crests clear, none at hand and none
+  far off, in the object and sea programs (`set_raster_debug`'s `mist` off
+  takes it away; no switch of `GroundProgram`'s, since a game turns it on
+  and off by the hour), and a physical sky's `"paint": {"zenith", "middle",
   "middleDegrees", "horizon", "amount", "glow", "glowDegrees", "brightness"}`
   (`set_sky_paint`, E44) draws a painter's gradient in place of the
   atmosphere's sky, each colour lit as a level surface of it,

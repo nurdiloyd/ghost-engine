@@ -141,6 +141,13 @@ std::string GroundLayer::Problem(const GroundLayerSpec& spec)
     {
         return "A ground layer's diffuse roughness is 0 to 1.";
     }
+    if (!std::isfinite(spec.glow) || spec.glow < 0.0f || !std::isfinite(spec.glowMetres) || spec.glowMetres < 0.02f ||
+        spec.glowMetres > 5.0f || !IsFraction(spec.glowColor.r) || !IsFraction(spec.glowColor.g) ||
+        !IsFraction(spec.glowColor.b) || !IsFraction(spec.glowRipples))
+    {
+        return "A ground layer's glow is 0 or more, its depth 0.02 to 5 metres, its colour's channels 0 to 1 and "
+               "its ripples' share of it 0 to 1.";
+    }
     if (!std::isfinite(spec.glitter) || spec.glitter < 0.0f || !std::isfinite(spec.glitterMetres) ||
         spec.glitterMetres <= 0.0f || !std::isfinite(spec.glitterSpreadDegrees) || spec.glitterSpreadDegrees <= 0.0f ||
         spec.glitterSpreadDegrees > 80.0f || !std::isfinite(spec.glitterShare) || spec.glitterShare < 0.0f ||
@@ -405,6 +412,14 @@ std::string GroundLayer::Problem(const GroundLayerSpec& spec)
     {
         return "What a ground layer left on its floor has a colour of channels 0 to 1, lies in 0 to 1 of its joints up "
                "to 0 to 1 of the relief high and as 0 to 1 of dust, in drifts wider than nothing.";
+    }
+    if (!std::isfinite(spec.floorPolish) || spec.floorPolish < 0.0f || spec.floorPolish > 3.0f ||
+        !std::isfinite(spec.floorPolishRoughness) ||
+        spec.floorPolishRoughness < 0.05f || spec.floorPolishRoughness > 1.0f ||
+        !IsFraction(spec.floorPolishVariety) || !IsFraction(spec.floorMirror) || !IsFraction(spec.floorSkyTint))
+    {
+        return "A ground layer's floor is polished 0 (none) to 3, with a roughness of 0.05 to 1 and a variety of 0 to "
+               "1, mirrors 0 to 1 of what stands round it and takes 0 to 1 of the sky's colour.";
     }
     // E119: the colour beneath, of channels 0 to 1, taken 0 to 2 of the way,
     // under a crust of 0 to 1 metre and over a fade wider than nothing.

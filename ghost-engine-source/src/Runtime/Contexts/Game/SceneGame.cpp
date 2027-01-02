@@ -3142,6 +3142,11 @@ bool SceneGame::ReadEnvironment(std::vector<ComponentField>& outFields) const
     outFields.push_back(NumberField("standingFill", environment.standingFill));
     outFields.push_back(ColorField("standingShadeColor", environment.standingShadeColorHex));
     outFields.push_back(NumberField("standingShadeAmount", environment.standingShadeAmount));
+    // The sunlit ground's light on what stands.
+    outFields.push_back(NumberField("standingBounce", environment.standingBounce));
+    outFields.push_back(ColorField("standingBounceColor", environment.standingBounceColorHex));
+    outFields.push_back(NumberField("standingBounceSides", environment.standingBounceSides));
+    outFields.push_back(NumberField("standingBounceRise", environment.standingBounceRise));
     outFields.push_back(ToggleField("rim", environment.hasRim));
     outFields.push_back(ColorField("rimColor", environment.rimColorHex));
     outFields.push_back(NumberField("rimStrength", environment.rimStrength));
@@ -3188,6 +3193,15 @@ bool SceneGame::ReadEnvironment(std::vector<ComponentField>& outFields) const
     outFields.push_back(NumberField("airAmount", environment.airAmount));
     outFields.push_back(ColorField("airColor", environment.airColorHex));
     outFields.push_back(NumberField("airSky", environment.airSky));
+    // A thin mist lying low (Sands, 2027-01-02).
+    outFields.push_back(ToggleField("mist", environment.hasMist));
+    outFields.push_back(NumberField("mistDensity", environment.mistDensity));
+    outFields.push_back(NumberField("mistHeightMetres", environment.mistHeightMetres));
+    outFields.push_back(NumberField("mistStart", environment.mistStart));
+    outFields.push_back(NumberField("mistEnd", environment.mistEnd));
+    outFields.push_back(NumberField("mistAmount", environment.mistAmount));
+    outFields.push_back(ColorField("mistColor", environment.mistColorHex));
+    outFields.push_back(NumberField("mistWisps", environment.mistWisps));
     outFields.push_back(ToggleField("clouds", environment.hasClouds));
     outFields.push_back(NumberField("cloudCover", environment.cloudCover));
     outFields.push_back(NumberField("cloudHeight", environment.cloudHeight));
@@ -3521,6 +3535,19 @@ bool SceneGame::WriteEnvironment(const std::vector<ComponentField>& fields)
             environment.hasAir = true;
             changed = true;
         }
+        // The low mist, named as the air is.
+        if (field.name == "mist" && field.kind == ComponentField::Kind::Toggle && field.toggle != environment.hasMist)
+        {
+            environment.hasMist = field.toggle;
+            changed = true;
+        }
+        if (field.name == "mistColor" && IsReadableColor(field.text) &&
+            (field.text != environment.mistColorHex || !environment.hasMist))
+        {
+            environment.mistColorHex = field.text;
+            environment.hasMist = true;
+            changed = true;
+        }
         if (field.name == "clouds" && field.kind == ComponentField::Kind::Toggle &&
             field.toggle != environment.hasClouds)
         {
@@ -3658,10 +3685,16 @@ bool SceneGame::WriteEnvironment(const std::vector<ComponentField>& fields)
               NamingNumber{"airStart", 0.0f, 100000.0f, &environment.airStart, &environment.hasAir},
               NamingNumber{"airAmount", 0.0f, 1.0f, &environment.airAmount, &environment.hasAir},
               NamingNumber{"airSky", 0.0f, 1.0f, &environment.airSky, &environment.hasAir},
+              NamingNumber{"mistDensity", 0.0f, 1.0f, &environment.mistDensity, &environment.hasMist},
+              NamingNumber{"mistHeightMetres", 0.1f, 1000.0f, &environment.mistHeightMetres, &environment.hasMist},
+              NamingNumber{"mistStart", 0.0f, 100000.0f, &environment.mistStart, &environment.hasMist},
+              NamingNumber{"mistEnd", 1.0f, 100000.0f, &environment.mistEnd, &environment.hasMist},
+              NamingNumber{"mistAmount", 0.0f, 1.0f, &environment.mistAmount, &environment.hasMist},
+              NamingNumber{"mistWisps", 0.0f, 1.0f, &environment.mistWisps, &environment.hasMist},
               NamingNumber{"skyPaintMiddleDegrees", 0.5f, 89.5f, &environment.skyPaintMiddleDegrees,
                            &environment.hasSkyPaint},
               NamingNumber{"skyPaintAmount", 0.0f, 1.0f, &environment.skyPaintAmount, &environment.hasSkyPaint},
-              NamingNumber{"skyPaintGlow", 0.0f, 1.0f, &environment.skyPaintGlow, &environment.hasSkyPaint},
+              NamingNumber{"skyPaintGlow", 0.0f, 4.0f, &environment.skyPaintGlow, &environment.hasSkyPaint},
               NamingNumber{"skyStarsAmount", 0.0f, 1.0f, &environment.skyStarsAmount, &environment.hasSkyStars},
               NamingNumber{"skyStarsDensity", 0.0f, 4.0f, &environment.skyStarsDensity, &environment.hasSkyStars},
               NamingNumber{"skyPaintGlowDegrees", 0.5f, 90.0f, &environment.skyPaintGlowDegrees,
@@ -3777,6 +3810,9 @@ bool SceneGame::WriteEnvironment(const std::vector<ComponentField>& fields)
               LookNumber{"fillStrength", 0.0f, 10.0f, &environment.fillStrength},
               LookNumber{"standingFill", 0.0f, 10.0f, &environment.standingFill},
               LookNumber{"standingShadeAmount", 0.0f, 1.0f, &environment.standingShadeAmount},
+              LookNumber{"standingBounce", 0.0f, 10.0f, &environment.standingBounce},
+              LookNumber{"standingBounceSides", 0.0f, 1.0f, &environment.standingBounceSides},
+              LookNumber{"standingBounceRise", 0.0f, 100.0f, &environment.standingBounceRise},
               LookNumber{"rimStrength", 0.0f, 10.0f, &environment.rimStrength},
               LookNumber{"rimPower", 0.5f, 16.0f, &environment.rimPower},
               // Ambient occlusion's (E29): a radius from a hand's width to a
@@ -3802,6 +3838,7 @@ bool SceneGame::WriteEnvironment(const std::vector<ComponentField>& fields)
                                        LookColor{"bounceColor", &environment.bounceColorHex},
                                        LookColor{"shadeColor", &environment.shadeColorHex},
                                        LookColor{"standingShadeColor", &environment.standingShadeColorHex},
+                                       LookColor{"standingBounceColor", &environment.standingBounceColorHex},
                                        LookColor{"sunEdgeColor", &environment.sunEdgeColorHex},
                                        LookColor{"rimColor", &environment.rimColorHex},
                                        LookColor{"weatheringColor", &environment.weatheringColorHex},

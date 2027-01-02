@@ -962,6 +962,25 @@ struct EnvironmentSpec
     float standingFill = 1.0f;
     std::string standingShadeColorHex = "";
     float standingShadeAmount = 0.0f;
+    // What the sunlit ground throws up onto what stands, raster, none unless
+    // named: "standingBounce" times the sun's light on level ground (1, what
+    // a ground of "standingBounceColor" in the sun all round gives a face
+    // looking straight down; 0, the default, none), by how far a face looks
+    // down: none looking up, "standingBounceSides" (0 to 1) of it upright,
+    // all of it looking down; and an upright face by the ground half of it,
+    // which is the light's own share, going over to its "Sides" as it rises,
+    // 63 % of the way "standingBounceRise" metres up (0, its "Sides" from the
+    // ground on), so what stands is warm at its foot. It is read off the
+    // ground round the point: a fifth of it over ground its GroundLayer has
+    // been taken off, and under half of it where that ground lies in a
+    // shadow. It is beside the fill, which takes its ground from the cube of
+    // the world round the camera, and is not tinted by the shade's hue. The
+    // ground, a ground layer and a road are never lit by it, so their own
+    // colours stay as they are.
+    float standingBounce = 0.0f;
+    std::string standingBounceColorHex = "#FFFFFF";
+    float standingBounceSides = 0.1f;
+    float standingBounceRise = 1.0f;
     // "rim": {"color", "strength", "power"}: light a face gives back where it
     // turns from the camera, its own colour times this colour, `strength`
     // times the light on the ground, by (1 - its facing) to the `power`: the
@@ -1084,6 +1103,28 @@ struct EnvironmentSpec
     float airAmount = 0.9f;
     std::string airColorHex = "#E4EEF0";
     float airSky = 1.0f;
+    // A thin mist lying low (Sands, 2027-01-02), raster, in the Game view,
+    // none unless named: a second layer beside the air, whose one falloff and
+    // one colour cannot both pale a far dune and fill the hollow before it.
+    // "mist": {"density", "heightMetres", "start", "end", "amount", "color",
+    // "wisps"}: `density` thick a metre at the ground's height (y = 0),
+    // thinning to 37 % every `heightMetres` above it, so a hollow holds it
+    // and a crest stands clear; none nearer than `start` metres, so what is
+    // at hand is seen as it is, and none past `end`, where it has faded out
+    // from half as far: the far world is the air's. `amount` (0 to 1) is the
+    // most of the way it takes anything. Its light is the hue of `color`, as
+    // bright as the air's own (the light on a level surface where there is no
+    // air) however deep the colour, one flat colour with no glow in it: it is
+    // painted, not a fog.
+    // `wisps` (0 to 1) thins and thickens it in long soft streaks.
+    bool hasMist = false;
+    float mistDensity = 0.03f;
+    float mistHeightMetres = 2.5f;
+    float mistStart = 12.0f;
+    float mistEnd = 600.0f;
+    float mistAmount = 0.6f;
+    std::string mistColorHex = "#FFB592";
+    float mistWisps = 0.5f;
     // "clouds": {"cover", "height", "size", "softness", "shadow", "offset"}:
     // one layer of them `height` metres above y = 0, a pattern of the engine's
     // repeating every `size` metres across the world's X and Z, `cover` (0 to
@@ -1334,8 +1375,9 @@ struct EnvironmentSpec
     // over, so it follows the light by day, at dusk and under the moon, and a
     // low sun's sky may shine past what a level face gives back, as a real
     // one does over the ground it lights; and round the
-    // sun its own light, `glow` (0 to 1) of what a white face turned to it
-    // gives back at the sun, a third of that `glowDegrees` away. `amount` (0
+    // sun its own light, `glow` (0 to 4) times what a white face turned to it
+    // gives back at the sun, a third of that `glowDegrees` away; past 1 it
+    // outshines the brightest of the ground, a sun that dazzles. `amount` (0
     // to 1) of the way from the atmosphere's sky to it. The atmosphere still
     // lights the scene and draws the sun's disk; the clouds, the haze and a
     // stylised horizon are drawn over the paint as over the atmosphere; a

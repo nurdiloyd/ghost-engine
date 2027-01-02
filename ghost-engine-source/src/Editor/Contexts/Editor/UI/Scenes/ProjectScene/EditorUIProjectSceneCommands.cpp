@@ -2365,7 +2365,11 @@ void EditorUIProjectScene::RegisterCommands()
                                 "times this, 1 none: lighter, softer shadows), what stands' own light (Sands E107, "
                                 "every mesh but the ground, the ground layer and the road): `standingFill` (its fill "
                                 "times this over the scene's, 1 none) and `standingShadeColor` with "
-                                "`standingShadeAmount` (0 to 1, its shade's hue in place of `shadeColor`'s), and "
+                                "`standingShadeAmount` (0 to 1, its shade's hue in place of `shadeColor`'s), the "
+                                "sunlit ground's light on it, `standingBounce` (times the sun's on level ground, 0 none) "
+                                "of `standingBounceColor`, all of it on a face looking down and `standingBounceSides` (0 to "
+                                "1) of it on one upright, half of it at the ground and less up to `standingBounceRise` "
+                                "metres, less over ground its layer is off and over a shadow, and "
                                 "`rim` with `rimColor`, "
                                 "`rimStrength` and `rimPower` (a face's colour lit where it turns from the camera, a "
                                 "toy's glow round its edges), `weathering` with `weatheringColor` and "
@@ -2414,6 +2418,10 @@ void EditorUIProjectScene::RegisterCommands()
           {"standingFill", Property("number", "What stands' fill times this over the scene's, 0 to 10; 1 none.")},
           {"standingShadeColor", Property("string", "What stands' shade's hue, \"#RRGGBB\", or \"\" for the scene's.")},
           {"standingShadeAmount", Property("number", "How far what stands' fill is tinted by it, 0 to 1.")},
+          {"standingBounce", Property("number", "The sunlit ground's light on what stands, 0 to 10; 0 none.")},
+          {"standingBounceColor", Property("string", "The ground's colour in that light, \"#RRGGBB\".")},
+          {"standingBounceSides", Property("number", "The share of it an upright face takes, 0 to 1.")},
+          {"standingBounceRise", Property("number", "The metres up from the ground an upright face is lit more, 0 to 100.")},
           {"rim", Property("boolean", "Light the edges that turn from the camera.")},
           {"rimColor", Property("string", "The rim's colour, \"#RRGGBB\".")},
           {"rimStrength", Property("number", "How strong, 0 to 10, of the light on the ground.")},
@@ -2447,7 +2455,7 @@ void EditorUIProjectScene::RegisterCommands()
     {
         const char* colorNames[] = {"bounceColor",    "shadeColor",    "sunEdgeColor", "rimColor",
                                     "lightRampShade", "lightRampTurn", "lightRampLit", "weatheringColor",
-                                    "standingShadeColor"};
+                                    "standingShadeColor", "standingBounceColor"};
         const char* numberNames[] = {"shadeAmount",     "sunEdgeWidth",      "celEdge",
                                      "celWidth",        "celAmount",         "celBands",
                                      "celShine",        "celNear",           "fillStrength",
@@ -2457,7 +2465,8 @@ void EditorUIProjectScene::RegisterCommands()
                                      "lightRampGrainPixels", "meshPaintStrokes",
                                      "meshPaintStrokeMetres", "meshPaintEdges", "meshPaintFlatten",
                                      "meshPaintReach", "weatheringAmount", "coatAmount", "coatRoughness",
-                                     "standingFill", "standingShadeAmount"};
+                                     "standingFill", "standingShadeAmount", "standingBounce",
+                                     "standingBounceSides", "standingBounceRise"};
         const char* toggleNames[] = {"cel", "rim", "shadowDisk", "lightRamp", "meshPaint", "weathering", "coat"};
         std::vector<ComponentField> fields;
         for (const char* name : toggleNames)
@@ -2743,6 +2752,49 @@ void EditorUIProjectScene::RegisterCommands()
         reply.Succeed("The air is set.", readNamedFields(named));
     });
 
+    CommandSpec setMist;
+    setMist.name = "set_mist";
+    setMist.description =
+        "Set a thin mist lying low in the scene, and save it, drawn raster in the Game view: `density` (0 to 1) "
+        "thick a metre at y = 0 and thinning to 37 % every `heightMetres` (0.1 to 1000) above it, so a hollow "
+        "holds it and a crest stands clear; none nearer than `start` metres and none past `end`, where it has "
+        "faded out. `amount` (0 to 1) is the most of the way it takes anything, `color` (\"#RRGGBB\") the hue "
+        "of its one flat light, as bright as the air's, and `wisps` (0 to 1) how far long soft streaks thin and "
+        "thicken it. Any of them names it, `enabled` false takes it away. During a run it is the run's world "
+        "only. Answers with them as they now are.";
+    setMist.category = "authoring";
+    setMist.inputSchema = {
+        {"type", "object"},
+        {"properties",
+         {{"enabled", Property("boolean", "Draw the scene's low mist.")},
+          {"density", Property("number", "How thick at y = 0, a metre, 0 to 1.")},
+          {"heightMetres", Property("number", "How high it thins to 37 %, in metres, 0.1 to 1000.")},
+          {"start", Property("number", "Where it starts, in metres from the camera, 0 to 100000.")},
+          {"end", Property("number", "Where it has faded out, in metres from the camera, 1 to 100000.")},
+          {"amount", Property("number", "The most of the way it takes anything, 0 to 1.")},
+          {"color", Property("string", "Its colour, \"#RRGGBB\".")},
+          {"wisps", Property("number", "How far its streaks thin and thicken it, 0 to 1.")}}}};
+    add(setMist, [setNamedFields, readNamedFields](const nlohmann::json& args, CommandReply reply)
+    {
+        const std::vector<NamedField> named = {{"enabled", "mist", ComponentField::Kind::Toggle},
+                                               {"density", "mistDensity", ComponentField::Kind::Number},
+                                               {"heightMetres", "mistHeightMetres", ComponentField::Kind::Number},
+                                               {"start", "mistStart", ComponentField::Kind::Number},
+                                               {"end", "mistEnd", ComponentField::Kind::Number},
+                                               {"amount", "mistAmount", ComponentField::Kind::Number},
+                                               {"color", "mistColor", ComponentField::Kind::Color},
+                                               {"wisps", "mistWisps", ComponentField::Kind::Number}};
+        std::vector<ComponentField> fields;
+        if (!setNamedFields(args, named, fields))
+        {
+            reply.Fail("The mist kept what it had: a density, an amount or wisps out of 0 to 1, a height out of 0.1 "
+                       "to 1000 m, a start out of 0 to 100000 m, an end out of 1 to 100000 m, a colour not "
+                       "\"#RRGGBB\", or a game with no light to set.");
+            return;
+        }
+        reply.Succeed("The mist is set.", readNamedFields(named));
+    });
+
     CommandSpec setClouds;
     setClouds.name = "set_clouds";
     setClouds.description =
@@ -2869,7 +2921,7 @@ void EditorUIProjectScene::RegisterCommands()
         "gradient instead of the atmosphere's sky, `horizon`'s colour (\"#RRGGBB\") at the horizon and below, "
         "`middle`'s `middleDegrees` (0.5 to 89.5) above it and `zenith`'s straight up, eased between them, each "
         "lit as a level surface of that colour is, `brightness` (0 to 8, Sands E108) times over, so it follows the "
-        "sun's light through the day and under the moon; round the sun its own light, `glow` (0 to 1) of what a white face turned to it gives back at the "
+        "sun's light through the day and under the moon; round the sun its own light, `glow` (0 to 4) times what a white face turned to it gives back at the "
         "sun, a third of that `glowDegrees` (0.5 to 90) away; `amount` (0 to 1) of the way from the atmosphere's "
         "sky to the paint. The atmosphere still lights the scene. Any of them names it, `enabled` false takes it "
         "away. `grain` (Sands E66e, 0 to 0.2, its spread in the screen's range) and `grainPixels` (1 to 8, a "
@@ -2885,7 +2937,7 @@ void EditorUIProjectScene::RegisterCommands()
           {"middleDegrees", Property("number", "How high the middle colour is, 0.5 to 89.5 degrees.")},
           {"horizon", Property("string", "The colour at the horizon and below, \"#RRGGBB\".")},
           {"amount", Property("number", "How far from the atmosphere's sky to the paint, 0 to 1.")},
-          {"glow", Property("number", "The sun's own light round it, 0 to 1.")},
+          {"glow", Property("number", "The sun's own light round it, 0 to 4.")},
           {"glowDegrees", Property("number", "How far from the sun the glow falls to a third, 0.5 to 90.")},
           {"brightness", Property("number", "How many times a level surface of each colour's light the paint is, 0 to 8.")},
           {"grain", Property("number", "A grain over the sky and its clouds, 0 to 0.2.")},

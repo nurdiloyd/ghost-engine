@@ -530,6 +530,10 @@ private:
         GLint diffuseRoughness = -1;
         GLint sheen = -1;
         GLint sheenRoughness = -1;
+        GLint glow = -1;
+        GLint glowColor = -1;
+        GLint glowMetres = -1;
+        GLint glowRipples = -1;
         GLint glitter = -1;
         GLint glitterMetres = -1;
         GLint glitterSpread = -1;
@@ -649,6 +653,8 @@ private:
         GLint floorSpecial = -1;
         GLint floorLeftColor = -1;
         GLint floorLeft = -1;
+        GLint floorPolish = -1;
+        GLint floorSkyTint = -1;
         // Dry to the eye (E54), and flowing (E56).
         GLint speckle = -1;
         GLint specklePixels = -1;
@@ -1456,6 +1462,14 @@ private:
         float airStart = 0.0f;
         float airAmount = 0.0f;
         float airFar = 0.0f;
+        // A thin mist lying low (Sands, 2027-01-02), in the Game view where
+        // the scene names one: its light, then its density a metre at y = 0,
+        // its falloff a metre of height, where it starts and where it has
+        // faded out, and the most it takes and its wisps.
+        bool hasMist = false;
+        glm::vec3 mistLight = glm::vec3(0.0f);
+        glm::vec4 mistShape = glm::vec4(0.0f);
+        glm::vec2 mistLook = glm::vec2(0.0f);
     };
     struct HazeAndCloudLocations
     {
@@ -1503,6 +1517,10 @@ private:
         GLint airStart = -1;
         GLint airAmount = -1;
         GLint airFar = -1;
+        GLint hasMist = -1;
+        GLint mistLight = -1;
+        GLint mistShape = -1;
+        GLint mistLook = -1;
     };
     static HazeAndCloudLocations FindHazeAndClouds(GLuint program);
     // This frame's haze and clouds, into frameHazeAndClouds: the sun's light
@@ -1566,6 +1584,10 @@ private:
     // while it is on.
     void ResolveAir(const EnvironmentSpec& environment, const glm::vec3& sunDirection, const glm::vec3& sunLight,
                     const glm::vec3& fillLight, bool isGameView);
+    // The scene's low mist (Sands, 2027-01-02), after its air, whose
+    // brightness it takes.
+    void ResolveMist(const EnvironmentSpec& environment, const glm::vec3& sunDirection, const glm::vec3& sunLight,
+                     const glm::vec3& fillLight, bool isGameView);
     // Its uniforms in a program that declares AirGlsl's, found by name.
     void UseAirIn(GLuint program) const;
     // AirGlsl: the uniforms and the sums, spliced after a program's own.
@@ -1813,6 +1835,53 @@ private:
         bool isShownAlone = false;
     };
     void DrawMirage(int targetWidth, int targetHeight, const MirageFrame& frame);
+    // What a polished floor mirrors of what stands round it (GroundLayerLook's
+    // floorMirror), in SceneRendererFloorMirror.cpp: once all that is opaque
+    // but the ground is drawn, into a picture of half the target's size, which
+    // the ground's own shader reads. Nothing is made until a floor asks.
+    struct FloorMirrorFrame
+    {
+        glm::mat4 view = glm::mat4(1.0f);
+        glm::mat4 projection = glm::mat4(1.0f);
+        glm::vec3 eye = glm::vec3(0.0f);
+        glm::vec3 sunDirection = glm::vec3(0.0f, 1.0f, 0.0f);
+        glm::vec3 sunLight = glm::vec3(0.0f);
+        glm::vec3 ambient = glm::vec3(0.0f);
+        float exposure = 1.0f;
+        bool hasTerrainShadow = false;
+        // How high the floor lies, and its layer's look with its colours as
+        // light: its own, its shade's and its night's.
+        float level = 0.0f;
+        const GroundLayerLook* look = nullptr;
+        glm::vec3 layerColor = glm::vec3(1.0f);
+        glm::vec3 shadeColor = glm::vec3(1.0f);
+        glm::vec3 nightColor = glm::vec3(1.0f);
+        float nightShare = 0.0f;
+        float nightBrightness = 1.0f;
+    };
+    // Makes what it draws with and into; false where it cannot be. Asked
+    // before the object program's textures are bound, whose units it takes.
+    bool EnsureFloorMirror(int targetWidth, int targetHeight);
+    void DrawFloorMirror(int targetWidth, int targetHeight, const FloorMirrorFrame& frame);
+    void ReleaseFloorMirrorTargets();
+    void ReleaseFloorMirror();
+    GLuint floorMirrorTakeProgram = 0;
+    GLuint floorMirrorGroundProgram = 0;
+    GLuint floorMirrorTraceProgram = 0;
+    GLuint floorMirrorMeanProgram = 0;
+    bool hasFloorMirrorFailed = false;
+    // What stands with the ground round it, its depth, what is mirrored of it
+    // ray by ray, and the mean of that.
+    GLuint floorMirrorSceneTexture = 0;
+    GLuint floorMirrorDepthTexture = 0;
+    GLuint floorMirrorSceneFramebuffer = 0;
+    GLuint floorMirrorTracedTexture = 0;
+    GLuint floorMirrorTracedFramebuffer = 0;
+    GLuint floorMirrorTexture = 0;
+    GLuint floorMirrorFramebuffer = 0;
+    glm::ivec2 floorMirrorSize = glm::ivec2(0);
+    // Whether this frame has it drawn.
+    bool isFloorMirrorDrawn = false;
     // The sea (sands-engine.md E90 b), in SceneRendererPost.cpp, in the Game
     // view once what is opaque is drawn and the mirage over it: wherever a
     // pixel's ray meets the sea's level before the ground the frame's depth
@@ -1842,6 +1911,12 @@ private:
     // The scene's sea, its numbers held in range, the frame's own (the view,
     // the sun, the haze) left as they are; false for a scene with none.
     static bool ReadSea(const EnvironmentSpec& environment, SeaFrame& outSea);
+    // Hands the object program the sunlit ground's light on what stands
+    // (EnvironmentSpec::standingBounce): `bounce`, black none, the power of a
+    // face's turn down and the metres up it grows over, with the first
+    // heightfield's samples and where its ground layer lies, which the shader
+    // reads the ground round a point off (GroundSentUp).
+    void UseStandingBounce(const glm::vec3& bounce, float turn, float riseMetres, bool isTraced);
     // How much of the ground under the camera the sea is, for the world cube
     // (UpdateWorldCube): all of it over open water; none over a heightfield's
     // land, whose light is as it was tuned with the land alone in the cube;
