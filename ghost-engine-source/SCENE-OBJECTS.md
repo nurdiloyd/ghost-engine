@@ -55,7 +55,7 @@ no restitution bounces by 0.6, gravity is 9.8).
   `SphereCast`, `BoxCast`, `OverlapSphere`, `OverlapBox`, each with a layer
   mask. A question sees bodies where the last step left them.
 - **In the editor.** The selection's collider is outlined as its shape.
-  The Scene view's Physics button, left of Gizmos (`toggle_physics_debug`),
+  The Scene view's Physics button, left of Untextured (`toggle_physics_debug`),
   draws every body as Jolt holds it, yellow awake and red asleep, with the
   last step's contacts, in every editor. `get_state`'s
   `game.physics` has the step's cost and `measure_physics` measures it.
@@ -475,6 +475,15 @@ drifts `floorLeftMetres` wide; and E125 c: `floorSpecialKinds` special stones
 its image holds along a row from stone `floorSpecialColumn` of row
 `floorSpecialRow`, each shown on `floorSpecialStones` of the stones, picked by
 their place);
+that floor may be polished (`floorPolish`, 0 none, 1 a sealed stone's, to 3): each clean stone's top
+reflects the sky and the ground round it out of the world's cube by Fresnel's
+share, and, `floorMirror` of it, what stands on it and round it as the picture
+holds it (the "floor mirror" pass, `SceneRendererFloorMirror.cpp`, half the
+picture's size, the floor taken level), blurred by `floorPolishRoughness`, the
+stones differing in both and leaning a little by `floorPolishVariety` so it is no
+glass; joints, what the layer left and its dust are matte; `floorSkyTint` is how
+much of the sky's colour the bare floor takes, in its polish and in the shade;
+none of the polish where the player's quality has no ground detail;
 and its marks may be pressed
 (E19e): a second byte a mark, how deep the ground is pressed there (255 at
 `pressedMarkMetres`), written as the marks are (`WritePressedMarks`,

@@ -118,7 +118,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   asks for a debug context and writes the driver's messages to the log),
   and `game.render.passes`, the last frame pass by pass in the order
   drawn (cloud volume, sky, ground layers, sun shadows and each cascade,
-  opaque, instanced, ground, ambient occlusion, mirage, see-through,
+  opaque, instanced, floor mirror, ground, ambient occlusion, mirage, see-through,
   puffs, held see-through, post, ui layer, gizmos and overlay, resolve and
   present), each
   with its draw calls and vertices in that frame and its GPU time over
@@ -163,7 +163,9 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   same picture, so hold a frame and shoot it both ways after a change to its
   shader, `game.render.groundProgram` saying which drew; and price a part of
   that shader by taking it out of the program, since switched off by its
-  uniform it is paid for still); and the
+  uniform it is paid for still), and `set_untextured` draws the world in
+  one matte grey under its own light, shapes alone or with their relief,
+  to judge a model or the light by; and the
   GPU's ray
   tracing, `rayTracing`:
   whether this machine traces (`available`, `reason`) and each stage's GPU
@@ -251,6 +253,10 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   size, a tab's link …) and `window.secondsSinceTouch` says when the last
   was; `tabs.framesByPace` counts the frames by why each came (agent,
   agent read, run, run unseen, game loading, touch, moving, caret, idle, unseen …).
+  What it costs is there too: `tabs.usage` (`cpuPercent` of the whole machine,
+  `memoryBytes`) is the window's, all its processes together, and each of
+  `tabs.tabs` has its own process's; the shell measures once a second, and both
+  are null until it has twice.
   The project's map's facts are worked out again only when what they are
   read from changed, or after a second (a quarter while a node works, every
   frame while a map is drawn), and at once for a command or `get_state`,
@@ -549,7 +555,7 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   gamepad for as long, a key's release and the double Escape excepted.
   Both are drawn after `/screenshot` reads the frame, so they are never in a screenshot
   and never move a pixel you measure. To see them — the glow, the cursor, the status
-  dot, as the user's window shows them — ask `GET /screenshot?overlay=1`
+  dot, the window's CPU and RAM in the other corner, as the user's window shows them — ask `GET /screenshot?overlay=1`
   (`screenshot-debug.sh --overlay`, the MCP `screenshot` tool's `overlay`); that
   request is not counted as activity, so it does not light the glow it pictures.
   Never use the OS's screen capture for this: it needs the window in front and takes

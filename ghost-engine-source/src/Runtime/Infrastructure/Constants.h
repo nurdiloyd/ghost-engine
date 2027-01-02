@@ -219,6 +219,8 @@ public:
     inline static const std::string IconGizmos = "ghost-engine-source/assets/icons/icon-new-7.png";
     // A cube in wireframe: Jolt's drawing of the physics bodies (toggle_physics_debug).
     inline static const std::string IconPhysicsDebug = "ghost-engine-source/assets/icons/icon-physics-1.png";
+    // A ball lit from above, of no colour: the world drawn untextured (set_untextured).
+    inline static const std::string IconUntextured = "ghost-engine-source/assets/icons/icon-untextured-1.png";
     // The top bar's modelling panel (modelling-pipeline.md M4): a cube.
     inline static const std::string IconModelling = "ghost-engine-source/assets/icons/icon-new-5.png";
 

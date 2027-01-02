@@ -925,7 +925,8 @@ void SceneRenderer::DrawPuffs(int targetWidth, int targetHeight, const PuffLight
     // kept when it reaches in front of the camera and within its draw
     // distance.
     int streaks = 0;
-    auto gather = [this, &light, &forward, &streaks](const glm::vec3& position, float radius, const glm::vec3& color,
+    const bool isUntextured = RasterDebug().IsUntextured();
+    auto gather = [this, &light, &forward, &streaks, isUntextured](const glm::vec3& position, float radius, const glm::vec3& color,
                                                      float opacity, const glm::vec3& stretch, float frame,
                                                      float turn, float drawDistance,
                                                      const ParticleSystemComponent& system,
@@ -946,7 +947,7 @@ void SceneRenderer::DrawPuffs(int targetWidth, int targetHeight, const PuffLight
         SortedPuff sorted;
         sorted.position = position;
         sorted.radius = radius;
-        sorted.color = color;
+        sorted.color = isUntextured ? glm::vec3(RasterDebugSettings::PlainGrey) : color;
         sorted.opacity = opacity;
         sorted.stretch = stretch;
         sorted.softMetres = system.softMetres;
