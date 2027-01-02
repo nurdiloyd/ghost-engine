@@ -1938,6 +1938,9 @@ private:
         glm::vec3 sunDirection = glm::vec3(0.0f, 1.0f, 0.0f);
         // What the picture takes of the light, the sky cube's too.
         float exposure = 1.0f;
+        // What a white, level surface gives back of the sun and the fill: its
+        // foam's light, which is lit as the sand beside it is.
+        glm::vec3 levelLight = glm::vec3(1.0f);
         float level = 0.0f;
         glm::vec3 deepColor = glm::vec3(0.0f);
         glm::vec3 shallowColor = glm::vec3(0.0f);
@@ -1947,6 +1950,10 @@ private:
         float phase = 0.0f;
         float glitter = 2.5f;
         float reflection = 0.8f;
+        float bedShare = 0.55f;
+        float surfMetres = 0.0f;
+        float surfSeconds = 9.0f;
+        float glints = 0.0f;
         // The air's haze (EnvironmentSpec's haze...), none at an amount of 0.
         float hazeAmount = 0.0f;
         float hazeStart = 0.0f;
@@ -2138,6 +2145,8 @@ private:
     GLuint mirageProgram = 0;
     bool hasMirageProgramFailed = false;
     GLuint seaProgram = 0;
+    // The shore its surf is laid along (SeaSurfGlsl.h).
+    HeightfieldGlsl::Locations seaHeightfieldLocations;
     bool hasSeaProgramFailed = false;
     // The sky's light the sea takes, a pixel for each place it is read at.
     GLuint seaSkyProgram = 0;

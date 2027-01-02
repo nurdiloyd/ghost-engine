@@ -10900,6 +10900,9 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
         sea.projection = projection;
         sea.sunDirection = light.sunDirection;
         sea.exposure = light.exposure;
+        sea.levelLight = LightingConstants::SunStrength * light.sunIntensity * light.sunColor *
+                             std::max(light.sunDirection.y, 0.0f) +
+                         light.ambient * style.fillStrength;
         // The haze as the frame has it: none while the air is on (E89).
         if (frameHazeAndClouds.hasHaze)
         {
