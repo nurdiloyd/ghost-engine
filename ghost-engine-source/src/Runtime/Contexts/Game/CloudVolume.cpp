@@ -15,6 +15,8 @@ namespace
     constexpr int kShapeSize = 128;
     constexpr int kDetailSize = 32;
     constexpr int kWeatherSize = 512;
+    // The heaps' square's texels a side: some 30 m a texel over 32 km.
+    constexpr int kHeapsSize = 1024;
     // The picture's rows at most: half the target's, or this many where
     // that is more, so a Retina target marches no more rays than a 1x one.
     constexpr int kMostPictureRows = 360;
@@ -140,6 +142,74 @@ float Remap(float value, float low, float high, float newLow, float newHigh)
     return newLow + (value - low) * (newHigh - newLow) / (high - low);
 }
 
+// The cells a side of the heaps' square, a cloud in each, and the height, in
+// cells, its tallest may have.
+const float kHeapCells = 8.0;
+const float kHeapTallest = 0.165;
+const int kHeapLobes = 9;
+
+// The larger of two, the crease between them filled over `width`.
+float SmoothMost(float first, float second, float width)
+{
+    float near = max(width - abs(first - second), 0.0) / width;
+    return max(first, second) + near * near * width * 0.25;
+}
+
+// The heaps: a cloud a cell, each of round lobes laid along a line of its
+// own and run together, its rounds bent a little so none is a ball. R is its
+// height there, 0 to 1 of the tallest; G its turn to stand, 0 to 1, which the
+// cover is held against.
+vec4 Heaps(vec2 onSquare)
+{
+    vec2 place = onSquare * kHeapCells;
+    vec2 cell = floor(place);
+    vec2 bend = vec2(GradientNoise(vec3(place * 3.0, 2.5), kHeapCells * 3.0),
+                     GradientNoise(vec3(place * 3.0, 7.5), kHeapCells * 3.0)) * 0.30 +
+                vec2(GradientNoise(vec3(place * 8.0, 3.5), kHeapCells * 8.0),
+                     GradientNoise(vec3(place * 8.0, 11.5), kHeapCells * 8.0)) * 0.10;
+    float height = 0.0;
+    float turn = Hash(vec3(cell, 1.7)).z;
+    for (int x = -1; x <= 1; x++)
+    {
+        for (int y = -1; y <= 1; y++)
+        {
+            vec2 neighbour = cell + vec2(float(x), float(y));
+            vec2 cloudId = mod(neighbour, vec2(kHeapCells));
+            vec3 stand = Hash(vec3(cloudId, 1.7));
+            vec3 build = Hash(vec3(cloudId, 5.3));
+            vec2 centre = neighbour + mix(vec2(0.35), vec2(0.65), stand.xy);
+            // Most are small, a few large.
+            float size = mix(0.13, 0.30, build.x * build.x);
+            float angle = (build.y - 0.5) * 1.6;
+            vec2 lengthward = vec2(cos(angle), sin(angle));
+            vec2 widthward = vec2(-lengthward.y, lengthward.x);
+            vec2 from = place - centre + bend * size;
+            float cloud = 0.0;
+            for (int lobe = 0; lobe < kHeapLobes; lobe++)
+            {
+                vec3 own = Hash(vec3(cloudId + 0.37, float(lobe) * 3.1 + 9.0));
+                float along = (lobe == 0) ? 0.0 : (float(lobe) - 4.5) / 3.5 + (own.x - 0.5) * 0.3;
+                float radius =
+                    size * ((lobe == 0) ? 0.58 : mix(0.30, 0.52, own.y) * (1.0 - 0.35 * abs(along)));
+                vec2 lobeCentre = lengthward * ((along + (build.z - 0.5) * 0.5) * size * 0.92) +
+                                  widthward * ((own.z - 0.5) * size * 1.20);
+                vec2 away = (from - lobeCentre) / radius;
+                float inside = 1.0 - dot(away, away);
+                if (inside > 0.0)
+                {
+                    cloud = SmoothMost(cloud, radius * sqrt(inside), size * 0.16);
+                }
+            }
+            if (cloud > height)
+            {
+                height = cloud;
+                turn = stand.z;
+            }
+        }
+    }
+    return vec4(clamp(height / kHeapTallest, 0.0, 1.0), turn, 0.0, 1.0);
+}
+
 void main()
 {
     vec3 place = vec3(gl_FragCoord.xy / u_size, (u_layer + 0.5) / u_size);
@@ -154,6 +224,10 @@ void main()
     else if (u_kind == 1)
     {
         FragColor = vec4(WorleyFbm(place, 2.0), WorleyFbm(place, 4.0), WorleyFbm(place, 8.0), 1.0);
+    }
+    else if (u_kind == 3)
+    {
+        FragColor = Heaps(place.xy);
     }
     else
     {
@@ -195,6 +269,16 @@ uniform float u_density;
 // this way in X and Z, so the edges it wears read as a brush's strokes.
 uniform float u_strokeStretch;
 uniform vec2 u_strokeAlong;
+// The heaps (Sands' plump clouds): their square, how much of the clouds they
+// are, the share of them that stand, and where the square lies.
+uniform sampler2D u_heapMap;
+uniform float u_heaps;
+uniform float u_heapCover;
+uniform float u_heapScale;
+uniform vec2 u_heapOffset;
+// 1 where the ground's shadow is marched: the square read coarser and the
+// heaps thinner, so their shadow's edge is as soft as the noises' clouds'.
+uniform float u_heapShadow;
 const float kPlanetRadius = 6371000.0;
 const float kPi = 3.14159265358979;
 // How far the weather's kind moves a cloud's own from the scene's, either
@@ -204,6 +288,22 @@ const float kPi = 3.14159265358979;
 const float kKindSpread = 0.8;
 const float kCellsScale = 6.0;
 const float kWispyFootMetres = 500.0;
+// A heap's, in shares of the shell's height: where its flat foot stands, how
+// high its tallest rises over that and how far its belly hangs under it, how
+// far in from its skin it is whole, so its edge melts, and how much of the
+// erosion moves its skin in and out.
+const float kHeapFoot = 0.18;
+const float kHeapRise = 0.8;
+const float kHeapBelly = 0.16;
+const float kHeapSoft = 0.18;
+const float kHeapWorn = 0.4;
+// A heap whose turn the cover has reached begins to stand, and is whole once
+// the cover is a tenth past it, so none comes or goes at once and no cover
+// has none.
+const float kHeapSink = 10.0;
+// The square's mip a shadow reads, and the share of its density it keeps.
+const float kHeapShadowLevel = 4.5;
+const float kHeapShadowDensity = 0.12;
 
 // A point's height over the planet's ground, worked so a float keeps it to
 // the centimetre: |p - centre| - R, as (|p - centre|^2 - R^2) / (|p - centre| + R).
@@ -243,10 +343,8 @@ float Profile(float height, float kind)
     return foot * crown;
 }
 
-// The density at `point`, `height` up the shell (0 to 1), 0 to 1 of the
-// scene's; `isCoarse` leaves the erosion out, and `level` is the noises'
-// mip, coarser for what is far.
-float CloudDensity(vec3 point, float height, bool isCoarse, float level)
+// The density the noises give at `point`, as CloudDensity's below.
+float NoiseDensity(vec3 point, float height, bool isCoarse, float level)
 {
     vec2 weatherPlace = u_weatherFrame * point.xz + u_weatherOffset;
     vec4 weather = textureLod(u_weather, weatherPlace, 0.0);
@@ -281,6 +379,48 @@ float CloudDensity(vec3 point, float height, bool isCoarse, float level)
     float detailFbm = detail.r * 0.625 + detail.g * 0.25 + detail.b * 0.125;
     float wear = mix(detailFbm, 1.0 - detailFbm, clamp(height * (u_top - u_base) / kWispyFootMetres, 0.0, 1.0));
     return max(Remap(cloud, wear * u_erosion, 1.0, 0.0, 1.0), 0.0);
+}
+
+// The density a heap gives there: the square says how high it stands over
+// its foot, and it is whole from a way in from that skin. The coarse one, a
+// shadow's, is softer still.
+float HeapDensity(vec3 point, float height, bool isCoarse, float level)
+{
+    vec2 heap = textureLod(u_heapMap, point.xz * u_heapScale + u_heapOffset, u_heapShadow * kHeapShadowLevel).rg;
+    float tall = heap.r - clamp(1.0 - (u_heapCover - heap.g) * kHeapSink, 0.0, 1.0);
+    if (tall <= 0.0)
+    {
+        return 0.0;
+    }
+    float over = height - kHeapFoot;
+    float roof = tall * kHeapRise;
+    float belly = -tall * kHeapBelly;
+    if (!isCoarse && u_erosion > 0.0)
+    {
+        vec3 detailPlace = point * u_detailScale + vec3(u_detailOffset.x, 0.0, u_detailOffset.y);
+        vec3 detail = textureLod(u_detail, detailPlace, level).rgb;
+        float detailFbm = detail.r * 0.625 + detail.g * 0.25 + detail.b * 0.125;
+        // Less where it is thin, so its rim is not torn off.
+        float worn = (detailFbm - 0.5) * u_erosion * kHeapWorn * min(1.0, tall * 6.0);
+        roof += worn;
+        belly -= worn * 0.5;
+    }
+    float soft = isCoarse ? kHeapSoft * 1.5 : kHeapSoft;
+    return smoothstep(-0.3 * soft, soft, roof - over) * smoothstep(-0.3 * soft, soft, over - belly) *
+           mix(1.0, kHeapShadowDensity, u_heapShadow);
+}
+
+// The density at `point`, `height` up the shell (0 to 1), 0 to 1 of the
+// scene's; `isCoarse` leaves the erosion out, and `level` is the noises'
+// mip, coarser for what is far.
+float CloudDensity(vec3 point, float height, bool isCoarse, float level)
+{
+    if (u_heaps >= 1.0)
+    {
+        return HeapDensity(point, height, isCoarse, level);
+    }
+    float cloud = NoiseDensity(point, height, isCoarse, level);
+    return (u_heaps > 0.0) ? mix(cloud, HeapDensity(point, height, isCoarse, level), u_heaps) : cloud;
 }
 )GLSL";
 
@@ -790,6 +930,9 @@ void main()
                std::fabs(first.paintEdge - second.paintEdge) <= 0.02f &&
                std::fabs(first.paintSoftness - second.paintSoftness) <= 0.02f &&
                std::fabs(first.strokeStretch - second.strokeStretch) <= 0.05f &&
+               std::fabs(first.heaps - second.heaps) <= 0.02f &&
+               std::fabs(first.heapCover - second.heapCover) <= 0.02f &&
+               IsWithinShare(first.heapMetres, second.heapMetres, 0.02f) &&
                glm::dot(first.strokeAlong, second.strokeAlong) >= 0.999f;
     }
 }
@@ -858,6 +1001,7 @@ bool CloudVolume::EnsurePrograms()
     locShadowCorner = glGetUniformLocation(shadowProgram, "u_corner");
     locShadowSpan = glGetUniformLocation(shadowProgram, "u_span");
     locShadowMapSize = glGetUniformLocation(shadowProgram, "u_mapSize");
+    locShadowHeapShadow = glGetUniformLocation(shadowProgram, "u_heapShadow");
     // A core context draws nothing without a vertex array bound, even one
     // that holds nothing: the corners are the shaders' own.
     glGenVertexArrays(1, &vertexArray);
@@ -886,6 +1030,11 @@ CloudVolume::DensityLocations CloudVolume::FindDensity(GLuint program)
     locations.detailOffset = glGetUniformLocation(program, "u_detailOffset");
     locations.density = glGetUniformLocation(program, "u_density");
     locations.strokeStretch = glGetUniformLocation(program, "u_strokeStretch");
+    locations.heapMap = glGetUniformLocation(program, "u_heapMap");
+    locations.heaps = glGetUniformLocation(program, "u_heaps");
+    locations.heapCover = glGetUniformLocation(program, "u_heapCover");
+    locations.heapScale = glGetUniformLocation(program, "u_heapScale");
+    locations.heapOffset = glGetUniformLocation(program, "u_heapOffset");
     locations.strokeAlong = glGetUniformLocation(program, "u_strokeAlong");
     return locations;
 }
@@ -895,12 +1044,15 @@ void CloudVolume::UseDensity(const DensityLocations& locations, const Settings& 
     glUniform1i(locations.weather, kFirstUnit);
     glUniform1i(locations.shape, kSecondUnit);
     glUniform1i(locations.detail, kThirdUnit);
+    glUniform1i(locations.heapMap, kFourthUnit);
     glActiveTexture(GL_TEXTURE0 + kFirstUnit);
     glBindTexture(GL_TEXTURE_2D, weatherTexture);
     glActiveTexture(GL_TEXTURE0 + kSecondUnit);
     glBindTexture(GL_TEXTURE_3D, shapeTexture);
     glActiveTexture(GL_TEXTURE0 + kThirdUnit);
     glBindTexture(GL_TEXTURE_3D, detailTexture);
+    glActiveTexture(GL_TEXTURE0 + kFourthUnit);
+    glBindTexture(GL_TEXTURE_2D, heapsTexture);
     glActiveTexture(GL_TEXTURE0);
     glUniform1f(locations.base, settings.baseMetres);
     glUniform1f(locations.top, settings.topMetres);
@@ -918,6 +1070,10 @@ void CloudVolume::UseDensity(const DensityLocations& locations, const Settings& 
     glUniform1f(locations.density, settings.density);
     glUniform1f(locations.strokeStretch, settings.strokeStretch);
     glUniform2fv(locations.strokeAlong, 1, glm::value_ptr(settings.strokeAlong));
+    glUniform1f(locations.heaps, (heapsTexture != 0) ? settings.heaps : 0.0f);
+    glUniform1f(locations.heapCover, settings.heapCover);
+    glUniform1f(locations.heapScale, 1.0f / settings.heapMetres);
+    glUniform2fv(locations.heapOffset, 1, glm::value_ptr(settings.heapOffset));
 }
 
 bool CloudVolume::EnsureNoises()
@@ -1000,6 +1156,44 @@ bool CloudVolume::EnsureNoises()
                     std::to_string(kWeatherSize) + ", asked in " + std::to_string(static_cast<int>(milliseconds)) + " ms.");
     noisesMade = true;
     return true;
+}
+
+void CloudVolume::EnsureHeaps(const Settings& settings)
+{
+    if (settings.heaps <= 0.0f || heapsTried)
+    {
+        return;
+    }
+    heapsTried = true;
+    FramebufferBinding keptBinding;
+    heapsTexture = MakeNoiseTexture(GL_TEXTURE_2D, kHeapsSize);
+    GLuint framebuffer = 0;
+    glGenFramebuffers(1, &framebuffer);
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, heapsTexture, 0);
+    bool isComplete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    if (isComplete)
+    {
+        glUseProgram(noiseProgram);
+        glBindVertexArray(vertexArray);
+        glViewport(0, 0, kHeapsSize, kHeapsSize);
+        glUniform1f(locNoiseSize, static_cast<float>(kHeapsSize));
+        glUniform1f(locNoiseLayer, 0.0f);
+        glUniform1i(locNoiseKind, 3);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
+    keptBinding.PutBack();
+    glDeleteFramebuffers(1, &framebuffer);
+    if (!isComplete)
+    {
+        glDeleteTextures(1, &heapsTexture);
+        heapsTexture = 0;
+        LogService::Log("[CloudVolume] Its heaps could not be drawn; the clouds are the noises' alone.");
+        return;
+    }
+    glBindTexture(GL_TEXTURE_2D, heapsTexture);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, 0);
 }
 
 bool CloudVolume::EnsurePictureTargets(int width, int height)
@@ -1110,6 +1304,7 @@ bool CloudVolume::RenderPicture(const Settings& settings, const Light& light, co
         return false;
     }
     PlainState();
+    EnsureHeaps(settings);
     glBindVertexArray(vertexArray);
     glViewport(0, 0, pictureWidth, pictureHeight);
     glm::mat4 inverseViewProjection = glm::inverse(viewProjection);
@@ -1197,6 +1392,7 @@ bool CloudVolume::RenderShadow(const Settings& settings, const glm::vec3& sunDir
                      std::floor((centre.z - 0.5f * kShadowSpanMetres) / texelMetres) * texelMetres);
     shadowFrame = glm::vec3(corner, 1.0f / kShadowSpanMetres);
     PlainState();
+    EnsureHeaps(settings);
     glBindVertexArray(vertexArray);
     glViewport(0, 0, kShadowSize, kShadowSize);
     glBindFramebuffer(GL_FRAMEBUFFER, shadowFramebuffer);
@@ -1206,6 +1402,7 @@ bool CloudVolume::RenderShadow(const Settings& settings, const glm::vec3& sunDir
     glUniform2fv(locShadowCorner, 1, glm::value_ptr(corner));
     glUniform1f(locShadowSpan, kShadowSpanMetres);
     glUniform1f(locShadowMapSize, static_cast<float>(kShadowSize));
+    glUniform1f(locShadowHeapShadow, 1.0f);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     saved.Restore();
     return true;
@@ -1265,7 +1462,7 @@ void CloudVolume::Release()
         glDeleteTextures(1, &shadowTexture);
         shadowTexture = 0;
     }
-    for (GLuint* texture : {&shapeTexture, &detailTexture, &weatherTexture})
+    for (GLuint* texture : {&shapeTexture, &detailTexture, &weatherTexture, &heapsTexture})
     {
         if (*texture != 0)
         {
@@ -1290,6 +1487,7 @@ void CloudVolume::Release()
     programsMade = false;
     noisesTried = false;
     noisesMade = false;
+    heapsTried = false;
     shadowTargetFailed = false;
     pictureTargetsFailed = false;
 }

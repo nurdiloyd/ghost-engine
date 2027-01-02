@@ -118,7 +118,7 @@ each behaviour into a C++ file under `src/behaviours/`, asks the editor to build
 (the `build` command answers with the compiler's errors), and looks at and plays
 the result through the editor's commands. An object is built the way a Unity GameObject is: a
 Transform, plus the MeshRenderer, SpriteRenderer, TextRenderer, ParticleSystem, Animator, GroundLayer,
-Collider, Rigidbody, Joint, CharacterController, Vehicle, Wheel, Camera, Light and Behaviour it has
+Collider, Rigidbody, Joint, CharacterController, Vehicle, Wheel, Camera, Light, Decal and Behaviour it has
 ([SCENE-OBJECTS.md](ghost-engine-source/SCENE-OBJECTS.md) says what each does) — one without a renderer is not drawn, one without a
 Collider touches nothing, one without a Rigidbody is never moved by physics, one with a
 CharacterController walks, one with a Vehicle drives on its children's Wheels, and the
