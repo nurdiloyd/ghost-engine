@@ -624,6 +624,18 @@ two, and where they are as near as one another on that of the lower `group`.
 An object of no opacity is outlined and not drawn: one laid over a part of
 another's mesh takes that part for its own group.
 
+## Waves of colour
+
+A game makes what stands on a square of the ground more richly coloured for a
+moment (`SceneService::SetColorWaves`, each a `ColorWave`): richest at the
+wave's `front`, as it was again at its `back`, both so many metres out from the
+square's middle, which the game moves on each frame. It is drawn in the frame's
+last pass (`SceneRendererPost.cpp`) by where each pixel stands in the world, so
+a sprite, a text and the UI layer, which are laid over that, never have it.
+Only a colour's distance from the grey it is as light as grows, as far as the
+screen can show: nothing is lighter for it, so no wave is a flash. Up to
+`MostColorWaves` at once, in either view, gone with the world; raster only.
+
 ## Particles
 
 Nothing is drawn that is not an object's component (decided

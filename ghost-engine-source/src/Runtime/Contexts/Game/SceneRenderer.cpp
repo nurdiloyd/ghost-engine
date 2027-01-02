@@ -10915,6 +10915,8 @@ void SceneRenderer::Render(int targetWidth, int targetHeight, GameView view, con
                 post.groundRange = spec.range;
             }
         }
+        // The game's waves of colour are the world's, in either view.
+        post.colorWaves = &scene.ColorWaves();
         // The camera's bloom, the shimmer, the grain and the ink are the
         // Game view's; the curve itself is every view's.
         if (view != GameView::Game)

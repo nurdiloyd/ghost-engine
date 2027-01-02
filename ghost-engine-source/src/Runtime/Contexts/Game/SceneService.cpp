@@ -3419,6 +3419,7 @@ void SceneService::ApplyScene(const SceneSpec& spec)
     // physics world with it: no body, contact, sleep or id of the old world
     // is remembered, so the same scene applied again steps the same way.
     isWorldGoing = true;
+    colorWaves.clear();
     registry.clear();
     physicsWorld.reset();
     physicsWorld = std::make_unique<PhysicsWorld>();
