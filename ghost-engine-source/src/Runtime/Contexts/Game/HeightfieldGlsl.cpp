@@ -796,11 +796,13 @@ vec3 HeightfieldPixelNormal(vec2 ground)
 // of that is the rise's (`rise`), which the pixels are told. Ground that holds
 // something stands where it was read, whatever lies under it. Bare ground
 // (nothing on the rise) stands on the rise made narrower by the spacing, so it
-// never comes out of a slab laid on the rise, however coarse the level.
+// never comes out of a slab laid on the rise, however coarse the level. Past
+// the sides no rise runs and the ground goes on down under the lowest, a sea's
+// floor: it holds nothing over the lowest, and was drawn up to it, over the sea.
 float HeightfieldStanding(vec2 ground, float top, float spacing, out float rise)
 {
     rise = 0.0;
-    if (u_heightfieldRiseShape.y <= 0.0)
+    if (u_heightfieldRiseShape.y <= 0.0 || HeightfieldIsBeyond(ground))
     {
         return top;
     }
