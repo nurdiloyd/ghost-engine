@@ -1266,9 +1266,53 @@ void AnimatorState::SwingJoints()
         {
             pose.translation += pose.rotation * (pose.scale * offset);
         }
-        Animation::WorldMatricesBelow(*rig, local, node, world);
+        PlaceSwung(node);
     }
     areSpringsPosed = true;
+}
+
+void AnimatorState::PlaceSwung(int node)
+{
+    // The ends held under it, those nearer the root first, so that one under
+    // another is put back after it.
+    std::vector<size_t> heldUnder;
+    for (size_t index = 0; index < reaches.size(); ++index)
+    {
+        int above = reachChains[index].end;
+        while (above > node)
+        {
+            above = rig->nodes[static_cast<size_t>(above)].parent;
+        }
+        if (above == node && reachChains[index].end != node && reaches[index].reach.weight > 0.0f)
+        {
+            heldUnder.push_back(index);
+        }
+    }
+    std::sort(heldUnder.begin(), heldUnder.end(), [this](size_t first, size_t second)
+    {
+        return reachChains[first].end < reachChains[second].end;
+    });
+    std::vector<glm::mat4> heldAt;
+    for (size_t index : heldUnder)
+    {
+        heldAt.push_back(world[static_cast<size_t>(reachChains[index].end)]);
+    }
+    Animation::WorldMatricesBelow(*rig, local, node, world);
+    for (size_t place = 0; place < heldUnder.size(); ++place)
+    {
+        const int end = reachChains[heldUnder[place]].end;
+        const glm::mat4& parent = world[static_cast<size_t>(rig->nodes[static_cast<size_t>(end)].parent)];
+        if (!(std::abs(glm::determinant(glm::mat3(parent))) > kNoVolume))
+        {
+            continue;
+        }
+        const RigNodePose back = Animation::PoseOfMatrix(glm::inverse(parent) * heldAt[place]);
+        const float weight = std::min(reaches[heldUnder[place]].reach.weight, 1.0f);
+        RigNodePose& pose = local[static_cast<size_t>(end)];
+        pose.translation = glm::mix(pose.translation, back.translation, weight);
+        pose.rotation = glm::normalize(glm::slerp(pose.rotation, back.rotation, weight));
+        Animation::WorldMatricesBelow(*rig, local, end, world);
+    }
 }
 
 bool AnimatorState::Play(const std::string& clip, float fade)

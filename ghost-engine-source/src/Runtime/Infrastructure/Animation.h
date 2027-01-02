@@ -62,6 +62,8 @@ struct JointReach
 // mesh's metres: eased to, never passed, 0 for an axis it does not go along.
 // With no `tip` the joint is moved; with one, a point in the joint's own space,
 // it is TURNED, so that the tip goes as the spring does.
+// What hangs off the joint goes with it, but for a joint a reach holds, which
+// stays where it is held: a hose swings between the two things it joins.
 struct JointSpring
 {
     float swingsPerSecond = 2.5f;
@@ -337,6 +339,9 @@ private:
     void ReachHeldJoints();
     // The springs moved on and laid over `local` and `world`.
     void SwingJoints();
+    // Everything under a joint that has swung, gone with it, but for the ends
+    // the reaches hold, which stay where they are held.
+    void PlaceSwung(int node);
     // Every spring at rest, where it hangs from not known.
     void RestSprings();
 
