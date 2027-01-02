@@ -74,7 +74,8 @@ struct ClipPlay
 // rig's nodes, parents first) its mesh has, by name; and the joints a game
 // holds and writes over the clip (inverse-kinematics.md), in the order they
 // were set, each reach with the middle and root joints its chain turns as the
-// rig names them (both empty while the rig has no such chain).
+// rig names them (both empty while the rig has no such chain); and the joints
+// hung on springs.
 struct AnimatorReading
 {
     std::string clip;
@@ -89,6 +90,7 @@ struct AnimatorReading
     std::vector<std::string> joints;
     std::vector<HeldJointReach> reaches;
     std::vector<HeldJointWrite> writes;
+    std::vector<HeldJointSpring> springs;
 };
 
 // A ground a game hands over to the physics world (SceneService::
@@ -513,6 +515,15 @@ public:
     // of every one when none is named: the clip's pose again. False for a
     // dead handle or an object with no Animator.
     bool ClearJoints(SceneObjectHandle handle, const std::vector<std::string>& joints = std::vector<std::string>());
+    // A joint hung on a spring (JointSpring, Animation.h), so that what it
+    // carries comes after the rest of it: a belly as he runs, a moustache as he
+    // lands. Kept, refused and gone as a write is, but no part of the pose: it
+    // is ClearSprings that lets go of it, the joint named or every one, and
+    // never ClearJoints. What swings it is read off the poses drawn, so every
+    // machine works it out for itself and nothing of it is a game's to keep.
+    bool SpringJoint(SceneObjectHandle handle, const std::string& joint, const JointSpring& spring,
+                     std::string* outProblem = nullptr);
+    bool ClearSprings(SceneObjectHandle handle, const std::string& joint = std::string());
     // A rigged figure let go limp (Ragdoll.h): from the pose it is drawn in,
     // each limb of `spec` becomes a body of the physics world's, the whole of
     // it setting out as `thrown` says, and the figure is drawn as they lie,

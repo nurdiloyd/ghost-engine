@@ -340,6 +340,80 @@ namespace
                first.weight == second.weight && first.middleJoint == second.middleJoint &&
                first.rootJoint == second.rootJoint;
     }
+
+    // A spring's damping is kept within these: under the one it would swing for
+    // ever, and at 1 what it is solved by is another formula.
+    constexpr float kLeastSpringDamping = 0.02f;
+    constexpr float kMostSpringDamping = 0.99f;
+    // How far past its reach a spring is ever swung, which its easing draws as
+    // four fifths of it: a blow harder than that swings it no longer.
+    constexpr float kMostSpringSwing = 1.5f;
+    // Faster than anything a game moves goes, metres a second: an object stood
+    // elsewhere, which swings nothing.
+    constexpr float kLeapMetresPerSecond = 80.0f;
+    // Under these a spring hangs still, in metres and metres a second.
+    constexpr float kStillMetres = 1e-5f;
+    constexpr float kStillMetresPerSecond = 1e-4f;
+    // A joint drawn smaller than this, its three scales multiplied, has no
+    // space to swing in (one gathered to its point).
+    constexpr float kNoVolume = 1e-7f;
+
+    // A spring as it is kept, as a write is, and its node in the rig.
+    bool KeepSpring(const MeshRig* rig, const std::string& joint, const JointSpring& spring, JointSpring& outKept,
+                    int& outNode, std::string& outProblem)
+    {
+        outKept = spring;
+        outNode = -1;
+        if (!std::isfinite(spring.swingsPerSecond) || !(spring.swingsPerSecond > 0.0f))
+        {
+            outProblem = "its swings a second are not a number over 0";
+            return false;
+        }
+        if (!std::isfinite(spring.damping) || !std::isfinite(spring.share))
+        {
+            outProblem = "its damping or its share is not a number";
+            return false;
+        }
+        if (!IsFinite(spring.reach) || !IsFinite(spring.tip))
+        {
+            outProblem = "its reach or its tip is not a number";
+            return false;
+        }
+        outKept.damping = std::min(std::max(spring.damping, kLeastSpringDamping), kMostSpringDamping);
+        outKept.share = std::max(spring.share, 0.0f);
+        outKept.reach = glm::max(spring.reach, glm::vec3(0.0f));
+        if (rig != nullptr)
+        {
+            outNode = Animation::FindNode(*rig, joint);
+            if (outNode < 0)
+            {
+                outProblem = "its rig has no joint \"" + joint + "\"";
+                return false;
+            }
+        }
+        return true;
+    }
+
+    bool IsSameSpring(const JointSpring& first, const JointSpring& second)
+    {
+        return first.swingsPerSecond == second.swingsPerSecond && first.damping == second.damping &&
+               first.share == second.share && first.reach == second.reach && first.tip == second.tip;
+    }
+
+    // A length along each axis as a share of the most along it: none along an
+    // axis nothing goes along.
+    glm::vec3 SharesOf(const glm::vec3& lengths, const glm::vec3& most)
+    {
+        glm::vec3 shares(0.0f);
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            if (most[axis] > kNoLength)
+            {
+                shares[axis] = lengths[axis] / most[axis];
+            }
+        }
+        return shares;
+    }
 }
 
 glm::mat4 Animation::MatrixOf(const RigNodePose& pose)
@@ -741,6 +815,72 @@ void Animation::ReachTwoBone(const MeshRig& rig, const TwoBoneChain& chain, cons
     WorldMatricesBelow(rig, inOutLocal, chain.root, inOutWorld);
 }
 
+glm::vec3 Animation::MoveSpring(const JointSpring& spring, const glm::mat3& jointToWorld, const glm::vec3& anchor,
+                                float seconds, SpringMotion& inOutMotion)
+{
+    const float swing = glm::two_pi<float>() * spring.swingsPerSecond;
+    const glm::mat3 worldToJoint = glm::inverse(jointToWorld);
+    if (inOutMotion.hasAnchor && seconds > 1e-6f)
+    {
+        const glm::vec3 anchorVelocity = (anchor - inOutMotion.anchor) / seconds;
+        if (glm::length(anchorVelocity) > kLeapMetresPerSecond)
+        {
+            inOutMotion = SpringMotion();
+        }
+        else
+        {
+            // What it hangs from goes at a new speed: seen from there, the
+            // spring is thrown the other way by as much.
+            if (inOutMotion.hasAnchorVelocity)
+            {
+                inOutMotion.velocity -= spring.share * (anchorVelocity - inOutMotion.anchorVelocity);
+            }
+            inOutMotion.anchorVelocity = anchorVelocity;
+            inOutMotion.hasAnchorVelocity = true;
+
+            // No further than it may be swung: how far it is and how far its
+            // speed would take it, together.
+            const glm::vec3 far = SharesOf(worldToJoint * inOutMotion.offset, spring.reach);
+            const glm::vec3 fast = SharesOf(worldToJoint * inOutMotion.velocity, spring.reach * swing);
+            const float swung = std::sqrt(glm::dot(far, far) + glm::dot(fast, fast));
+            if (swung > kMostSpringSwing)
+            {
+                inOutMotion.offset *= kMostSpringSwing / swung;
+                inOutMotion.velocity *= kMostSpringSwing / swung;
+            }
+
+            // A damped spring after `seconds`, whole.
+            const float loss = spring.damping * swing;
+            const float turning = swing * std::sqrt(1.0f - spring.damping * spring.damping);
+            const float left = std::exp(-loss * seconds);
+            const float cosine = std::cos(turning * seconds);
+            const float sine = std::sin(turning * seconds) / turning;
+            const glm::vec3 offset = inOutMotion.offset;
+            const glm::vec3 velocity = inOutMotion.velocity;
+            inOutMotion.offset = left * (offset * cosine + (velocity + loss * offset) * sine);
+            inOutMotion.velocity = left * (velocity * cosine - (loss * velocity + swing * swing * offset) * sine);
+        }
+    }
+    inOutMotion.anchor = anchor;
+    inOutMotion.hasAnchor = true;
+
+    // Along the joint's own axes, eased into the reach.
+    glm::vec3 drawn = worldToJoint * inOutMotion.offset;
+    const glm::vec3 share = SharesOf(drawn, spring.reach);
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        drawn[axis] = (spring.reach[axis] > kNoLength) ? drawn[axis] : 0.0f;
+    }
+    return drawn / std::sqrt(1.0f + glm::dot(share, share));
+}
+
+bool Animation::IsSpringStill(const SpringMotion& motion)
+{
+    return motion.hasAnchorVelocity && glm::length(motion.offset) < kStillMetres &&
+           glm::length(motion.velocity) < kStillMetresPerSecond &&
+           glm::length(motion.anchorVelocity) < kStillMetresPerSecond;
+}
+
 AnimatorState::AnimatorState()
     : id(nextAnimatorId++)
 {
@@ -793,6 +933,75 @@ void AnimatorState::FindHeldJoints()
         }
         reachChains[index] = chain;
     }
+    for (size_t index = 0; index < springs.size(); ++index)
+    {
+        springNodes[index] = (rig != nullptr) ? Animation::FindNode(*rig, springs[index].joint) : -1;
+    }
+    RestSprings();
+}
+
+void AnimatorState::RestSprings()
+{
+    springsBefore.assign(springs.size(), Animation::SpringMotion());
+    springsPosed.assign(springs.size(), Animation::SpringMotion());
+    for (HeldJointSpring& held : springs)
+    {
+        held.offset = glm::vec3(0.0f);
+    }
+    areSpringsPosed = false;
+    springSeconds = 0.0f;
+}
+
+bool AnimatorState::Spring(const std::string& joint, const JointSpring& spring, std::string& outProblem)
+{
+    JointSpring kept;
+    int node = -1;
+    if (!KeepSpring(rig.get(), joint, spring, kept, node, outProblem))
+    {
+        return false;
+    }
+    for (size_t index = 0; index < springs.size(); ++index)
+    {
+        if (springs[index].joint != joint)
+        {
+            continue;
+        }
+        if (!IsSameSpring(springs[index].spring, kept))
+        {
+            springs[index].spring = kept;
+            springNodes[index] = node;
+            needsPose = true;
+        }
+        return true;
+    }
+    springs.push_back(HeldJointSpring{joint, kept});
+    springNodes.push_back(node);
+    springsBefore.push_back(Animation::SpringMotion());
+    springsPosed.push_back(Animation::SpringMotion());
+    needsPose = true;
+    return true;
+}
+
+bool AnimatorState::ClearSpring(const std::string& joint)
+{
+    bool cleared = false;
+    for (size_t index = springs.size(); index > 0; --index)
+    {
+        if (joint.empty() || springs[index - 1].joint == joint)
+        {
+            const std::ptrdiff_t place = static_cast<std::ptrdiff_t>(index - 1);
+            springs.erase(springs.begin() + place);
+            springNodes.erase(springNodes.begin() + place);
+            springsBefore.erase(springsBefore.begin() + place);
+            springsPosed.erase(springsPosed.begin() + place);
+            cleared = true;
+        }
+    }
+    if (cleared)
+    {
+        needsPose = true;
+    }
+    return cleared;
 }
 
 bool AnimatorState::Write(const std::string& joint, const JointWrite& write, std::string& outProblem)
@@ -987,7 +1196,7 @@ void AnimatorState::UsePlacement(const glm::mat4& objectModel)
         return;
     }
     placement = objectModel;
-    if (!reaches.empty())
+    if (!reaches.empty() || !springs.empty())
     {
         needsPose = true;
     }
@@ -1019,6 +1228,47 @@ void AnimatorState::ReachHeldJoints()
         inMesh.rotation = glm::normalize(turnFromWorld * inMesh.rotation);
         Animation::ReachTwoBone(*rig, reachChains[index], inMesh, local, world);
     }
+}
+
+void AnimatorState::SwingJoints()
+{
+    for (size_t index = 0; index < springs.size(); ++index)
+    {
+        springsPosed[index] = springsBefore[index];
+        springs[index].offset = glm::vec3(0.0f);
+        const int node = springNodes[index];
+        if (node < 0)
+        {
+            continue;
+        }
+        const size_t place = static_cast<size_t>(node);
+        const glm::mat4 jointToWorld = placement * world[place];
+        if (!(std::abs(glm::determinant(glm::mat3(jointToWorld))) > kNoVolume))
+        {
+            springsPosed[index] = Animation::SpringMotion();
+            continue;
+        }
+        const JointSpring& spring = springs[index].spring;
+        const glm::vec3 anchor(jointToWorld * glm::vec4(spring.tip, 1.0f));
+        const glm::vec3 offset =
+            Animation::MoveSpring(spring, glm::mat3(jointToWorld), anchor, springSeconds, springsPosed[index]);
+        springs[index].offset = offset;
+        if (glm::length(offset) <= kNoLength)
+        {
+            continue;
+        }
+        RigNodePose& pose = local[place];
+        if (glm::length(spring.tip) > kNoLength)
+        {
+            pose.rotation = glm::normalize(pose.rotation * ShortestArc(spring.tip, spring.tip + offset));
+        }
+        else
+        {
+            pose.translation += pose.rotation * (pose.scale * offset);
+        }
+        Animation::WorldMatricesBelow(*rig, local, node, world);
+    }
+    areSpringsPosed = true;
 }
 
 bool AnimatorState::Play(const std::string& clip, float fade)
@@ -1129,6 +1379,24 @@ void AnimatorState::Advance(float elapsed, float speed, bool loop)
     {
         return;
     }
+    if (!springs.empty())
+    {
+        // On from where the last pose left them. Not posed since, nothing moved
+        // and they hang still, so the time gone by is not to be made up for.
+        const bool areStill = std::all_of(springsPosed.begin(), springsPosed.end(), Animation::IsSpringStill);
+        if (areSpringsPosed)
+        {
+            springsBefore = springsPosed;
+            areSpringsPosed = false;
+            springSeconds = 0.0f;
+        }
+        else if (areStill)
+        {
+            springSeconds = 0.0f;
+        }
+        springSeconds += std::abs(elapsed);
+        needsPose = needsPose || !areStill;
+    }
     if (clipIndex >= 0)
     {
         seconds = Moved(seconds, elapsed * speed, rig->clips[static_cast<size_t>(clipIndex)].seconds, loop, isFinished);
@@ -1224,7 +1492,7 @@ bool AnimatorState::Pose()
         return true;
     }
     // The clip and its fade, the game's writes over it, then its reaches
-    // (inverse-kinematics.md D5).
+    // (inverse-kinematics.md D5), and last what hangs on a spring.
     LocalPose(local);
     for (size_t index = 0; index < writes.size(); ++index)
     {
@@ -1240,6 +1508,11 @@ bool AnimatorState::Pose()
     if (!isHeld)
     {
         ReachHeldJoints();
+        SwingJoints();
+    }
+    else
+    {
+        RestSprings();
     }
     Animation::Palette(*rig, world, palette);
     TintJoints();
