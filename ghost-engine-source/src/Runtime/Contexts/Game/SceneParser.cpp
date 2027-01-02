@@ -775,6 +775,7 @@ namespace
     const std::string kWheelType = "Wheel";
     const std::string kCameraType = "Camera";
     const std::string kLightType = "Light";
+    const std::string kDecalType = "Decal";
     const std::string kSpriteRendererType = "SpriteRenderer";
     const std::string kTextRendererType = "TextRenderer";
     const std::string kParticleSystemType = "ParticleSystem";
@@ -979,6 +980,20 @@ namespace
         ReadOptionalFloat(obj, "spotAngle", edit.spotAngle);
         ReadOptionalFloat(obj, "innerSpotAngle", edit.innerSpotAngle);
         ReadOptionalBool(obj, "castsShadows", edit.castsShadows);
+    }
+
+    void ReadDecal(const json& obj, DecalSpec& decal)
+    {
+        ReadString(obj, "image", decal.image);
+        ReadString(obj, "color", decal.colorHex);
+        ReadFloat(obj, "opacity", decal.opacity);
+        ReadFloat(obj, "roughness", decal.roughness);
+        ReadFloat(obj, "wear", decal.wear);
+        ReadFloat(obj, "reach", decal.reach);
+        ReadString(obj, "surface", decal.surface);
+        std::optional<int> order;
+        ReadOptionalInt(obj, "order", order);
+        decal.order = order.value_or(decal.order);
     }
 
     void ReadSpriteRendererEdit(const json& obj, SpriteRendererEditSpec& edit)
@@ -1587,6 +1602,11 @@ namespace
                     outEdit.light->kind = std::string("point");
                 }
             }
+            else if (type == kDecalType)
+            {
+                outEdit.decal = DecalSpec();
+                ReadDecal(entry, outEdit.decal.value());
+            }
             else if (type == kSpriteRendererType)
             {
                 outEdit.spriteRenderer = SpriteRendererEditSpec();
@@ -1658,7 +1678,7 @@ namespace
                 Report(outProblems, "\"" + entityName + "\" has a component of type \"" + type +
                                         "\", which is not one the engine knows (Transform, MeshRenderer, "
                                         "SpriteRenderer, TextRenderer, ParticleSystem, Animator, GroundLayer, Collider, Rigidbody, Joint, CharacterController, Vehicle, Wheel, "
-                                        "Camera, Light, Behaviour); it was skipped.");
+                                        "Camera, Light, Decal, Behaviour); it was skipped.");
             }
         }
     }
@@ -1698,6 +1718,7 @@ namespace
 
         entity.joint = edit.joint;
         entity.groundLayer = edit.groundLayer;
+        entity.decal = edit.decal;
         entity.characterController = edit.characterController;
         entity.vehicle = edit.vehicle;
         entity.wheel = edit.wheel;
@@ -2727,6 +2748,43 @@ std::string SceneParser::SerializeSpec(const SceneSpec& spec)
                 lightJson["castsShadows"] = true;
             }
             components.push_back(std::move(lightJson));
+        }
+
+        // Its picture and its colour always, every other field only where it
+        // is not the default.
+        if (entity.decal.has_value())
+        {
+            const DecalSpec& decal = entity.decal.value();
+            const DecalSpec defaults;
+            ordered_json decalJson;
+            decalJson["type"] = kDecalType;
+            decalJson["image"] = decal.image;
+            decalJson["color"] = decal.colorHex;
+            if (decal.opacity != defaults.opacity)
+            {
+                decalJson["opacity"] = decal.opacity;
+            }
+            if (decal.roughness != defaults.roughness)
+            {
+                decalJson["roughness"] = decal.roughness;
+            }
+            if (decal.wear != defaults.wear)
+            {
+                decalJson["wear"] = decal.wear;
+            }
+            if (decal.reach != defaults.reach)
+            {
+                decalJson["reach"] = decal.reach;
+            }
+            if (!decal.surface.empty())
+            {
+                decalJson["surface"] = decal.surface;
+            }
+            if (decal.order != defaults.order)
+            {
+                decalJson["order"] = decal.order;
+            }
+            components.push_back(std::move(decalJson));
         }
 
         // No entry when there is no behaviour, so the round-trip through
