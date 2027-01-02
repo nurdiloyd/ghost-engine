@@ -3308,6 +3308,9 @@ bool SceneGame::ReadEnvironment(std::vector<ComponentField>& outFields) const
     outFields.push_back(NumberField("cloudPaintSoftness", environment.cloudPaintSoftness));
     outFields.push_back(NumberField("cloudStrokeStretch", environment.cloudStrokeStretch));
     outFields.push_back(NumberField("cloudPaintCrisp", environment.cloudPaintCrisp));
+    outFields.push_back(NumberField("cloudHeaps", environment.cloudHeaps));
+    outFields.push_back(NumberField("cloudHeapCover", environment.cloudHeapCover));
+    outFields.push_back(NumberField("cloudHeapSize", environment.cloudHeapSize));
     // The world bent into a dome (WorldBend.h).
     outFields.push_back(ToggleField("worldBend", environment.hasWorldBend));
     outFields.push_back(NumberField("worldBendDegrees", environment.worldBendDegrees));
@@ -3741,6 +3744,9 @@ bool SceneGame::WriteEnvironment(const std::vector<ComponentField>& fields)
               NamingNumber{"cloudStrokeStretch", 1.0f, 8.0f, &environment.cloudStrokeStretch,
                            &environment.hasClouds},
               NamingNumber{"cloudPaintCrisp", 0.0f, 1.0f, &environment.cloudPaintCrisp, &environment.hasClouds},
+              NamingNumber{"cloudHeaps", 0.0f, 1.0f, &environment.cloudHeaps, &environment.hasClouds},
+              NamingNumber{"cloudHeapCover", 0.0f, 1.0f, &environment.cloudHeapCover, &environment.hasClouds},
+              NamingNumber{"cloudHeapSize", 1000.0f, 1.0e6f, &environment.cloudHeapSize, &environment.hasClouds},
               NamingNumber{"distanceTintAmount", 0.0f, 1.0f, &environment.distanceTintAmount,
                            &environment.hasDistanceTint},
               NamingNumber{"distanceTintStart", 0.0f, 100000.0f, &environment.distanceTintStart,

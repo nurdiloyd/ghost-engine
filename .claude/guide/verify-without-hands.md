@@ -141,6 +141,9 @@ the data folder's `work/logs/engine_execution.log` (or ask `read_log`), and alwa
   time, `heightfieldCubic` and `heightfieldPixelNormals`, E22, and its
   light off a cubic spline through its samples in twos,
   `heightfieldSmoothNormals`, E80 (off, half a sample either way, E40's),
+  and a ground layer's floor's relief and polish held to what a pixel can
+  draw of a joint, `floorHeldToPixel` (off, cut at a pixel's one reading,
+  which flickers as the view moves),
   and every opaque mesh as its triangles' edges, `wireframe`, E79, and
   its coarser levels reading the detail spread over their quads,
   `heightfieldSpread`, E49, and its fine window, `heightfieldFine`, E58:
