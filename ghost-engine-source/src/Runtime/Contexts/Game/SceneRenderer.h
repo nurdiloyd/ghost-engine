@@ -1581,9 +1581,31 @@ private:
         glm::vec3 starLight = glm::vec3(0.0f);
         float starCells = 64.0f;
         float starShare = 0.0f;
+        float starSize = 1.0f;
+        // A Milky Way, none (amount 0) unless the scene names one: its two
+        // colours lit as the paint's are, the pole of its circle, the way
+        // it rises highest, and its width's angle.
+        float milkyWayAmount = 0.0f;
+        glm::vec3 milkyWayColor = glm::vec3(0.0f);
+        glm::vec3 milkyWayHeart = glm::vec3(0.0f);
+        glm::vec3 milkyWayPole = glm::vec3(0.0f, 0.0f, 1.0f);
+        glm::vec3 milkyWayTop = glm::vec3(0.0f, 1.0f, 0.0f);
+        float milkyWayWidth = 0.2f;
+        // A moon, none (amount 0) unless the scene names one: where it
+        // stands, its half-width's angle, its face's and its seas' light, and
+        // its own light round it.
+        float moonAmount = 0.0f;
+        glm::vec3 moonDirection = glm::vec3(0.0f, 1.0f, 0.0f);
+        float moonRadius = 0.05f;
+        glm::vec3 moonColor = glm::vec3(0.0f);
+        glm::vec3 moonShade = glm::vec3(0.0f);
+        glm::vec3 moonGlow = glm::vec3(0.0f);
+        float moonGlowRadians = 0.15f;
     };
     void ResolveSkyPaint(const EnvironmentSpec& environment, const glm::vec3& sunDirection,
                          const glm::vec3& sunLight, const glm::vec3& fillLight);
+    // Its Milky Way and its moon, by the light a level surface is given.
+    void ResolveNightSky(const EnvironmentSpec& environment, const glm::vec3& level);
     SkyPaint frameSkyPaint;
     // One air (Sands E89): what the frame makes of the scene's, after its
     // haze and its paint, whose sky its light is; the haze and the tint off
@@ -1614,6 +1636,20 @@ private:
     GLint locSkyGrain = -1;
     GLint locSkyGrainAngle = -1;
     GLint locSkyStarShare = -1;
+    GLint locSkyStarSize = -1;
+    GLint locSkyMilkyWayAmount = -1;
+    GLint locSkyMilkyWayColor = -1;
+    GLint locSkyMilkyWayHeart = -1;
+    GLint locSkyMilkyWayPole = -1;
+    GLint locSkyMilkyWayTop = -1;
+    GLint locSkyMilkyWayWidth = -1;
+    GLint locSkyMoonAmount = -1;
+    GLint locSkyMoonDirection = -1;
+    GLint locSkyMoonRadius = -1;
+    GLint locSkyMoonColor = -1;
+    GLint locSkyMoonShade = -1;
+    GLint locSkyMoonGlow = -1;
+    GLint locSkyMoonGlowRadians = -1;
     GLint locSkyPixelAngle = -1;
 
     // Soft particles (sands-engine.md E37), in SceneRendererPuffs.cpp: the
@@ -1902,6 +1938,9 @@ private:
         glm::vec3 sunDirection = glm::vec3(0.0f, 1.0f, 0.0f);
         // What the picture takes of the light, the sky cube's too.
         float exposure = 1.0f;
+        // What a white, level surface gives back of the sun and the fill: its
+        // foam's light, which is lit as the sand beside it is.
+        glm::vec3 levelLight = glm::vec3(1.0f);
         float level = 0.0f;
         glm::vec3 deepColor = glm::vec3(0.0f);
         glm::vec3 shallowColor = glm::vec3(0.0f);
@@ -1911,6 +1950,10 @@ private:
         float phase = 0.0f;
         float glitter = 2.5f;
         float reflection = 0.8f;
+        float bedShare = 0.55f;
+        float surfMetres = 0.0f;
+        float surfSeconds = 9.0f;
+        float glints = 0.0f;
         // The air's haze (EnvironmentSpec's haze...), none at an amount of 0.
         float hazeAmount = 0.0f;
         float hazeStart = 0.0f;
@@ -2102,6 +2145,8 @@ private:
     GLuint mirageProgram = 0;
     bool hasMirageProgramFailed = false;
     GLuint seaProgram = 0;
+    // The shore its surf is laid along (SeaSurfGlsl.h).
+    HeightfieldGlsl::Locations seaHeightfieldLocations;
     bool hasSeaProgramFailed = false;
     // The sky's light the sea takes, a pixel for each place it is read at.
     GLuint seaSkyProgram = 0;

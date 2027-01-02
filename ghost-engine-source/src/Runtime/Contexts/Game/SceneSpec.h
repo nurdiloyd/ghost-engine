@@ -1356,6 +1356,14 @@ struct EnvironmentSpec
     // `seaReflection` how much of what Fresnel says is reflected. Under a
     // physical sky it counts as ground where it lies under the camera, in
     // either view: what stands is lit from below by it and mirrors it.
+    // `seaBedShare` is how much of its own colour what lies under the
+    // shallows keeps, the rest being `seaShallowColor`. Along the shore of a
+    // heightfield whose ground goes on past its sides down into the sea
+    // (HeightfieldBeyond), waves wash up to about `seaSurfMetres` up the sand
+    // and draw back, one every `seaSurfSeconds`: foam in uneven tongues, whole
+    // at its lip and opening behind it, in place of the foam above; 0 for
+    // none. `seaGlints` is how bright the few soft glints are that wander the
+    // water while the sun is up, times the sky's light, 0 for none.
     bool hasSea = false;
     float seaLevel = 0.0f;
     glm::vec3 seaDeepColor = glm::vec3(0.03f, 0.14f, 0.24f);
@@ -1366,6 +1374,10 @@ struct EnvironmentSpec
     float seaPhase = 0.0f;
     float seaGlitter = 2.5f;
     float seaReflection = 0.8f;
+    float seaBedShare = 0.55f;
+    float seaSurfMetres = 0.0f;
+    float seaSurfSeconds = 9.0f;
+    float seaGlints = 0.0f;
 
     // Whether the scene asks to be path traced: by rays, a bounce and an
     // escaped bounce bringing back the fill light above as the sky's, rather
@@ -1441,9 +1453,55 @@ struct EnvironmentSpec
     // view's size, most of them faint and a few bright, a little blue or
     // yellow, faded out over the lowest 15 degrees; drawn over the paint (or
     // the atmosphere's sky), under the sun's disk, the clouds and the haze.
+    // `size` (0.5 to 4) times a bright one's width, a faint one's left.
     bool hasSkyStars = false;
     float skyStarsAmount = 1.0f;
     float skyStarsDensity = 1.0f;
+    float skyStarsSize = 1.0f;
+    // A Milky Way, raster: "milkyWay": {"amount", "color", "heart",
+    // "degrees", "height", "toward"} inside the physical sky, none unless
+    // named. A band of light right across the sky, fixed to its directions as
+    // the stars are: a great circle that rises highest, `height` degrees up
+    // (0 to 90), over the compass direction `toward` (0 north, 90 east, by
+    // the sunTime's north), its light falling to a third `degrees` (2 to 45)
+    // to either side; `color` its body and `heart` its brightest middle, each
+    // as bright as a level surface of it is lit and never tinted by that
+    // light, laid over `amount` (0 to 1) of the sky where it is thickest. Large soft shapes, as a painted sky's are, and no
+    // photograph's grain; the stars' finest gather in it (none where the
+    // scene names no stars). Hidden by a sky as bright as hides the stars,
+    // faded out by the horizon and round the moon.
+    bool hasSkyMilkyWay = false;
+    float skyMilkyWayAmount = 1.0f;
+    std::string skyMilkyWayColorHex = "#5A619C";
+    std::string skyMilkyWayHeartHex = "#A08CB8";
+    float skyMilkyWayDegrees = 13.0f;
+    float skyMilkyWayHeight = 50.0f;
+    float skyMilkyWayToward = 180.0f;
+    // A moon, raster: "moon": {"amount", "hour", "dayOfYear", "degrees",
+    // "color", "shade", "brightness", "glow", "glowDegrees"} inside the
+    // physical sky, none unless named. A disk of its own in the sky, whatever
+    // lights the scene, so a game whose one sun becomes the moon by night has
+    // it rise behind the hills while the sun still has the sky. It stands
+    // where the sun would at `hour` of `dayOfYear` by the scene's sunTime (its
+    // latitude and north): a full moon is half a day and half a year from
+    // the sun. `degrees` (0.1 to 40) across; `color` its face, `shade` its
+    // few soft seas, each as bright as a level surface of it is lit and never
+    // tinted by that light, `brightness` (0 to 32) times over; round it the
+    // sky lit by it, mostly the paint's own hue, `glow` (0 to 1) of its face's
+    // at its middle, a third of that `glowDegrees` (0.5 to 90) away; `amount`
+    // (0 to 1) of it there. It covers the stars and the sun's disk, its foot
+    // pales into the sky by the horizon, and the clouds, the haze and the
+    // ground are before it. It lights nothing.
+    bool hasSkyMoon = false;
+    float skyMoonAmount = 1.0f;
+    float skyMoonHour = 0.0f;
+    float skyMoonDayOfYear = 355.0f;
+    float skyMoonDegrees = 6.0f;
+    std::string skyMoonColorHex = "#F0E4D4";
+    std::string skyMoonShadeHex = "#D2C4C4";
+    float skyMoonBrightness = 1.0f;
+    float skyMoonGlow = 0.1f;
+    float skyMoonGlowDegrees = 9.0f;
     // A grain in the sky (Sands E66e), raster: the physical sky's "grain",
     // its spread in the screen's range (0 to 0.2), and "grainPixels" (1 to
     // 8), a grain's size in the pixels of a picture 1080 high. Fixed to the

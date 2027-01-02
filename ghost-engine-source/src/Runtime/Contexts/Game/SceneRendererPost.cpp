@@ -2,6 +2,7 @@
 #include "Contexts/Game/DepthRange.h"
 #include "Contexts/Game/SceneService.h"
 #include "Contexts/Game/SceneSpec.h"
+#include "Contexts/Game/SeaSurfGlsl.h"
 #include "Contexts/Game/ToneCurveGlsl.h"
 #include "Contexts/Services/LogService.h"
 #include "Infrastructure/GLProgram.h"
@@ -1455,8 +1456,9 @@ void main()
     // through to it, toward the deep's colour; the sky and what stands round
     // reflected (read off the frame where the reflected ray is in the
     // picture, its top row past it), by Schlick's Fresnel; the sun's glitter;
-    // foam where the seabed is within the foam's depth; the haze over it all
-    // as far as the water is, toward the frame's colour at the horizon.
+    // foam where the seabed is within the foam's depth, or the surf that washes
+    // up the shore and the sand over the level it reaches (SeaSurfGlsl.h); the
+    // haze over it all as far as the water is, toward the frame's colour at the horizon.
     // The water's colours are shares of the light of the sky over the
     // horizon, read off the frame, so they darken with it. Its depth is
     // written, so what is seen through after it is hidden behind it.
@@ -1471,15 +1473,17 @@ uniform vec2 u_lens;
 uniform mat4 u_viewToWorld;
 uniform mat4 u_worldToClip;
 uniform vec3 u_sunDirection;
-uniform float u_level;
 uniform vec3 u_deep;
 uniform vec3 u_shallow;
 uniform float u_clearMetres;
 uniform float u_foamMetres;
 uniform float u_waveMetres;
-uniform float u_phase;
+uniform float u_bedShare;
 uniform float u_glitter;
 uniform float u_reflection;
+uniform float u_glints;
+uniform float u_exposure;
+uniform vec3 u_levelLight;
 uniform float u_hazeAmount;
 uniform float u_hazeStart;
 uniform float u_hazeDistance;
@@ -1488,25 +1492,13 @@ flat in vec3 v_skyHorizon;
 flat in vec3 v_brightest;
 out vec4 FragColor;
 
-float SeaHash(vec2 cell)
-{
-    return fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-float SeaNoise(vec2 point)
-{
-    vec2 cell = floor(point);
-    vec2 within = point - cell;
-    vec2 blend = within * within * (3.0 - 2.0 * within);
-    return mix(mix(SeaHash(cell), SeaHash(cell + vec2(1.0, 0.0)), blend.x),
-               mix(SeaHash(cell + vec2(0.0, 1.0)), SeaHash(cell + vec2(1.0, 1.0)), blend.x), blend.y);
-}
-
 // The waves' slope at a point of the surface along x and z: four trains of
 // waves from the sea's wind, crossing, their lengths about `u_waveMetres`,
 // each moving at its own speed; `fade` (0 to 1) calms them where they are
-// too small to see.
-vec2 SeaSlope(vec2 place, float fade)
+// too small to see, and each alone where its own are (`pixelMetres` a pixel
+// across). No train runs on in straight, even lines: each is bent and comes
+// and goes over the water by a slow noise of its own, so they cross in no grid.
+vec2 SeaSlope(vec2 place, float fade, float pixelMetres)
 {
     vec2 slope = vec2(0.0);
     const vec2 ways[4] = vec2[](vec2(0.94, 0.34), vec2(0.62, -0.78), vec2(-0.27, 0.96), vec2(0.99, -0.12));
@@ -1517,7 +1509,11 @@ vec2 SeaSlope(vec2 place, float fade)
         float number = 6.2831853 / waveLength;
         float speed = sqrt(9.81 / number);
         float steepness = 0.12 * (1.0 - 0.6 * fade * float(train) / 3.0);
-        float along = dot(place, ways[train]) * number - speed * number * u_phase + 1.7 * float(train);
+        vec2 slow = place / (4.5 * waveLength) + vec2(13.7, 5.3) * float(train) + u_phase * vec2(0.021, -0.013);
+        float swell = SeaNoise(slow);
+        steepness *= 1.7 * smoothstep(0.38, 0.8, swell) * (1.0 - smoothstep(0.1, 0.35, pixelMetres / waveLength));
+        float along = dot(place, ways[train]) * number - speed * number * u_phase + 1.7 * float(train) +
+                      7.0 * SeaNoise(0.7 * slow + 31.0);
         slope += ways[train] * steepness * cos(along);
     }
     // And a fine roughness that breaks the trains' lines.
@@ -1589,13 +1585,121 @@ vec3 ReflectedToward(vec3 eye, vec3 way, float rough, vec3 brightest)
     return SpreadAt(PlaceToward(eye, way), vec2(0.006 + 0.06 * rough, 0.004 + 0.09 * rough), brightest);
 }
 
-void main()
+// The light the sky gives over the horizon, the water's colours its shares:
+// the whole horizon's for the most, so a cloud by it does not stripe the sea,
+// and a little of what is over the pixel's own.
+vec3 HorizonSky(vec3 eye, vec3 ray)
+{
+    vec2 horizonPlace = PlaceToward(eye, normalize(vec3(ray.x, 0.02, ray.z)));
+    return mix(v_skyHorizon, SpreadAt(horizonPlace, vec2(0.15, 0.004), v_brightest), 0.3);
+}
+
+// Light through as much air as lies before a point: the haze, or, where the
+// scene names it, the one air (E89) in its place, toward the very light the
+// sand before it pales to (AirLight, the painted sky's at its horizon).
+// `horizonSky` is no such light where the world is bent: it is read over the
+// horizon as it truly lies, some degrees over the skyline that is seen, where
+// the sky is blue already, and a sea gone over to it stood along the skyline as
+// a hard blue band between a pale shore and a pale sky.
+// Near the horizon the sea goes over to the sky's colour there, so the two
+// meet in a line of haze and not an edge (`graze`).
+vec3 SeaThroughAir(vec3 light, vec3 eye, vec3 point, vec3 horizonSky, float graze)
+{
+    vec3 way = point - eye;
+    // The mist's light and the air's are the scene's, the picture's so much
+    // of them.
+    float exposure = max(u_exposure, 1.0e-6);
+    // The low mist lies over the water as over the beach beside it.
+    if (u_hasMist == 1)
+    {
+        light = exposure * ThroughMist(light / exposure, MistTaken(eye, point));
+    }
+    if (u_hasAir == 1)
+    {
+        return exposure * ThroughAir(light / exposure, normalize(way), max(AirTaken(eye, point), 0.5 * graze));
+    }
+    float hazed = u_hazeAmount * (1.0 - exp(-max(length(way) - u_hazeStart, 0.0) / u_hazeDistance));
+    return mix(light, horizonSky, max(hazed, 0.5 * graze));
+}
+
+// The foam's light: white, its thin edges the cooler, lit as the level sand
+// beside it is, so by night it is the paler of the two as by day, and never
+// dimmer than the sky over the horizon, which a low sun leaves the brighter.
+vec3 FoamLight(float white, vec3 horizonSky)
+{
+    vec3 light = max(u_levelLight, vec3(dot(horizonSky, vec3(0.2126, 0.7152, 0.0722))));
+    return vec3(0.92, 0.93, 0.92) * mix(vec3(0.84, 0.93, 0.96), vec3(1.0), white) * white * light;
+}
+
+// How light the water's own colours are: as the sky over the horizon, and by
+// night, when that is all but black, as what is lit beside it.
+float WaterLight(vec3 horizonSky)
+{
+    const vec3 luminance = vec3(0.2126, 0.7152, 0.0722);
+    return max(dot(horizonSky, luminance), 0.5 * dot(u_levelLight, luminance));
+}
+
+// How much of the shore a pixel spans out from its edge (x) and along it (y),
+// in metres, `metres` off along `ray`.
+vec2 ShoreSpan(vec3 ray, float metres, vec2 outward)
+{
+    float wide = metres / (u_lens.y * 0.5 * u_targetSize.y);
+    float deep = wide / max(-ray.y, 0.02);
+    vec2 way = ray.xz / max(length(ray.xz), 1.0e-6);
+    return vec2(max(wide, deep * abs(dot(way, outward))),
+                max(wide, deep * abs(dot(way, vec2(-outward.y, outward.x)))));
+}
+
+// Wet sand, of the sand as it was drawn.
+const vec3 kWetSand = vec3(0.8, 0.74, 0.72);
+
+// The sand over the water's level that the surf washes up: drawn on it where
+// it lies, at its own depth. Discards where none does, and what stands there.
+void WashSand(ivec2 pixel, vec3 eye, vec3 seenWay, float seenAlong)
+{
+    vec3 point = eye + seenWay * seenAlong;
+    point.y += BendDrop(point.xz);
+    float offShore;
+    vec2 edge;
+    float ground;
+    if (point.y > u_level + 1.6 * u_surfMetres * u_heightfieldBeyond.z ||
+        !SurfShoreAt(point.xz, offShore, edge, ground) || offShore < -1.6 * u_surfMetres ||
+        abs(point.y - ground) > 0.08 + 0.01 * seenAlong)
+    {
+        discard;
+    }
+    vec3 way = point - eye;
+    float metres = length(way);
+    way /= metres;
+    vec2 outward = normalize(edge - HeightfieldSideOf(edge));
+    vec2 span = ShoreSpan(way, metres, outward);
+    vec4 surf = SurfAt(offShore, edge, point.xz, span.x, span.y);
+    if (max(max(surf.x, surf.z), surf.w) < 0.003)
+    {
+        discard;
+    }
+    vec3 horizonSky = HorizonSky(eye, way);
+    float skyLight = WaterLight(horizonSky);
+    vec3 sand = texelFetch(u_color, pixel, 0).rgb;
+    vec3 wet = sand * kWetSand;
+    vec3 under = mix(wet, u_shallow * skyLight, 0.12);
+    sand *= 1.0 - 0.2 * surf.w;
+    sand = mix(sand, mix(wet, under, smoothstep(0.45, 1.0, surf.z)), surf.z);
+    sand = mix(sand, SeaThroughAir(FoamLight(surf.y, horizonSky), eye, point, horizonSky, 0.0), surf.x);
+    FragColor = vec4(sand, 1.0);
+    gl_FragDepth = texelFetch(u_depth, pixel, 0).r;
+}
+
+)GLSL"
+        // A literal of its own: MSVC takes at most 16 KB in one.
+        R"GLSL(void main()
 {
     ivec2 pixel = ivec2(gl_FragCoord.xy);
     vec2 ndc = (vec2(pixel) + 0.5) / u_targetSize * 2.0 - 1.0;
     vec3 viewRay = normalize(vec3(ndc / u_lens, -1.0));
     vec3 eye = u_viewToWorld[3].xyz;
     vec3 ray = normalize(mat3(u_viewToWorld) * viewRay);
+    vec3 seenWay = ray;
     // How far out the ray meets the sea: the level, or, with the world bent,
     // where the level is as much lower as the ray is there. In the picture it
     // is met at `seenAlong`, and the light came along `ray` to it.
@@ -1624,27 +1728,40 @@ void main()
     bool hasGround = GroundAlong(pixel, viewRay, groundAlong);
     if (hasGround && groundAlong <= seenAlong)
     {
-        discard;
+        if (u_surfMetres <= 0.0)
+        {
+            discard;
+        }
+        WashSand(pixel, eye, seenWay, groundAlong);
+        return;
     }
     vec3 surface = eye + ray * t;
     // The waves calm out where a wave is under a couple of pixels.
     float pixelMetres = t / (u_lens.y * 0.5 * u_targetSize.y) / max(-ray.y, 0.02);
     float fade = smoothstep(0.08, 0.5, pixelMetres / u_waveMetres);
-    vec2 slope = SeaSlope(surface.xz, fade);
+    vec2 slope = SeaSlope(surface.xz, fade, pixelMetres);
     vec3 normal = normalize(vec3(-slope.x, 1.0, -slope.y));
-    // The light the sky gives over the horizon, the water's colours its
-    // shares: the whole horizon's for the most, so a cloud by it does not
-    // stripe the sea, and a little of what is over the pixel's own.
-    vec2 horizonPlace = PlaceToward(eye, normalize(vec3(ray.x, 0.02, ray.z)));
-    vec3 horizonSky = mix(v_skyHorizon, SpreadAt(horizonPlace, vec2(0.15, 0.004), v_brightest), 0.3);
-    float skyLight = dot(horizonSky, vec3(0.2126, 0.7152, 0.0722));
+    vec3 horizonSky = HorizonSky(eye, ray);
+    float skyLight = WaterLight(horizonSky);
     // Seen through: the seabed the frame drew, through as much water as the
     // ray goes, toward the deep, tinted by the shallow's colour first.
     vec3 seabed = texelFetch(u_color, pixel, 0).rgb;
     float through = hasGround ? groundAlong - seenAlong : 1.0e9;
     float kept = exp(-through * 1.1 / u_clearMetres);
     vec3 deep = u_deep * skyLight;
-    vec3 shallow = mix(seabed, u_shallow * skyLight, 0.45);
+    float tint = 1.0 - u_bedShare;
+    // By a shore with surf the water is clear at its edge, over wet sand, and
+    // takes its own colour within half a metre of depth.
+    float offShore = 1.0e9;
+    vec2 edge = surface.xz;
+    float ground;
+    bool hasShore = SurfShoreAt(surface.xz, offShore, edge, ground);
+    if (hasShore)
+    {
+        tint = mix(0.12, tint, smoothstep(0.0, 0.45, u_level - ground));
+        seabed *= kWetSand;
+    }
+    vec3 shallow = mix(seabed, u_shallow * skyLight, tint);
     vec3 body = mix(deep, shallow, kept);
     // Reflected, by Schlick's Fresnel.
     vec3 reflected = reflect(ray, normal);
@@ -1670,9 +1787,27 @@ void main()
     float path = exp(-offSun * offSun / (2.0 * 0.065 * 0.065)) * mix(0.35, 1.0, sparkle);
     float shine = mix(glint, 0.5 * path, fade);
     water += sunUp * shine * u_glitter * skyLight * vec3(1.0, 0.95, 0.85);
-    // Foam where the seabed lies within the foam's depth under the surface:
-    // a line along the beach, broken and moving.
-    if (hasGround && u_foamMetres > 0.0)
+    // Glints that wander it, while the sun is up.
+    if (u_glints > 0.0 && sunUp > 0.0)
+    {
+        vec2 outward = ray.xz / max(length(ray.xz), 1.0e-6);
+        float wide = t / (u_lens.y * 0.5 * u_targetSize.y);
+        float glints = SurfGlints(surface.xz, outward, vec2(-outward.y, outward.x), t, wide, max(-ray.y, 0.02));
+        water += sunUp * u_glints * glints * skyLight * vec3(1.0, 0.97, 0.9);
+    }
+    // The surf along the shore; or, with none, foam where the seabed lies
+    // within the foam's depth under the surface: a line along the beach,
+    // broken and moving.
+    if (hasShore)
+    {
+        if (offShore < 12.0 * u_surfMetres)
+        {
+            vec2 span = ShoreSpan(ray, t, normalize(edge - HeightfieldSideOf(edge)));
+            vec4 surf = SurfAt(offShore, edge, surface.xz, span.x, span.y);
+            water = mix(water, FoamLight(surf.y, horizonSky), surf.x);
+        }
+    }
+    else if (hasGround && u_foamMetres > 0.0)
     {
         float under = through * -ray.y;
         float edge = 1.0 - smoothstep(0.0, u_foamMetres, under);
@@ -1681,28 +1816,8 @@ void main()
         float foam = edge * mix(0.55, 1.0, broken) * (0.75 + 0.25 * sin(u_phase * 0.9 - under * 6.0));
         water = mix(water, vec3(0.95, 0.96, 0.94) * skyLight * 1.4, clamp(foam, 0.0, 1.0));
     }
-    // The haze, as far as the water is.
-    float hazed = u_hazeAmount * (1.0 - exp(-max(t - u_hazeStart, 0.0) / u_hazeDistance));
-    // Near the horizon the sea goes over to the sky's colour there, so the
-    // two meet in a line of haze and not an edge.
     float graze = 1.0 - smoothstep(0.0, 0.012, -ray.y);
-    // The low mist lies over the water as over the beach beside it.
-    if (u_hasMist == 1)
-    {
-        water = ThroughMist(water, MistTaken(eye, surface));
-    }
-    // One air (E89), where the scene names it, in place of the haze: as far
-    // as the water is through it, eased in Oklab as the ground is, so the
-    // sea and the beach before it pale alike toward the sky's horizon.
-    if (u_hasAir == 1)
-    {
-        hazed = AirTaken(eye, surface);
-        water = AirFromOklab(mix(AirToOklab(water), AirToOklab(horizonSky), max(hazed, 0.5 * graze)));
-    }
-    else
-    {
-        water = mix(water, horizonSky, max(hazed, 0.5 * graze));
-    }
+    water = SeaThroughAir(water, eye, surface, horizonSky, graze);
     FragColor = vec4(water, 1.0);
     // Its depth, held inside the depth's range.
     float viewMetres = seenAlong * -viewRay.z;
@@ -2662,6 +2777,11 @@ bool SceneRenderer::ReadSea(const EnvironmentSpec& environment, SeaFrame& outSea
     outSea.glitter = std::isfinite(environment.seaGlitter) ? std::max(environment.seaGlitter, 0.0f) : 0.0f;
     outSea.reflection =
         std::isfinite(environment.seaReflection) ? std::clamp(environment.seaReflection, 0.0f, 1.0f) : 0.8f;
+    outSea.bedShare = std::isfinite(environment.seaBedShare) ? std::clamp(environment.seaBedShare, 0.0f, 1.0f) : 0.55f;
+    outSea.surfMetres = std::isfinite(environment.seaSurfMetres) ? std::clamp(environment.seaSurfMetres, 0.0f, 20.0f) : 0.0f;
+    outSea.surfSeconds =
+        std::isfinite(environment.seaSurfSeconds) ? std::clamp(environment.seaSurfSeconds, 1.0f, 120.0f) : 9.0f;
+    outSea.glints = std::isfinite(environment.seaGlints) ? std::max(environment.seaGlints, 0.0f) : 0.0f;
     return true;
 }
 
@@ -2675,7 +2795,8 @@ void SceneRenderer::DrawSea(int targetWidth, int targetHeight, const SeaFrame& f
     {
         // The air's sums (E89) after its #version line.
         std::string source = kSeaShader;
-        source.insert(source.find('\n') + 1, WorldBendGlsl::Source() + std::string(AirGlsl()));
+        source.insert(source.find('\n') + 1, WorldBendGlsl::Source() + std::string(AirGlsl()) +
+                                                 HeightfieldGlsl::SidesSource() + SeaSurfGlsl::Source());
         seaProgram = GLProgram::LinkProgramOrNone(kSeaVertexShader, source.c_str(), "SceneRenderer/sea");
         seaSkyProgram = GLProgram::LinkProgramOrNone(kPostVertexShader, kSeaSkyShader, "SceneRenderer/sea-sky");
         if (seaProgram == 0 || seaSkyProgram == 0)
@@ -2684,6 +2805,7 @@ void SceneRenderer::DrawSea(int targetWidth, int targetHeight, const SeaFrame& f
             LogService::Log("[SceneRenderer] The sea's programs did not link; no sea is drawn.");
             return;
         }
+        seaHeightfieldLocations.Find(seaProgram);
     }
     GLint drawFramebuffer = 0;
     GLint readFramebuffer = 0;
@@ -2783,6 +2905,33 @@ void SceneRenderer::DrawSea(int targetWidth, int targetHeight, const SeaFrame& f
     glUniform1f(location("u_phase"), frame.phase);
     glUniform1f(location("u_glitter"), frame.glitter);
     glUniform1f(location("u_reflection"), frame.reflection);
+    glUniform1f(location("u_bedShare"), frame.bedShare);
+    glUniform1f(location("u_glints"), frame.glints);
+    glUniform1f(location("u_exposure"), frame.exposure);
+    const glm::vec3 levelLight = frame.levelLight * frame.exposure;
+    glUniform3fv(location("u_levelLight"), 1, glm::value_ptr(levelLight));
+    // The surf: along the shore of the heightfield whose ground goes on past
+    // its sides down into the sea.
+    const PlacedHeightfield* island = nullptr;
+    for (const PlacedHeightfield& placed : placedHeightfields)
+    {
+        const HeightfieldBeyond& beyond = placed.heightfield->Beyond();
+        if (frame.surfMetres > 0.0f && beyond.isDrawn && beyond.shoreMetres < frame.level)
+        {
+            island = &placed;
+            break;
+        }
+    }
+    seaHeightfieldLocations.Prepare();
+    if (island != nullptr)
+    {
+        seaHeightfieldLocations.Use(island->heightfield->Spec(), glm::vec3(viewToWorld[3]), false, false, false, false,
+                                    HeightfieldGlsl::FineUse());
+        glActiveTexture(GL_TEXTURE0 + HeightfieldGlsl::SamplesUnit);
+        glBindTexture(GL_TEXTURE_2D, island->samples);
+    }
+    glUniform1f(location("u_surfMetres"), (island != nullptr) ? frame.surfMetres : 0.0f);
+    glUniform1f(location("u_surfSeconds"), frame.surfSeconds);
     glUniform1f(location("u_hazeAmount"), frame.hazeAmount);
     glUniform1f(location("u_hazeStart"), frame.hazeStart);
     glUniform1f(location("u_hazeDistance"), frame.hazeDistance);
@@ -2794,7 +2943,7 @@ void SceneRenderer::DrawSea(int targetWidth, int targetHeight, const SeaFrame& f
     glBindTexture(GL_TEXTURE_2D, seaSkyTexture);
     glDrawArrays(GL_TRIANGLES, 0, 3);
 
-    for (int unit : {kPostColorUnit, kPostDepthUnit, kPostSeaSkyUnit})
+    for (int unit : {kPostColorUnit, kPostDepthUnit, kPostSeaSkyUnit, HeightfieldGlsl::SamplesUnit})
     {
         glActiveTexture(GL_TEXTURE0 + unit);
         glBindTexture(GL_TEXTURE_2D, 0);

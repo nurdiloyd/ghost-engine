@@ -105,6 +105,11 @@ namespace HeightfieldGlsl
     constexpr int FineSamplesUnit = 4;
 
     std::string Source();
+    // Of that, its samples and the ground past its sides alone
+    // (HeightfieldSampleValue, HeightfieldSideOf, HeightfieldBeyondHeight),
+    // for a pass that draws no heightfield and asks where one's shore is (the
+    // sea's surf, SeaSurfGlsl.h). Locations find and set what it has of them.
+    std::string SidesSource();
 
     // What a pass that draws a heightfield with a fine window is handed
     // (E58); every pass the same.
